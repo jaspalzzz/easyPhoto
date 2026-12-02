@@ -3,6 +3,7 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { isAdSenseExcludedPath } from "@/lib/adExclusions";
+import { watchAdFill } from "@/lib/adFill";
 import { ADSENSE_CLIENT, adsEnabled, adsPreview } from "./AdSenseScript";
 
 /**
@@ -103,10 +104,15 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
   const preview = adsPreview() && !excluded;
   const show = !preview && adsEnabled() && !!id && !excluded;
   const insRef = React.useRef<HTMLModElement>(null);
+  // True when Google has no ad for this slot or never answered (request
+  // blocked), so the empty box and its label leave the page.
+  const [folded, setFolded] = React.useState(false);
 
   React.useEffect(() => {
     const ins = insRef.current;
     if (!show || !ins) return;
+    setFolded(false);
+    let stopWatching: (() => void) | undefined;
     const request = () => {
       try {
         (window.adsbygoogle = window.adsbygoogle || []).push({});
@@ -114,13 +120,14 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
         // An ad that fails to fill is not an error for the visitor; log it.
         console.warn(`[ads] could not request the ${placement} ad`, err);
       }
+      stopWatching = watchAdFill(ins, setFolded);
     };
     // AdSense refuses a unit with no width ("No slot size for
     // availableWidth=0"), e.g. in a hidden tab or a collapsed section, so wait
     // until the slot is laid out before asking for an ad.
     if (ins.offsetWidth > 0) {
       request();
-      return;
+      return () => stopWatching?.();
     }
     const observer = new ResizeObserver(() => {
       if (ins.offsetWidth > 0) {
@@ -129,7 +136,10 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
       }
     });
     observer.observe(ins);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      stopWatching?.();
+    };
   }, [show, pathname, placement]);
 
   if (!show && !preview) return null;
@@ -143,12 +153,14 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
   const fixedSize = shape === "banner" || shape === "sidebar";
 
   return (
-    // Collapses (label included) when Google has no ad to show. The label is a
+    // Collapses (label included) when Google has no ad to show or never
+    // answers (see lib/adFill.ts); the CSS rule covers the moment before the
+    // effect runs. The label is a
     // span, not a p, so article prose styles (margins, size) don't apply to it.
     <aside
       aria-label="Advertisement"
       data-ad-placement={placement}
-      className={`my-8 text-center has-[ins[data-ad-status=unfilled]]:hidden ${className}`}
+      className={`my-8 text-center has-[ins[data-ad-status=unfilled]]:hidden ${folded ? "hidden" : ""} ${className}`}
     >
       <span className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground">
         Advertisement
