@@ -99,10 +99,21 @@ describe("AdSlot with a blocked ad request", () => {
     expect(aside.className.split(/\s+/)).not.toContain("hidden");
   });
 
+  it("waits the full 10 seconds before folding", () => {
+    expect(AD_STALL_MS).toBe(10_000);
+    act(() => root.render(<AdSlot placement="tool-result" />));
+    const aside = container.querySelector("aside")!;
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(aside.className.split(/\s+/)).not.toContain("max-h-0");
+    act(() => vi.advanceTimersByTime(1));
+    expect(aside.className.split(/\s+/)).toContain("max-h-0");
+  });
+
   it("opens the slot again when a late ad fills it", async () => {
     act(() => root.render(<AdSlot placement="tool-result" />));
     const aside = container.querySelector("aside")!;
-    act(() => vi.advanceTimersByTime(AD_STALL_MS * 2));
+    // The ad arrives 30 s after the request, long after the slot folded.
+    act(() => vi.advanceTimersByTime(30_000));
     expect(aside.className.split(/\s+/)).toContain("max-h-0");
     await act(async () => {
       aside.querySelector("ins")!.setAttribute("data-ad-status", "filled");

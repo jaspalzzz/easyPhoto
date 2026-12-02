@@ -3,9 +3,11 @@
  * is folded away. AdSense marks every answered slot with data-ad-status
  * ("filled" or "unfilled") within a second or two. A slot that never gets one
  * had its request blocked (Safari tracking protection, a content blocker), and
- * would otherwise leave an empty "Advertisement" box in the page.
+ * would otherwise leave an empty "Advertisement" box in the page. 10 s, not
+ * less, gives slow connections time (owner, 2 Dec 2026); an ad that arrives
+ * even later still opens the slot again.
  */
-export const AD_STALL_MS = 5000;
+export const AD_STALL_MS = 10_000;
 
 /**
  * Watches one requested <ins class="adsbygoogle"> and reports whether its
