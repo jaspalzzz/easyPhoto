@@ -109,8 +109,8 @@ const TRUST_PAGE_UPDATED: Record<string, string> = {
 const TRUST_PAGES_UPDATED = "2026-07-13";
 /** /terms/ — moves only when the terms text changes (7 Oct 2026: support-payment refunds). */
 const TERMS_UPDATED = "2026-11-02";
-/** /privacy/ — moves only when the policy text changes (8 Oct 2026: ad-cookie disclosure, tips; 14 Oct 2026: where ads run; 21 Nov 2026: face detection served from easyphoto.in; 23 Nov 2026: both background-removal downloads named; 24 Nov 2026: the document scanner is no longer listed among the ad-free pages, as it is retired). */
-const PRIVACY_UPDATED = "2026-11-24";
+/** /privacy/ — moves only when the policy text changes (8 Oct 2026: ad-cookie disclosure, tips; 14 Oct 2026: where ads run; 21 Nov 2026: face detection served from easyphoto.in; 23 Nov 2026: both background-removal downloads named; 24 Nov 2026: the document scanner is no longer listed among the ad-free pages, as it is retired; 2 Dec 2026: ads above the tool, the lists of tools and guides, the phone anchor bar and side-margin ads). */
+const PRIVACY_UPDATED = "2026-12-02";
 /** /tools/ index — moves only when its own content changes (8 Oct 2026: unfinished-tool cards removed; 24 Nov 2026: ID-reader tools and the scanner retired). */
 const TOOLS_INDEX_UPDATED = "2026-11-24";
 /**

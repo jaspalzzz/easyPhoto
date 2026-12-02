@@ -6,6 +6,7 @@ import { Faq, type FaqItem } from "@/components/site/Faq";
 import { pageMetadata } from "@/lib/seo";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { FormatConverterTool } from "@/components/tools/FormatConverterTool";
+import { AdSlot } from "@/components/site/AdSlot";
 
 export const metadata = pageMetadata({
   title: "Image Format Converter — HEIC, WebP, PNG & JPG Explained",
@@ -122,6 +123,9 @@ export default function ConvertHubPage() {
       <section aria-label="Convert an image" className="mt-8">
         <FormatConverterTool />
       </section>
+
+      {/* Below the converter and its result, never inside it. */}
+      <AdSlot placement="hub" />
 
       <section className="mt-10">
         <h2 className="text-lg font-semibold text-ink">At a glance</h2>

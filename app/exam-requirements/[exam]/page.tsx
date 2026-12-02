@@ -29,6 +29,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { examGuideLinks } from "@/lib/examGuides";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { SupportCard } from "@/components/site/SupportCard";
+import { AdSlot } from "@/components/site/AdSlot";
 import { examPageLastModified } from "@/lib/examPageDates";
 import { EXAM_GUIDES } from "@/components/site/exam";
 
@@ -281,6 +282,9 @@ export default async function Page({
         />
       </header>
 
+      {/* Fixed-size banner, so the resizer stays on the first screen. */}
+      <AdSlot placement="exam-top" className="!my-0" />
+
       {guide && <guide.Body />}
 
       {!guide && (
@@ -441,6 +445,9 @@ export default async function Page({
           </div>
         </div>
       )}
+
+      {/* Below the resizer and its result, never inside it. */}
+      <AdSlot placement="exam-mid" className="!my-0" />
 
       {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
         <section className="space-y-3 border-t border-hairline pt-8">

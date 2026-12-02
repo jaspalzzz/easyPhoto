@@ -13,6 +13,15 @@ export function adsEnabled(): boolean {
 }
 
 /**
+ * Local layout review (NEXT_PUBLIC_ADSENSE_PREVIEW=true): every slot draws a
+ * labelled box and Google's scripts are never loaded. Never set it in
+ * Cloudflare; test/adsenseExport.test.ts checks production builds.
+ */
+export function adsPreview(): boolean {
+  return process.env.NEXT_PUBLIC_ADSENSE_PREVIEW === "true";
+}
+
+/**
  * A visitor who reaches a private page (ID documents, PDFs, legal pages) by an
  * in-site link keeps the previous page's document, so an ad script loaded
  * there would still be running. A fresh load drops it, which is what the
@@ -31,7 +40,7 @@ export function AdSenseScript() {
   const pathname = usePathname() || "/";
   useFreshDocumentOnPrivatePages(pathname);
 
-  if (!adsEnabled() || isAdSenseExcludedPath(pathname)) return null;
+  if (adsPreview() || !adsEnabled() || isAdSenseExcludedPath(pathname)) return null;
 
   return (
     <>
@@ -54,6 +63,31 @@ export function AdSenseScript() {
         src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
         crossOrigin="anonymous"
       />
+    </>
+  );
+}
+
+/**
+ * Local preview of the two Auto ads formats switched on in AdSense (owner, 2 Dec
+ * 2026): the anchor bar on phones and the side rails on wide screens. Google
+ * places the real ones itself; this only shows where they will sit.
+ */
+export function AutoAdsPreview() {
+  const pathname = usePathname() || "/";
+  if (!adsPreview() || isAdSenseExcludedPath(pathname)) return null;
+  const box =
+    "pointer-events-none fixed z-50 flex items-center justify-center rounded-md border-2 border-dashed border-amber-400 bg-amber-50/95 p-2 text-center text-xs font-medium text-amber-900";
+  return (
+    <>
+      <div aria-hidden className={`${box} inset-x-0 bottom-0 h-[60px] rounded-none md:hidden`} data-anchor-status="displayed">
+        Ad preview · Auto ads anchor (mobile)
+      </div>
+      <div aria-hidden className={`${box} left-2 top-32 hidden h-[600px] w-[160px] xl:flex`}>
+        Ad preview · Auto ads side rail
+      </div>
+      <div aria-hidden className={`${box} right-2 top-32 hidden h-[600px] w-[160px] xl:flex`}>
+        Ad preview · Auto ads side rail
+      </div>
     </>
   );
 }

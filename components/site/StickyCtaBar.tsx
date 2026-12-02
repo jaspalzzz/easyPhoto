@@ -30,6 +30,7 @@ export function StickyCtaBar({
   return (
     <div
       aria-label="Quick access"
+      data-sticky-cta
       className={[
         "fixed bottom-0 left-0 right-0 z-40 px-3 pb-3 md:hidden",
         "transition-transform duration-500 ease-out",

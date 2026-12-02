@@ -11,6 +11,7 @@ import { absoluteUrl } from "@/lib/seo";
 import { AUTHOR } from "@/lib/author";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { AdSlot } from "@/components/site/AdSlot";
+import { ArticleWithAds } from "@/components/blog/ArticleWithAds";
 
 /** Shared chrome + Article schema for a blog post. */
 export function BlogPostLayout({
@@ -116,10 +117,10 @@ export function BlogPostLayout({
             [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5
             [&_table]:block [&_table]:max-w-full [&_table]:overflow-x-auto"
         >
-          {children}
+          <ArticleWithAds>{children}</ArticleWithAds>
         </article>
 
-        <AdSlot placement="article" />
+        <AdSlot placement="article-end" />
 
         {/* About the author — named-person E-E-A-T card with profile link. */}
         <aside className="mt-12 flex items-start gap-4 rounded-xl border border-hairline bg-card p-5">

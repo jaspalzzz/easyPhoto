@@ -15,6 +15,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { breadcrumbSchema, faqSchema, type Crumb } from "@/lib/schema";
 import { Faq, type FaqItem } from "@/components/site/Faq";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 export const metadata = pageMetadata({
   title: "Exam Photo & Signature Size 2026 — Full List for Indian Exams",
@@ -167,6 +168,8 @@ export default function Page() {
           </div>
         </section>
       ))}
+
+      <AdSlot placement="hub" className="!my-0" />
 
       <section className="rounded-lg border border-hairline bg-paper p-5 sm:p-6">
         <h2 className="text-base font-semibold tracking-tight">Resize your photo and signature</h2>

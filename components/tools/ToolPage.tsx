@@ -147,6 +147,10 @@ export function ToolPage({
         <div className="mt-4">{headerInner}</div>
       )}
 
+      {/* Above the tool: in view while the visitor uploads and adjusts. A
+          fixed-size banner, so the tool stays on the first screen. */}
+      <AdSlot placement="tool-top" className="mb-0 mt-6" />
+
       {aside ? (
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
           <div className="min-w-0">
@@ -163,9 +167,11 @@ export function ToolPage({
       )}
 
       {/* Below the tool and its result, never inside it (components/site/AdSlot). */}
-      <AdSlot placement="tool" />
+      <AdSlot placement="tool-result" />
 
       <ToolDepth slug={slug} />
+
+      <AdSlot placement="tool-content" />
 
       {/* The privacy promise is made once, in the header. A footnote is only
           for a page-specific note (e.g. a first-run download). */}
