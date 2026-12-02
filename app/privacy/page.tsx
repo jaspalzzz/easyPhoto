@@ -29,7 +29,7 @@ export default function PrivacyPage() {
             description:
               "How easyPhoto handles your data: it doesn't. Photos and PDFs are processed entirely in your browser and never uploaded.",
             url: "/privacy/",
-            dateModified: "2026-11-24",
+            dateModified: "2026-12-02",
           }),
         ]}
       />
@@ -40,7 +40,7 @@ export default function PrivacyPage() {
         <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">
           Privacy Policy
         </h1>
-        <p className="text-sm text-muted-foreground">Last updated: November 24, 2026</p>
+        <p className="text-sm text-muted-foreground">Last updated: December 2, 2026</p>
       </header>
 
       {/* The short version — highlighted so it's the first thing read */}
@@ -94,9 +94,11 @@ export default function PrivacyPage() {
 
         <Section title="Advertising">
           easyPhoto does not show ads yet. When ads are switched on,
-          Google AdSense ads will appear on articles, guides, exam pages and the photo
-          and signature tools, below the tool and its result and never inside the
-          upload, preview or download area. On those tool pages Google&apos;s ad
+          Google AdSense ads will appear on articles, guides, exam pages, the photo
+          and signature tools and the lists of them: above and below the tool and
+          its result, never inside the upload, preview or download area. Google
+          may also show a bar at the bottom of the screen on phones, which you can
+          close, and ads in the empty side margins on wide screens. On those tool pages Google&apos;s ad
           code runs on the same page as the tool; your photo is still edited on
           your device and never uploaded. Pages for ID documents and PDFs
           (Aadhaar and PAN) and these policy pages never

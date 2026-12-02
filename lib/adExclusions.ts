@@ -5,7 +5,9 @@ import { MAKER_PAGES } from "@/lib/makerPages";
 /**
  * Where AdSense may run. Owner decision, 14 Oct 2026 (option B): ads may show
  * on articles, guides, exam pages and photo-tool pages, below the tool and its
- * result. They never run on three kinds of page:
+ * result; owner decision, 2 Dec 2026: above the tool too, on the tool and guide
+ * lists, and the Auto ads anchor bar and side rails (components/site/AdSlot).
+ * They never run on three kinds of page:
  *
  * 1. PRIVATE pages: ID documents, PDFs, text recognition, form filling and the
  *    legal pages. This is the privacy promise in app/privacy/page.tsx: Google's

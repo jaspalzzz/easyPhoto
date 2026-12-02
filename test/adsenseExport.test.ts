@@ -34,7 +34,15 @@ function routeFor(file: string): string {
   return `/${relative.replace(/\.html$/, "/")}`;
 }
 
+/**
+ * The google-adsense-account meta tag (app/layout.tsx, added 2 Nov 2026) is
+ * on every page by design: it is how AdSense verifies the site, and it loads
+ * nothing. Only the ad stack itself counts.
+ */
+const ACCOUNT_META = /<meta name="google-adsense-account" content="ca-pub-\d+"\/?>|\{\\"name\\":\\"google-adsense-account\\",\\"content\\":\\"ca-pub-\d+\\"\}/g;
+
 function adStackReferences(html: string): string[] {
+  html = html.replace(ACCOUNT_META, "");
   return html.match(
     /adsbygoogle|googlesyndication|doubleclick|adtrafficquality|fundingchoices|ca-pub-8825078307302402/gi
   ) || [];

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { AdSlot } from "@/components/site/AdSlot";
 import {
   Search, X, ArrowRight, LayoutGrid, Wrench,
   BookUser, GraduationCap, FileText, Briefcase, IdCard, PenLine,
@@ -318,6 +319,14 @@ export function BlogExplorer({
                 </li>
               ))}
             </ul>
+          </div>
+
+          {/* Desktop only: the list is too wide for Google's side rails below
+              ~1,540 px, so the side ad lives in this sidebar and stays in view
+              while the visitor scans the guides. Hidden on phones, where the
+              unit is never requested (no width). */}
+          <div className="sticky top-24 hidden lg:block">
+            <AdSlot placement="hub-side" className="!my-0" />
           </div>
         </aside>
       </div>

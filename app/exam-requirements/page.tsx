@@ -11,6 +11,7 @@ import { pageMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { breadcrumbSchema, collectionPageSchema, type Crumb } from "@/lib/schema";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 export const metadata = pageMetadata({
   title: "Exam Photo & Signature Size Requirements 2026 — India",
@@ -145,6 +146,8 @@ export default function Page() {
           </div>
         </section>
       ))}
+
+      <AdSlot placement="hub" className="!my-0" />
 
       <section className="rounded-lg border border-hairline bg-paper p-5 sm:p-6">
         <h2 className="text-base font-semibold tracking-tight">Need to resize now?</h2>
