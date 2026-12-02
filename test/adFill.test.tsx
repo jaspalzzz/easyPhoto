@@ -91,9 +91,22 @@ describe("AdSlot with a blocked ad request", () => {
   it("hides the empty box and its label when Google never answers", () => {
     act(() => root.render(<AdSlot placement="tool-result" />));
     const aside = container.querySelector("aside")!;
-    expect(aside.className.split(/\s+/)).not.toContain("hidden");
+    expect(aside.className.split(/\s+/)).not.toContain("max-h-0");
     expect(window.adsbygoogle).toHaveLength(1);
     act(() => vi.advanceTimersByTime(AD_STALL_MS));
-    expect(aside.className.split(/\s+/)).toContain("hidden");
+    // Folded to zero height, not display:none, so the slot keeps its width.
+    expect(aside.className.split(/\s+/)).toEqual(expect.arrayContaining(["max-h-0", "overflow-hidden"]));
+    expect(aside.className.split(/\s+/)).not.toContain("hidden");
+  });
+
+  it("opens the slot again when a late ad fills it", async () => {
+    act(() => root.render(<AdSlot placement="tool-result" />));
+    const aside = container.querySelector("aside")!;
+    act(() => vi.advanceTimersByTime(AD_STALL_MS * 2));
+    expect(aside.className.split(/\s+/)).toContain("max-h-0");
+    await act(async () => {
+      aside.querySelector("ins")!.setAttribute("data-ad-status", "filled");
+    });
+    expect(aside.className.split(/\s+/)).not.toContain("max-h-0");
   });
 });

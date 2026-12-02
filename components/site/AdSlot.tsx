@@ -76,6 +76,9 @@ const SIDEBAR_SIZE = "inline-block h-[600px] w-[300px]";
 /** Space held for a responsive unit, so the text below doesn't jump when it fills. */
 const RESPONSIVE_MIN_HEIGHT = "min-h-[250px] md:min-h-[90px]";
 
+/** A folded slot: no height or margin, but its width stays for a late ad. */
+const FOLDED = "!my-0 max-h-0 overflow-hidden";
+
 declare global {
   interface Window {
     adsbygoogle?: unknown[];
@@ -105,7 +108,9 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
   const show = !preview && adsEnabled() && !!id && !excluded;
   const insRef = React.useRef<HTMLModElement>(null);
   // True when Google has no ad for this slot or never answered (request
-  // blocked), so the empty box and its label leave the page.
+  // blocked), so the empty box and its label leave the page. The slot keeps
+  // its width (zero height, not display:none) so an ad that arrives late
+  // still has room to draw, and the watcher opens it again.
   const [folded, setFolded] = React.useState(false);
 
   React.useEffect(() => {
@@ -160,7 +165,7 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
     <aside
       aria-label="Advertisement"
       data-ad-placement={placement}
-      className={`my-8 text-center has-[ins[data-ad-status=unfilled]]:hidden ${folded ? "hidden" : ""} ${className}`}
+      className={`my-8 text-center has-[ins[data-ad-status=unfilled]]:hidden ${folded ? FOLDED : ""} ${className}`}
     >
       <span className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground">
         Advertisement
