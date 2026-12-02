@@ -30,15 +30,18 @@ export type AdPlacement =
   | "article-end"
   | "exam-top"
   | "exam-mid"
-  | "hub";
+  | "hub"
+  | "hub-side";
 
 /**
  * banner: a fixed 320×100 (phones) / 728×90 (wider) unit, used above a tool so
  * the tool stays on the first screen and the reserved space never jumps.
  * responsive: Google picks the size for the width available.
  * multiplex: the grid of recommended ads at the end of an article.
+ * sidebar: a fixed 300×600 unit in a page's own desktop sidebar, where the
+ * content is too wide for Google's side rails (the blog list).
  */
-type AdShape = "banner" | "responsive" | "multiplex";
+type AdShape = "banner" | "responsive" | "multiplex" | "sidebar";
 
 interface SlotConfig {
   /** Read with a literal process.env access so Next inlines it at build. */
@@ -58,10 +61,14 @@ export const SLOTS: Record<AdPlacement, SlotConfig> = {
   "exam-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_TOP, shape: "banner", unitName: "Exam-Top" },
   "exam-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_MID, shape: "responsive", unitName: "Exam-Mid" },
   hub: { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB, shape: "responsive", unitName: "Hub-Feed" },
+  "hub-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB_SIDE, shape: "sidebar", unitName: "Blog-Sidebar" },
 };
 
 /** Exact sizes for the banner shape (AdSense "exact size per screen width"). */
 const BANNER_SIZE = "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px]";
+
+/** Exact size for the sidebar shape. */
+const SIDEBAR_SIZE = "inline-block h-[600px] w-[300px]";
 
 /** Space held for a responsive unit, so the text below doesn't jump when it fills. */
 const RESPONSIVE_MIN_HEIGHT = "min-h-[250px] md:min-h-[90px]";
@@ -75,7 +82,8 @@ declare global {
 function shapeAttributes(shape: AdShape): Record<string, string> {
   switch (shape) {
     case "banner":
-      // Size comes from BANNER_SIZE; Google then fills exactly that box.
+    case "sidebar":
+      // Size comes from BANNER_SIZE / SIDEBAR_SIZE; Google fills exactly that box.
       return {};
     case "multiplex":
       return { "data-ad-format": "autorelaxed" };
@@ -122,7 +130,13 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
 
   if (!show && !preview) return null;
 
-  const box = shape === "banner" ? BANNER_SIZE : `block w-full ${RESPONSIVE_MIN_HEIGHT}`;
+  const box =
+    shape === "banner"
+      ? BANNER_SIZE
+      : shape === "sidebar"
+        ? SIDEBAR_SIZE
+        : `block w-full ${RESPONSIVE_MIN_HEIGHT}`;
+  const fixedSize = shape === "banner" || shape === "sidebar";
 
   return (
     // Collapses (label included) when Google has no ad to show. The label is a
@@ -137,7 +151,7 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
       </span>
       {preview ? (
         <span
-          className={`${box} items-center justify-center rounded-md border-2 border-dashed border-amber-400 bg-amber-50 p-2 text-xs font-medium text-amber-900 ${shape === "banner" ? "!inline-flex" : "!flex"}`}
+          className={`${box} items-center justify-center rounded-md border-2 border-dashed border-amber-400 bg-amber-50 p-2 text-xs font-medium text-amber-900 ${fixedSize ? "!inline-flex" : "!flex"}`}
         >
           Ad preview · {unitName}
         </span>
