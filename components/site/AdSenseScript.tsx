@@ -71,11 +71,16 @@ export function AdSenseScript() {
 const SIDE_RAIL_WIDTH = 160;
 const SIDE_RAIL_GAP = 16;
 
-/** Width of the empty margin beside the widest content block on the page. */
+/**
+ * Width of the empty margin beside the widest content block on the page.
+ * Fixed-position strips (the blog's reading-progress bar) span the screen but
+ * are not content, so they are skipped.
+ */
 function sideMargin(): number {
   const blocks = document.querySelectorAll<HTMLElement>("main .container, main > *");
   let widest = 0;
   blocks.forEach((el) => {
+    if (getComputedStyle(el).position === "fixed") return;
     widest = Math.max(widest, el.getBoundingClientRect().width);
   });
   return (document.documentElement.clientWidth - widest) / 2;
