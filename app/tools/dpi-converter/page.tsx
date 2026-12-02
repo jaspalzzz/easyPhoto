@@ -2,6 +2,7 @@ import { pageMetadata } from "@/lib/seo";
 import { ToolPage } from "@/components/tools/ToolPage";
 import { DpiConverterTool } from "@/components/tools/DpiConverterTool";
 import { getTool } from "@/lib/toolsCatalog";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("dpi-converter")!;
 
@@ -15,6 +16,7 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Change Image DPI"
       slug={tool.slug}
       blurb={tool.blurb}
@@ -38,6 +40,7 @@ export default function Page() {
       ]}
     >
       <DpiConverterTool />
+      <AdSlot placement="tool-result" />
       {/* Forms print this exact phrase; it is the page's top query (GSC 25 Sep – 12 Oct 2026). */}
       <section className="mt-10 space-y-2 border-t border-hairline pt-8">
         <h2 className="text-lg font-semibold text-ink">My form says &ldquo;DPI should be 200&rdquo;</h2>

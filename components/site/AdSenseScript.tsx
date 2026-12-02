@@ -67,14 +67,41 @@ export function AdSenseScript() {
   );
 }
 
+/** A side rail is 160 px wide; it shows only where the empty margin fits it. */
+const SIDE_RAIL_WIDTH = 160;
+const SIDE_RAIL_GAP = 16;
+
+/** Width of the empty margin beside the widest content block on the page. */
+function sideMargin(): number {
+  const blocks = document.querySelectorAll<HTMLElement>("main .container, main > *");
+  let widest = 0;
+  blocks.forEach((el) => {
+    widest = Math.max(widest, el.getBoundingClientRect().width);
+  });
+  return (document.documentElement.clientWidth - widest) / 2;
+}
+
 /**
  * Local preview of the two Auto ads formats switched on in AdSense (owner, 2 Dec
  * 2026): the anchor bar on phones and the side rails on wide screens. Google
- * places the real ones itself; this only shows where they will sit.
+ * places the real ones itself, and shows a side rail only in an empty margin
+ * wide enough for it; the preview follows the same rule, so it never covers
+ * the page.
  */
 export function AutoAdsPreview() {
   const pathname = usePathname() || "/";
-  if (!adsPreview() || isAdSenseExcludedPath(pathname)) return null;
+  const active = adsPreview() && !isAdSenseExcludedPath(pathname);
+  const [railsFit, setRailsFit] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!active) return;
+    const update = () => setRailsFit(sideMargin() >= SIDE_RAIL_WIDTH + 2 * SIDE_RAIL_GAP);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [active, pathname]);
+
+  if (!active) return null;
   const box =
     "pointer-events-none fixed z-50 flex items-center justify-center rounded-md border-2 border-dashed border-amber-400 bg-amber-50/95 p-2 text-center text-xs font-medium text-amber-900";
   return (
@@ -82,12 +109,16 @@ export function AutoAdsPreview() {
       <div aria-hidden className={`${box} inset-x-0 bottom-0 h-[60px] rounded-none md:hidden`} data-anchor-status="displayed">
         Ad preview · Auto ads anchor (mobile)
       </div>
-      <div aria-hidden className={`${box} left-2 top-32 hidden h-[600px] w-[160px] xl:flex`}>
-        Ad preview · Auto ads side rail
-      </div>
-      <div aria-hidden className={`${box} right-2 top-32 hidden h-[600px] w-[160px] xl:flex`}>
-        Ad preview · Auto ads side rail
-      </div>
+      {railsFit && (
+        <>
+          <div aria-hidden className={`${box} left-4 top-32 h-[600px] w-[160px]`}>
+            Ad preview · Auto ads side rail
+          </div>
+          <div aria-hidden className={`${box} right-4 top-32 h-[600px] w-[160px]`}>
+            Ad preview · Auto ads side rail
+          </div>
+        </>
+      )}
     </>
   );
 }

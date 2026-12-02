@@ -27,6 +27,7 @@ export function ToolPage({
   hero,
   heroLeftBelow,
   aside,
+  inlineResultAd = false,
 }: {
   title: string;
   blurb: string;
@@ -50,6 +51,12 @@ export function ToolPage({
   heroLeftBelow?: React.ReactNode;
   /** Optional sidebar rendered to the right of the tool body on desktop. */
   aside?: React.ReactNode;
+  /**
+   * The page places <AdSlot placement="tool-result" /> itself, right after the
+   * tool, because its own guide text follows the tool inside `children`.
+   * Otherwise the result ad goes after `children`.
+   */
+  inlineResultAd?: boolean;
 }) {
   const related = slug ? relatedTools(slug) : [];
   const entry = slug ? getTool(slug) : undefined;
@@ -167,7 +174,7 @@ export function ToolPage({
       )}
 
       {/* Below the tool and its result, never inside it (components/site/AdSlot). */}
-      <AdSlot placement="tool-result" />
+      {!inlineResultAd && <AdSlot placement="tool-result" />}
 
       <ToolDepth slug={slug} />
 

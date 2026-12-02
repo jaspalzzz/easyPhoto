@@ -1,6 +1,7 @@
 import { pageMetadata } from "@/lib/seo";
 import { ToolPage } from "@/components/tools/ToolPage";
 import { FaceCenteringTool } from "@/components/tools/FaceCenteringTool";
+import { AdSlot } from "@/components/site/AdSlot";
 
 export const metadata = pageMetadata({
   // Searchers type the messages forms show (GSC, 28 days to 13 Oct 2026):
@@ -16,11 +17,13 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Center Your Face in the Photo"
       slug="face-centering"
       blurb="Upload a passport or ID photo and get a visual overlay showing whether your face is horizontally centred — with a bounding box, centre crosshair, and centering score. Also checks head tilt."
     >
       <FaceCenteringTool />
+      <AdSlot placement="tool-result" />
 
       <section className="mt-10 space-y-3 border-t border-hairline pt-8">
         <h2 className="text-lg font-semibold text-ink">

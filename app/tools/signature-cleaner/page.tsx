@@ -4,6 +4,7 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { SIGNATURE_CLEANER_FAQ } from "@/lib/faqs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("signature-cleaner")!;
 
@@ -25,13 +26,15 @@ const BLURB =
 
 export default function Page() {
   return (
-    <ToolPage title="Signature Cleaner & Resizer" slug={tool.slug} blurb={BLURB} faqItems={SIGNATURE_CLEANER_FAQ}>
+    <ToolPage
+      inlineResultAd title="Signature Cleaner & Resizer" slug={tool.slug} blurb={BLURB} faqItems={SIGNATURE_CLEANER_FAQ}>
       <SignatureWorkflowTool
         defaultTab="clean"
         autoCropDefault={true}
         defaultKb={20}
         toolName={tool.slug}
       />
+      <AdSlot placement="tool-result" />
       <p className="mt-6 text-sm text-muted-foreground">
         Just want the paper gone, without trimming or shrinking? Try{" "}
         <Link href="/tools/signature-background-removal/" className="font-medium text-brand hover:underline">

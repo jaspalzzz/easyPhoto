@@ -4,6 +4,7 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { SignImageTool } from "@/components/tools/SignImageTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { SIGN_IMAGE_FAQ } from "@/lib/faqs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("sign-image")!;
 
@@ -21,6 +22,7 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Sign on Photo or Image Online"
       slug={tool.slug}
       blurb="Draw your signature, or upload a photo of it signed on plain paper, then place it on any photo or image you choose."
@@ -112,6 +114,8 @@ export default function Page() {
       </div>
 
       <SignImageTool />
+
+      <AdSlot placement="tool-result" />
 
       {/* Distinct job sections. This page already ranks for several separate
           phrasings ("overlap signature on photo", "add signature to photo",

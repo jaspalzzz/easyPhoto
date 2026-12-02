@@ -122,3 +122,18 @@ describe("ad unit configuration", () => {
     for (const name of envNames) expect(example).toContain(`${name}=`);
   });
 });
+
+describe("tool result ad", () => {
+  const pages = fs
+    .readdirSync("app/tools", { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(`app/tools/${d.name}/page.tsx`))
+    .map((d) => ({ slug: d.name, source: fs.readFileSync(`app/tools/${d.name}/page.tsx`, "utf8") }));
+
+  it("is placed once per tool page: by the page itself only when it says so", () => {
+    for (const { slug, source } of pages) {
+      const inline = (source.match(/placement="tool-result"/g) || []).length;
+      const flagged = /<ToolPage\s+inlineResultAd\b/.test(source);
+      expect({ slug, inline }).toEqual({ slug, inline: flagged ? 1 : 0 });
+    }
+  });
+});

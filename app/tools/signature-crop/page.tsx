@@ -3,6 +3,7 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { SignatureManualCropTool } from "@/components/tools/SignatureManualCropTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { SIGNATURE_CROP_FAQ } from "@/lib/faqs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("signature-crop")!;
 
@@ -18,8 +19,10 @@ export const metadata = pageMetadata({
 
 export default function Page() {
   return (
-    <ToolPage title="Signature Crop" slug={tool.slug} blurb={tool.blurb} faqItems={SIGNATURE_CROP_FAQ}>
+    <ToolPage
+      inlineResultAd title="Signature Crop" slug={tool.slug} blurb={tool.blurb} faqItems={SIGNATURE_CROP_FAQ}>
       <SignatureManualCropTool />
+      <AdSlot placement="tool-result" />
       <section className="mt-10 space-y-3 border-t border-hairline pt-8">
         <h2 className="text-lg font-semibold text-ink">How to crop a signature from an image</h2>
         <ol className="max-w-2xl list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">

@@ -3,6 +3,7 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { SIGNATURE_FAQ } from "@/lib/faqs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("signature-resize")!;
 
@@ -18,6 +19,7 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Resize Signature Online"
       slug={tool.slug}
       blurb={tool.blurb}
@@ -29,6 +31,7 @@ export default function Page() {
         autoCropDefault={true}
         targetFromUrl
       />
+      <AdSlot placement="tool-result" />
 
       <section className="mt-10 space-y-3 border-t border-hairline pt-8">
         <h2 className="text-lg font-semibold text-ink">Make your signature fit the form&apos;s KB or pixel limit</h2>

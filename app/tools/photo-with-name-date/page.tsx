@@ -5,6 +5,7 @@ import { NameDatePhotoTool } from "@/components/tools/NameDatePhotoTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { PHOTO_NAME_DATE_FAQ } from "@/lib/faqs";
 import { noStripExams, slateExams, stripExams, type NameDateExamRule } from "@/lib/nameDateExams";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("photo-with-name-date")!;
 
@@ -46,12 +47,14 @@ function ExamRules({ rules }: { rules: NameDateExamRule[] }) {
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Photo with Name &amp; Date Generator"
       slug={tool.slug}
       blurb="Add your name and the date the photo was taken in a strip under your photo. Ready settings for TNPSC, APPSC and Kerala PSC, or set your own size for another form that asks for one."
       faqItems={PHOTO_NAME_DATE_FAQ}
     >
       <NameDatePhotoTool />
+      <AdSlot placement="tool-result" />
       <p className="mt-6 text-sm text-muted-foreground">
         Need just a plain passport size photo, with no name or date? Use the{" "}
         <Link href="/passport-photo/" className="font-medium text-brand hover:underline">

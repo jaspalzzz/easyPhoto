@@ -5,6 +5,7 @@ import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { KB_TARGETS, kbPath } from "@/lib/kbTargets";
 import { PHOTO_RESIZE_FAQ } from "@/lib/faqs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("resize-kb")!;
 
@@ -19,12 +20,14 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Photo Resizer in KB"
       slug={tool.slug}
       blurb={tool.blurb}
       faqItems={PHOTO_RESIZE_FAQ}
     >
       <ResizeKbTool targetFromUrl minField />
+      <AdSlot placement="tool-result" />
 
       <section className="mt-10 space-y-3 border-t border-hairline pt-8">
         <h2 className="text-lg font-semibold text-ink">
