@@ -62,11 +62,15 @@ describe("privacy network-host disclosure", () => {
 
   // Owner decision, 14 Oct 2026 (option B): ads may run on photo tools, below
   // the result; ID-document and PDF pages never load the ad scripts
-  // (lib/adExclusions.ts, test/adExclusions.test.ts).
+  // (lib/adExclusions.ts, test/adExclusions.test.ts). Owner decision, 2 Dec
+  // 2026: ads above the tool too, plus the Auto ads anchor bar and side rails.
   it("discloses AdSense cookies, where ads run, and the ad-free document pages", () => {
     expect(privacy).toContain("Google AdSense");
     expect(privacy).toContain("use cookies or similar technologies");
     expect(privacy).toMatch(/never\s+inside\s+the\s+upload,\s+preview\s+or\s+download\s+area/);
+    expect(privacy).toMatch(/above\s+and\s+below\s+the\s+tool/);
+    expect(privacy).toMatch(/bar\s+at\s+the\s+bottom\s+of\s+the\s+screen\s+on\s+phones/);
+    expect(privacy).toMatch(/side\s+margins\s+on\s+wide\s+screens/);
     expect(privacy).toMatch(/Pages\s+for\s+ID\s+documents\s+and\s+PDFs/);
     expect(privacy).toMatch(/never\s+load\s+Google&apos;s\s+advertising\s+or\s+consent\s+scripts/);
   });

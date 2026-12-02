@@ -3,27 +3,77 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { isAdSenseExcludedPath } from "@/lib/adExclusions";
-import { ADSENSE_CLIENT, adsEnabled } from "./AdSenseScript";
+import { ADSENSE_CLIENT, adsEnabled, adsPreview } from "./AdSenseScript";
 
 /**
  * One labelled AdSense unit. It renders nothing until ads are switched on
- * (NEXT_PUBLIC_ADSENSE_ENABLED=true) AND the owner has created the ad unit in
- * AdSense and set its id in Cloudflare (NEXT_PUBLIC_ADSENSE_SLOT_TOOL /
- * _ARTICLE / _EXAM), so nothing changes in the page until then. Auto ads, when
- * switched on in AdSense, fill other permitted spots without code.
+ * (NEXT_PUBLIC_ADSENSE_ENABLED=true) AND the owner has created that slot's ad
+ * unit in AdSense and set its id in Cloudflare (see SLOTS below), so nothing
+ * changes in the page until then. Auto ads (anchor and side rail only, owner
+ * decision 2 Dec 2026) are configured in AdSense and need no code here.
  *
- * Placement rules (AdSense policy and the privacy policy): below the tool and
- * its result, never inside the upload, preview or download area, and never on
- * a page in lib/adExclusions.ts.
+ * Placement rules (AdSense policy and the privacy policy): above or below the
+ * tool and its result, never inside the upload, preview or download area, and
+ * never on a page in lib/adExclusions.ts. Each placement is its own ad unit so
+ * AdSense reports what each position earns.
+ *
+ * NEXT_PUBLIC_ADSENSE_PREVIEW=true (local builds only) draws a labelled box in
+ * each slot instead of requesting an ad, to review the layout on localhost,
+ * where AdSense serves nothing.
  */
-type Placement = "tool" | "article" | "exam";
+export type AdPlacement =
+  | "tool-top"
+  | "tool-result"
+  | "tool-content"
+  | "article-top"
+  | "article-mid"
+  | "article-end"
+  | "exam-top"
+  | "exam-mid"
+  | "hub"
+  | "hub-side";
 
-// Read each id with a literal process.env access so Next inlines it at build.
-const SLOT_IDS: Record<Placement, string | undefined> = {
-  tool: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL,
-  article: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE,
-  exam: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM,
+/**
+ * banner: a fixed 320×100 (phones) / 728×90 (wider) unit, used above a tool so
+ * the tool stays on the first screen and the reserved space never jumps.
+ * responsive: Google picks the size for the width available.
+ * in-article: Google's native in-article format, between sections of a post
+ * (owner, 2 Dec 2026); fluid height, full column width.
+ * multiplex: the grid of recommended ads at the end of an article.
+ * sidebar: a fixed 300×600 unit in a page's own desktop sidebar, where the
+ * content is too wide for Google's side rails (the blog list).
+ */
+type AdShape = "banner" | "responsive" | "in-article" | "multiplex" | "sidebar";
+
+interface SlotConfig {
+  /** Read with a literal process.env access so Next inlines it at build. */
+  id: string | undefined;
+  shape: AdShape;
+  /** Name of the ad unit in AdSense, shown only in the local preview. */
+  unitName: string;
+}
+
+export const SLOTS: Record<AdPlacement, SlotConfig> = {
+  "tool-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL_TOP, shape: "banner", unitName: "Tool-Top" },
+  "tool-result": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL_RESULT, shape: "responsive", unitName: "Tool-Result" },
+  "tool-content": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL_CONTENT, shape: "responsive", unitName: "Tool-Content" },
+  "article-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_TOP, shape: "in-article", unitName: "Article-Top (In-article)" },
+  "article-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_MID, shape: "in-article", unitName: "Article-Mid (In-article)" },
+  "article-end": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_END, shape: "multiplex", unitName: "Article-End (Multiplex)" },
+  "exam-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_TOP, shape: "banner", unitName: "Exam-Top" },
+  "exam-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_MID, shape: "responsive", unitName: "Exam-Mid" },
+  hub: { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB, shape: "responsive", unitName: "Hub-Feed" },
+  "hub-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB_SIDE, shape: "sidebar", unitName: "Blog-Sidebar" },
 };
+
+/** Exact sizes for the banner shape (AdSense "exact size per screen width"). */
+const BANNER_SIZE = "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px]";
+
+/** Exact size for the sidebar shape. */
+const SIDEBAR_SIZE = "inline-block h-[600px] w-[300px]";
+
+/** Space held for a responsive unit, so the text below doesn't jump when it fills. */
+const RESPONSIVE_MIN_HEIGHT = "min-h-[250px] md:min-h-[90px]";
 
 declare global {
   interface Window {
@@ -31,10 +81,27 @@ declare global {
   }
 }
 
-export function AdSlot({ placement }: { placement: Placement }) {
+export function shapeAttributes(shape: AdShape): Record<string, string> {
+  switch (shape) {
+    case "banner":
+    case "sidebar":
+      // Size comes from BANNER_SIZE / SIDEBAR_SIZE; Google fills exactly that box.
+      return {};
+    case "in-article":
+      return { "data-ad-layout": "in-article", "data-ad-format": "fluid" };
+    case "multiplex":
+      return { "data-ad-format": "autorelaxed" };
+    case "responsive":
+      return { "data-ad-format": "auto", "data-full-width-responsive": "true" };
+  }
+}
+
+export function AdSlot({ placement, className = "" }: { placement: AdPlacement; className?: string }) {
   const pathname = usePathname() || "/";
-  const slotId = SLOT_IDS[placement];
-  const show = adsEnabled() && !!slotId && !isAdSenseExcludedPath(pathname);
+  const { id, shape, unitName } = SLOTS[placement];
+  const excluded = isAdSenseExcludedPath(pathname);
+  const preview = adsPreview() && !excluded;
+  const show = !preview && adsEnabled() && !!id && !excluded;
   const insRef = React.useRef<HTMLModElement>(null);
 
   React.useEffect(() => {
@@ -45,7 +112,7 @@ export function AdSlot({ placement }: { placement: Placement }) {
         (window.adsbygoogle = window.adsbygoogle || []).push({});
       } catch (err) {
         // An ad that fails to fill is not an error for the visitor; log it.
-        console.warn("[ads] could not request an ad", err);
+        console.warn(`[ads] could not request the ${placement} ad`, err);
       }
     };
     // AdSense refuses a unit with no width ("No slot size for
@@ -63,24 +130,46 @@ export function AdSlot({ placement }: { placement: Placement }) {
     });
     observer.observe(ins);
     return () => observer.disconnect();
-  }, [show, pathname]);
+  }, [show, pathname, placement]);
 
-  if (!show) return null;
+  if (!show && !preview) return null;
+
+  const box =
+    shape === "banner"
+      ? BANNER_SIZE
+      : shape === "sidebar"
+        ? SIDEBAR_SIZE
+        : `block w-full ${RESPONSIVE_MIN_HEIGHT}`;
+  const fixedSize = shape === "banner" || shape === "sidebar";
+
   return (
-    // Collapses (label included) when Google has no ad to show.
-    <aside aria-label="Advertisement" className="my-8 has-[ins[data-ad-status=unfilled]]:hidden">
-      <p className="mb-1 text-xs uppercase tracking-wider text-muted-foreground">Advertisement</p>
-      <ins
-        ref={insRef}
-        key={pathname}
-        className="adsbygoogle block"
-        style={{ display: "block" }}
-        data-ad-client={ADSENSE_CLIENT}
-        data-ad-slot={slotId}
-        data-ad-format="auto"
-        data-full-width-responsive="true"
-        {...(process.env.NEXT_PUBLIC_ADSENSE_TEST === "true" ? { "data-adtest": "on" } : {})}
-      />
+    // Collapses (label included) when Google has no ad to show. The label is a
+    // span, not a p, so article prose styles (margins, size) don't apply to it.
+    <aside
+      aria-label="Advertisement"
+      data-ad-placement={placement}
+      className={`my-8 text-center has-[ins[data-ad-status=unfilled]]:hidden ${className}`}
+    >
+      <span className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground">
+        Advertisement
+      </span>
+      {preview ? (
+        <span
+          className={`${box} items-center justify-center rounded-md border-2 border-dashed border-amber-400 bg-amber-50 p-2 text-xs font-medium text-amber-900 ${fixedSize ? "!inline-flex" : "!flex"}`}
+        >
+          Ad preview · {unitName}
+        </span>
+      ) : (
+        <ins
+          ref={insRef}
+          key={pathname}
+          className={`adsbygoogle ${box}`}
+          data-ad-client={ADSENSE_CLIENT}
+          data-ad-slot={id}
+          {...shapeAttributes(shape)}
+          {...(process.env.NEXT_PUBLIC_ADSENSE_TEST === "true" ? { "data-adtest": "on" } : {})}
+        />
+      )}
     </aside>
   );
 }

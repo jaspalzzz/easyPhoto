@@ -10,6 +10,7 @@ import { pageMetadata } from "@/lib/seo";
 import { ToolSearch } from "@/components/site/ToolSearch";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { PORTAL_PRESETS, type PortalSpec } from "@/lib/portalPresets";
+import { AdSlot } from "@/components/site/AdSlot";
 
 /*
  * Exam shortcuts. The line under each name is built from the exam's own
@@ -105,6 +106,8 @@ export default function ToolsHubPage() {
           </Link>
         ))}
       </div>
+
+      <AdSlot placement="hub" className="mb-0 mt-10" />
 
       {/* Most popular — a tight quick-access set. The full catalogue lives in
           the categorised sections below, so this stays curated (not a dupe). */}

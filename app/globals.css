@@ -631,3 +631,10 @@ input[type="range"] {
 @view-transition {
   navigation: auto;
 }
+
+/* A displayed AdSense anchor bar sits where the mobile sticky CTA bar would
+   (components/site/StickyCtaBar.tsx); hide the CTA rather than stack the two
+   over the page. The pages that carry the CTA also link the tool inline. */
+body:has([data-anchor-status="displayed"]) [data-sticky-cta] {
+  display: none;
+}

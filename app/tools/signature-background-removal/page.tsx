@@ -4,6 +4,7 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { getTool } from "@/lib/toolsCatalog";
 import { SIGNATURE_BG_REMOVAL_FAQ } from "@/lib/faqs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("signature-background-removal")!;
 
@@ -19,11 +20,13 @@ export const metadata = pageMetadata({
 
 export default function Page() {
   return (
-    <ToolPage title="Remove Background from Signature" slug={tool.slug} blurb={tool.blurb} faqItems={SIGNATURE_BG_REMOVAL_FAQ}>
+    <ToolPage
+      inlineResultAd title="Remove Background from Signature" slug={tool.slug} blurb={tool.blurb} faqItems={SIGNATURE_BG_REMOVAL_FAQ}>
       <SignatureWorkflowTool
         defaultTab="clean"
         autoCropDefault={false}
       />
+      <AdSlot placement="tool-result" />
 
       <section className="mt-10 space-y-2 border-t border-hairline pt-8">
         <h2 className="text-lg font-semibold text-ink">White background or transparent?</h2>

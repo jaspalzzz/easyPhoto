@@ -3,6 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 import { ToolPage } from "@/components/tools/ToolPage";
 import { PhotoSignatureMergeTool } from "@/components/tools/PhotoSignatureMergeTool";
 import { getTool } from "@/lib/toolsCatalog";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const tool = getTool("photo-signature-merge")!;
 
@@ -19,6 +20,7 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
+      inlineResultAd
       title="Merge Photo and Signature"
       slug={tool.slug}
       blurb={tool.blurb}
@@ -42,6 +44,7 @@ export default function Page() {
       ]}
     >
       <PhotoSignatureMergeTool />
+      <AdSlot placement="tool-result" />
       <p className="mt-6 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         Need your signature written on the photo itself, not beside it? Use{" "}
         <Link href="/tools/sign-image/" className="font-medium text-brand hover:underline">

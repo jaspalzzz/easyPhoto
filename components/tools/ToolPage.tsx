@@ -27,6 +27,7 @@ export function ToolPage({
   hero,
   heroLeftBelow,
   aside,
+  inlineResultAd = false,
 }: {
   title: string;
   blurb: string;
@@ -50,6 +51,12 @@ export function ToolPage({
   heroLeftBelow?: React.ReactNode;
   /** Optional sidebar rendered to the right of the tool body on desktop. */
   aside?: React.ReactNode;
+  /**
+   * The page places <AdSlot placement="tool-result" /> itself, right after the
+   * tool, because its own guide text follows the tool inside `children`.
+   * Otherwise the result ad goes after `children`.
+   */
+  inlineResultAd?: boolean;
 }) {
   const related = slug ? relatedTools(slug) : [];
   const entry = slug ? getTool(slug) : undefined;
@@ -147,6 +154,10 @@ export function ToolPage({
         <div className="mt-4">{headerInner}</div>
       )}
 
+      {/* Above the tool: in view while the visitor uploads and adjusts. A
+          fixed-size banner, so the tool stays on the first screen. */}
+      <AdSlot placement="tool-top" className="mb-0 mt-6" />
+
       {aside ? (
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
           <div className="min-w-0">
@@ -163,9 +174,11 @@ export function ToolPage({
       )}
 
       {/* Below the tool and its result, never inside it (components/site/AdSlot). */}
-      <AdSlot placement="tool" />
+      {!inlineResultAd && <AdSlot placement="tool-result" />}
 
       <ToolDepth slug={slug} />
+
+      <AdSlot placement="tool-content" />
 
       {/* The privacy promise is made once, in the header. A footnote is only
           for a page-specific note (e.g. a first-run download). */}

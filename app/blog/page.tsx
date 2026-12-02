@@ -5,6 +5,7 @@ import { BLOG_POSTS, clusterOf } from "@/lib/blog";
 import { BlogExplorer } from "@/components/blog/BlogExplorer";
 import { passportPath } from "@/lib/makerPages";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 export const metadata = pageMetadata({
   title: "Blog — Passport, Visa & Photo Guides",
@@ -73,6 +74,8 @@ export default function BlogIndex() {
         featured={featuredData}
         popularSearches={POPULAR_SEARCHES}
       />
+
+      <AdSlot placement="hub" />
     </div>
   );
 }
