@@ -12,7 +12,7 @@ let pathname = "/blog/some-post/";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 import { ArticleWithAds } from "@/components/blog/ArticleWithAds";
-import { AdSlot, SLOTS } from "@/components/site/AdSlot";
+import { AdSlot, SLOTS, shapeAttributes } from "@/components/site/AdSlot";
 import { articleAdAnchors } from "@/lib/articleAds";
 
 function post(sections: number) {
@@ -135,5 +135,17 @@ describe("tool result ad", () => {
       const flagged = /<ToolPage\s+inlineResultAd\b/.test(source);
       expect({ slug, inline }).toEqual({ slug, inline: flagged ? 1 : 0 });
     }
+  });
+});
+
+describe("ad formats", () => {
+  it("uses Google's in-article format between the sections of a post", () => {
+    expect(SLOTS["article-top"].shape).toBe("in-article");
+    expect(SLOTS["article-mid"].shape).toBe("in-article");
+    expect(shapeAttributes("in-article")).toEqual({ "data-ad-layout": "in-article", "data-ad-format": "fluid" });
+  });
+
+  it("ends a post with the Multiplex grid", () => {
+    expect(shapeAttributes(SLOTS["article-end"].shape)).toEqual({ "data-ad-format": "autorelaxed" });
   });
 });

@@ -37,11 +37,13 @@ export type AdPlacement =
  * banner: a fixed 320×100 (phones) / 728×90 (wider) unit, used above a tool so
  * the tool stays on the first screen and the reserved space never jumps.
  * responsive: Google picks the size for the width available.
+ * in-article: Google's native in-article format, between sections of a post
+ * (owner, 2 Dec 2026); fluid height, full column width.
  * multiplex: the grid of recommended ads at the end of an article.
  * sidebar: a fixed 300×600 unit in a page's own desktop sidebar, where the
  * content is too wide for Google's side rails (the blog list).
  */
-type AdShape = "banner" | "responsive" | "multiplex" | "sidebar";
+type AdShape = "banner" | "responsive" | "in-article" | "multiplex" | "sidebar";
 
 interface SlotConfig {
   /** Read with a literal process.env access so Next inlines it at build. */
@@ -55,8 +57,8 @@ export const SLOTS: Record<AdPlacement, SlotConfig> = {
   "tool-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL_TOP, shape: "banner", unitName: "Tool-Top" },
   "tool-result": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL_RESULT, shape: "responsive", unitName: "Tool-Result" },
   "tool-content": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOL_CONTENT, shape: "responsive", unitName: "Tool-Content" },
-  "article-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_TOP, shape: "responsive", unitName: "Article-Top" },
-  "article-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_MID, shape: "responsive", unitName: "Article-Mid" },
+  "article-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_TOP, shape: "in-article", unitName: "Article-Top (In-article)" },
+  "article-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_MID, shape: "in-article", unitName: "Article-Mid (In-article)" },
   "article-end": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_END, shape: "multiplex", unitName: "Article-End (Multiplex)" },
   "exam-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_TOP, shape: "banner", unitName: "Exam-Top" },
   "exam-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_MID, shape: "responsive", unitName: "Exam-Mid" },
@@ -79,12 +81,14 @@ declare global {
   }
 }
 
-function shapeAttributes(shape: AdShape): Record<string, string> {
+export function shapeAttributes(shape: AdShape): Record<string, string> {
   switch (shape) {
     case "banner":
     case "sidebar":
       // Size comes from BANNER_SIZE / SIDEBAR_SIZE; Google fills exactly that box.
       return {};
+    case "in-article":
+      return { "data-ad-layout": "in-article", "data-ad-format": "fluid" };
     case "multiplex":
       return { "data-ad-format": "autorelaxed" };
     case "responsive":
