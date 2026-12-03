@@ -36,7 +36,10 @@ export type AdPlacement =
   | "passport-mid"
   | "passport-lower"
   | "passport-side"
-  | "passport-hero";
+  | "passport-hero"
+  | "page-side"
+  | "article-side"
+  | "tools-hub-mid";
 
 /**
  * banner: a fixed 320×100 (phones) / 728×90 (wider) unit, used above a tool so
@@ -47,8 +50,9 @@ export type AdPlacement =
  * multiplex: the grid of recommended ads at the end of an article.
  * sidebar: a fixed 300×600 unit in a page's own desktop sidebar, where the
  * content is too wide for Google's side rails (the blog list).
- * skyscraper: a fixed 160×600 unit in the side margins of a wide screen (the
- * passport page, owner 3 Dec 2026).
+ * skyscraper: a fixed 160×600 unit in the side margins of a wide screen
+ * (SideAdFrame: passport page, tools, exam pages, lists and blog posts; owner
+ * 3 Dec 2026).
  * rectangle: a fixed 300×250 unit filling a gap in a desktop layout (under the
  * passport page's maker card, owner 3 Dec 2026).
  */
@@ -77,6 +81,9 @@ export const SLOTS: Record<AdPlacement, SlotConfig> = {
   "passport-lower": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_LOWER, shape: "responsive", unitName: "Passport-Lower" },
   "passport-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_SIDE, shape: "skyscraper", unitName: "Passport-Side (160×600)" },
   "passport-hero": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_HERO, shape: "rectangle", unitName: "Passport-Hero (300×250)" },
+  "page-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PAGE_SIDE, shape: "skyscraper", unitName: "Page-Side (160×600)" },
+  "article-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_SIDE, shape: "skyscraper", unitName: "Article-Side (160×600)" },
+  "tools-hub-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOLS_HUB_MID, shape: "responsive", unitName: "Tools-Hub-Mid" },
 };
 
 /** Exact sizes for the banner shape (AdSense "exact size per screen width"). */
@@ -120,12 +127,22 @@ export function shapeAttributes(shape: AdShape): Record<string, string> {
   }
 }
 
+/**
+ * Whether a placement draws anything on this path: a real unit (ads on and its
+ * id set) or, in a local preview build, a labelled box. Never on an excluded
+ * page. Layouts that reserve room for a unit (SideAdFrame) ask this first.
+ */
+export function slotState(placement: AdPlacement, pathname: string): { show: boolean; preview: boolean } {
+  const excluded = isAdSenseExcludedPath(pathname);
+  const preview = adsPreview() && !excluded;
+  const show = !preview && adsEnabled() && !!SLOTS[placement].id && !excluded;
+  return { show, preview };
+}
+
 export function AdSlot({ placement, className = "" }: { placement: AdPlacement; className?: string }) {
   const pathname = usePathname() || "/";
   const { id, shape, unitName } = SLOTS[placement];
-  const excluded = isAdSenseExcludedPath(pathname);
-  const preview = adsPreview() && !excluded;
-  const show = !preview && adsEnabled() && !!id && !excluded;
+  const { show, preview } = slotState(placement, pathname);
   const insRef = React.useRef<HTMLModElement>(null);
   // True when Google has no ad for this slot or never answered (request
   // blocked), so the empty box and its label leave the page. The slot keeps

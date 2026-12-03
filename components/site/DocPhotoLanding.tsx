@@ -19,6 +19,7 @@ import {
 } from "@/lib/schema";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { AdSlot } from "@/components/site/AdSlot";
+import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 const HERO_TRUST = [
   { Icon: ShieldCheck, text: "Country-specific requirements with linked sources" },
@@ -74,9 +75,9 @@ export function DocPhotoLanding({
   ];
 
   // With ads, the column narrows so two 160 px side units fit beside it from
-  // 1440 px; auto margins are dropped there so the units sit next to the text.
+  // 1440 px (SideAdFrame).
   const page = (
-    <div className={`container py-10 ${withAds ? "max-w-5xl min-[1440px]:mx-0" : "max-w-6xl"}`}>
+    <div className={`container py-10 ${withAds ? "max-w-5xl" : "max-w-6xl"}`}>
       {/* Preload the above-fold hero image so it is the LCP candidate, not a
           late-discovered asset. Place it before the JsonLd to maximise parse order. */}
       <link
@@ -253,21 +254,8 @@ export function DocPhotoLanding({
 
   if (!withAds) return page;
   return (
-    <div className="min-[1440px]:flex min-[1440px]:justify-center min-[1440px]:gap-6">
-      <SideAd />
+    <SideAdFrame width="5xl" placement="passport-side">
       {page}
-      <SideAd />
-    </div>
-  );
-}
-
-/** A 160×600 unit that stays in view in a side margin; shown from 1440 px. */
-function SideAd() {
-  return (
-    <div className="hidden w-[160px] shrink-0 min-[1440px]:block">
-      <div className="sticky top-24 pt-10">
-        <AdSlot placement="passport-side" className="!my-0" />
-      </div>
-    </div>
+    </SideAdFrame>
   );
 }

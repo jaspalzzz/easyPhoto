@@ -10,6 +10,7 @@ import { TrackedLink } from "@/components/site/TrackedLink";
 import { ToolDepth } from "@/components/tools/ToolDepth";
 import { SupportCard } from "@/components/site/SupportCard";
 import { AdSlot } from "@/components/site/AdSlot";
+import { SideAdFrame } from "@/components/site/SideAdFrame";
 import { AUTHOR } from "@/lib/author";
 
 /** Shared chrome for a tool page: breadcrumb, heading, body, related links. */
@@ -126,97 +127,102 @@ export function ToolPage({
 
   const maxW = aside ? "max-w-6xl" : wide ? "max-w-5xl" : "max-w-3xl";
 
-  return (
-    <div className={`container py-10 ${maxW}`}>
-      {urlPath && (
-        <JsonLd
-          schema={[
-            breadcrumbSchema(crumbs),
-            softwareApplicationSchema({
-              name: title,
-              description: blurb,
-              url: urlPath,
-              category: "MultimediaApplication",
-              dateModified,
-            }),
-            ...(faqItems && faqItems.length > 0 ? [faqSchema(faqItems)] : []),
-          ]}
-        />
-      )}
-      <Breadcrumbs crumbs={crumbs} />
+  const page = (
+      <div className={`container py-10 ${maxW}`}>
+        {urlPath && (
+          <JsonLd
+            schema={[
+              breadcrumbSchema(crumbs),
+              softwareApplicationSchema({
+                name: title,
+                description: blurb,
+                url: urlPath,
+                category: "MultimediaApplication",
+                dateModified,
+              }),
+              ...(faqItems && faqItems.length > 0 ? [faqSchema(faqItems)] : []),
+            ]}
+          />
+        )}
+        <Breadcrumbs crumbs={crumbs} />
 
-      {hero ? (
-        <div className="mt-4 grid items-center gap-8 lg:grid-cols-2">
-          {headerInner}
-          <div className="min-w-0">{hero}</div>
-        </div>
-      ) : (
-        <div className="mt-4">{headerInner}</div>
-      )}
+        {hero ? (
+          <div className="mt-4 grid items-center gap-8 lg:grid-cols-2">
+            {headerInner}
+            <div className="min-w-0">{hero}</div>
+          </div>
+        ) : (
+          <div className="mt-4">{headerInner}</div>
+        )}
 
-      {/* Above the tool: in view while the visitor uploads and adjusts. A
-          fixed-size banner, so the tool stays on the first screen. */}
-      <AdSlot placement="tool-top" className="mb-0 mt-6" />
+        {/* Above the tool: in view while the visitor uploads and adjusts. A
+            fixed-size banner, so the tool stays on the first screen. */}
+        <AdSlot placement="tool-top" className="mb-0 mt-6" />
 
-      {aside ? (
-        <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
-          <div className="min-w-0">
+        {aside ? (
+          <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
+            <div className="min-w-0">
+              {children}
+              <SupportCard tool={supportTool} />
+            </div>
+            <aside>{aside}</aside>
+          </div>
+        ) : (
+          <div className="mt-6">
             {children}
             <SupportCard tool={supportTool} />
           </div>
-          <aside>{aside}</aside>
-        </div>
-      ) : (
-        <div className="mt-6">
-          {children}
-          <SupportCard tool={supportTool} />
-        </div>
-      )}
+        )}
 
-      {/* Below the tool and its result, never inside it (components/site/AdSlot). */}
-      {!inlineResultAd && <AdSlot placement="tool-result" />}
+        {/* Below the tool and its result, never inside it (components/site/AdSlot). */}
+        {!inlineResultAd && <AdSlot placement="tool-result" />}
 
-      <ToolDepth slug={slug} />
+        <ToolDepth slug={slug} />
 
-      <AdSlot placement="tool-content" />
+        <AdSlot placement="tool-content" />
 
-      {/* The privacy promise is made once, in the header. A footnote is only
-          for a page-specific note (e.g. a first-run download). */}
-      {footnote && (
-        <p className="mt-4 text-xs text-muted-foreground">{footnote}</p>
-      )}
+        {/* The privacy promise is made once, in the header. A footnote is only
+            for a page-specific note (e.g. a first-run download). */}
+        {footnote && (
+          <p className="mt-4 text-xs text-muted-foreground">{footnote}</p>
+        )}
 
-      {related.length > 0 && (
-        <section className="mt-12">
-          <h2 className="eyebrow mb-4">Related tools</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {related.map((t) => (
-              <TrackedLink
-                key={t.slug}
-                href={`/tools/${t.slug}/`}
-                event={{ name: "related_tool_click", from: slug!, to: t.slug }}
-                className="ep-card support group flex items-center gap-3 p-4"
-              >
-                <ToolIconTile name={t.icon} category={toolColorCategory(t.slug)} size="sm" />
-                <span className="text-sm font-semibold leading-tight text-ink">
-                  {t.title}
-                </span>
-                <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-ink-faint opacity-0 transition-opacity group-hover:text-brand group-hover:opacity-100" strokeWidth={1.75} />
-              </TrackedLink>
-            ))}
-          </div>
-        </section>
-      )}
+        {related.length > 0 && (
+          <section className="mt-12">
+            <h2 className="eyebrow mb-4">Related tools</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {related.map((t) => (
+                <TrackedLink
+                  key={t.slug}
+                  href={`/tools/${t.slug}/`}
+                  event={{ name: "related_tool_click", from: slug!, to: t.slug }}
+                  className="ep-card support group flex items-center gap-3 p-4"
+                >
+                  <ToolIconTile name={t.icon} category={toolColorCategory(t.slug)} size="sm" />
+                  <span className="text-sm font-semibold leading-tight text-ink">
+                    {t.title}
+                  </span>
+                  <ArrowRight className="ml-auto h-3.5 w-3.5 shrink-0 text-ink-faint opacity-0 transition-opacity group-hover:text-brand group-hover:opacity-100" strokeWidth={1.75} />
+                </TrackedLink>
+              ))}
+            </div>
+          </section>
+        )}
 
-      {faqItems && faqItems.length > 0 && (
-        <section className="mt-12">
-          <Faq items={faqItems} noSchema />
-        </section>
-      )}
+        {faqItems && faqItems.length > 0 && (
+          <section className="mt-12">
+            <Faq items={faqItems} noSchema />
+          </section>
+        )}
 
-      {/* No site-wide "more tools" card block here: the same six cards on every
-          tool page were the most repeated text on the site (1 Nov 2026 review).
-          Related tools above and the header menu cover onward navigation. */}
-    </div>
+        {/* No site-wide "more tools" card block here: the same six cards on every
+            tool page were the most repeated text on the site (1 Nov 2026 review).
+            Related tools above and the header menu cover onward navigation. */}
+      </div>
   );
+
+  // Side units beside the column on wide screens (components/site/SideAdFrame).
+  // A page with an aside is already wide (max-w-6xl) and has no room for them.
+  if (aside) return page;
+  return <SideAdFrame width={wide ? "5xl" : "3xl"}>{page}</SideAdFrame>;
 }
