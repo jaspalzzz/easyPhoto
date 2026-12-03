@@ -30,6 +30,7 @@ import { examGuideLinks } from "@/lib/examGuides";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { SupportCard } from "@/components/site/SupportCard";
 import { AdSlot } from "@/components/site/AdSlot";
+import { SideAdFrame } from "@/components/site/SideAdFrame";
 import { examPageLastModified } from "@/lib/examPageDates";
 import { EXAM_GUIDES } from "@/components/site/exam";
 
@@ -218,413 +219,415 @@ export default async function Page({
   ];
 
   return (
-    <div className="container max-w-4xl space-y-8 py-10">
-      <JsonLd
-        schema={[
-          breadcrumbSchema(crumbs),
-          webPageSchema({
-            name: EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? `${spec.name} Photo${sig ? " & Signature" : ""} Size`,
-            description: spec.description,
-            url: path,
-            dateModified: examPageLastModified(exam),
-            author: { name: AUTHOR.name, url: absoluteUrl(AUTHOR.url) },
-          }),
-          // The resizer below is a real embedded tool, not just a spec table —
-          // give it its own SoftwareApplication node so AI Overviews and Google
-          // have a structured signal a tool exists on this page, not only prose.
-          softwareApplicationSchema({
-            name: `${spec.name.split(" (")[0]} Photo${sig ? " & Signature" : ""} Resizer`,
-            description: `Free browser-based resizer for the ${spec.name.split(" (")[0]} photo${sig ? " and signature" : ""}.`,
-            url: path,
-            dateModified: examPageLastModified(exam),
-          }),
-          faqItems.length > 0 ? faqSchema(faqItems) : null,
-        ]}
-      />
-
-      <Breadcrumbs crumbs={crumbs} />
-
-      <header className="space-y-3 border-b border-hairline pb-7">
-        <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
-          {EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? (
-            <>
-              {spec.name} Photo{sig ? <> &amp; Signature</> : null} Size
-            </>
-          )}
-        </h1>
-        {!guide && (
-          <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-            {spec.description}
-          </p>
-        )}
-        {/* Reviewer byline — named-person E-E-A-T signal ("Who"), matching the
-            blog post treatment. Compact (no full author card) since this
-            template covers 50+ pages. */}
-        <div className="flex items-center gap-2">
-          <AuthorAvatar src={AUTHOR.photo} name={AUTHOR.name} className="h-6 w-6" />
-          <p className="text-xs text-ink-soft">
-            Reviewed by{" "}
-            <Link
-              href={AUTHOR.url}
-              className="font-medium text-ink hover:text-brand hover:underline"
-            >
-              {AUTHOR.name}
-            </Link>
-            , {AUTHOR.byline}
-          </p>
-        </div>
-        {/* Provenance / trust signal */}
-        <SpecificationProvenance
-          verified={prov.verified}
-          verifiedOn={prov.verifiedOn}
-          sourceUrl={prov.url}
-          sourceLabel={prov.sourceLabel}
+    <SideAdFrame width="4xl">
+      <div className="container max-w-4xl space-y-8 py-10">
+        <JsonLd
+          schema={[
+            breadcrumbSchema(crumbs),
+            webPageSchema({
+              name: EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? `${spec.name} Photo${sig ? " & Signature" : ""} Size`,
+              description: spec.description,
+              url: path,
+              dateModified: examPageLastModified(exam),
+              author: { name: AUTHOR.name, url: absoluteUrl(AUTHOR.url) },
+            }),
+            // The resizer below is a real embedded tool, not just a spec table —
+            // give it its own SoftwareApplication node so AI Overviews and Google
+            // have a structured signal a tool exists on this page, not only prose.
+            softwareApplicationSchema({
+              name: `${spec.name.split(" (")[0]} Photo${sig ? " & Signature" : ""} Resizer`,
+              description: `Free browser-based resizer for the ${spec.name.split(" (")[0]} photo${sig ? " and signature" : ""}.`,
+              url: path,
+              dateModified: examPageLastModified(exam),
+            }),
+            faqItems.length > 0 ? faqSchema(faqItems) : null,
+          ]}
         />
-      </header>
 
-      {/* Fixed-size banner, so the resizer stays on the first screen. */}
-      <AdSlot placement="exam-top" className="!my-0" />
+        <Breadcrumbs crumbs={crumbs} />
 
-      {guide && <guide.Body />}
-
-      {!guide && (
-        // Phones show the resizer first: every top-3 result for "<exam> photo /
-        // signature size" puts the tool on the first screen (SERP research,
-        // 13 Oct 2026), and the intro above already states the figures. Only
-        // the visual order changes (CSS order below md); the HTML order — what
-        // Google reads — stays the same.
-        <div className="flex flex-col gap-8">
-          {/* Above-the-fold jump link to the embedded resizer further down this
-              same page. On mobile the tool section can sit several screens below
-              the spec table; this gives a visitor who already knows the numbers
-              a one-tap path to the tool without hunting for it. Pure in-page
-              anchor — no new route, no change to the H1 or section order. */}
-          <a
-            href="#resizer"
-            className={buttonVariants({ variant: "cta", className: "min-h-11 w-full max-md:hidden sm:w-auto" })}
-          >
-            {spec.noPhotoUpload
-              ? <>Prepare your {spec.name.split(" (")[0]} signature now</>
-              : <>Resize your {spec.name.split(" (")[0]} photo{sig ? " & signature" : ""} now</>}{" "}
-            <ArrowDown className="h-4 w-4" />
-          </a>
-
-          {/* The spec table — the authoritative, citable data */}
-          <section className="grid gap-8 md:grid-cols-2">
-            <div className="space-y-3">
-              <h2 className="eyebrow">Photo requirement</h2>
-              {spec.noPhotoUpload ? (
-                // The form captures the photo live; any photo figure in the
-                // record is ours, not the authority's, so none is shown here.
-                <dl>
-                  <Row label="Photo" value="Captured live in the form" />
-                </dl>
-              ) : (
-              <dl>
-                <Row
-                  label="File size"
-                  value={prov.verified ? photoKb(spec) : `${photoKb(spec)} (easyPhoto default, not an official limit)`}
-                />
-                {photoSizeLabel(spec, false) && <Row label="Dimensions" value={photoSizeLabel(spec, false)} />}
-                {spec.photoAspectRatio && (
-                  <Row label="Aspect" value={aspectLabel(spec.photoAspectRatio)} />
-                )}
-                {spec.photoFormat && <Row label="Format" value={spec.photoFormat} />}
-                {spec.photoBackground && (
-                  <Row label="Background" value={spec.photoBackground} />
-                )}
-              </dl>
-              )}
-            </div>
-            {!spec.noSignatureUpload && (
-            <div className="space-y-3">
-              <h2 className="eyebrow">Signature requirement</h2>
-              {sig ? (
-                <dl>
-                  <Row label="File size" value={prov.verified ? sig : `${sig} (easyPhoto default, not an official limit)`} />
-                  {sigSizeLabel(spec, false) && <Row label="Dimensions" value={sigSizeLabel(spec, false)} />}
-                  {spec.sigFormat && <Row label="Format" value={spec.sigFormat} />}
-                  {spec.signatureInk && <Row label="Ink" value={spec.signatureInk} />}
-                </dl>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No separate signature upload is specified for this form. Check the official notification.
-                </p>
-              )}
-            </div>
+        <header className="space-y-3 border-b border-hairline pb-7">
+          <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
+            {EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? (
+              <>
+                {spec.name} Photo{sig ? <> &amp; Signature</> : null} Size
+              </>
             )}
-          </section>
-
-          {/* Transactional tool — embedded, not linked out. AI Overviews answer
-              "what size"; hosting the resizer on this indexed URL lets the page win
-              "do it" queries ("<exam> photo resizer") too. Previously this section
-              linked to /tools/form-resizer/{exam}/, which is noindexed — so the
-              transactional ranking had no indexable page to migrate to. The H1
-              stays "Photo … Size" (protects the informational rankings); this H2
-              carries the "resize" intent. */}
-          <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 max-md:order-first sm:p-6">
-            <div>
-              <h2 className="text-base font-semibold tracking-tight">
-                {spec.noPhotoUpload ? (
-                  <>Prepare your {spec.name.split(" (")[0]} signature</>
-                ) : (
-                  <>Resize your {spec.name.split(" (")[0]} photo{sig ? <> &amp; signature</> : null}</>
-                )}
-              </h2>
-            </div>
-
-            {/* Compact: the requirement is stated above and how the tool works
-                is explained once, on /how-photo-checking-works/, instead of
-                being repeated on every exam page (AdSense "low value content":
-                the same boilerplate on 20 pages read as a templated site). */}
-            <PortalResizer portalId={exam} hideDescription compact />
-
-            {/* Read-next guides. This used to be hardcoded for voter-id alone,
-                which left 48 exam pages with no route to the longer explanation.
-                The map only offers a guide that genuinely covers the portal. */}
-            {guideLinks.length > 0 && (
-              <div className="support rounded-lg border p-4">
-                <h3 className="text-sm font-semibold text-ink">
-                  Before you upload
-                </h3>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                  Read the{" "}
-                  {guideLinks.map((guide, i) => (
-                    <Fragment key={guide.slug}>
-                      {i > 0 && (i === guideLinks.length - 1 ? " and " : ", ")}
-                      <Link
-                        href={`/blog/${guide.slug}/`}
-                        className="font-medium text-brand hover:underline"
-                      >
-                        {guide.label}
-                      </Link>
-                    </Fragment>
-                  ))}
-                  .
-                </p>
-              </div>
-            )}
-
-            {(spec.requiresNameDate || spec.requiresSlateNameDate) && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30">
-                <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
-                  {spec.requiresSlateNameDate
-                    ? "This photo needs a name-and-date slate"
-                    : "This form needs your name & date on the photo"}
-                </h3>
-                <p className="mt-1 text-sm leading-relaxed text-amber-800 dark:text-amber-300">
-                  {spec.requiresSlateNameDate ? (
-                    <>
-                      The current notice requires the candidate to be photographed holding
-                      a black slate with their name and the photography date written in
-                      white chalk. This must be present when the photo is taken, not added
-                      digitally afterward.
-                    </>
-                  ) : (
-                    <>
-                      {spec.name.split(" (")[0]} requires the candidate&apos;s name and the
-                      date of photography printed on the photo itself. After sizing it here,
-                      add the strip with the{" "}
-                      <Link
-                        href="/tools/photo-with-name-date/"
-                        className="font-medium underline underline-offset-2"
-                      >
-                        Photo with Name &amp; Date tool
-                      </Link>
-                      .
-                    </>
-                  )}
-                </p>
-              </div>
-            )}
-          </section>
-
-          {/* Appears only after a file from the resizer above is saved. */}
-          <div className="empty:hidden max-md:order-first">
-            <SupportCard tool={`exam-${exam}`} />
-          </div>
-        </div>
-      )}
-
-      {/* Below the resizer and its result, never inside it. */}
-      <AdSlot placement="exam-mid" className="!my-0" />
-
-      {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
-        <section className="space-y-3 border-t border-hairline pt-8">
-          <h2 className="text-lg font-semibold">
-            What the {spec.name.split(" (")[0].replace(/ Exams$/, "")} instructions also say
-          </h2>
-          <ul className="max-w-2xl space-y-3 text-sm leading-relaxed text-muted-foreground">
-            {spec.applicationNotes.map((note) => (
-              <li key={note.slice(0, 40)} className="flex gap-2.5">
-                <span aria-hidden className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand" />
-                <span>{note}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {!guide && spec.context && (
-        <section className="space-y-2">
-          <h2 className="eyebrow">{ID_DOCUMENTS.has(exam) ? "About this application" : "About this exam"}</h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            {spec.context}
-          </p>
-        </section>
-      )}
-
-      {exam === "ugc-net" && (
-        <section className="space-y-5 border-t border-hairline pt-8">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">UGC-NET uses file limits, not a fixed pixel canvas</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              The UGC-NET bulletin records the photograph at {photoKb(spec)} and
-              the signature at {sig}, both in {spec.photoFormat}. It does not
-              publish fixed photo or signature pixels, so preserve a clear source
-              image and compress it into the listed bands instead of forcing it
-              into a borrowed 200×230 template.
+          </h1>
+          {!guide && (
+            <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+              {spec.description}
+            </p>
+          )}
+          {/* Reviewer byline — named-person E-E-A-T signal ("Who"), matching the
+              blog post treatment. Compact (no full author card) since this
+              template covers 50+ pages. */}
+          <div className="flex items-center gap-2">
+            <AuthorAvatar src={AUTHOR.photo} name={AUTHOR.name} className="h-6 w-6" />
+            <p className="text-xs text-ink-soft">
+              Reviewed by{" "}
+              <Link
+                href={AUTHOR.url}
+                className="font-medium text-ink hover:text-brand hover:underline"
+              >
+                {AUTHOR.name}
+              </Link>
+              , {AUTHOR.byline}
             </p>
           </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">Keep this application separate from CSIR-NET</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              UGC-NET is the NTA eligibility examination for Assistant Professor
-              and Junior Research Fellowship recorded by this preset. Although its
-              file bands match the joint CSIR-UGC NET record, use the UGC-NET
-              bulletin and application session named on this page. Matching KB
-              values do not make the two registrations interchangeable.
-            </p>
-          </div>
-        </section>
-      )}
+          {/* Provenance / trust signal */}
+          <SpecificationProvenance
+            verified={prov.verified}
+            verifiedOn={prov.verifiedOn}
+            sourceUrl={prov.url}
+            sourceLabel={prov.sourceLabel}
+          />
+        </header>
 
-      {exam === "nda" && (
-        <section className="space-y-5 border-t border-hairline pt-8">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">NDA uses the common UPSC upload workflow</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              The National Defence Academy application does not publish a separate
-              NDA-only image band. UPSC&apos;s portal instructions apply to this
-              examination: photograph {photoKb(spec)}, signature {sig}, and
-              {" "}{spec.photoFormat} files. The photo has no published fixed
-              pixel dimensions or name-and-date strip.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">Prepare the NDA live-photo and triple-signature steps</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              During the NDA application, UPSC also captures a live photograph to
-              compare with the uploaded portrait. The signature file is one image
-              showing the same signature three times vertically on plain white
-              paper. Select NDA in your saved filenames so these assets are not
-              confused with a separate CDS application using the same UPSC bands.
-            </p>
-          </div>
-        </section>
-      )}
+        {/* Fixed-size banner, so the resizer stays on the first screen. */}
+        <AdSlot placement="exam-top" className="!my-0" />
 
-      {exam === "cds" && (
-        <section className="space-y-5 border-t border-hairline pt-8">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">CDS inherits UPSC&apos;s portal instructions</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              Combined Defence Services candidates prepare a {photoKb(spec)}
-              photograph and a {sig} signature file under the common UPSC
-              instructions. Both are {spec.photoFormat}; UPSC does not publish a
-              fixed photo pixel canvas, aspect ratio, DPI value, or digital
-              name/date strip for this workflow.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">Check the CDS preview as its own submission</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              The CDS form includes UPSC&apos;s live-photograph step and expects one
-              signature image containing three vertically arranged signatures on
-              white paper. Even if you also applied for NDA, reopen and review the
-              CDS upload preview and current examination notice; shared technical
-              limits do not mean one application record completes the other.
-            </p>
-          </div>
-        </section>
-      )}
+        {guide && <guide.Body />}
 
-      {exam === "bpsc" && (
-        <section className="space-y-5 border-t border-hairline pt-8">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">BPSC captures the portrait through the webcam</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              The Bihar PSC manual describes live webcam capture rather than a
-              prepared photograph upload. Before opening the form, arrange even
-              front lighting, a clear background and a stable camera. The photo
-              size in our tool is an easyPhoto default, not a BPSC upload
-              specification.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">Prepare two language-specific signature files</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              BPSC&apos;s upload step calls for Hindi and English signatures as
-              separate {spec.sigFormat} files under {spec.sigLimitKb} KB. Label
-              them before starting the application and inspect both previews; a
-              successful live portrait does not replace either signature upload.
-            </p>
-          </div>
-        </section>
-      )}
-
-      {exam === "rpsc" && (
-        <section className="space-y-5 border-t border-hairline pt-8">
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">RPSC OTR takes the photograph live during KYC</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              The Rajasthan recruitment workflow uses webcam capture in One-Time
-              Registration, so it does not ask for a pre-existing photo file. Use
-              the compatibility photo control only for general preparation and
-              follow the live KYC prompts shown in the current SSO session.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <h2 className="text-lg font-semibold">RPSC has more than one signature-related upload</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              The recorded OTR flow lists separate English and Hindi signatures in
-              {spec.sigFormat}, each {sig}, as well as a left thumb impression and
-              a handwritten specimen with their own form instructions. Do not merge
-              these items into one image, and confirm the current figures because
-              this preset remains marked for review.
-            </p>
-          </div>
-        </section>
-      )}
-
-      <section className="space-y-3">
-        <h2 className="eyebrow">{categoryLabel} &amp; more</h2>
-        <div className="flex flex-wrap gap-1.5">
-          {related.map((s) => (
-            <Link
-              key={s.id}
-              href={`/exam-requirements/${s.id}/`}
-              className="rounded-md border border-hairline px-3 py-1.5 text-[14px] font-medium text-muted-foreground transition-colors hover:border-ink/30 hover:bg-accent/50 hover:text-foreground"
+        {!guide && (
+          // Phones show the resizer first: every top-3 result for "<exam> photo /
+          // signature size" puts the tool on the first screen (SERP research,
+          // 13 Oct 2026), and the intro above already states the figures. Only
+          // the visual order changes (CSS order below md); the HTML order — what
+          // Google reads — stays the same.
+          <div className="flex flex-col gap-8">
+            {/* Above-the-fold jump link to the embedded resizer further down this
+                same page. On mobile the tool section can sit several screens below
+                the spec table; this gives a visitor who already knows the numbers
+                a one-tap path to the tool without hunting for it. Pure in-page
+                anchor — no new route, no change to the H1 or section order. */}
+            <a
+              href="#resizer"
+              className={buttonVariants({ variant: "cta", className: "min-h-11 w-full max-md:hidden sm:w-auto" })}
             >
-              {s.name.split(" (")[0]}
+              {spec.noPhotoUpload
+                ? <>Prepare your {spec.name.split(" (")[0]} signature now</>
+                : <>Resize your {spec.name.split(" (")[0]} photo{sig ? " & signature" : ""} now</>}{" "}
+              <ArrowDown className="h-4 w-4" />
+            </a>
+
+            {/* The spec table — the authoritative, citable data */}
+            <section className="grid gap-8 md:grid-cols-2">
+              <div className="space-y-3">
+                <h2 className="eyebrow">Photo requirement</h2>
+                {spec.noPhotoUpload ? (
+                  // The form captures the photo live; any photo figure in the
+                  // record is ours, not the authority's, so none is shown here.
+                  <dl>
+                    <Row label="Photo" value="Captured live in the form" />
+                  </dl>
+                ) : (
+                <dl>
+                  <Row
+                    label="File size"
+                    value={prov.verified ? photoKb(spec) : `${photoKb(spec)} (easyPhoto default, not an official limit)`}
+                  />
+                  {photoSizeLabel(spec, false) && <Row label="Dimensions" value={photoSizeLabel(spec, false)} />}
+                  {spec.photoAspectRatio && (
+                    <Row label="Aspect" value={aspectLabel(spec.photoAspectRatio)} />
+                  )}
+                  {spec.photoFormat && <Row label="Format" value={spec.photoFormat} />}
+                  {spec.photoBackground && (
+                    <Row label="Background" value={spec.photoBackground} />
+                  )}
+                </dl>
+                )}
+              </div>
+              {!spec.noSignatureUpload && (
+              <div className="space-y-3">
+                <h2 className="eyebrow">Signature requirement</h2>
+                {sig ? (
+                  <dl>
+                    <Row label="File size" value={prov.verified ? sig : `${sig} (easyPhoto default, not an official limit)`} />
+                    {sigSizeLabel(spec, false) && <Row label="Dimensions" value={sigSizeLabel(spec, false)} />}
+                    {spec.sigFormat && <Row label="Format" value={spec.sigFormat} />}
+                    {spec.signatureInk && <Row label="Ink" value={spec.signatureInk} />}
+                  </dl>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No separate signature upload is specified for this form. Check the official notification.
+                  </p>
+                )}
+              </div>
+              )}
+            </section>
+
+            {/* Transactional tool — embedded, not linked out. AI Overviews answer
+                "what size"; hosting the resizer on this indexed URL lets the page win
+                "do it" queries ("<exam> photo resizer") too. Previously this section
+                linked to /tools/form-resizer/{exam}/, which is noindexed — so the
+                transactional ranking had no indexable page to migrate to. The H1
+                stays "Photo … Size" (protects the informational rankings); this H2
+                carries the "resize" intent. */}
+            <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 max-md:order-first sm:p-6">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight">
+                  {spec.noPhotoUpload ? (
+                    <>Prepare your {spec.name.split(" (")[0]} signature</>
+                  ) : (
+                    <>Resize your {spec.name.split(" (")[0]} photo{sig ? <> &amp; signature</> : null}</>
+                  )}
+                </h2>
+              </div>
+
+              {/* Compact: the requirement is stated above and how the tool works
+                  is explained once, on /how-photo-checking-works/, instead of
+                  being repeated on every exam page (AdSense "low value content":
+                  the same boilerplate on 20 pages read as a templated site). */}
+              <PortalResizer portalId={exam} hideDescription compact />
+
+              {/* Read-next guides. This used to be hardcoded for voter-id alone,
+                  which left 48 exam pages with no route to the longer explanation.
+                  The map only offers a guide that genuinely covers the portal. */}
+              {guideLinks.length > 0 && (
+                <div className="support rounded-lg border p-4">
+                  <h3 className="text-sm font-semibold text-ink">
+                    Before you upload
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    Read the{" "}
+                    {guideLinks.map((guide, i) => (
+                      <Fragment key={guide.slug}>
+                        {i > 0 && (i === guideLinks.length - 1 ? " and " : ", ")}
+                        <Link
+                          href={`/blog/${guide.slug}/`}
+                          className="font-medium text-brand hover:underline"
+                        >
+                          {guide.label}
+                        </Link>
+                      </Fragment>
+                    ))}
+                    .
+                  </p>
+                </div>
+              )}
+
+              {(spec.requiresNameDate || spec.requiresSlateNameDate) && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-4 dark:border-amber-800 dark:bg-amber-950/30">
+                  <h3 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                    {spec.requiresSlateNameDate
+                      ? "This photo needs a name-and-date slate"
+                      : "This form needs your name & date on the photo"}
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-amber-800 dark:text-amber-300">
+                    {spec.requiresSlateNameDate ? (
+                      <>
+                        The current notice requires the candidate to be photographed holding
+                        a black slate with their name and the photography date written in
+                        white chalk. This must be present when the photo is taken, not added
+                        digitally afterward.
+                      </>
+                    ) : (
+                      <>
+                        {spec.name.split(" (")[0]} requires the candidate&apos;s name and the
+                        date of photography printed on the photo itself. After sizing it here,
+                        add the strip with the{" "}
+                        <Link
+                          href="/tools/photo-with-name-date/"
+                          className="font-medium underline underline-offset-2"
+                        >
+                          Photo with Name &amp; Date tool
+                        </Link>
+                        .
+                      </>
+                    )}
+                  </p>
+                </div>
+              )}
+            </section>
+
+            {/* Appears only after a file from the resizer above is saved. */}
+            <div className="empty:hidden max-md:order-first">
+              <SupportCard tool={`exam-${exam}`} />
+            </div>
+          </div>
+        )}
+
+        {/* Below the resizer and its result, never inside it. */}
+        <AdSlot placement="exam-mid" className="!my-0" />
+
+        {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
+          <section className="space-y-3 border-t border-hairline pt-8">
+            <h2 className="text-lg font-semibold">
+              What the {spec.name.split(" (")[0].replace(/ Exams$/, "")} instructions also say
+            </h2>
+            <ul className="max-w-2xl space-y-3 text-sm leading-relaxed text-muted-foreground">
+              {spec.applicationNotes.map((note) => (
+                <li key={note.slice(0, 40)} className="flex gap-2.5">
+                  <span aria-hidden className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand" />
+                  <span>{note}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!guide && spec.context && (
+          <section className="space-y-2">
+            <h2 className="eyebrow">{ID_DOCUMENTS.has(exam) ? "About this application" : "About this exam"}</h2>
+            <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              {spec.context}
+            </p>
+          </section>
+        )}
+
+        {exam === "ugc-net" && (
+          <section className="space-y-5 border-t border-hairline pt-8">
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">UGC-NET uses file limits, not a fixed pixel canvas</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                The UGC-NET bulletin records the photograph at {photoKb(spec)} and
+                the signature at {sig}, both in {spec.photoFormat}. It does not
+                publish fixed photo or signature pixels, so preserve a clear source
+                image and compress it into the listed bands instead of forcing it
+                into a borrowed 200×230 template.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">Keep this application separate from CSIR-NET</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                UGC-NET is the NTA eligibility examination for Assistant Professor
+                and Junior Research Fellowship recorded by this preset. Although its
+                file bands match the joint CSIR-UGC NET record, use the UGC-NET
+                bulletin and application session named on this page. Matching KB
+                values do not make the two registrations interchangeable.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {exam === "nda" && (
+          <section className="space-y-5 border-t border-hairline pt-8">
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">NDA uses the common UPSC upload workflow</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                The National Defence Academy application does not publish a separate
+                NDA-only image band. UPSC&apos;s portal instructions apply to this
+                examination: photograph {photoKb(spec)}, signature {sig}, and
+                {" "}{spec.photoFormat} files. The photo has no published fixed
+                pixel dimensions or name-and-date strip.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">Prepare the NDA live-photo and triple-signature steps</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                During the NDA application, UPSC also captures a live photograph to
+                compare with the uploaded portrait. The signature file is one image
+                showing the same signature three times vertically on plain white
+                paper. Select NDA in your saved filenames so these assets are not
+                confused with a separate CDS application using the same UPSC bands.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {exam === "cds" && (
+          <section className="space-y-5 border-t border-hairline pt-8">
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">CDS inherits UPSC&apos;s portal instructions</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                Combined Defence Services candidates prepare a {photoKb(spec)}
+                photograph and a {sig} signature file under the common UPSC
+                instructions. Both are {spec.photoFormat}; UPSC does not publish a
+                fixed photo pixel canvas, aspect ratio, DPI value, or digital
+                name/date strip for this workflow.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">Check the CDS preview as its own submission</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                The CDS form includes UPSC&apos;s live-photograph step and expects one
+                signature image containing three vertically arranged signatures on
+                white paper. Even if you also applied for NDA, reopen and review the
+                CDS upload preview and current examination notice; shared technical
+                limits do not mean one application record completes the other.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {exam === "bpsc" && (
+          <section className="space-y-5 border-t border-hairline pt-8">
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">BPSC captures the portrait through the webcam</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                The Bihar PSC manual describes live webcam capture rather than a
+                prepared photograph upload. Before opening the form, arrange even
+                front lighting, a clear background and a stable camera. The photo
+                size in our tool is an easyPhoto default, not a BPSC upload
+                specification.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">Prepare two language-specific signature files</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                BPSC&apos;s upload step calls for Hindi and English signatures as
+                separate {spec.sigFormat} files under {spec.sigLimitKb} KB. Label
+                them before starting the application and inspect both previews; a
+                successful live portrait does not replace either signature upload.
+              </p>
+            </div>
+          </section>
+        )}
+
+        {exam === "rpsc" && (
+          <section className="space-y-5 border-t border-hairline pt-8">
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">RPSC OTR takes the photograph live during KYC</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                The Rajasthan recruitment workflow uses webcam capture in One-Time
+                Registration, so it does not ask for a pre-existing photo file. Use
+                the compatibility photo control only for general preparation and
+                follow the live KYC prompts shown in the current SSO session.
+              </p>
+            </div>
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold">RPSC has more than one signature-related upload</h2>
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                The recorded OTR flow lists separate English and Hindi signatures in
+                {spec.sigFormat}, each {sig}, as well as a left thumb impression and
+                a handwritten specimen with their own form instructions. Do not merge
+                these items into one image, and confirm the current figures because
+                this preset remains marked for review.
+              </p>
+            </div>
+          </section>
+        )}
+
+        <section className="space-y-3">
+          <h2 className="eyebrow">{categoryLabel} &amp; more</h2>
+          <div className="flex flex-wrap gap-1.5">
+            {related.map((s) => (
+              <Link
+                key={s.id}
+                href={`/exam-requirements/${s.id}/`}
+                className="rounded-md border border-hairline px-3 py-1.5 text-[14px] font-medium text-muted-foreground transition-colors hover:border-ink/30 hover:bg-accent/50 hover:text-foreground"
+              >
+                {s.name.split(" (")[0]}
+              </Link>
+            ))}
+            <Link
+              href="/exam-requirements/"
+              className="rounded-md border border-hairline px-3 py-1.5 text-[14px] font-medium text-brand transition-colors hover:bg-accent/50"
+            >
+              All exams
             </Link>
-          ))}
-          <Link
-            href="/exam-requirements/"
-            className="rounded-md border border-hairline px-3 py-1.5 text-[14px] font-medium text-brand transition-colors hover:bg-accent/50"
-          >
-            All exams
-          </Link>
-        </div>
-      </section>
-
-      {faqItems.length > 0 && (
-        <section>
-          <Faq items={faqItems} noSchema />
+          </div>
         </section>
-      )}
 
-      <AffiliateCta examId={exam} />
-    </div>
+        {faqItems.length > 0 && (
+          <section>
+            <Faq items={faqItems} noSchema />
+          </section>
+        )}
+
+        <AffiliateCta examId={exam} />
+      </div>
+    </SideAdFrame>
   );
 }

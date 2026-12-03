@@ -7,6 +7,7 @@ import { pageMetadata } from "@/lib/seo";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { FormatConverterTool } from "@/components/tools/FormatConverterTool";
 import { AdSlot } from "@/components/site/AdSlot";
+import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 export const metadata = pageMetadata({
   title: "Image Format Converter — HEIC, WebP, PNG & JPG Explained",
@@ -93,103 +94,105 @@ export default function ConvertHubPage() {
   ];
 
   return (
-    <div className="container max-w-3xl py-12">
-      <JsonLd
-        schema={[
-          breadcrumbSchema(crumbs),
-          faqSchema(CONVERT_FAQ),
-        ]}
-      />
-      <Breadcrumbs crumbs={crumbs} />
+    <SideAdFrame width="3xl">
+      <div className="container max-w-3xl py-12">
+        <JsonLd
+          schema={[
+            breadcrumbSchema(crumbs),
+            faqSchema(CONVERT_FAQ),
+          ]}
+        />
+        <Breadcrumbs crumbs={crumbs} />
 
-      <header className="space-y-4">
-        <span className="eyebrow block text-brand">Image tools</span>
-        <h1 className="text-[30px] font-semibold tracking-tight text-ink sm:text-[36px]">
-          Image Format Converter
-        </h1>
-        <p className="text-[15px] leading-relaxed text-muted-foreground">
-          Four formats cover almost everything you will meet: HEIC, JPG, PNG and
-          WebP. Each is good at something different, and converting between them
-          always costs you something — file size, transparency or a little
-          detail. Convert a file below, then read what each format does and when
-          it is worth swapping.
-        </p>
-        <TrustPills />
-      </header>
-
-      {/* The converter itself lives on this page: the standalone
-          /tools/format-converter/ route is out of the index, and an indexed
-          page whose only action leads to a hidden one reads as a doorway. */}
-      <section aria-label="Convert an image" className="mt-8">
-        <FormatConverterTool />
-      </section>
-
-      {/* Below the converter and its result, never inside it. */}
-      <AdSlot placement="hub" />
-
-      <section className="mt-10">
-        <h2 className="text-lg font-semibold text-ink">At a glance</h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full border-collapse text-[14px]">
-            <thead>
-              <tr className="border-b border-hairline text-left">
-                <th className="py-2 pr-4 font-semibold text-ink">Format</th>
-                <th className="py-2 pr-4 font-semibold text-ink">Quality</th>
-                <th className="py-2 pr-4 font-semibold text-ink">Transparency</th>
-                <th className="py-2 font-semibold text-ink">Best for</th>
-              </tr>
-            </thead>
-            <tbody className="text-ink-soft">
-              {[
-                ["JPG", "Lossy", "No", "Photos, upload forms, email"],
-                ["PNG", "Lossless", "Yes", "Screenshots, logos, editing"],
-                ["WebP", "Either", "Yes", "Websites, smaller files"],
-                ["HEIC", "Lossy", "No", "Storing photos on an iPhone"],
-              ].map(([f, q, t, b]) => (
-                <tr key={f} className="border-b border-hairline/60">
-                  <td className="py-2 pr-4 font-medium text-ink">{f}</td>
-                  <td className="py-2 pr-4">{q}</td>
-                  <td className="py-2 pr-4">{t}</td>
-                  <td className="py-2">{b}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {FORMATS.map((f) => (
-        <section key={f.name} className="mt-9">
-          <h2 className="text-lg font-semibold text-ink">
-            {f.name} — {f.tag}
-          </h2>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
-            {f.body}
+        <header className="space-y-4">
+          <span className="eyebrow block text-brand">Image tools</span>
+          <h1 className="text-[30px] font-semibold tracking-tight text-ink sm:text-[36px]">
+            Image Format Converter
+          </h1>
+          <p className="text-[15px] leading-relaxed text-muted-foreground">
+            Four formats cover almost everything you will meet: HEIC, JPG, PNG and
+            WebP. Each is good at something different, and converting between them
+            always costs you something — file size, transparency or a little
+            detail. Convert a file below, then read what each format does and when
+            it is worth swapping.
           </p>
-          <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
-            {f.convertWhen}
+          <TrustPills />
+        </header>
+
+        {/* The converter itself lives on this page: the standalone
+            /tools/format-converter/ route is out of the index, and an indexed
+            page whose only action leads to a hidden one reads as a doorway. */}
+        <section aria-label="Convert an image" className="mt-8">
+          <FormatConverterTool />
+        </section>
+
+        {/* Below the converter and its result, never inside it. */}
+        <AdSlot placement="hub" />
+
+        <section className="mt-10">
+          <h2 className="text-lg font-semibold text-ink">At a glance</h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full border-collapse text-[14px]">
+              <thead>
+                <tr className="border-b border-hairline text-left">
+                  <th className="py-2 pr-4 font-semibold text-ink">Format</th>
+                  <th className="py-2 pr-4 font-semibold text-ink">Quality</th>
+                  <th className="py-2 pr-4 font-semibold text-ink">Transparency</th>
+                  <th className="py-2 font-semibold text-ink">Best for</th>
+                </tr>
+              </thead>
+              <tbody className="text-ink-soft">
+                {[
+                  ["JPG", "Lossy", "No", "Photos, upload forms, email"],
+                  ["PNG", "Lossless", "Yes", "Screenshots, logos, editing"],
+                  ["WebP", "Either", "Yes", "Websites, smaller files"],
+                  ["HEIC", "Lossy", "No", "Storing photos on an iPhone"],
+                ].map(([f, q, t, b]) => (
+                  <tr key={f} className="border-b border-hairline/60">
+                    <td className="py-2 pr-4 font-medium text-ink">{f}</td>
+                    <td className="py-2 pr-4">{q}</td>
+                    <td className="py-2 pr-4">{t}</td>
+                    <td className="py-2">{b}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {FORMATS.map((f) => (
+          <section key={f.name} className="mt-9">
+            <h2 className="text-lg font-semibold text-ink">
+              {f.name} — {f.tag}
+            </h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
+              {f.body}
+            </p>
+            <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">
+              {f.convertWhen}
+            </p>
+          </section>
+        ))}
+
+        <section className="mt-10 rounded-lg border border-hairline bg-card p-5">
+          <h2 className="text-base font-semibold text-ink">
+            Converting for a form with a size limit
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+            Convert to the format the form asks for first, then bring the file
+            under its KB limit with the{" "}
+            <Link href="/tools/resize-kb/" className="font-medium text-brand hover:underline">
+              resize-to-KB tool
+            </Link>
+            . Doing it the other way round wastes the compression, because the
+            conversion changes the file size again.
           </p>
         </section>
-      ))}
 
-      <section className="mt-10 rounded-lg border border-hairline bg-card p-5">
-        <h2 className="text-base font-semibold text-ink">
-          Converting for a form with a size limit
-        </h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          Convert to the format the form asks for first, then bring the file
-          under its KB limit with the{" "}
-          <Link href="/tools/resize-kb/" className="font-medium text-brand hover:underline">
-            resize-to-KB tool
-          </Link>
-          . Doing it the other way round wastes the compression, because the
-          conversion changes the file size again.
-        </p>
-      </section>
-
-      <div className="mt-12">
-        <Faq items={CONVERT_FAQ} noSchema />
+        <div className="mt-12">
+          <Faq items={CONVERT_FAQ} noSchema />
+        </div>
       </div>
-    </div>
+    </SideAdFrame>
   );
 }
