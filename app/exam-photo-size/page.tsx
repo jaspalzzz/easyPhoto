@@ -16,6 +16,7 @@ import { breadcrumbSchema, faqSchema, type Crumb } from "@/lib/schema";
 import { Faq, type FaqItem } from "@/components/site/Faq";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { AdSlot } from "@/components/site/AdSlot";
+import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 export const metadata = pageMetadata({
   title: "Exam Photo & Signature Size 2026 — Full List for Indian Exams",
@@ -111,88 +112,90 @@ export default function Page() {
   ];
 
   return (
-    <div className="container max-w-5xl space-y-8 py-10">
-      <JsonLd
-        schema={[
-          breadcrumbSchema(crumbs),
-          faqSchema(FAQS),
-        ]}
-      />
-      <Breadcrumbs crumbs={crumbs} />
+    <SideAdFrame width="5xl">
+      <div className="container max-w-5xl space-y-8 py-10">
+        <JsonLd
+          schema={[
+            breadcrumbSchema(crumbs),
+            faqSchema(FAQS),
+          ]}
+        />
+        <Breadcrumbs crumbs={crumbs} />
 
-      <header className="space-y-3 border-b border-hairline pb-7">
-        <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
-          Exam Photo &amp; Signature Size — Full List
-        </h1>
-        <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-          The photo and signature limits for {specs.length} Indian exam,
-          recruitment and ID forms in one table, so you can compare them without
-          opening each page. Where a notice gives no pixel size, the table says
-          so. Each row links to that form&apos;s page, with its source and a resizer.
-        </p>
-      </header>
+        <header className="space-y-3 border-b border-hairline pb-7">
+          <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
+            Exam Photo &amp; Signature Size — Full List
+          </h1>
+          <p className="max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+            The photo and signature limits for {specs.length} Indian exam,
+            recruitment and ID forms in one table, so you can compare them without
+            opening each page. Where a notice gives no pixel size, the table says
+            so. Each row links to that form&apos;s page, with its source and a resizer.
+          </p>
+        </header>
 
-      {grouped.map((group) => (
-        <section key={group.cat} className="space-y-3">
-          <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
-          <div className="overflow-x-auto rounded-lg border border-hairline">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-hairline bg-paper text-left">
-                  <th className="px-3 py-2.5 font-semibold">Exam / form</th>
-                  <th className="px-3 py-2.5 font-semibold">Photo file</th>
-                  <th className="px-3 py-2.5 font-semibold">Photo size</th>
-                  <th className="px-3 py-2.5 font-semibold">Signature file</th>
-                  <th className="px-3 py-2.5 font-semibold">Signature size</th>
-                </tr>
-              </thead>
-              <tbody>
-                {group.items.map((s) => (
-                  <tr key={s.id} className="border-b border-hairline last:border-0 hover:bg-accent/30">
-                    <td className="px-3 py-2.5">
-                      <Link
-                        href={`/exam-requirements/${s.id}/`}
-                        className="font-medium text-foreground hover:text-brand hover:underline"
-                      >
-                        {shortName(s)}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{photoKb(s)}</td>
-                    <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{s.noPhotoUpload ? "—" : (photoSizeLabel(s) ?? "Not published")}</td>
-                    <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{sigKb(s)}</td>
-                    <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{!s.sigLimitKb ? "—" : (sigSizeLabel(s) ?? "Not published")}</td>
+        {grouped.map((group) => (
+          <section key={group.cat} className="space-y-3">
+            <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
+            <div className="overflow-x-auto rounded-lg border border-hairline">
+              <table className="w-full border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-hairline bg-paper text-left">
+                    <th className="px-3 py-2.5 font-semibold">Exam / form</th>
+                    <th className="px-3 py-2.5 font-semibold">Photo file</th>
+                    <th className="px-3 py-2.5 font-semibold">Photo size</th>
+                    <th className="px-3 py-2.5 font-semibold">Signature file</th>
+                    <th className="px-3 py-2.5 font-semibold">Signature size</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {group.items.map((s) => (
+                    <tr key={s.id} className="border-b border-hairline last:border-0 hover:bg-accent/30">
+                      <td className="px-3 py-2.5">
+                        <Link
+                          href={`/exam-requirements/${s.id}/`}
+                          className="font-medium text-foreground hover:text-brand hover:underline"
+                        >
+                          {shortName(s)}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{photoKb(s)}</td>
+                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{s.noPhotoUpload ? "—" : (photoSizeLabel(s) ?? "Not published")}</td>
+                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{sigKb(s)}</td>
+                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{!s.sigLimitKb ? "—" : (sigSizeLabel(s) ?? "Not published")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+
+        <AdSlot placement="hub" className="!my-0" />
+
+        <section className="rounded-lg border border-hairline bg-paper p-5 sm:p-6">
+          <h2 className="text-base font-semibold tracking-tight">Resize your photo and signature</h2>
+          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+            Open your exam&apos;s page for all its rules and its resizer, or go
+            straight to a tool.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-1.5">
+            <Link href="/exam-requirements/" className="inline-flex items-center gap-1 rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-brand transition-colors hover:bg-brand-soft/50">
+              All exam requirements <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link href="/tools/exam-package/" className="rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50">
+              Exam Application Kit
+            </Link>
+            <Link href="/tools/resize-kb/?target=50" className="rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50">
+              Resize photo to KB
+            </Link>
           </div>
         </section>
-      ))}
 
-      <AdSlot placement="hub" className="!my-0" />
-
-      <section className="rounded-lg border border-hairline bg-paper p-5 sm:p-6">
-        <h2 className="text-base font-semibold tracking-tight">Resize your photo and signature</h2>
-        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Open your exam&apos;s page for all its rules and its resizer, or go
-          straight to a tool.
-        </p>
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          <Link href="/exam-requirements/" className="inline-flex items-center gap-1 rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-brand transition-colors hover:bg-brand-soft/50">
-            All exam requirements <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link href="/tools/exam-package/" className="rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50">
-            Exam Application Kit
-          </Link>
-          <Link href="/tools/resize-kb/?target=50" className="rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50">
-            Resize photo to KB
-          </Link>
-        </div>
-      </section>
-
-      <section>
-        <Faq items={FAQS} noSchema />
-      </section>
-    </div>
+        <section>
+          <Faq items={FAQS} noSchema />
+        </section>
+      </div>
+    </SideAdFrame>
   );
 }
