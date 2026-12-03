@@ -102,6 +102,29 @@ describe("ad policy: AI pages are isolated, and public/_headers agrees", () => {
   });
 });
 
+describe("ad policy: the passport hub carries ads (owner, 3 Dec 2026)", () => {
+  it("is not isolated and may request ads; the visa hub and the makers stay isolated", () => {
+    expect(isIsolatedPath("/passport-photo/")).toBe(false);
+    expect(isAdSenseExcludedPath("/passport-photo/")).toBe(false);
+    expect(isIsolatedPath("/visa-photo/")).toBe(true);
+    expect(isIsolatedPath("/india-passport-photo-maker/")).toBe(true);
+  });
+
+  it("places the passport ads only on the passport hub, below the fold", () => {
+    const passport = fs.readFileSync(path.join(APP_DIR, "passport-photo", "page.tsx"), "utf8");
+    const visa = fs.readFileSync(path.join(APP_DIR, "visa-photo", "page.tsx"), "utf8");
+    expect(passport).toMatch(/\bwithAds\b/);
+    expect(visa).not.toMatch(/\bwithAds\b/);
+    const landing = fs.readFileSync("components/site/DocPhotoLanding.tsx", "utf8");
+    // The hero carries one unit only: under the maker card, desktop only, so
+    // a phone never sees an ad between the maker and the picture.
+    const hero = landing.slice(landing.indexOf("<Breadcrumbs"), landing.indexOf("{withAds && <AdSlot"));
+    expect(hero.match(/<AdSlot/g)).toHaveLength(1);
+    expect(hero).toMatch(/<div className="hidden lg:block">\s*<AdSlot placement="passport-hero"/);
+    expect(hero.indexOf("<HeroStarter")).toBeLessThan(hero.indexOf("<AdSlot"));
+  });
+});
+
 describe("ad policy: ads may run where most visitors land", () => {
   it("allows the photo tools, signature tools and exam pages", () => {
     for (const route of [

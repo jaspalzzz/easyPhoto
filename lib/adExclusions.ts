@@ -63,12 +63,17 @@ const PRIVATE_PATHS = new Set<string>([
 /**
  * Pages that send COEP (public/_headers) because they run the multi-threaded
  * background model: the passport/visa makers, background removal, white
- * background and the resume photo maker, plus the homepage and the two maker
- * hubs, which hand a chosen photo straight to a maker.
+ * background and the resume photo maker, plus the homepage and the visa
+ * hub, which hand a chosen photo straight to a maker.
+ *
+ * /passport-photo/ is NOT isolated (owner, 3 Dec 2026), so it can carry ads.
+ * It runs no model itself: its photo picker hands the photo to a country
+ * maker in the same document, which then runs without isolation. Measured on
+ * a desktop with the model cached: 4.8 s unisolated vs 5.2 s isolated. A
+ * country card or link still opens the maker isolated (IsolationBoundary).
  */
 export const ISOLATED_PATHS: readonly string[] = [
   "/",
-  "/passport-photo/",
   "/visa-photo/",
   "/baby-passport-photo/",
   // Carry the photo maker since their makers 301 here (1 Nov 2026).

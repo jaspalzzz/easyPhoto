@@ -20,6 +20,7 @@ export default function Page() {
     <DocPhotoLanding
       kind="passport"
       path="/passport-photo/"
+      withAds
       h1="Passport Size Photo Maker"
       intro="Make a passport size photo for a form: pick India for 35 × 45 mm on a white background, or another country's size, then upload a photo and download it. Processing stays in your browser."
       afterIntro={

@@ -37,8 +37,13 @@ describe("needsFullLoad", () => {
   });
 
   it("keeps the document between two pages of the same kind", () => {
-    expect(needsFullLoad("/passport-photo/", ISOLATED_DOC)).toBe(false);
+    expect(needsFullLoad("/visa-photo/", ISOLATED_DOC)).toBe(false);
     expect(needsFullLoad("/tools/sign-image/", PLAIN_DOC)).toBe(false);
+  });
+
+  it("treats the passport hub as an ad page since it carries ads (3 Dec 2026)", () => {
+    expect(needsFullLoad("/passport-photo/", ISOLATED_DOC)).toBe(true);
+    expect(needsFullLoad("/passport-photo/", PLAIN_DOC)).toBe(false);
   });
 
   it("never reloads for a browser that ignored the header: a reload cannot isolate it", () => {
@@ -100,7 +105,7 @@ describe("leavesClickToBrowser", () => {
   });
 
   it("judges a link by its path, whatever query or fragment it carries", () => {
-    expect(clickOn('<a href="/passport-photo/?c=in#maker">Passport</a>')).toBe(true);
+    expect(clickOn('<a href="/visa-photo/?c=in#maker">Visa</a>')).toBe(true);
   });
 
   it("leaves a link to the same kind of page to the router", () => {
