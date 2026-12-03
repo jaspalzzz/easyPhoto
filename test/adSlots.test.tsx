@@ -96,8 +96,24 @@ describe("AdSlot", () => {
     process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
     pathname = "/privacy/";
     expect(renderToStaticMarkup(<AdSlot placement="tool-top" />)).toBe("");
-    pathname = "/passport-photo/";
+    pathname = "/visa-photo/";
     expect(renderToStaticMarkup(<AdSlot placement="tool-result" />)).toBe("");
+  });
+
+  it("draws the passport side unit as a fixed 160×600 box", () => {
+    process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
+    pathname = "/passport-photo/";
+    const html = renderToStaticMarkup(<AdSlot placement="passport-side" />);
+    expect(html).toContain("w-[160px]");
+    expect(html).toContain("h-[600px]");
+  });
+
+  it("draws the passport hero unit as a fixed 300×250 box", () => {
+    process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
+    pathname = "/passport-photo/";
+    const html = renderToStaticMarkup(<AdSlot placement="passport-hero" />);
+    expect(html).toContain("w-[300px]");
+    expect(html).toContain("h-[250px]");
   });
 
   it("labels every ad as an advertisement", () => {

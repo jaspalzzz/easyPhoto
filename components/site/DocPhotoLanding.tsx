@@ -18,6 +18,7 @@ import {
   type Crumb,
 } from "@/lib/schema";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { AdSlot } from "@/components/site/AdSlot";
 
 const HERO_TRUST = [
   { Icon: ShieldCheck, text: "Country-specific requirements with linked sources" },
@@ -34,6 +35,7 @@ export function DocPhotoLanding({
   path,
   dateModified,
   afterIntro,
+  withAds = false,
 }: {
   kind: "passport" | "visa";
   h1: string;
@@ -44,6 +46,14 @@ export function DocPhotoLanding({
   dateModified?: string;
   /** Optional links under the intro (e.g. print, KB and name & date tools). */
   afterIntro?: React.ReactNode;
+  /**
+   * Ad positions (owner, 3 Dec 2026; /passport-photo/ only, the visa hub is
+   * isolated): below the country boxes, between the trust and tools
+   * sections, and a 160×600 unit in each side margin on screens >= 1440 px.
+   * The content narrows to 1024 px so the side units fit. Never at the top
+   * and never inside the maker card.
+   */
+  withAds?: boolean;
 }) {
   const doc = kind === "passport" ? "passport" : "visa";
   // Same single source as the picker (hubCountries) → the two sections cannot
@@ -63,8 +73,10 @@ export function DocPhotoLanding({
     { name: h1, path },
   ];
 
-  return (
-    <div className="container max-w-6xl py-10">
+  // With ads, the column narrows so two 160 px side units fit beside it from
+  // 1440 px; auto margins are dropped there so the units sit next to the text.
+  const page = (
+    <div className={`container py-10 ${withAds ? "max-w-5xl min-[1440px]:mx-0" : "max-w-6xl"}`}>
       {/* Preload the above-fold hero image so it is the LCP candidate, not a
           late-discovered asset. Place it before the JsonLd to maximise parse order. */}
       <link
@@ -100,7 +112,11 @@ export function DocPhotoLanding({
           DOM order is heading → tool → visual so on mobile the tool sits right
           under the heading (reachable, no scroll); on desktop CSS grid places
           the tool in the right column and the visual lower-left. */}
-      <section className="grid grid-cols-1 gap-8 lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-x-12 lg:gap-y-6">
+      {/* With ads, the second row takes the extra height of the taller tool
+          column, so the picture stays right under the heading. */}
+      <section
+        className={`grid grid-cols-1 gap-8 lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-x-12 lg:gap-y-6 ${withAds ? "lg:grid-rows-[auto_1fr]" : ""}`}
+      >
         {/* Heading — top-left */}
         <div className="lg:col-start-1 lg:row-start-1">
           <span className="eyebrow text-brand">
@@ -128,6 +144,13 @@ export function DocPhotoLanding({
               </li>
             ))}
           </ul>
+          {/* Desktop only: fills the gap beside the before/after picture. On a
+              phone this spot sits between the maker and the picture, so no ad. */}
+          {withAds && (
+            <div className="hidden lg:block">
+              <AdSlot placement="passport-hero" className="!my-0" />
+            </div>
+          )}
         </div>
 
         {/* Transformer image — lower-left on desktop */}
@@ -203,6 +226,8 @@ export function DocPhotoLanding({
         </div>
       </section>
 
+      {withAds && <AdSlot placement="passport-mid" className="mb-0 mt-12" />}
+
       <section className="mt-14">
         <div className="mb-6 border-b border-hairline pb-4">
           <h2 className="text-xl font-semibold tracking-tight">
@@ -211,6 +236,8 @@ export function DocPhotoLanding({
         </div>
         <TrustStrip />
       </section>
+
+      {withAds && <AdSlot placement="passport-lower" className="mb-0 mt-12" />}
 
       <ExploreTools
         className="mt-14"
@@ -221,6 +248,26 @@ export function DocPhotoLanding({
       <section className="mt-12">
         <Faq items={faqItems} noSchema />
       </section>
+    </div>
+  );
+
+  if (!withAds) return page;
+  return (
+    <div className="min-[1440px]:flex min-[1440px]:justify-center min-[1440px]:gap-6">
+      <SideAd />
+      {page}
+      <SideAd />
+    </div>
+  );
+}
+
+/** A 160×600 unit that stays in view in a side margin; shown from 1440 px. */
+function SideAd() {
+  return (
+    <div className="hidden w-[160px] shrink-0 min-[1440px]:block">
+      <div className="sticky top-24 pt-10">
+        <AdSlot placement="passport-side" className="!my-0" />
+      </div>
     </div>
   );
 }
