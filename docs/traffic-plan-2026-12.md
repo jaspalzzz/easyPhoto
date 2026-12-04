@@ -144,8 +144,8 @@ the owner's read-aloud pass before merge.
 
 | # | Page | Evidence (28 days) | Experiment | Why this page |
 |---|---|---|---|---|
-| B1 | `/blog/pan-card-photo-size/` | 1,552 impressions, **CTR 0.58%**, position 8.0 | Shorten the 82-character title so the size isn't cut off in results | Planned since Nov (`docs/seo-plan-2026-11.md` Phase 1), never shipped; title unchanged since June |
-| B2 | `/exam-requirements/voter-id/` | 6,971 impressions, CTR 2.45%, position 7.2. "voter photo resize" (817) and "voter card photo resize" (634) at CTR ~1.5% | Title leads with "Voter ID Photo Resize" in searchers' words | Title unchanged since 25 Jun; the queries are about resizing, not reading a size |
+| ~~B1~~ | `/blog/pan-card-photo-size/` | Dropped 4 Dec | — | Impressions fell from 5,603 to ~400 a week after Google moved PAN searches to `/exam-requirements/pan/` (late Oct); see `docs/experiment-b2-voter-id-title-2026-12.md` |
+| B2 (first) | `/exam-requirements/voter-id/` | 6,971 impressions, CTR 2.45%, position 7.2. Resize queries: 3,812 impressions at CTR 1.9% | Title leads with "Resizer" like the H1 (15 Oct): `Voter ID Photo Resizer: Form 6 JPG up to 2 MB` | Full plan in `docs/experiment-b2-voter-id-title-2026-12.md` |
 | B3 | `/tools/signature-resize/` | 1,059 impressions, position 13.2 | Title from Phase 1 | Lowest priority: at position 13, the title isn't the main problem |
 
 **Not touched:** RRB, resize-kb, merge, name and date, and the PAN exam page.
@@ -158,8 +158,8 @@ since; a change now would muddy the 22 Oct read and risk the page that grew most
    before the core update because nothing changes for Google.
 2. **A3** in the same release (test code only).
 3. **A2**, once the owner sends the Form 6 field screenshot and decides on the
-   AdSense risk. Built now, shipped after the window, together with B2 or B1.
-4. **B1, then B2, then B3**, one per release after the window.
+   AdSense risk. Built now, shipped after the window in its own release (not with B2).
+4. **B2, then B3**, one per release after the window (B1 dropped 4 Dec).
 
 Measured by: the existing analytics events on the signature tab
 (`tool_success` per `tool_start`, before and after A1), the
