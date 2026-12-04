@@ -97,6 +97,28 @@ export function flattenPaper(pixels: Uint8ClampedArray, paper: Uint8ClampedArray
   }
 }
 
+/**
+ * Raises every paper level to at least `share` of the page's typical paper
+ * brightness (the 90th percentile of `levels`). The max filter only looks a
+ * few cells around each pixel, so inside a large patch of solid ink (a thick
+ * marker, a filled letter) the "brightest nearby pixel" is ink itself, and
+ * dividing by it would turn the ink white. Real paper, shadows included, stays
+ * well above this floor. Changes `levels` in place and returns it.
+ */
+export function floorPaperLevels(levels: Uint8ClampedArray, share: number): Uint8ClampedArray {
+  if (levels.length === 0 || share <= 0) return levels;
+  const sorted = Uint8ClampedArray.from(levels).sort();
+  const typical = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))];
+  const floor = Math.round(typical * share);
+  for (let i = 0; i < levels.length; i += 1) if (levels[i] < floor) levels[i] = floor;
+  return levels;
+}
+
+export interface WhitenOptions {
+  /** See {@link floorPaperLevels}; off unless given. */
+  paperFloorShare?: number;
+}
+
 /** The paper map is built from a copy this many times smaller than the image. */
 const PAPER_STEP = 16;
 
@@ -105,7 +127,7 @@ const PAPER_STEP = 16;
  * from a small copy, then flattens every pixel against it. Grey phone-photo
  * paper and soft shadows become white; ink keeps its colour.
  */
-export function whitenPaperOnCanvas(canvas: HTMLCanvasElement): void {
+export function whitenPaperOnCanvas(canvas: HTMLCanvasElement, opts: WhitenOptions = {}): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not acquire 2D canvas context.");
   const small = document.createElement("canvas");
@@ -115,8 +137,42 @@ export function whitenPaperOnCanvas(canvas: HTMLCanvasElement): void {
   if (!sctx) throw new Error("Could not acquire 2D canvas context.");
   sctx.drawImage(canvas, 0, 0, small.width, small.height);
   const levels = paperLevels(sctx.getImageData(0, 0, small.width, small.height).data, small.width, small.height, 1);
+  if (opts.paperFloorShare) floorPaperLevels(levels, opts.paperFloorShare);
   const paper = upsampleLevels(levels, small.width, small.height, canvas.width, canvas.height);
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
   flattenPaper(img.data, paper);
   ctx.putImageData(img, 0, 0);
+}
+
+/**
+ * Floor for {@link whitenedPaperCopy}: local paper may be at most 40% darker
+ * than the page's typical paper. Covers grey phone-photo paper (luma 150–200)
+ * and soft shadows; solid ink (luma under ~60) can't pass for paper.
+ */
+export const SIGNATURE_PAPER_FLOOR_SHARE = 0.6;
+
+/**
+ * A white-paper copy of an uploaded signature (browser only): drawn onto white
+ * first, then whitened with {@link whitenPaperOnCanvas}. Drawing onto white
+ * matters for transparent PNGs: their empty pixels read as black, which would
+ * make the paper map dark and wash the ink out. The caller's later clean step
+ * turns the white back into transparency.
+ */
+export function whitenedPaperCopy(
+  source: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
+  width: number,
+  height: number
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, width, height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, width, height);
+  // A signature can be written with a thick marker; keep solid ink as ink.
+  whitenPaperOnCanvas(canvas, { paperFloorShare: SIGNATURE_PAPER_FLOOR_SHARE });
+  return canvas;
 }
