@@ -44,6 +44,8 @@ const CATS: Record<string, CatMeta> = {
 
 const TAB_ORDER = ["all", "passport", "exam", "govId", "signature", "professional"] as const;
 const POPULAR = ["Indian Passport", "Exam", "Signature", "Compress", "Schengen"];
+/** The in-feed ad goes before this guide card (0-based): after two rows. */
+const IN_FEED_AD_AFTER = 4;
 
 /* Light gold panel + gold button, derived from the --cta token. */
 const GOLD_PANEL = {
@@ -243,35 +245,41 @@ export function BlogExplorer({
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {filtered.map((p) => {
+              {filtered.map((p, i) => {
                 const meta = p.category ? CATS[p.category] : null;
                 const Icon = meta?.Icon ?? FileText;
                 const tile = meta?.tile ?? "bg-brand-soft text-brand";
                 return (
-                  <Link
-                    key={p.slug}
-                    href={`/blog/${p.slug}/`}
-                    className="lift-card group flex flex-col p-5"
-                  >
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tile)}>
-                        <Icon className="h-4 w-4" strokeWidth={2} />
-                      </span>
-                      <p className="text-xs font-medium text-muted-foreground">
-                        <time dateTime={p.dateISO}>{p.date}</time> · {p.readMins} min
+                  <React.Fragment key={p.slug}>
+                    {/* The list's in-feed ad, after the first four guides
+                        (4 Dec 2026): at the foot of the page it sat 10 phone
+                        screens down (Hub-Feed: 25% viewable). A full-width row of
+                        its own, so it never reads as a guide card. */}
+                    {i === IN_FEED_AD_AFTER && <AdSlot placement="hub" className="!my-0 sm:col-span-2" />}
+                    <Link
+                      href={`/blog/${p.slug}/`}
+                      className="lift-card group flex flex-col p-5"
+                    >
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg", tile)}>
+                          <Icon className="h-4 w-4" strokeWidth={2} />
+                        </span>
+                        <p className="text-xs font-medium text-muted-foreground">
+                          <time dateTime={p.dateISO}>{p.date}</time> · {p.readMins} min
+                        </p>
+                      </div>
+                      <h3 className="text-[15px] font-semibold leading-snug tracking-tight text-ink line-clamp-2">
+                        {p.title}
+                      </h3>
+                      <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground line-clamp-2">
+                        {p.excerpt}
                       </p>
-                    </div>
-                    <h3 className="text-[15px] font-semibold leading-snug tracking-tight text-ink line-clamp-2">
-                      {p.title}
-                    </h3>
-                    <p className="mt-1.5 text-[14px] leading-relaxed text-muted-foreground line-clamp-2">
-                      {p.excerpt}
-                    </p>
-                    <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-semibold text-brand">
-                      Read guide
-                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
-                    </span>
-                  </Link>
+                      <span className="mt-4 inline-flex items-center gap-1 text-[12px] font-semibold text-brand">
+                        Read guide
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" strokeWidth={2} />
+                      </span>
+                    </Link>
+                  </React.Fragment>
                 );
               })}
             </div>

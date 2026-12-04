@@ -146,13 +146,11 @@ export function DocPhotoLanding({
               </li>
             ))}
           </ul>
-          {/* Desktop only: fills the gap beside the before/after picture. On a
-              phone this spot sits between the maker and the picture, so no ad. */}
-          {withAds && (
-            <div className="hidden lg:block">
-              <AdSlot placement="passport-hero" className="!my-0" />
-            </div>
-          )}
+          {/* Under the maker and its trust points, never inside the maker. On
+              a desktop it fills the gap beside the before/after picture; on a
+              phone it sits between the trust points and the picture
+              (4 Dec 2026: phones had no ad for the first 3.3 screens). */}
+          {withAds && <AdSlot placement="passport-hero" className="!my-0" />}
         </div>
 
         {/* Transformer image — lower-left on desktop */}

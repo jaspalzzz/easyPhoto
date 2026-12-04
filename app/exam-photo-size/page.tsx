@@ -15,6 +15,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { breadcrumbSchema, faqSchema, type Crumb } from "@/lib/schema";
 import { Faq, type FaqItem } from "@/components/site/Faq";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { Fragment } from "react";
 import { AdSlot } from "@/components/site/AdSlot";
 import { SideAdFrame } from "@/components/site/SideAdFrame";
 
@@ -134,44 +135,48 @@ export default function Page() {
           </p>
         </header>
 
-        {grouped.map((group) => (
-          <section key={group.cat} className="space-y-3">
-            <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
-            <div className="overflow-x-auto rounded-lg border border-hairline">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-hairline bg-paper text-left">
-                    <th className="px-3 py-2.5 font-semibold">Exam / form</th>
-                    <th className="px-3 py-2.5 font-semibold">Photo file</th>
-                    <th className="px-3 py-2.5 font-semibold">Photo size</th>
-                    <th className="px-3 py-2.5 font-semibold">Signature file</th>
-                    <th className="px-3 py-2.5 font-semibold">Signature size</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.items.map((s) => (
-                    <tr key={s.id} className="border-b border-hairline last:border-0 hover:bg-accent/30">
-                      <td className="px-3 py-2.5">
-                        <Link
-                          href={`/exam-requirements/${s.id}/`}
-                          className="font-medium text-foreground hover:text-brand hover:underline"
-                        >
-                          {shortName(s)}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{photoKb(s)}</td>
-                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{s.noPhotoUpload ? "—" : (photoSizeLabel(s) ?? "Not published")}</td>
-                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{sigKb(s)}</td>
-                      <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{!s.sigLimitKb ? "—" : (sigSizeLabel(s) ?? "Not published")}</td>
+        {grouped.map((group, i) => (
+          <Fragment key={group.cat}>
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
+              <div className="overflow-x-auto rounded-lg border border-hairline">
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-hairline bg-paper text-left">
+                      <th className="px-3 py-2.5 font-semibold">Exam / form</th>
+                      <th className="px-3 py-2.5 font-semibold">Photo file</th>
+                      <th className="px-3 py-2.5 font-semibold">Photo size</th>
+                      <th className="px-3 py-2.5 font-semibold">Signature file</th>
+                      <th className="px-3 py-2.5 font-semibold">Signature size</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                  </thead>
+                  <tbody>
+                    {group.items.map((s) => (
+                      <tr key={s.id} className="border-b border-hairline last:border-0 hover:bg-accent/30">
+                        <td className="px-3 py-2.5">
+                          <Link
+                            href={`/exam-requirements/${s.id}/`}
+                            className="font-medium text-foreground hover:text-brand hover:underline"
+                          >
+                            {shortName(s)}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{photoKb(s)}</td>
+                        <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{s.noPhotoUpload ? "—" : (photoSizeLabel(s) ?? "Not published")}</td>
+                        <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{sigKb(s)}</td>
+                        <td className="px-3 py-2.5 font-mono text-[14px] text-ink-soft">{!s.sigLimitKb ? "—" : (sigSizeLabel(s) ?? "Not published")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+            {/* After the first group of exams (4 Dec 2026): at the foot
+                of the list it was the page's only ad, three phone
+                screens down. */}
+            {i === 0 && <AdSlot placement="hub" className="!my-0" />}
+          </Fragment>
         ))}
-
-        <AdSlot placement="hub" className="!my-0" />
 
         <section className="rounded-lg border border-hairline bg-paper p-5 sm:p-6">
           <h2 className="text-base font-semibold tracking-tight">Resize your photo and signature</h2>

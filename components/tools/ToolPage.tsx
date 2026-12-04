@@ -29,6 +29,7 @@ export function ToolPage({
   heroLeftBelow,
   aside,
   inlineResultAd = false,
+  inlineContentAd = false,
 }: {
   title: string;
   blurb: string;
@@ -58,6 +59,12 @@ export function ToolPage({
    * Otherwise the result ad goes after `children`.
    */
   inlineResultAd?: boolean;
+  /**
+   * The tool places <AdSlot placement="tool-content" /> itself (the Exam Kit,
+   * between groups of its long exam picker), so the page does not put one
+   * after its guide.
+   */
+  inlineContentAd?: boolean;
 }) {
   const related = slug ? relatedTools(slug) : [];
   const entry = slug ? getTool(slug) : undefined;
@@ -179,7 +186,7 @@ export function ToolPage({
 
         <ToolDepth slug={slug} />
 
-        <AdSlot placement="tool-content" />
+        {!inlineContentAd && <AdSlot placement="tool-content" />}
 
         {/* The privacy promise is made once, in the header. A footnote is only
             for a page-specific note (e.g. a first-run download). */}
