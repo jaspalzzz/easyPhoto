@@ -46,14 +46,29 @@ afterEach(() => {
 
 describe("articleAdAnchors", () => {
   it("places no ad in a post without sections", () => {
-    expect(articleAdAnchors([])).toEqual({ top: null, mid: null });
+    expect(articleAdAnchors([])).toEqual({ top: null, mids: [] });
   });
   it("places only the top ad in a short post", () => {
-    expect(articleAdAnchors([1, 3, 5])).toEqual({ top: 1, mid: null });
+    expect(articleAdAnchors([1, 3, 5])).toEqual({ top: 1, mids: [] });
   });
   it("places the middle ad before the middle section of a long post", () => {
-    expect(articleAdAnchors([1, 3, 5, 7])).toEqual({ top: 1, mid: 5 });
-    expect(articleAdAnchors([2, 4, 6, 8, 10])).toEqual({ top: 2, mid: 6 });
+    expect(articleAdAnchors([1, 3, 5, 7])).toEqual({ top: 1, mids: [5] });
+    expect(articleAdAnchors([2, 4, 6, 8, 10])).toEqual({ top: 2, mids: [6] });
+  });
+  it("spreads more middle ads through longer posts, one per three sections, at most three", () => {
+    const sections = (n: number) => Array.from({ length: n }, (_, i) => i * 10);
+    // 7 sections: ads before sections 2 and 4 (0-based), evenly spaced.
+    expect(articleAdAnchors(sections(7))).toEqual({ top: 0, mids: [20, 40] });
+    // 10 sections: three middle ads.
+    expect(articleAdAnchors(sections(10))).toEqual({ top: 0, mids: [20, 50, 70] });
+    // Never more than three, however long the post.
+    expect(articleAdAnchors(sections(20)).mids).toHaveLength(3);
+    // Never two ads before the same section, never on top of the first ad.
+    for (let n = 1; n <= 20; n++) {
+      const { top, mids } = articleAdAnchors(sections(n));
+      expect(new Set(mids).size, `n=${n}`).toBe(mids.length);
+      expect(mids, `n=${n}`).not.toContain(top);
+    }
   });
 });
 
@@ -72,6 +87,13 @@ describe("ArticleWithAds", () => {
     expect(html.indexOf('data-ad-placement="article-top"')).toBeLessThan(html.indexOf("Section 1"));
     expect(html.indexOf("Body 3")).toBeLessThan(html.indexOf('data-ad-placement="article-mid"'));
     expect(html.indexOf('data-ad-placement="article-mid"')).toBeLessThan(html.indexOf("Section 4"));
+  });
+
+  it("places one Article-Mid unit per middle position in a long post", () => {
+    process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
+    const html = renderToStaticMarkup(<ArticleWithAds>{flatPost(10)}</ArticleWithAds>);
+    expect(html.match(/data-ad-placement="article-mid"/g)).toHaveLength(3);
+    expect(html.match(/data-ad-placement="article-top"/g)).toHaveLength(1);
   });
 
   it("never places an ad inside a section's own markup", () => {

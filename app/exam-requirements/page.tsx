@@ -11,6 +11,7 @@ import { pageMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/seo/JsonLd";
 import { breadcrumbSchema, collectionPageSchema, type Crumb } from "@/lib/schema";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
+import { Fragment } from "react";
 import { AdSlot } from "@/components/site/AdSlot";
 import { SideAdFrame } from "@/components/site/SideAdFrame";
 
@@ -114,42 +115,46 @@ export default function Page() {
           </div>
         </section>
 
-        {grouped.map((group) => (
-          <section key={group.cat} className="space-y-3">
-            <h2 className="eyebrow">{group.label}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {group.items.map((s) => (
-                <Link
-                  key={s.id}
-                  href={`/exam-requirements/${s.id}/`}
-                  className="ep-card group flex items-start gap-3 p-4"
-                >
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold leading-tight text-ink">
-                      {s.name.split(" (")[0]}
+        {grouped.map((group, i) => (
+          <Fragment key={group.cat}>
+            <section className="space-y-3">
+              <h2 className="eyebrow">{group.label}</h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {group.items.map((s) => (
+                  <Link
+                    key={s.id}
+                    href={`/exam-requirements/${s.id}/`}
+                    className="ep-card group flex items-start gap-3 p-4"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold leading-tight text-ink">
+                        {s.name.split(" (")[0]}
+                      </span>
+                      <span className="spec mt-1 block normal-case tracking-[0.06em]">
+                        {/* CLAUDE.md §3: an easyPhoto default is never listed as the size. */}
+                        {!specProvenance(s).verified ? (
+                          "No published size limit"
+                        ) : s.noPhotoUpload ? (
+                          "Photo: live capture"
+                        ) : (
+                          <>Photo {photoKb(s.photoMinKb, s.photoLimitKb)}</>
+                        )}
+                        {s.sigLimitKb && specProvenance(s).verified
+                          ? ` · Sign ${photoKb(s.sigMinKb, s.sigLimitKb)}`
+                          : ""}
+                      </span>
                     </span>
-                    <span className="spec mt-1 block normal-case tracking-[0.06em]">
-                      {/* CLAUDE.md §3: an easyPhoto default is never listed as the size. */}
-                      {!specProvenance(s).verified ? (
-                        "No published size limit"
-                      ) : s.noPhotoUpload ? (
-                        "Photo: live capture"
-                      ) : (
-                        <>Photo {photoKb(s.photoMinKb, s.photoLimitKb)}</>
-                      )}
-                      {s.sigLimitKb && specProvenance(s).verified
-                        ? ` · Sign ${photoKb(s.sigMinKb, s.sigLimitKb)}`
-                        : ""}
-                    </span>
-                  </span>
-                  <ArrowRight className="ml-auto h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100" />
-                </Link>
-              ))}
-            </div>
-          </section>
+                    <ArrowRight className="ml-auto h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100" />
+                  </Link>
+                ))}
+              </div>
+            </section>
+            {/* After the first group of exams (4 Dec 2026): at the foot
+                of the list it was the page's only ad, three phone
+                screens down. */}
+            {i === 0 && <AdSlot placement="hub" className="!my-0" />}
+          </Fragment>
         ))}
-
-        <AdSlot placement="hub" className="!my-0" />
 
         <section className="rounded-lg border border-hairline bg-paper p-5 sm:p-6">
           <h2 className="text-base font-semibold tracking-tight">Need to resize now?</h2>

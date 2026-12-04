@@ -116,12 +116,14 @@ describe("ad policy: the passport hub carries ads (owner, 3 Dec 2026)", () => {
     expect(passport).toMatch(/\bwithAds\b/);
     expect(visa).not.toMatch(/\bwithAds\b/);
     const landing = fs.readFileSync("components/site/DocPhotoLanding.tsx", "utf8");
-    // The hero carries one unit only: under the maker card, desktop only, so
-    // a phone never sees an ad between the maker and the picture.
-    const hero = landing.slice(landing.indexOf("<Breadcrumbs"), landing.indexOf("{withAds && <AdSlot"));
+    // The hero carries one unit only, on every screen (4 Dec 2026): after the
+    // maker and its trust points, so never right under the upload button.
+    const hero = landing.slice(landing.indexOf("<Breadcrumbs"), landing.indexOf('{withAds && <AdSlot placement="passport-mid"'));
     expect(hero.match(/<AdSlot/g)).toHaveLength(1);
-    expect(hero).toMatch(/<div className="hidden lg:block">\s*<AdSlot placement="passport-hero"/);
+    expect(hero).toMatch(/\{withAds && <AdSlot placement="passport-hero"/);
+    expect(hero).not.toMatch(/hidden lg:block">\s*<AdSlot/);
     expect(hero.indexOf("<HeroStarter")).toBeLessThan(hero.indexOf("<AdSlot"));
+    expect(hero.indexOf("HERO_TRUST.map")).toBeLessThan(hero.indexOf("<AdSlot"));
   });
 });
 

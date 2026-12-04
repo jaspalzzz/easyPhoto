@@ -21,26 +21,63 @@ afterEach(() => {
 });
 
 describe("SideAdFrame", () => {
-  it("puts a 160×600 unit on each side of the column on wide screens", () => {
+  type Width = "2xl" | "3xl" | "4xl" | "5xl";
+  /** Class lists of the frame, the unit before the column and the unit after it. */
+  const frameOf = (width: Width) => {
     process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
-    const html = renderToStaticMarkup(<SideAdFrame width="3xl">{page}</SideAdFrame>);
+    const html = renderToStaticMarkup(<SideAdFrame width={width}>{page}</SideAdFrame>);
+    const sides = [...html.matchAll(/<div class="(hidden w-\[160px\][^"]*)"/g)].map((m) => m[1].split(" "));
+    const frame = html.match(/^<div class="([^"]*)"/)![1].split(" ");
+    return { html, frame, left: sides[0], right: sides[1] };
+  };
+
+  it("puts a 160×600 unit on each side of the column on wide screens", () => {
+    const { html, left, right } = frameOf("3xl");
     expect(html.match(/h-\[600px\] w-\[160px\]/g)).toHaveLength(2);
     expect(html.indexOf("Page-Side")).toBeLessThan(html.indexOf("Tool"));
     expect(html.lastIndexOf("Page-Side")).toBeGreaterThan(html.indexOf("Tool"));
-    // Hidden until the screen holds the column, both units and their gaps.
-    expect(html).toContain("min-[1200px]:flex");
-    expect(html).toContain("hidden w-[160px]");
+    // Hidden until the screen holds them.
+    expect(left).toContain("hidden");
+    expect(right).toContain("hidden");
   });
 
-  it("uses a breakpoint wide enough for each column width", () => {
-    process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
-    const at = (width: "2xl" | "3xl" | "4xl" | "5xl") =>
-      renderToStaticMarkup(<SideAdFrame width={width}>{page}</SideAdFrame>);
-    // column + 2 × (160 + 24) must fit: 672→1040, 768→1136, 896→1264, 1024→1392.
-    expect(at("2xl")).toContain("min-[1100px]:flex");
-    expect(at("3xl")).toContain("min-[1200px]:flex");
-    expect(at("4xl")).toContain("min-[1280px]:flex");
-    expect(at("5xl")).toContain("min-[1440px]:flex");
+  it("shows both units only where the column, both units and their gaps fit", () => {
+    // column + 2 × (160 + 24) must fit: 672→1040, 768→1136, 896→1264; the 5xl
+    // column narrows to 896 below 1440 px.
+    expect(frameOf("2xl").left).toContain("min-[1100px]:block");
+    expect(frameOf("3xl").left).toContain("min-[1200px]:block");
+    expect(frameOf("4xl").left).toContain("min-[1280px]:block");
+    expect(frameOf("5xl").left).toContain("min-[1280px]:block");
+  });
+
+  it("keeps the right-hand unit on laptops from 1100 px on every page type", () => {
+    // 1440×900 or 1280×720 at 125% scaling are 1100–1279 px wide: one unit
+    // fits beside a column of at most 896 px (896 + 16 + 160 = 1072).
+    for (const width of ["2xl", "3xl", "4xl", "5xl"] as const) {
+      const { frame, right } = frameOf(width);
+      expect(right, width).toContain("min-[1100px]:block");
+      expect(frame, width).toContain("min-[1100px]:flex");
+      expect(frame, width).toContain("min-[1100px]:*:mx-0");
+    }
+    expect(frameOf("5xl").frame).toContain("min-[1100px]:*:max-w-4xl");
+  });
+
+  it("narrows 5xl pages to 896 px with 16 px gaps until 1440 px", () => {
+    // A 1920×1080 laptop at 150% Windows scaling is 1280 px wide (owner's HP
+    // EliteBook, 3 Dec 2026). 896 + 2 × (160 + 16) = 1248 fits beside Windows'
+    // 17 px scrollbar; 1024 + 368 does not.
+    const { frame } = frameOf("5xl");
+    expect(frame).toEqual(
+      expect.arrayContaining(["min-[1100px]:gap-4", "min-[1440px]:gap-6", "min-[1440px]:*:max-w-5xl"]),
+    );
+    expect(frameOf("4xl").frame).toEqual(expect.arrayContaining(["min-[1100px]:gap-4", "min-[1440px]:gap-6"]));
+  });
+
+  it("sticks the unit just below the header so all 600 px fit on a short laptop screen", () => {
+    // Header is 64 px + a 2 px border; 1366×768 leaves about 640 px of page.
+    const { html } = frameOf("3xl");
+    expect(html).toContain('class="sticky top-[72px] mt-10"');
+    expect(html).not.toContain("top-24");
   });
 
   it("leaves the page as it was when no ad would show", () => {

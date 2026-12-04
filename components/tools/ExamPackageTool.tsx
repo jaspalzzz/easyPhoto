@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { AdSlot } from "@/components/site/AdSlot";
 import {
   Loader2,
   Download,
@@ -573,40 +574,48 @@ export function ExamPackageTool() {
               </div>
             )}
 
-            {filteredGroups.map((group) => (
-              <div key={group.cat} className="min-w-0 space-y-2.5">
-                <h4 className="eyebrow text-ink-soft">{group.label}</h4>
-                <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                  {group.items.map((s) => {
-                    const sig = sigKbText(s);
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => chooseExam(s.id)}
-                        className="ep-card group flex min-w-0 flex-col gap-2 p-3.5 text-left"
-                      >
-                        <span className="flex min-w-0 items-center justify-between gap-2">
-                          <span className="min-w-0 break-words font-semibold text-ink">
-                            {s.name.split(" (")[0]}
-                          </span>
-                          <ArrowRight className="h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100" />
-                        </span>
-                        <span className="flex min-w-0 flex-wrap gap-1.5">
-                          <span className="rounded-md bg-[hsl(174_72%_30%/0.10)] px-2 py-0.5 font-mono text-xs font-medium text-[hsl(174_72%_28%)]">
-                            {usesLivePhotoCapture(s) ? "Photo: live capture" : `Photo ${photoKbText(s)}`}
-                          </span>
-                          {sig && (
-                            <span className="rounded-md bg-[hsl(8_75%_45%/0.10)] px-2 py-0.5 font-mono text-xs font-medium text-[hsl(8_75%_45%)]">
-                              Sign {sig}
+            {filteredGroups.map((group, groupIndex) => (
+              <React.Fragment key={group.cat}>
+                {/* The page's Tool-Content unit, between the first and second
+                    groups of exams (4 Dec 2026): below the picker it sat 10
+                    phone screens down and was 7% viewable. Only while the list
+                    is long enough to scroll past it; a full row of its own,
+                    clear of the cards. */}
+                {groupIndex === 1 && <AdSlot placement="tool-content" />}
+                <div className="min-w-0 space-y-2.5">
+                  <h4 className="eyebrow text-ink-soft">{group.label}</h4>
+                  <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {group.items.map((s) => {
+                      const sig = sigKbText(s);
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => chooseExam(s.id)}
+                          className="ep-card group flex min-w-0 flex-col gap-2 p-3.5 text-left"
+                        >
+                          <span className="flex min-w-0 items-center justify-between gap-2">
+                            <span className="min-w-0 break-words font-semibold text-ink">
+                              {s.name.split(" (")[0]}
                             </span>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
+                            <ArrowRight className="h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100" />
+                          </span>
+                          <span className="flex min-w-0 flex-wrap gap-1.5">
+                            <span className="rounded-md bg-[hsl(174_72%_30%/0.10)] px-2 py-0.5 font-mono text-xs font-medium text-[hsl(174_72%_28%)]">
+                              {usesLivePhotoCapture(s) ? "Photo: live capture" : `Photo ${photoKbText(s)}`}
+                            </span>
+                            {sig && (
+                              <span className="rounded-md bg-[hsl(8_75%_45%/0.10)] px-2 py-0.5 font-mono text-xs font-medium text-[hsl(8_75%_45%)]">
+                                Sign {sig}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              </React.Fragment>
             ))}
           </div>
           );
