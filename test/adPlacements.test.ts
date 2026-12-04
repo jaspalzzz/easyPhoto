@@ -12,12 +12,30 @@ import { describe, expect, it } from "vitest";
 const read = (p: string) => fs.readFileSync(p, "utf8");
 
 describe("ads out of the dead zones", () => {
-  it("puts the blog list's ad in the guide grid, after the first four guides", () => {
+  it("puts the blog list's ad in the guide grid: after two guides on phones, four on desktop", () => {
     const explorer = read("components/blog/BlogExplorer.tsx");
-    expect(explorer).toMatch(/const IN_FEED_AD_AFTER = 4;/);
-    expect(explorer).toMatch(/\{i === IN_FEED_AD_AFTER && <AdSlot placement="hub" className="[^"]*sm:col-span-2"/);
+    expect(explorer).toMatch(/const IN_FEED_AD_AFTER_PHONE = 2;/);
+    expect(explorer).toMatch(/const IN_FEED_AD_AFTER_DESKTOP = 4;/);
+    expect(explorer).toMatch(
+      /\{i === IN_FEED_AD_AFTER_PHONE && \(\s*<AdSlot placement="hub" className="[^"]*sm:col-span-2 lg:hidden"/,
+    );
+    expect(explorer).toMatch(
+      /\{i === IN_FEED_AD_AFTER_DESKTOP && \(\s*<AdSlot placement="hub" className="[^"]*hidden sm:col-span-2 lg:block"/,
+    );
     // Not at the foot of the page any more.
     expect(read("app/blog/page.tsx")).not.toContain("<AdSlot");
+  });
+
+  it("puts the blog list's sidebar ad at the top of the sidebar, not sticky (owner, 4 Dec)", () => {
+    const explorer = read("components/blog/BlogExplorer.tsx");
+    const sidebar = explorer.slice(explorer.indexOf('<aside className="flex flex-col gap-5">'));
+    const ad = sidebar.indexOf('<AdSlot placement="hub-side"');
+    expect(ad).toBeGreaterThan(0);
+    // Before the tools card and the popular searches.
+    expect(ad).toBeLessThan(sidebar.indexOf("Need to create your photo?"));
+    expect(ad).toBeLessThan(sidebar.indexOf("popularSearches.map"));
+    // Its wrapper is not sticky, so it never covers the cards below it.
+    expect(sidebar.slice(0, ad)).not.toMatch(/className="[^"]*\bsticky\b/);
   });
 
   it("puts each exam list's ad after its first group, not at the end", () => {
