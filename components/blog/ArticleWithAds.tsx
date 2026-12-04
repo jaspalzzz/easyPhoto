@@ -4,7 +4,7 @@ import { articleAdAnchors } from "@/lib/articleAds";
 
 /**
  * The post's prose with the in-article ad slots placed between its sections
- * (lib/articleAds.ts). A post written as one fragment is read through it. With
+ * (lib/articleAds.ts); every middle ad uses the Article-Mid unit. A post written as one fragment is read through it. With
  * ads off, AdSlot renders nothing and the prose is unchanged.
  */
 export function ArticleWithAds({ children }: { children: React.ReactNode }) {
@@ -14,7 +14,7 @@ export function ArticleWithAds({ children }: { children: React.ReactNode }) {
     nodes = React.Children.toArray(only.props.children);
   }
   const h2Positions = nodes.flatMap((node, i) => (React.isValidElement(node) && node.type === "h2" ? [i] : []));
-  const { top, mid } = articleAdAnchors(h2Positions);
+  const { top, mids } = articleAdAnchors(h2Positions);
   if (top === null) return <>{children}</>;
 
   return (
@@ -22,7 +22,7 @@ export function ArticleWithAds({ children }: { children: React.ReactNode }) {
       {nodes.map((node, i) => (
         <React.Fragment key={i}>
           {i === top && <AdSlot placement="article-top" />}
-          {i === mid && <AdSlot placement="article-mid" />}
+          {mids.includes(i) && <AdSlot placement="article-mid" />}
           {node}
         </React.Fragment>
       ))}
