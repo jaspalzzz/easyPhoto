@@ -44,8 +44,14 @@ const CATS: Record<string, CatMeta> = {
 
 const TAB_ORDER = ["all", "passport", "exam", "govId", "signature", "professional"] as const;
 const POPULAR = ["Indian Passport", "Exam", "Signature", "Compress", "Schengen"];
-/** The in-feed ad goes before this guide card (0-based): after two rows. */
-const IN_FEED_AD_AFTER = 4;
+/**
+ * The in-feed ad goes before this guide card (0-based). Phones and tablets:
+ * after the first two guides, so it comes right after the list starts
+ * (4 Dec 2026: after four it sat 2.4 phone screens down). Desktop: after four
+ * (two rows), since the sidebar ad already sits beside the first row there.
+ */
+const IN_FEED_AD_AFTER_PHONE = 2;
+const IN_FEED_AD_AFTER_DESKTOP = 4;
 
 /* Light gold panel + gold button, derived from the --cta token. */
 const GOLD_PANEL = {
@@ -251,11 +257,17 @@ export function BlogExplorer({
                 const tile = meta?.tile ?? "bg-brand-soft text-brand";
                 return (
                   <React.Fragment key={p.slug}>
-                    {/* The list's in-feed ad, after the first four guides
-                        (4 Dec 2026): at the foot of the page it sat 10 phone
-                        screens down (Hub-Feed: 25% viewable). A full-width row of
-                        its own, so it never reads as a guide card. */}
-                    {i === IN_FEED_AD_AFTER && <AdSlot placement="hub" className="!my-0 sm:col-span-2" />}
+                    {/* The list's in-feed ad (4 Dec 2026): at the foot of the
+                        page it sat 10 phone screens down (Hub-Feed: 25%
+                        viewable). A full-width row of its own, so it never
+                        reads as a guide card. Only one of the two is laid out
+                        on a given screen; the hidden one is never requested. */}
+                    {i === IN_FEED_AD_AFTER_PHONE && (
+                      <AdSlot placement="hub" className="!my-0 sm:col-span-2 lg:hidden" />
+                    )}
+                    {i === IN_FEED_AD_AFTER_DESKTOP && (
+                      <AdSlot placement="hub" className="!my-0 hidden sm:col-span-2 lg:block" />
+                    )}
                     <Link
                       href={`/blog/${p.slug}/`}
                       className="lift-card group flex flex-col p-5"
@@ -288,6 +300,15 @@ export function BlogExplorer({
 
         {/* Sidebar — Tool CTA + Popular searches (rendered client-side from data) */}
         <aside className="flex flex-col gap-5">
+          {/* Desktop only, at the top of the sidebar, level with the first
+              guides (owner, 4 Dec 2026). Below the tools card and the popular
+              searches it came 1.6-2 screens down on a laptop. Not sticky: stuck
+              at the top it would cover the cards scrolling up beneath it, and
+              the impression counts once either way. Hidden on phones, where
+              the unit is never requested (no width). */}
+          <div className="hidden lg:block">
+            <AdSlot placement="hub-side" className="!my-0" />
+          </div>
           <div className="rounded-2xl border p-6" style={GOLD_PANEL}>
             <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={GOLD_SOLID}>
               <Wrench className="h-5 w-5" strokeWidth={2} />
@@ -329,14 +350,6 @@ export function BlogExplorer({
             </ul>
           </div>
 
-          {/* Desktop only: the list is too wide for Google's side rails below
-              ~1,540 px, so the side ad lives in this sidebar and stays in view
-              while the visitor scans the guides. Hidden on phones, where the
-              unit is never requested (no width). It sticks just below the
-              66 px header so all 600 px fit on a short laptop screen. */}
-          <div className="sticky top-[72px] hidden lg:block">
-            <AdSlot placement="hub-side" className="!my-0" />
-          </div>
         </aside>
       </div>
     </>
