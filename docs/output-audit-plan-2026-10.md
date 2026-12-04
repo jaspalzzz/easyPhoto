@@ -69,7 +69,8 @@ A test harness drives the real tools, as a person would, for every exam with a
 standard set of inputs:
 - **Photos:** a phone portrait (3000 × 4000), a small photo (300 × 400), a
   landscape shot, a HEIC from an iPhone.
-- **Signatures:** a phone photo of a paper signature, a tight scan, a very wide
+- **Signatures:** a phone photo of a paper signature, a phone photo on grey
+  paper (luma 200 falling to 150, added Dec 2026), a tight scan, a very wide
   signature; three stacked signatures where the exam asks for them.
 
 Each downloaded file is checked against the exam's rules:
@@ -79,6 +80,10 @@ Each downloaded file is checked against the exam's rules:
 - **Format:** JPG (or whatever the exam requires), with the declared DPI.
 - **Strip:** the name/date strip present when the exam asks for it.
 - **No damage:** the face and signature not cut off.
+- **Readable signature** (added Dec 2026): a white background (≤ 10% grey
+  pixels) and visible ink (≥ 1% of pixels, across ≥ 50% of the width). Size
+  and pixel checks alone passed a grey-paper RRB signature with no readable
+  ink, fixed in #199.
 
 **Output:** a pass/fail grid (exam × input × check), plus a short report of
 every failure with the file we made.

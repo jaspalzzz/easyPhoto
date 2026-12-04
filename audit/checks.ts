@@ -12,6 +12,8 @@ export type FileKind = "photo" | "signature";
 
 export interface FileFacts {
   format: "jpeg" | "png" | "unknown";
+  /** Signatures only: pixel classes measured in the browser (see InkFacts). */
+  pixels?: InkFacts;
   bytes: number;
   width: number;
   height: number;
@@ -161,4 +163,47 @@ export function checkFile(rules: FileRules, f: FileFacts): CheckResult[] {
   }
   if (rules.dpi !== undefined) add("dpi", f.dpi === rules.dpi, `${rules.dpi}`, f.dpi === undefined ? "none" : `${f.dpi}`);
   return out;
+}
+
+/**
+ * Pixel classes of a downloaded signature, measured in the browser after
+ * drawing it on white (so a transparent PNG reads like its JPG): shares of all
+ * pixels that are ink (luma ≤ 110) or grey (110 < luma ≤ 245), and the share
+ * of the width the ink spans.
+ */
+export interface InkFacts {
+  grey: number;
+  ink: number;
+  inkSpan: number;
+}
+
+/**
+ * Limits for a signature that a portal can read. Size and pixel checks alone
+ * passed a grey-paper phone photo that came out 140 × 60 at 30 KB with 55.6%
+ * grey pixels and no ink (RRB, fixed in #199); RRB rejects "a non-white
+ * background" and a blurred signature.
+ *
+ * Ink is judged against the non-white pixels, not the whole frame: a wide
+ * signature fitted into a tall frame (CCC 170 × 132) is mostly white by design,
+ * while a faded one (grey paper, or a hairline shrunk to under a pixel) has
+ * almost no pixel dark enough to read as ink. Antialiased stroke edges count
+ * as grey, so a clean signature still has a few percent grey.
+ */
+export const SIGNATURE_PIXEL_LIMITS = { maxGrey: 0.1, minInk: 0.002, minInkShare: 0.2, minInkSpan: 0.5 } as const;
+
+const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+
+/** The white-paper and visible-ink checks for a signature file. */
+export function checkSignaturePixels(p: InkFacts): CheckResult[] {
+  const L = SIGNATURE_PIXEL_LIMITS;
+  const inkShare = p.ink + p.grey > 0 ? p.ink / (p.ink + p.grey) : 0;
+  return [
+    { check: "white background", pass: p.grey <= L.maxGrey, expected: `grey pixels ≤ ${pct(L.maxGrey)}`, actual: pct(p.grey) },
+    {
+      check: "ink visible",
+      pass: p.ink >= L.minInk && inkShare >= L.minInkShare && p.inkSpan >= L.minInkSpan,
+      expected: `ink ≥ ${pct(L.minInk)} of pixels and ≥ ${pct(L.minInkShare)} of non-white pixels, across ≥ ${pct(L.minInkSpan)} of the width`,
+      actual: `${pct(p.ink)}, ${pct(inkShare)} of non-white, across ${pct(p.inkSpan)}`,
+    },
+  ];
 }

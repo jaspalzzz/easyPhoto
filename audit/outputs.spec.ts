@@ -9,7 +9,7 @@ import { test, expect, type Page } from "@playwright/test";
 import fs from "fs";
 import path from "path";
 import { PORTAL_PRESETS, type PortalSpec } from "../lib/portalPresets";
-import { checkFile, readFileFacts, rulesFor, type FileKind } from "./checks";
+import { checkFile, checkSignaturePixels, readFileFacts, rulesFor, type FileKind, type InkFacts } from "./checks";
 
 const ROOT = path.join(__dirname, "..");
 const RESULTS = path.join(ROOT, "audit-report", "results");
@@ -30,7 +30,10 @@ function pageFor(id: string): string {
 
 type InputName = string;
 const PHOTO_INPUTS: InputName[] = ["phone portrait 3000×4000", "small 300×400", "landscape 4000×3000"];
-const SIGNATURE_INPUTS: InputName[] = ["phone photo of paper", "tight scan", "very wide"];
+// "phone photo, grey paper": what a phone camera really gives indoors (paper
+// luma 200 falling to 150 under a shadow). The lighter "phone photo of paper"
+// passed the old tool while grey paper failed it (#199).
+const SIGNATURE_INPUTS: InputName[] = ["phone photo of paper", "phone photo, grey paper", "tight scan", "very wide"];
 
 /** Builds one input file in the page (canvas), so every run is identical. */
 async function makeInput(page: Page, kind: FileKind, name: InputName, copies: number): Promise<Buffer> {
@@ -71,15 +74,16 @@ async function makeInput(page: Page, kind: FileKind, name: InputName, copies: nu
       // Signature: ink scribbles on paper, `copies` stacked one below another.
       const sizes: Record<string, [number, number]> =
         copies > 1
-          ? { "phone photo of paper": [1600, 2400], "tight scan": [600, 700], "very wide": [1200, 500] }
-          : { "phone photo of paper": [2400, 1600], "tight scan": [600, 200], "very wide": [1800, 150] };
+          ? { "phone photo of paper": [1600, 2400], "phone photo, grey paper": [1600, 2400], "tight scan": [600, 700], "very wide": [1200, 500] }
+          : { "phone photo of paper": [2400, 1600], "phone photo, grey paper": [3000, 2000], "tight scan": [600, 200], "very wide": [1800, 150] };
       const [w, h] = sizes[name];
       canvas.width = w;
       canvas.height = h;
       const phone = name.startsWith("phone");
+      const greyPaper = name.includes("grey paper");
       const grad = ctx.createLinearGradient(0, 0, w, h);
-      grad.addColorStop(0, phone ? "#eeeae2" : "#ffffff");
-      grad.addColorStop(1, phone ? "#d9d3c7" : "#ffffff");
+      grad.addColorStop(0, greyPaper ? "#c8c8c3" : phone ? "#eeeae2" : "#ffffff");
+      grad.addColorStop(1, greyPaper ? "#969691" : phone ? "#d9d3c7" : "#ffffff");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = phone ? "#1b2340" : "#111111";
@@ -90,7 +94,14 @@ async function makeInput(page: Page, kind: FileKind, name: InputName, copies: nu
         const cy = band * c + band / 2;
         const span = w * (phone ? 0.55 : 0.8);
         const amp = Math.min(band * 0.3, span * 0.12);
-        ctx.lineWidth = Math.max(2, Math.round(Math.min(w, band) / 60));
+        // Stroke: a 0.5 mm pen photographed at 12 MP is about 10 px on a
+        // signature about 1,500 px long, so ~1/150 of the signature's length.
+        // "very wide" used height/60 (3 px over 1,440 px), a hairline that
+        // fades to grey in a 140 × 60 frame (noted in docs/traffic-plan-2026-12.md).
+        ctx.lineWidth =
+          name === "very wide"
+            ? Math.max(2, Math.round(span / 150))
+            : Math.max(2, Math.round(Math.min(w, band) / 60));
         ctx.beginPath();
         let x = (w - span) / 2;
         ctx.moveTo(x, cy);
@@ -135,6 +146,43 @@ async function produce(page: Page, kind: FileKind, input: Buffer, mime: string):
   return fs.readFileSync(file!);
 }
 
+/** Ink and grey shares of a downloaded signature, drawn on white (see InkFacts). */
+async function inkFacts(page: Page, bytes: Buffer, format: string): Promise<InkFacts> {
+  return page.evaluate(
+    async ({ b64, type }) => {
+      const img = new Image();
+      img.src = `data:${type};base64,${b64}`;
+      await img.decode();
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d")!;
+      g.fillStyle = "#ffffff";
+      g.fillRect(0, 0, w, h);
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, w, h).data;
+      let grey = 0;
+      let ink = 0;
+      let minX = w;
+      let maxX = -1;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (l <= 110) {
+          ink += 1;
+          const x = (i / 4) % w;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        } else if (l <= 245) grey += 1;
+      }
+      const n = w * h;
+      return { grey: grey / n, ink: ink / n, inkSpan: maxX >= 0 ? (maxX - minX + 1) / w : 0 };
+    },
+    { b64: bytes.toString("base64"), type: format === "png" ? "image/png" : "image/jpeg" }
+  );
+}
+
 function record(result: object, file: string) {
   fs.mkdirSync(RESULTS, { recursive: true });
   fs.writeFileSync(path.join(RESULTS, file), JSON.stringify(result, null, 2));
@@ -167,7 +215,8 @@ for (const spec of Object.values(PORTAL_PRESETS) as PortalSpec[]) {
           throw err;
         }
         const facts = readFileFacts(new Uint8Array(bytes));
-        const checks = checkFile(rules, facts);
+        if (kind === "signature" && facts.format !== "unknown") facts.pixels = await inkFacts(page, bytes, facts.format);
+        const checks = [...checkFile(rules, facts), ...(facts.pixels ? checkSignaturePixels(facts.pixels) : [])];
         record({ ...base, facts, checks, pageErrors }, slug);
         expect(pageErrors, "page errors").toEqual([]);
         expect(

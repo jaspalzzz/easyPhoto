@@ -3,7 +3,7 @@
  * every exam download must pass. See docs/output-audit-plan-2026-10.md.
  */
 import { describe, expect, it } from "vitest";
-import { checkFile, readFileFacts, rulesFor, type FileFacts } from "../audit/checks";
+import { checkFile, checkSignaturePixels, readFileFacts, rulesFor, type FileFacts } from "../audit/checks";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
 /** Minimal JPEG header: SOI, APP0 JFIF with density, SOF0 with the size. */
@@ -77,5 +77,33 @@ describe("checkFile", () => {
 
   it("has no rules for files an exam doesn't take", () => {
     expect(rulesFor(PORTAL_PRESETS["voter-id"], "signature")).toBeNull();
+  });
+});
+
+describe("checkSignaturePixels", () => {
+  const failedPx = (r: ReturnType<typeof checkSignaturePixels>) => r.filter((c) => !c.pass).map((c) => c.check);
+
+  it("catches the grey-paper RRB signature that passed every size check (#199)", () => {
+    // Measured on production, 4 Dec 2026: 140 × 60, 30.00 KB, 55.6% grey, no ink.
+    expect(failedPx(checkSignaturePixels({ grey: 0.556, ink: 0, inkSpan: 0 }))).toEqual(["white background", "ink visible"]);
+  });
+
+  it("passes the fixed output: a few grey stroke edges, ink across the frame", () => {
+    // Same photo after #199: 5.9% grey, 2.4% ink, across 91% of the width.
+    expect(failedPx(checkSignaturePixels({ grey: 0.059, ink: 0.024, inkSpan: 0.91 }))).toEqual([]);
+  });
+
+  it("fails a signature shrunk into the middle of the frame", () => {
+    expect(failedPx(checkSignaturePixels({ grey: 0.02, ink: 0.02, inkSpan: 0.25 }))).toEqual(["ink visible"]);
+  });
+
+  it("fails a hairline signature that faded to a grey line in a 140 × 60 frame", () => {
+    // Audit, 4 Dec 2026: 3 px strokes on a 1,800 px wide image, fitted to 140 × 60.
+    expect(failedPx(checkSignaturePixels({ grey: 0.0273, ink: 0, inkSpan: 0 }))).toEqual(["ink visible"]);
+  });
+
+  it("passes a wide signature in a tall frame, mostly white by design", () => {
+    // CCC 170 × 132: 0.7% ink, 0.8% grey, across 92% of the width.
+    expect(failedPx(checkSignaturePixels({ grey: 0.0078, ink: 0.0073, inkSpan: 0.92 }))).toEqual([]);
   });
 });
