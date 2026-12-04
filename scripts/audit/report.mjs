@@ -28,7 +28,8 @@ for (const r of bad) {
 md += `\n## Every run\n\n| Exam | File | Input | Result | Output |\n|---|---|---|---|---|\n`;
 for (const r of rows) {
   const f = r.facts;
-  const out = f ? `${f.format} ${f.width}×${f.height}, ${f.bytes} B${f.dpi ? `, ${f.dpi} dpi` : ""}` : "—";
+  const px = f?.pixels ? `, ${(f.pixels.grey * 100).toFixed(1)}% grey, ink ${(f.pixels.ink * 100).toFixed(1)}%` : "";
+  const out = f ? `${f.format} ${f.width}×${f.height}, ${f.bytes} B${f.dpi ? `, ${f.dpi} dpi` : ""}${px}` : "—";
   const note = r.rules?.formatUnspecified ? " (exam names no format)" : "";
   md += `| ${r.exam} | ${r.kind} | ${r.input} | ${failures(r).length ? "FAIL" : "pass"} | ${out}${note} |\n`;
 }

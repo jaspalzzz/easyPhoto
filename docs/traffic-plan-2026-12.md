@@ -112,6 +112,21 @@ until the December 2026 core update has finished, plus 14 days.
   only.
 - **SEO-visible impact.** None. **Rollback:** revert.
 
+**Done 4 Dec (A3 PR):**
+- New input "phone photo, grey paper".
+- New checks on every signature file:
+  - "white background" (≤ 10% grey pixels);
+  - "ink visible" (ink ≥ 20% of the non-white pixels and ≥ 0.2% of all pixels,
+    across ≥ 50% of the width).
+- The "very wide" fixture's stroke now follows a real phone photo (~1/150 of
+  the signature's length).
+
+**Seen, not acted on.** A hairline signature fades to a grey line with no
+ink-dark pixel in small frames such as RRB's 140 × 60: 3 px strokes on a
+1,800 px wide image, about 1/480 of its length. The tool gives no warning. A
+0.5 mm pen photographed at 12 MP gives about 1/150, which passes on every
+exam, so no change is planned unless a user reports it.
+
 ### Not now
 
 - **A DOB line on the name and date tool.** "passport size photo with name
