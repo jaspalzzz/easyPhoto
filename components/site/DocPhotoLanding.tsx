@@ -50,9 +50,9 @@ export function DocPhotoLanding({
   /**
    * Ad positions (owner, 3 Dec 2026; /passport-photo/ only, the visa hub is
    * isolated): below the country boxes, between the trust and tools
-   * sections, and a 160×600 unit in each side margin on screens >= 1440 px.
-   * The content narrows to 1024 px so the side units fit. Never at the top
-   * and never inside the maker card.
+   * sections, and a 160×600 unit in each side margin on screens >= 1280 px
+   * (the right one from 1100 px). The content narrows so the side units
+   * fit. Never at the top and never inside the maker card.
    */
   withAds?: boolean;
 }) {
@@ -75,7 +75,8 @@ export function DocPhotoLanding({
   ];
 
   // With ads, the column narrows so two 160 px side units fit beside it from
-  // 1440 px (SideAdFrame).
+  // 1280 px, and one beside it from 1100 px (SideAdFrame narrows it further,
+  // to 896 px, below 1440 px).
   const page = (
     <div className={`container py-10 ${withAds ? "max-w-5xl" : "max-w-6xl"}`}>
       {/* Preload the above-fold hero image so it is the LCP candidate, not a

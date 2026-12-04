@@ -4,14 +4,16 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { isAdSenseExcludedPath } from "@/lib/adExclusions";
 import { watchAdFill } from "@/lib/adFill";
+import { requestWhenNear } from "@/lib/adRequest";
 import { ADSENSE_CLIENT, adsEnabled, adsPreview } from "./AdSenseScript";
 
 /**
  * One labelled AdSense unit. It renders nothing until ads are switched on
  * (NEXT_PUBLIC_ADSENSE_ENABLED=true) AND the owner has created that slot's ad
  * unit in AdSense and set its id in Cloudflare (see SLOTS below), so nothing
- * changes in the page until then. Auto ads (anchor and side rail only, owner
- * decision 2 Dec 2026) are configured in AdSense and need no code here.
+ * changes in the page until then. Auto ads (the phone anchor only: side rails
+ * and desktop anchors were turned off on 3 Dec 2026) are configured in
+ * AdSense and need no code here.
  *
  * Placement rules (AdSense policy and the privacy policy): above or below the
  * tool and its result, never inside the upload, preview or download area, and
@@ -164,22 +166,12 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
       }
       stopWatching = watchAdFill(ins, setFolded);
     };
-    // AdSense refuses a unit with no width ("No slot size for
-    // availableWidth=0"), e.g. in a hidden tab or a collapsed section, so wait
-    // until the slot is laid out before asking for an ad.
-    if (ins.offsetWidth > 0) {
-      request();
-      return () => stopWatching?.();
-    }
-    const observer = new ResizeObserver(() => {
-      if (ins.offsetWidth > 0) {
-        observer.disconnect();
-        request();
-      }
-    });
-    observer.observe(ins);
+    // Asked for only once the slot has a width and the visitor is within two
+    // screens of it (lib/adRequest.ts): slots far down the page cost a
+    // low-end phone nothing until the visitor scrolls near them.
+    const stopWaiting = requestWhenNear(ins, request);
     return () => {
-      observer.disconnect();
+      stopWaiting();
       stopWatching?.();
     };
   }, [show, pathname, placement]);
