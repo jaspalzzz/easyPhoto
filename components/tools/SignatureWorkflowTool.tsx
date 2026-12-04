@@ -173,6 +173,9 @@ function Body({
   // Smoothing Settings
   const [smoothing, setSmoothing] = React.useState(0);
 
+  // White-paper copy of the current upload (see Step 1 of the pipeline).
+  const whitenedRef = React.useRef<{ image: ToolSource["image"]; canvas: HTMLCanvasElement } | null>(null);
+
   // Output Result State
   const [busy, setBusy] = React.useState(false);
   const [processingError, setProcessingError] = React.useState<string | null>(null);
@@ -299,8 +302,19 @@ function Body({
       setProcessingError(null);
       setCropWarning(false);
       try {
-        // Step 1: Initialize canvas
-        const base = imageToCanvas(source.image, source.size.width, source.size.height);
+        // Step 1: Initialize canvas from a white-paper copy of the upload.
+        // Phone photos of a signature have grey paper (luma ~150–200), darker
+        // than the clean threshold, so without this the whole sheet read as
+        // ink: auto-crop kept it all and the JPG came out grey with a tiny
+        // signature. Built once per image; option changes reuse it.
+        let whitened = whitenedRef.current?.image === source.image ? whitenedRef.current.canvas : null;
+        if (!whitened) {
+          const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
+          if (cancelled) return;
+          whitened = whitenedPaperCopy(source.image, source.size.width, source.size.height);
+          whitenedRef.current = { image: source.image, canvas: whitened };
+        }
+        const base = imageToCanvas(whitened, source.size.width, source.size.height);
         
         // Step 2: Clean background & adjust ink
         const cleaned = whiteToTransparent(base, {
