@@ -7,8 +7,12 @@
  */
 import * as fs from "node:fs";
 import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let pathname = "/tools/resize-kb/";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
@@ -17,16 +21,38 @@ import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 const page = <div className="container max-w-3xl">Tool</div>;
 
+/** Pretends the screen is `width` px wide for window.matchMedia. */
+function screenWidth(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: width >= Number(/min-width:\s*(\d+)px/.exec(query)?.[1] ?? Infinity),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+/** Renders in the DOM, as a visitor's browser does after the page loads. */
+function renderInBrowser(node: React.ReactNode): string {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  act(() => root.render(node));
+  const html = container.innerHTML;
+  act(() => root.unmount());
+  return html;
+}
+
 afterEach(() => {
   delete process.env.NEXT_PUBLIC_ADSENSE_PREVIEW;
   pathname = "/tools/resize-kb/";
+  vi.unstubAllGlobals();
 });
 
 describe("SideAdFrame", () => {
   /** The frame's classes, its children's classes, and the page's markup. */
   const frame = (placement?: "page-side" | "passport-side" | "article-side" | "hub-side") => {
     process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
-    const html = renderToStaticMarkup(<SideAdFrame placement={placement}>{page}</SideAdFrame>);
+    screenWidth(1366);
+    const html = renderInBrowser(<SideAdFrame placement={placement}>{page}</SideAdFrame>);
     const classes = (re: RegExp) => [...html.matchAll(re)].map((m) => m[1].split(" "));
     const sides = classes(/<div class="(hidden flex-1[^"]*)"/g);
     const ads = classes(/<div class="(w-\[160px\][^"]*)"/g);
@@ -86,6 +112,28 @@ describe("SideAdFrame", () => {
     const { html } = frame();
     expect(html).toMatch(/class="[^"]*\bsticky top-\[72px\] mt-10"/);
     expect(html).not.toContain("top-24");
+  });
+
+  it("puts no side unit in the page on phones and tablets, or in the static HTML", () => {
+    // AdSense's push({}) fills the first unfilled unit in the page. A hidden
+    // left unit took the request of the first ad a phone visitor reaches
+    // (passport-hero, article-top, exam-mid, tool-content), which was then
+    // never requested (live site, 6 Dec 2026).
+    process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
+    for (const width of [390, 768, 1023]) {
+      screenWidth(width);
+      const html = renderInBrowser(<SideAdFrame>{page}</SideAdFrame>);
+      expect(html, `${width} px`).not.toContain("Page-Side");
+      expect(html, `${width} px`).not.toContain("Advertisement");
+      expect(html, `${width} px`).toContain("Tool");
+    }
+    // The static HTML holds the frame but no unit, so a phone never gets one.
+    const html = renderToStaticMarkup(<SideAdFrame>{page}</SideAdFrame>);
+    expect(html).toContain("min-[1024px]:flex");
+    expect(html).not.toContain("Page-Side");
+    // From 1024 px both units are there.
+    screenWidth(1024);
+    expect(renderInBrowser(<SideAdFrame>{page}</SideAdFrame>).match(/Page-Side/g)).toHaveLength(2);
   });
 
   it("leaves the page as it was when no ad would show", () => {
