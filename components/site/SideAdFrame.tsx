@@ -63,6 +63,39 @@ const AD_WIDTH = "w-[160px] shrink-0 min-[1640px]:w-[300px]";
  */
 const STICKY = "sticky top-[72px] mt-10";
 
+/** The screens that show the margins: Tailwind's min-[1024px]. */
+const WIDE_SCREEN = "(min-width: 1024px)";
+
+function subscribeToWidth(onChange: () => void): () => void {
+  const query = window.matchMedia(WIDE_SCREEN);
+  // Safari before 14 (old iPhones) has only addListener.
+  if (typeof query.addEventListener === "function") {
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }
+  query.addListener(onChange);
+  return () => query.removeListener(onChange);
+}
+
+/**
+ * Whether the margins are on screen. False in the static HTML and on phones
+ * and tablets.
+ *
+ * The side units are mounted only when it is true. AdSense's push({}) fills
+ * the first unfilled ad unit in the page, not the one that asked, and the left
+ * side unit comes first. While it was in the page but hidden (display:none),
+ * on every phone it took the request of the first ad the visitor reaches, and
+ * that ad was never requested: passport-hero, article-top, exam-mid or
+ * tool-content (seen on the live site, 6 Dec 2026).
+ */
+function useWideScreen(): boolean {
+  return React.useSyncExternalStore(
+    subscribeToWidth,
+    () => window.matchMedia(WIDE_SCREEN).matches,
+    () => false,
+  );
+}
+
 export type SidePlacement = Extract<AdPlacement, "page-side" | "passport-side" | "article-side" | "hub-side">;
 
 export function SideAdFrame({
@@ -74,15 +107,14 @@ export function SideAdFrame({
 }) {
   const pathname = usePathname() || "/";
   const { show, preview } = slotState(placement, pathname);
+  const wide = useWideScreen();
   // No unit on this page (ads off, no unit id, or an ad-free page): no frame,
   // so the column keeps its usual centring and nothing is reserved.
   if (!show && !preview) return <>{children}</>;
 
   const side = (
     <div className={SIDE}>
-      <div className={`${AD_WIDTH} ${STICKY}`}>
-        <AdSlot placement={placement} className="!my-0" />
-      </div>
+      <div className={`${AD_WIDTH} ${STICKY}`}>{wide && <AdSlot placement={placement} className="!my-0" />}</div>
     </div>
   );
   return (
