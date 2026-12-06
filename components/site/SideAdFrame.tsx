@@ -17,23 +17,23 @@ import { AdSlot, slotState, type AdPlacement } from "./AdSlot";
  *   - The content column is 920 px: two-thirds of a 1366 px laptop (owner,
  *     6 Dec 2026; 768 px made the side ads look bigger than the page). Inside
  *     the frame its padding is 20 px.
- *   - Each side box takes the rest, between 160 and 300 px. Ad sizes step at
- *     160 px (160 × 600, 120 × 600) and 300 px (300 × 600, 300 × 250); a box
- *     in between takes much the same ads as 160 px. So the column takes most
- *     of the width a laptop can spare: 207 px boxes at 1366 px (198 with
- *     Windows' scrollbar), 244 px at 1440, and 300 px from about 1570 px
- *     (920 + 2 × (300 + 16) plus the scrollbar).
- *   - Below about 1290 px the column gives way so both boxes keep 160 px:
- *     655 px of column on a 1024 px screen. Under 1140 px the column is
- *     narrower than the 728 px banner plus padding, so the top banner drops to
- *     468 × 60 there (AdSlot's banner sizes).
+ *   - Each side ad is an exact standard size, centred in its margin with at
+ *     least 16 px of white space on each side (owner, 6 Dec 2026, after
+ *     imageresizer.com: an ad that fills its box exactly, with white space
+ *     around it, looks cleaner than a wider box with a 160 px ad inside).
+ *     It is 160 × 600, or 300 × 600 from 1640 px (920 + 16 px gaps +
+ *     2 × (300 + 32) = 1616, plus Windows' 17 px scrollbar).
+ *   - Below about 1350 px the column gives way so each margin keeps
+ *     160 + 32 px: 864 px of column at 1280 px, 608 px at 1024 px. Under
+ *     1210 px the column is narrower than the 728 px banner plus padding, so
+ *     the top banner drops to 468 × 60 there (AdSlot's banner sizes).
  *   - Below 1024 px there are no side boxes. The page renders as before;
  *     phones get the in-content units and the anchor.
  *
  * The side units are Responsive in AdSense (switched from fixed 160 × 600 on
- * 6 Dec 2026, when they filled 12% of requests). The box's width and its 600 px
- * height tell Google which sizes fit: 160 × 600, 120 × 600, 250 × 250,
- * 200 × 200 and, at 300 px, 300 × 600 and 300 × 250.
+ * 6 Dec 2026, when they filled 12% of requests). The exact box tells Google
+ * which sizes fit: 160 × 600 and 120 × 600, and at 300 px also 300 × 600 and
+ * 300 × 250, the sizes advertisers buy most.
  *
  * Our own units take the margins, so Google's Auto ads side rails must stay
  * off: Google places them in the space it thinks is free and they end up over
@@ -42,13 +42,17 @@ import { AdSlot, slotState, type AdPlacement } from "./AdSlot";
 
 /**
  * The frame: a row from 1024 px. The column is 920 px or the room left once
- * both 160 px boxes and their 16 px gaps fit (2 × 176 = 352 px). Its page loses
+ * both margins have 192 px (a 160 px ad and 16 px either side) beside the
+ * 16 px gaps: 2 × (16 + 192) = 416 px. Its page loses
  * its own max width and takes a 20 px side padding, so every page is the same.
  */
 const FRAME = "min-[1024px]:flex min-[1024px]:justify-center min-[1024px]:gap-4";
 const COLUMN =
-  "min-w-0 min-[1024px]:w-[min(920px,calc(100%-352px))] min-[1024px]:shrink-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
-const SIDE = "hidden min-w-[160px] max-w-[300px] flex-1 min-[1024px]:block";
+  "min-w-0 min-[1024px]:w-[min(920px,calc(100%-416px))] min-[1024px]:shrink-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
+/** A margin: takes the room left beside the column and centres its ad there. */
+const SIDE = "hidden flex-1 items-start justify-center min-[1024px]:flex";
+/** The ad itself: exactly 160 px wide, 300 px from 1640 px. */
+const AD_WIDTH = "w-[160px] shrink-0 min-[1640px]:w-[300px]";
 
 /**
  * The 600 px unit stays in view just below the 66 px site header. Laptop
@@ -76,7 +80,7 @@ export function SideAdFrame({
 
   const side = (
     <div className={SIDE}>
-      <div className={STICKY}>
+      <div className={`${AD_WIDTH} ${STICKY}`}>
         <AdSlot placement={placement} className="!my-0" />
       </div>
     </div>
