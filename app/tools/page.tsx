@@ -54,7 +54,7 @@ export default function ToolsHubPage() {
   ];
 
   return (
-    <SideAdFrame width="5xl">
+    <SideAdFrame>
       <div className="container max-w-5xl py-12">
         <JsonLd
           schema={[

@@ -231,5 +231,5 @@ export function ToolPage({
   // Side units beside the column on wide screens (components/site/SideAdFrame).
   // A page with an aside is already wide (max-w-6xl) and has no room for them.
   if (aside) return page;
-  return <SideAdFrame width={wide ? "5xl" : "3xl"}>{page}</SideAdFrame>;
+  return <SideAdFrame>{page}</SideAdFrame>;
 }

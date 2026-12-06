@@ -5,54 +5,46 @@ import { usePathname } from "next/navigation";
 import { AdSlot, slotState, type AdPlacement } from "./AdSlot";
 
 /**
- * The site's one standard for side ads (owner, 3 Dec 2026): a 160×600 unit in
- * each side margin, beside the page column and sticky while the visitor
- * scrolls, on screens wide enough to hold them without covering the page.
- * Used by the passport page, tool pages, exam pages, the lists and blog posts
- * (blog posts have their own unit so their earnings show apart). The blog list
- * keeps the 300×600 unit in its own sidebar instead.
+ * The site's one layout for side ads (owner, 6 Dec 2026): every page with ads
+ * has the same content width and the same side ad boxes, one in each margin,
+ * sticky while the visitor scrolls, on every screen from 1024 px.
  *
- * `width` is the page column's max width. Each one has its own breakpoint:
- * the column plus two units and their gaps (2 × (160 + 24) = 368 px) must fit.
- *   2xl (672) → 1040 px, both units from 1100 px (blog posts)
- *   3xl (768) → 1136 px, both units from 1200 px (tool pages)
- *   4xl (896) → 1264 px, both units from 1280 px (exam pages)
- *   5xl (1024) → 1392 px, both units from 1280 px (passport page, lists):
- *     between 1280 and 1440 px the column narrows to 896 px so both fit.
- * A 1920×1080 laptop at Windows' 150% scaling is 1280 px wide, and the
- * owner's HP EliteBook showed no side ads there (3 Dec 2026). From 1280 to
- * 1440 px the gaps are 16 px, not 24: Windows' 17 px scrollbar leaves 1263 px,
- * and 896 + 2 × (160 + 16) = 1248 keeps the units off the screen edge.
+ * Used by the passport page, tool pages, exam pages, the lists, the blog list
+ * and blog posts. Each kind of page keeps its own unit so its earnings show
+ * apart.
  *
- * Narrower laptops (1100–1279 px: 1440×900 or 1280×720 at 125%) have room for
- * one unit only, so 3xl, 4xl and 5xl pages show the right-hand unit there,
- * beside a column of at most 896 px (896 + 16 + 160 = 1072 fits in 1083).
- * Below 1100 px, and on any page without ads, the page renders as before.
+ * Widths, on any screen of 1024 px or more:
+ *   - The content column is 768 px. Inside the frame its padding is 20 px, so
+ *     the 728 × 90 top banner fits exactly.
+ *   - Each side box takes the rest, between 160 and 300 px. It is 300 px from
+ *     about 1417 px (768 + 2 × (300 + 16) plus Windows' 17 px scrollbar), so
+ *     1440, 1536 and 1920 px screens get 300 × 600 and 300 × 250 ads. A
+ *     1366 px laptop gets 274 px boxes.
+ *   - Below about 1137 px the column gives way so both boxes keep 160 px:
+ *     655 px of column on a 1024 px screen. The top banner drops to 468 × 60
+ *     there (AdSlot's banner sizes).
+ *   - Below 1024 px there are no side boxes. The page renders as before;
+ *     phones get the in-content units and the anchor.
+ *
+ * The side units are Responsive in AdSense (switched from fixed 160 × 600 on
+ * 6 Dec 2026, when they filled 12% of requests). The box's width and its 600 px
+ * height tell Google which sizes fit: 160 × 600, 120 × 600, 250 × 250,
+ * 200 × 200 and, at 300 px, 300 × 600 and 300 × 250.
  *
  * Our own units take the margins, so Google's Auto ads side rails must stay
  * off: Google places them in the space it thinks is free and they end up over
- * the page (seen on /passport-photo/, 3 Dec 2026).
+ * the page (seen on /passport-photo/, 3 Dec 2026; turned off again 6 Dec).
  */
-export type SideAdWidth = "2xl" | "3xl" | "4xl" | "5xl";
 
-// Literal class strings so Tailwind generates them.
-const FRAME: Record<SideAdWidth, string> = {
-  "2xl": "min-[1100px]:flex min-[1100px]:justify-center min-[1100px]:gap-6 min-[1100px]:*:mx-0",
-  "3xl": "min-[1100px]:flex min-[1100px]:justify-center min-[1100px]:gap-6 min-[1100px]:*:mx-0",
-  "4xl":
-    "min-[1100px]:flex min-[1100px]:justify-center min-[1100px]:gap-4 min-[1100px]:*:mx-0 min-[1440px]:gap-6",
-  "5xl":
-    "min-[1100px]:flex min-[1100px]:justify-center min-[1100px]:gap-4 min-[1100px]:*:mx-0 min-[1100px]:*:max-w-4xl min-[1440px]:gap-6 min-[1440px]:*:max-w-5xl",
-};
-/** The unit before the column: only where both units fit. */
-const LEFT: Record<SideAdWidth, string> = {
-  "2xl": "min-[1100px]:block",
-  "3xl": "min-[1200px]:block",
-  "4xl": "min-[1280px]:block",
-  "5xl": "min-[1280px]:block",
-};
-/** The unit after the column: from 1100 px on every width. */
-const RIGHT = "min-[1100px]:block";
+/**
+ * The frame: a row from 1024 px. The column is 768 px or the room left once
+ * both 160 px boxes and their 16 px gaps fit (2 × 176 = 352 px). Its page loses
+ * its own max width and takes a 20 px side padding, so every page is the same.
+ */
+const FRAME = "min-[1024px]:flex min-[1024px]:justify-center min-[1024px]:gap-4";
+const COLUMN =
+  "min-w-0 min-[1024px]:w-[min(768px,calc(100%-352px))] min-[1024px]:shrink-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
+const SIDE = "hidden min-w-[160px] max-w-[300px] flex-1 min-[1024px]:block";
 
 /**
  * The 600 px unit stays in view just below the 66 px site header. Laptop
@@ -63,13 +55,13 @@ const RIGHT = "min-[1100px]:block";
  */
 const STICKY = "sticky top-[72px] mt-10";
 
+export type SidePlacement = Extract<AdPlacement, "page-side" | "passport-side" | "article-side" | "hub-side">;
+
 export function SideAdFrame({
-  width,
   placement = "page-side",
   children,
 }: {
-  width: SideAdWidth;
-  placement?: Extract<AdPlacement, "page-side" | "passport-side" | "article-side">;
+  placement?: SidePlacement;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() || "/";
@@ -78,18 +70,18 @@ export function SideAdFrame({
   // so the column keeps its usual centring and nothing is reserved.
   if (!show && !preview) return <>{children}</>;
 
-  const side = (visibleFrom: string) => (
-    <div className={`hidden w-[160px] shrink-0 ${visibleFrom}`}>
+  const side = (
+    <div className={SIDE}>
       <div className={STICKY}>
         <AdSlot placement={placement} className="!my-0" />
       </div>
     </div>
   );
   return (
-    <div className={FRAME[width]}>
-      {side(LEFT[width])}
-      {children}
-      {side(RIGHT)}
+    <div className={FRAME}>
+      {side}
+      <div className={COLUMN}>{children}</div>
+      {side}
     </div>
   );
 }

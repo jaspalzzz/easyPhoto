@@ -52,7 +52,7 @@ export default function Page() {
   ];
 
   return (
-    <SideAdFrame width="5xl">
+    <SideAdFrame>
       <div className="container max-w-5xl space-y-8 py-10">
         <JsonLd
           schema={[

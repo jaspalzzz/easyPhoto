@@ -50,15 +50,13 @@ export type AdPlacement =
  * in-article: Google's native in-article format, between sections of a post
  * (owner, 2 Dec 2026); fluid height, full column width.
  * multiplex: the grid of recommended ads at the end of an article.
- * sidebar: a fixed 300×600 unit in a page's own desktop sidebar, where the
- * content is too wide for Google's side rails (the blog list).
- * skyscraper: a fixed 160×600 unit in the side margins of a wide screen
- * (SideAdFrame: passport page, tools, exam pages, lists and blog posts; owner
- * 3 Dec 2026).
+ * side: a unit in a side margin, 160–300 px wide and 600 px tall
+ * (SideAdFrame: every page with ads, the same on all of them; owner
+ * 6 Dec 2026).
  * rectangle: a fixed 300×250 unit filling a gap in a desktop layout (under the
  * passport page's maker card, owner 3 Dec 2026).
  */
-type AdShape = "banner" | "responsive" | "in-article" | "multiplex" | "sidebar" | "skyscraper" | "rectangle";
+type AdShape = "banner" | "responsive" | "in-article" | "multiplex" | "side" | "rectangle";
 
 interface SlotConfig {
   /** Read with a literal process.env access so Next inlines it at build. */
@@ -78,24 +76,30 @@ export const SLOTS: Record<AdPlacement, SlotConfig> = {
   "exam-top": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_TOP, shape: "banner", unitName: "Exam-Top" },
   "exam-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_EXAM_MID, shape: "responsive", unitName: "Exam-Mid" },
   hub: { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB, shape: "responsive", unitName: "Hub-Feed" },
-  "hub-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB_SIDE, shape: "sidebar", unitName: "Blog-Sidebar" },
+  "hub-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_HUB_SIDE, shape: "side", unitName: "Blog-Sidebar" },
   "passport-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_MID, shape: "responsive", unitName: "Passport-Mid" },
   "passport-lower": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_LOWER, shape: "responsive", unitName: "Passport-Lower" },
-  "passport-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_SIDE, shape: "skyscraper", unitName: "Passport-Side (160×600)" },
+  "passport-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_SIDE, shape: "side", unitName: "Passport-Side" },
   "passport-hero": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PASSPORT_HERO, shape: "rectangle", unitName: "Passport-Hero (300×250)" },
-  "page-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PAGE_SIDE, shape: "skyscraper", unitName: "Page-Side (160×600)" },
-  "article-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_SIDE, shape: "skyscraper", unitName: "Article-Side (160×600)" },
+  "page-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_PAGE_SIDE, shape: "side", unitName: "Page-Side" },
+  "article-side": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_ARTICLE_SIDE, shape: "side", unitName: "Article-Side" },
   "tools-hub-mid": { id: process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOOLS_HUB_MID, shape: "responsive", unitName: "Tools-Hub-Mid" },
 };
 
-/** Exact sizes for the banner shape (AdSense "exact size per screen width"). */
-const BANNER_SIZE = "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px]";
+/**
+ * Exact sizes for the banner shape (AdSense "exact size per screen width").
+ * On 1024–1139 px screens the side ad frame narrows the column below the
+ * 728 px banner (components/site/SideAdFrame.tsx), so it is 468 × 60 there.
+ */
+const BANNER_SIZE =
+  "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px] min-[1024px]:max-[1139px]:h-[60px] min-[1024px]:max-[1139px]:w-[468px]";
 
-/** Exact size for the sidebar shape. */
-const SIDEBAR_SIZE = "inline-block h-[600px] w-[300px]";
-
-/** Exact size for the skyscraper shape. */
-const SKYSCRAPER_SIZE = "inline-block h-[600px] w-[160px]";
+/**
+ * A side unit: the full width of its side box (160–300 px, SideAdFrame) and
+ * 600 px tall. The units are Responsive in AdSense, so Google fills any size
+ * that fits the box.
+ */
+const SIDE_SIZE = "block h-[600px] w-full";
 
 /** Exact size for the rectangle shape. */
 const RECTANGLE_SIZE = "inline-block h-[250px] w-[300px]";
@@ -115,10 +119,9 @@ declare global {
 export function shapeAttributes(shape: AdShape): Record<string, string> {
   switch (shape) {
     case "banner":
-    case "sidebar":
-    case "skyscraper":
+    case "side":
     case "rectangle":
-      // Size comes from the fixed box classes below; Google fills exactly that box.
+      // Size comes from the box classes below; Google fills an ad that fits the box.
       return {};
     case "in-article":
       return { "data-ad-layout": "in-article", "data-ad-format": "fluid" };
@@ -181,14 +184,12 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
   const box =
     shape === "banner"
       ? BANNER_SIZE
-      : shape === "sidebar"
-        ? SIDEBAR_SIZE
-        : shape === "skyscraper"
-          ? SKYSCRAPER_SIZE
-          : shape === "rectangle"
-            ? RECTANGLE_SIZE
-            : `block w-full ${RESPONSIVE_MIN_HEIGHT}`;
-  const fixedSize = shape === "banner" || shape === "sidebar" || shape === "skyscraper" || shape === "rectangle";
+      : shape === "side"
+        ? SIDE_SIZE
+        : shape === "rectangle"
+          ? RECTANGLE_SIZE
+          : `block w-full ${RESPONSIVE_MIN_HEIGHT}`;
+  const fixedSize = shape === "banner" || shape === "rectangle";
 
   return (
     // Collapses (label included) when Google has no ad to show or never
