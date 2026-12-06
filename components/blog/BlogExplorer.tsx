@@ -233,8 +233,12 @@ export function BlogExplorer({
         })}
       </div>
 
-      {/* ── Grid (left) · sidebar (right) ────────────────────────────── */}
-      <div ref={resultsRef} className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
+      {/* ── Guides, then the tools card and popular searches ──────────
+          One column on every screen (owner, 6 Dec 2026): on wide screens the
+          page sits in the side ad frame (app/blog/page.tsx), whose 920 px
+          column has no room for a sidebar. The list's side unit is in the
+          frame's margins. */}
+      <div ref={resultsRef} className="mt-6 grid grid-cols-1 gap-8">
         <div>
           {filtered.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-hairline-strong p-10 text-center">
@@ -298,17 +302,8 @@ export function BlogExplorer({
           )}
         </div>
 
-        {/* Sidebar — Tool CTA + Popular searches (rendered client-side from data) */}
+        {/* Tool CTA + Popular searches (rendered client-side from data) */}
         <aside className="flex flex-col gap-5">
-          {/* Desktop only, at the top of the sidebar, level with the first
-              guides (owner, 4 Dec 2026). Below the tools card and the popular
-              searches it came 1.6-2 screens down on a laptop. Not sticky: stuck
-              at the top it would cover the cards scrolling up beneath it, and
-              the impression counts once either way. Hidden on phones, where
-              the unit is never requested (no width). */}
-          <div className="hidden lg:block">
-            <AdSlot placement="hub-side" className="!my-0" />
-          </div>
           <div className="rounded-2xl border p-6" style={GOLD_PANEL}>
             <span className="flex h-11 w-11 items-center justify-center rounded-xl" style={GOLD_SOLID}>
               <Wrench className="h-5 w-5" strokeWidth={2} />

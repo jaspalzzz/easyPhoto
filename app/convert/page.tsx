@@ -94,7 +94,7 @@ export default function ConvertHubPage() {
   ];
 
   return (
-    <SideAdFrame width="3xl">
+    <SideAdFrame>
       <div className="container max-w-3xl py-12">
         <JsonLd
           schema={[

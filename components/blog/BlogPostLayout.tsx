@@ -45,7 +45,7 @@ export function BlogPostLayout({
   return (
     <>
       <ReadingProgress />
-      <SideAdFrame width="2xl" placement="article-side">
+      <SideAdFrame placement="article-side">
         <div className="container max-w-2xl py-12">
           <JsonLd
             schema={[

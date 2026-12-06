@@ -3,6 +3,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { breadcrumbSchema, collectionPageSchema, type Crumb } from "@/lib/schema";
 import { BLOG_POSTS, clusterOf } from "@/lib/blog";
 import { BlogExplorer } from "@/components/blog/BlogExplorer";
+import { SideAdFrame } from "@/components/site/SideAdFrame";
 import { passportPath } from "@/lib/makerPages";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 
@@ -53,27 +54,29 @@ export default function BlogIndex() {
   ];
 
   return (
-    <div className="container max-w-6xl py-10 sm:py-12">
-      <JsonLd
-        schema={[
-          breadcrumbSchema(crumbs),
-          collectionPageSchema({
-            name: "Blog — Passport, Visa & Photo Guides",
-            description:
-              "Practical guides on passport and visa photos, file-size limits, signatures and image tools — how to get it right the first time.",
-            url: "/blog/",
-          }),
-        ]}
-      />
+    <SideAdFrame placement="hub-side">
+      <div className="container max-w-6xl py-10 sm:py-12">
+        <JsonLd
+          schema={[
+            breadcrumbSchema(crumbs),
+            collectionPageSchema({
+              name: "Blog — Passport, Visa & Photo Guides",
+              description:
+                "Practical guides on passport and visa photos, file-size limits, signatures and image tools — how to get it right the first time.",
+              url: "/blog/",
+            }),
+          ]}
+        />
 
-      <Breadcrumbs crumbs={crumbs} />
+        <Breadcrumbs crumbs={crumbs} />
 
-      <BlogExplorer
-        posts={posts}
-        featured={featuredData}
-        popularSearches={POPULAR_SEARCHES}
-      />
+        <BlogExplorer
+          posts={posts}
+          featured={featuredData}
+          popularSearches={POPULAR_SEARCHES}
+        />
 
-    </div>
+      </div>
+    </SideAdFrame>
   );
 }
