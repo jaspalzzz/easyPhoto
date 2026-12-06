@@ -14,15 +14,16 @@ import { AdSlot, slotState, type AdPlacement } from "./AdSlot";
  * apart.
  *
  * Widths, on any screen of 1024 px or more:
- *   - The content column is 768 px. Inside the frame its padding is 20 px, so
- *     the 728 × 90 top banner fits exactly.
- *   - Each side box takes the rest, between 160 and 300 px. It is 300 px from
- *     about 1417 px (768 + 2 × (300 + 16) plus Windows' 17 px scrollbar), so
- *     1440, 1536 and 1920 px screens get 300 × 600 and 300 × 250 ads. A
- *     1366 px laptop gets 274 px boxes.
- *   - Below about 1137 px the column gives way so both boxes keep 160 px:
- *     655 px of column on a 1024 px screen. The top banner drops to 468 × 60
- *     there (AdSlot's banner sizes).
+ *   - The content column is 896 px (owner, 6 Dec 2026: 768 px made the side
+ *     ads look bigger than the page). Inside the frame its padding is 20 px.
+ *   - Each side box takes the rest, between 160 and 300 px: about 210 px on a
+ *     1366 px laptop, 248 px at 1440, and 300 px from about 1545 px
+ *     (896 + 2 × (300 + 16) plus Windows' 17 px scrollbar), where 300 × 600
+ *     and 300 × 250 ads fit.
+ *   - Below about 1265 px the column gives way so both boxes keep 160 px:
+ *     655 px of column on a 1024 px screen. Under 1140 px the column is
+ *     narrower than the 728 px banner plus padding, so the top banner drops to
+ *     468 × 60 there (AdSlot's banner sizes).
  *   - Below 1024 px there are no side boxes. The page renders as before;
  *     phones get the in-content units and the anchor.
  *
@@ -37,13 +38,13 @@ import { AdSlot, slotState, type AdPlacement } from "./AdSlot";
  */
 
 /**
- * The frame: a row from 1024 px. The column is 768 px or the room left once
+ * The frame: a row from 1024 px. The column is 896 px or the room left once
  * both 160 px boxes and their 16 px gaps fit (2 × 176 = 352 px). Its page loses
  * its own max width and takes a 20 px side padding, so every page is the same.
  */
 const FRAME = "min-[1024px]:flex min-[1024px]:justify-center min-[1024px]:gap-4";
 const COLUMN =
-  "min-w-0 min-[1024px]:w-[min(768px,calc(100%-352px))] min-[1024px]:shrink-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
+  "min-w-0 min-[1024px]:w-[min(896px,calc(100%-352px))] min-[1024px]:shrink-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
 const SIDE = "hidden min-w-[160px] max-w-[300px] flex-1 min-[1024px]:block";
 
 /**

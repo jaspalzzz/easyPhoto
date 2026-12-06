@@ -1,6 +1,6 @@
 /**
  * Side ads layout (owner, 6 Dec 2026): every page with ads has the same
- * 768 px content column and the same side boxes, one in each margin, on every
+ * 896 px content column and the same side boxes, one in each margin, on every
  * screen from 1024 px. Each box is 160–300 px wide and 600 px tall, holding a
  * Responsive unit (fixed 160 × 600 units filled 12% of requests). Nothing is
  * reserved on a page that shows no ad.
@@ -53,16 +53,16 @@ describe("SideAdFrame", () => {
     expect(frame().html.match(/h-\[600px\] w-full/g)).toHaveLength(2);
   });
 
-  it("gives every page the same 768 px column, narrowed only so both boxes keep 160 px", () => {
+  it("gives every page the same 896 px column, narrowed only so both boxes keep 160 px", () => {
     const { outer, column } = frame();
     expect(outer).toEqual(
       expect.arrayContaining(["min-[1024px]:flex", "min-[1024px]:justify-center", "min-[1024px]:gap-4"]),
     );
     // 2 × (160 + 16) = 352 px for the boxes and gaps.
-    expect(column).toContain("min-[1024px]:w-[min(768px,calc(100%-352px))]");
+    expect(column).toContain("min-[1024px]:w-[min(896px,calc(100%-352px))]");
     expect(column).toContain("min-[1024px]:shrink-0");
     // The page's own max width and padding give way, so a 3xl tool page and a
-    // 5xl list come out the same, with room for the 728 px banner (768 − 2 × 20).
+    // 5xl list come out the same, with room for the 728 px banner.
     expect(column).toEqual(expect.arrayContaining(["min-[1024px]:*:!max-w-none", "min-[1024px]:*:!px-5"]));
   });
 

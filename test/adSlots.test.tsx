@@ -145,7 +145,7 @@ describe("AdSlot", () => {
   });
 
   it("drops the top banner to 468 × 60 where the side ad frame narrows the column", () => {
-    // 1024–1139 px: the column is under 768 px, so 728 px would not fit.
+    // 1024–1139 px: the column is under 768 px (728 + 2 × 20 padding), so 728 px would not fit.
     process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
     pathname = "/tools/resize-kb/";
     const html = renderToStaticMarkup(<AdSlot placement="tool-top" />);

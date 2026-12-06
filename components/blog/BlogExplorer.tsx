@@ -235,7 +235,7 @@ export function BlogExplorer({
 
       {/* ── Guides, then the tools card and popular searches ──────────
           One column on every screen (owner, 6 Dec 2026): on wide screens the
-          page sits in the side ad frame (app/blog/page.tsx), whose 768 px
+          page sits in the side ad frame (app/blog/page.tsx), whose 896 px
           column has no room for a sidebar. The list's side unit is in the
           frame's margins. */}
       <div ref={resultsRef} className="mt-6 grid grid-cols-1 gap-8">
