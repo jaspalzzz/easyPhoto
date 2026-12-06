@@ -50,7 +50,7 @@ export type AdPlacement =
  * in-article: Google's native in-article format, between sections of a post
  * (owner, 2 Dec 2026); fluid height, full column width.
  * multiplex: the grid of recommended ads at the end of an article.
- * side: a unit in a side margin, 160–300 px wide and 600 px tall
+ * side: a unit in a side margin, 160 × 600 or 300 × 600
  * (SideAdFrame: every page with ads, the same on all of them; owner
  * 6 Dec 2026).
  * rectangle: a fixed 300×250 unit filling a gap in a desktop layout (under the
@@ -88,15 +88,15 @@ export const SLOTS: Record<AdPlacement, SlotConfig> = {
 
 /**
  * Exact sizes for the banner shape (AdSense "exact size per screen width").
- * On 1024–1139 px screens the side ad frame narrows the column below the
+ * On 1024–1209 px screens the side ad frame narrows the column below the
  * 728 px banner (components/site/SideAdFrame.tsx), so it is 468 × 60 there.
  */
 const BANNER_SIZE =
-  "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px] min-[1024px]:max-[1139px]:h-[60px] min-[1024px]:max-[1139px]:w-[468px]";
+  "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px] min-[1024px]:max-[1209px]:h-[60px] min-[1024px]:max-[1209px]:w-[468px]";
 
 /**
- * A side unit: the full width of its side box (160–300 px, SideAdFrame) and
- * 600 px tall. The units are Responsive in AdSense, so Google fills any size
+ * A side unit: 600 px tall and as wide as its slot in SideAdFrame, exactly
+ * 160 or 300 px. The units are Responsive in AdSense, so Google fills any size
  * that fits the box.
  */
 const SIDE_SIZE = "block h-[600px] w-full";
