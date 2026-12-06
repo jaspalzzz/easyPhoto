@@ -219,7 +219,7 @@ export default async function Page({
   ];
 
   return (
-    <SideAdFrame width="4xl">
+    <SideAdFrame>
       <div className="container max-w-4xl space-y-8 py-10">
         <JsonLd
           schema={[

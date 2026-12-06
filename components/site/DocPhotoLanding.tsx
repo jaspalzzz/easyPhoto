@@ -74,9 +74,8 @@ export function DocPhotoLanding({
     { name: h1, path },
   ];
 
-  // With ads, the column narrows so two 160 px side units fit beside it from
-  // 1280 px, and one beside it from 1100 px (SideAdFrame narrows it further,
-  // to 896 px, below 1440 px).
+  // With ads, the column is narrower; from 1024 px SideAdFrame sets it to the
+  // same width as every other page with ads, with a side unit on each side.
   const page = (
     <div className={`container py-10 ${withAds ? "max-w-5xl" : "max-w-6xl"}`}>
       {/* Preload the above-fold hero image so it is the LCP candidate, not a
@@ -253,7 +252,7 @@ export function DocPhotoLanding({
 
   if (!withAds) return page;
   return (
-    <SideAdFrame width="5xl" placement="passport-side">
+    <SideAdFrame placement="passport-side">
       {page}
     </SideAdFrame>
   );

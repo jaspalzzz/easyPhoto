@@ -122,12 +122,36 @@ describe("AdSlot", () => {
     expect(renderToStaticMarkup(<AdSlot placement="tool-result" />)).toBe("");
   });
 
-  it("draws the passport side unit as a fixed 160×600 box", () => {
+  it("draws every side unit as a 600 px box as wide as its side box", () => {
+    // Responsive units since 6 Dec 2026: Google fills any size that fits the
+    // 160–300 px box (SideAdFrame), not only 160 × 600.
     process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
-    pathname = "/passport-photo/";
-    const html = renderToStaticMarkup(<AdSlot placement="passport-side" />);
-    expect(html).toContain("w-[160px]");
-    expect(html).toContain("h-[600px]");
+    for (const [placement, path] of [
+      ["passport-side", "/passport-photo/"],
+      ["page-side", "/tools/resize-kb/"],
+      ["article-side", "/blog/voter-id-photo-requirements-2026/"],
+      ["hub-side", "/blog/"],
+    ] as const) {
+      pathname = path;
+      const html = renderToStaticMarkup(<AdSlot placement={placement} />);
+      expect(html, placement).toContain("block h-[600px] w-full");
+      expect(html, placement).not.toContain("w-[160px]");
+      expect(html, placement).not.toContain("w-[300px]");
+    }
+  });
+
+  it("sends no size hint with a side unit, so the box decides the size", () => {
+    expect(shapeAttributes("side")).toEqual({});
+  });
+
+  it("drops the top banner to 468 × 60 where the side ad frame narrows the column", () => {
+    // 1024–1139 px: the column is under 768 px (728 + 2 × 20 padding), so 728 px would not fit.
+    process.env.NEXT_PUBLIC_ADSENSE_PREVIEW = "true";
+    pathname = "/tools/resize-kb/";
+    const html = renderToStaticMarkup(<AdSlot placement="tool-top" />);
+    expect(html).toContain("md:w-[728px]");
+    expect(html).toContain("min-[1024px]:max-[1139px]:w-[468px]");
+    expect(html).toContain("min-[1024px]:max-[1139px]:h-[60px]");
   });
 
   it("draws the passport hero unit as a fixed 300×250 box", () => {

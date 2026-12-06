@@ -26,16 +26,13 @@ describe("ads out of the dead zones", () => {
     expect(read("app/blog/page.tsx")).not.toContain("<AdSlot");
   });
 
-  it("puts the blog list's sidebar ad at the top of the sidebar, not sticky (owner, 4 Dec)", () => {
+  it("moves the blog list's side unit into the side ad frame (owner, 6 Dec)", () => {
+    // Every page with ads has the same layout, so the list's own sidebar unit
+    // went to the frame's margins and the list became one column.
     const explorer = read("components/blog/BlogExplorer.tsx");
-    const sidebar = explorer.slice(explorer.indexOf('<aside className="flex flex-col gap-5">'));
-    const ad = sidebar.indexOf('<AdSlot placement="hub-side"');
-    expect(ad).toBeGreaterThan(0);
-    // Before the tools card and the popular searches.
-    expect(ad).toBeLessThan(sidebar.indexOf("Need to create your photo?"));
-    expect(ad).toBeLessThan(sidebar.indexOf("popularSearches.map"));
-    // Its wrapper is not sticky, so it never covers the cards below it.
-    expect(sidebar.slice(0, ad)).not.toMatch(/className="[^"]*\bsticky\b/);
+    expect(explorer).not.toContain('placement="hub-side"');
+    expect(explorer).not.toContain("lg:grid-cols-[1fr_300px]");
+    expect(read("app/blog/page.tsx")).toContain('<SideAdFrame placement="hub-side">');
   });
 
   it("puts each exam list's ad after its first group, not at the end", () => {
