@@ -8,8 +8,9 @@ import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 export const metadata = pageMetadata({
   title: "Privacy Policy",
   description:
-    "How easyPhoto handles your data: it doesn't. Photos and PDFs are " +
-    "processed entirely in your browser and never uploaded.",
+    "How easyPhoto handles your data. Photos and PDFs are processed in " +
+    "your browser and never uploaded; pages with ads use Google's " +
+    "advertising cookies.",
   path: "/privacy/",
 });
 
@@ -27,9 +28,9 @@ export default function PrivacyPage() {
           webPageSchema({
             name: "Privacy Policy — easyPhoto",
             description:
-              "How easyPhoto handles your data: it doesn't. Photos and PDFs are processed entirely in your browser and never uploaded.",
+              "How easyPhoto handles your data. Photos and PDFs are processed in your browser and never uploaded; pages with ads use Google's advertising cookies.",
             url: "/privacy/",
-            dateModified: "2026-12-02",
+            dateModified: "2026-12-07",
           }),
         ]}
       />
@@ -40,7 +41,7 @@ export default function PrivacyPage() {
         <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">
           Privacy Policy
         </h1>
-        <p className="text-sm text-muted-foreground">Last updated: December 2, 2026</p>
+        <p className="text-sm text-muted-foreground">Last updated: December 7, 2026</p>
       </header>
 
       {/* The short version — highlighted so it's the first thing read */}
@@ -84,22 +85,22 @@ export default function PrivacyPage() {
           We use Cloudflare&apos;s cookieless, aggregate web analytics to count
           page views and measure site speed — it sets no cookies, does no
           fingerprinting or cross-site tracking, and builds no personal
-          profiles. We run no other trackers. Once ads are switched on,
-          Google&apos;s advertising cookies (see Advertising below) will be the
-          one exception. As with any website, the server that hosts
+          profiles. The only other trackers are Google&apos;s advertising
+          cookies on the pages that show ads (see Advertising below). As with
+          any website, the server that hosts
           these pages may keep standard, short-lived technical logs (such as
           IP address and browser type) for the page requests themselves. Those
           logs never contain your images.
         </Section>
 
         <Section title="Advertising">
-          easyPhoto does not show ads yet. When ads are switched on,
-          Google AdSense ads will appear on articles, guides, exam pages, the photo
-          and signature tools and the lists of them: above and below the tool and
-          its result, never inside the upload, preview or download area. Google
-          may also show a bar at the bottom of the screen on phones, which you can
-          close, and ads in the empty side margins on wide screens. On those tool pages Google&apos;s ad
-          code runs on the same page as the tool; your photo is still edited on
+          easyPhoto shows Google AdSense ads. They appear on articles, guides,
+          exam pages, the photo and signature tools and the lists of them: above
+          and below the tool and its result, never inside the upload, preview or
+          download area. On screens 1024 px wide or more, many of these pages
+          also have an ad in each side margin. Google may also show a bar at the bottom of
+          the screen on phones, which you can close. On those tool pages
+          Google&apos;s ad code runs on the same page as the tool; your photo is still edited on
           your device and never uploaded. Pages for ID documents and PDFs
           (Aadhaar and PAN) and these policy pages never
           load Google&apos;s advertising or consent scripts. Google and its advertising partners
