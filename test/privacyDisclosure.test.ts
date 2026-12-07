@@ -114,12 +114,15 @@ describe("site-wide privacy claims match the ads-on policy", () => {
     "components/site/Footer.tsx",
     "components/site/MainNav.tsx",
     "components/site/TrustStrip.tsx",
+    "components/site/ExploreTools.tsx",
+    "components/tools/ToolPage.tsx",
   ].map((file) => fs.readFileSync(path.join(root, file), "utf8"));
 
   it("makes no blanket privacy or no-data claim in the header, footer or trust pills", () => {
     for (const source of badgeSources) {
       expect(source).not.toMatch(/label:\s*"100% Private"/);
       expect(source).not.toMatch(/label:\s*"No Data Stored"/);
+      expect(source).not.toMatch(/nothing\s+leaves\s+your\s+(browser|device)/i);
     }
   });
 
@@ -127,5 +130,7 @@ describe("site-wide privacy claims match the ads-on policy", () => {
     const schema = fs.readFileSync(path.join(root, "lib/schema.ts"), "utf8");
     expect(schema).not.toContain("image and PDF utilities");
     expect(schema).not.toContain("PDF compression, merging and conversion");
+    expect(schema).not.toContain("privacy-first");
+    expect(schema).not.toContain("Private tools");
   });
 });

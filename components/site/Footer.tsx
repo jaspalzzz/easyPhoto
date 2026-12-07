@@ -114,8 +114,8 @@ export function Footer() {
             <Wordmark className="text-[20px]" tone="light" />
           </Link>
           <p className="max-w-xs text-sm leading-relaxed text-white/70">
-            Free, private passport &amp; visa photos and everyday photo, signature
-            &amp; document tools, made entirely in your browser.
+            Free passport &amp; visa photos and everyday photo, signature
+            &amp; document tools, made in your browser.
           </p>
         </div>
 

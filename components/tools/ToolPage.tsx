@@ -114,7 +114,7 @@ export function ToolPage({
               description and a footnote at the very bottom of the page. */}
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-ink-soft">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand" strokeWidth={1.75} />
-            <span>Nothing leaves your browser</span>
+            <span>Files never uploaded</span>
             <span aria-hidden className="text-ink-faint">·</span>
             <span>No sign-up</span>
             <span aria-hidden className="text-ink-faint">·</span>
