@@ -148,7 +148,19 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
   const pathname = usePathname() || "/";
   const { id, shape, unitName } = SLOTS[placement];
   const { show, preview } = slotState(placement, pathname);
+  const boxRef = React.useRef<HTMLSpanElement>(null);
   const insRef = React.useRef<HTMLModElement>(null);
+  // The page this slot was requested on. Until then the slot holds an empty
+  // box of the same size and no <ins>.
+  //
+  // AdSense's push({}) fills the first unfilled <ins class="adsbygoogle"> in
+  // the page, not the one that called it. With every slot's <ins> in the page
+  // from the start, a request went to whichever came first: on blog posts the
+  // right side unit (last in the page) asked, article-mid far below took its
+  // request, and the side unit stayed empty (live site, 6 Dec 2026). With an
+  // <ins> only in slots that are asking, a request can only fill its own slot.
+  const [requestedOn, setRequestedOn] = React.useState<string | null>(null);
+  const requested = requestedOn === pathname;
   // True when Google has no ad for this slot or never answered (request
   // blocked), so the empty box and its label leave the page. The slot keeps
   // its width (zero height, not display:none) so an ad that arrives late
@@ -156,28 +168,26 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
   const [folded, setFolded] = React.useState(false);
 
   React.useEffect(() => {
-    const ins = insRef.current;
-    if (!show || !ins) return;
+    const box = boxRef.current;
+    if (!show || requested || !box) return;
     setFolded(false);
-    let stopWatching: (() => void) | undefined;
-    const request = () => {
-      try {
-        (window.adsbygoogle = window.adsbygoogle || []).push({});
-      } catch (err) {
-        // An ad that fails to fill is not an error for the visitor; log it.
-        console.warn(`[ads] could not request the ${placement} ad`, err);
-      }
-      stopWatching = watchAdFill(ins, setFolded);
-    };
     // Asked for only once the slot has a width and the visitor is within two
     // screens of it (lib/adRequest.ts): slots far down the page cost a
     // low-end phone nothing until the visitor scrolls near them.
-    const stopWaiting = requestWhenNear(ins, request);
-    return () => {
-      stopWaiting();
-      stopWatching?.();
-    };
-  }, [show, pathname, placement]);
+    return requestWhenNear(box, () => setRequestedOn(pathname));
+  }, [show, requested, pathname]);
+
+  React.useEffect(() => {
+    const ins = insRef.current;
+    if (!show || !requested || !ins) return;
+    try {
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    } catch (err) {
+      // An ad that fails to fill is not an error for the visitor; log it.
+      console.warn(`[ads] could not request the ${placement} ad`, err);
+    }
+    return watchAdFill(ins, setFolded);
+  }, [show, requested, pathname, placement]);
 
   if (!show && !preview) return null;
 
@@ -210,6 +220,8 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
         >
           Ad preview · {unitName}
         </span>
+      ) : !requested ? (
+        <span ref={boxRef} aria-hidden="true" className={box} />
       ) : (
         <ins
           ref={insRef}

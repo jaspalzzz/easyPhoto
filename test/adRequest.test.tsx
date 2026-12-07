@@ -104,6 +104,7 @@ describe("AdSlot", () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_ADSENSE_ENABLED = "true";
     SLOTS["tool-content"].id = "1234567890";
+    SLOTS["page-side"].id = "4765312215";
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -114,6 +115,7 @@ describe("AdSlot", () => {
     container.remove();
     delete process.env.NEXT_PUBLIC_ADSENSE_ENABLED;
     SLOTS["tool-content"].id = undefined;
+    SLOTS["page-side"].id = undefined;
     delete window.adsbygoogle;
   });
 
@@ -124,5 +126,33 @@ describe("AdSlot", () => {
     expect(window.adsbygoogle).toBeUndefined();
     act(() => FakeObserver.all[0].report(true));
     expect(window.adsbygoogle).toHaveLength(1);
+  });
+
+  it("puts an ad unit in the page only once its slot asks, so Google fills the slot that asked", () => {
+    // push({}) fills the first unfilled <ins> in the page. On blog posts the
+    // right side unit asked while article-mid, earlier in the page and far
+    // below the screen, was still unfilled: article-mid took the request and
+    // the side unit stayed empty (live site, 6 Dec 2026).
+    act(() =>
+      root.render(
+        <>
+          <AdSlot placement="tool-content" />
+          <AdSlot placement="page-side" />
+        </>,
+      ),
+    );
+    const [farBelow, onScreen] = FakeObserver.all;
+    const slots = () => [...container.querySelectorAll("aside")];
+    expect(container.querySelectorAll("ins")).toHaveLength(0);
+    // The side unit is on screen; the other slot is far down the page.
+    act(() => farBelow.report(false));
+    act(() => onScreen.report(true));
+    expect(window.adsbygoogle).toHaveLength(1);
+    // The only <ins> in the page is the side unit's, so the request is its own.
+    expect(container.querySelectorAll("ins")).toHaveLength(1);
+    expect(slots()[0].querySelector("ins")).toBeNull();
+    expect(slots()[1].querySelector("ins")?.getAttribute("data-ad-slot")).toBe("4765312215");
+    // Until it asks, a slot holds an empty box of the same size, so nothing moves.
+    expect(slots()[0].querySelector("span[aria-hidden]")?.className).toContain("min-h-[250px]");
   });
 });
