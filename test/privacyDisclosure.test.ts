@@ -79,7 +79,9 @@ describe("privacy network-host disclosure", () => {
     expect(privacy).toMatch(/above\s+and\s+below\s+the\s+tool/);
     expect(privacy).toMatch(/bar\s+at\s+the\s+bottom\s+of\s+the\s+screen\s+on\s+phones/);
     expect(privacy).toMatch(/an\s+ad\s+in\s+each\s+side\s+margin/);
-    expect(privacy).toMatch(/Pages\s+for\s+ID\s+documents\s+and\s+PDFs/);
+    expect(privacy).toMatch(/Pages\s+for\s+ID\s+photos/);
+    // Text reading, scan-to-PDF and every PDF tool are retired (public/_redirects).
+    expect(privacy).not.toMatch(/text-reading|scan\s+into\s+a\s+PDF|ID\s+documents\s+and\s+PDFs/);
     expect(privacy).toMatch(/never\s+load\s+Google&apos;s\s+advertising\s+or\s+consent\s+scripts/);
   });
 

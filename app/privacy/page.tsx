@@ -48,7 +48,7 @@ export default function PrivacyPage() {
       <div className="mt-6 flex items-start gap-3 rounded-xl border border-brand/25 bg-brand-soft/20 p-5">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand" strokeWidth={1.9} />
         <p className="text-[15px] leading-relaxed text-ink">
-          Built privacy-first. The short version:{" "}
+          The short version:{" "}
           <strong className="font-semibold">
             your photos and PDFs never leave your device.
           </strong>{" "}
@@ -59,8 +59,8 @@ export default function PrivacyPage() {
       <article className="mt-2 divide-y divide-hairline [&>section]:py-8">
 
         <Section title="Your images and files">
-          Every step (face detection, background removal, cropping, resizing,
-          turning a scan into a PDF, and compression) runs in your web browser
+          Every step (face detection, background removal, cropping, resizing
+          and compression) runs in your web browser
           on your own phone or computer. Your images and PDFs are{" "}
           <strong className="text-foreground">never uploaded</strong> to us or
           anyone else, and we never see, receive, copy or keep them. They exist
@@ -72,8 +72,7 @@ export default function PrivacyPage() {
         <Section title="What is downloaded to your browser">
           To do this work on your device, your browser downloads the software it
           needs the first time you use a tool. The face-detection software
-          comes from easyphoto.in itself. The text-reading software comes from
-          jsDelivr. Background removal needs two downloads: the software that
+          comes from easyphoto.in itself. Background removal needs two downloads: the software that
           runs it comes from jsDelivr, and its data file comes from
           models.easyphoto.in, easyPhoto&apos;s own file server. If that server
           cannot be reached, the same data file is fetched from Hugging Face
@@ -95,14 +94,16 @@ export default function PrivacyPage() {
 
         <Section title="Advertising">
           easyPhoto shows Google AdSense ads. They appear on articles, guides,
-          exam pages, the photo and signature tools and the lists of them: above
+          exam pages, the passport photo page, most photo and signature tools
+          and the lists of them: above
           and below the tool and its result, never inside the upload, preview or
           download area. On screens 1024 px wide or more, many of these pages
           also have an ad in each side margin. Google may also show a bar at the bottom of
-          the screen on phones, which you can close. On those tool pages
+          the screen on phones, which you can close, and may add other
+          automatic ad formats to these pages. On those tool pages
           Google&apos;s ad code runs on the same page as the tool; your photo is still edited on
-          your device and never uploaded. Pages for ID documents and PDFs
-          (Aadhaar and PAN) and these policy pages never
+          your device and never uploaded. Pages for ID photos (Aadhaar
+          and PAN) and these policy pages never
           load Google&apos;s advertising or consent scripts. Google and its advertising partners
           may use cookies or similar technologies, such as web beacons, and your
           IP address to serve, limit and measure ads; see{" "}
