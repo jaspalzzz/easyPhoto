@@ -116,6 +116,8 @@ describe("site-wide privacy claims match the ads-on policy", () => {
     "components/site/TrustStrip.tsx",
     "components/site/ExploreTools.tsx",
     "components/tools/ToolPage.tsx",
+    "components/site/DocPhotoLanding.tsx",
+    "lib/complianceCard.ts",
   ].map((file) => fs.readFileSync(path.join(root, file), "utf8"));
 
   it("makes no blanket privacy or no-data claim in the header, footer or trust pills", () => {
@@ -123,6 +125,7 @@ describe("site-wide privacy claims match the ads-on policy", () => {
       expect(source).not.toMatch(/label:\s*"100% Private"/);
       expect(source).not.toMatch(/label:\s*"No Data Stored"/);
       expect(source).not.toMatch(/nothing\s+leaves\s+your\s+(browser|device)/i);
+      expect(source).not.toMatch(/100% private/i);
     }
   });
 

@@ -88,7 +88,7 @@ const LINK_GROUPS: LinkGroup[] = [
 
 /* Trust signals — echo the header mega-menu's footer strip, dark-styled.
    Claims are about files only: pages with ads run Google's ad cookies
-   (app/privacy/page.tsx), so no blanket "100% private" or "no data stored". */
+   (app/privacy/page.tsx), so no blanket privacy or no-data-stored claim. */
 const TRUST_SIGNALS = [
   { Icon: ShieldCheck, label: "Your files stay with you", sub: "Files never leave your device" },
   { Icon: Zap,         label: "Browser Processing",   sub: "No uploads, no waiting"        },

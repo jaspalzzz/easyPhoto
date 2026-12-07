@@ -217,7 +217,7 @@ export async function buildComplianceCard(opts: {
   ctx.stroke();
   ctx.fillStyle = C.inkSoft;
   ctx.font = `500 25px ${SANS}`;
-  ctx.fillText("100% private — your file never left your device.", PAD, footY);
+  ctx.fillText("Your file never left your device.", PAD, footY);
   ctx.fillStyle = C.brand;
   ctx.font = `600 25px ${SANS}`;
   ctx.textAlign = "right";
