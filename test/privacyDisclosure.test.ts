@@ -102,3 +102,28 @@ describe("privacy network-host disclosure", () => {
     expect(headers).not.toContain("Referrer-Policy: no-referrer");
   });
 });
+
+// Since ads went live (2 Dec 2026), pages with ads run Google's advertising
+// cookies, so site-wide trust badges may only make claims about the user's
+// files. "100% Private" and "No Data Stored" overclaimed (MakeAdsenseTool
+// review, 7 Dec 2026).
+describe("site-wide privacy claims match the ads-on policy", () => {
+  const badgeSources = [
+    "components/site/Footer.tsx",
+    "components/site/MainNav.tsx",
+    "components/site/TrustStrip.tsx",
+  ].map((file) => fs.readFileSync(path.join(root, file), "utf8"));
+
+  it("makes no blanket privacy or no-data claim in the header, footer or trust pills", () => {
+    for (const source of badgeSources) {
+      expect(source).not.toMatch(/label:\s*"100% Private"/);
+      expect(source).not.toMatch(/label:\s*"No Data Stored"/);
+    }
+  });
+
+  it("describes only the tools the site still offers in its Organization schema", () => {
+    const schema = fs.readFileSync(path.join(root, "lib/schema.ts"), "utf8");
+    expect(schema).not.toContain("image and PDF utilities");
+    expect(schema).not.toContain("PDF compression, merging and conversion");
+  });
+});

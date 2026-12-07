@@ -36,7 +36,7 @@ export function organizationSchema() {
       "photos to selected country presets and preparing application documents. " +
       "It crops photos using recorded head-size and background rules, resizes photos and " +
       "signatures to selected KB and pixel targets for exam and government forms, and " +
-      "offers image and PDF utilities — all running entirely in the user's browser, " +
+      "cleans, crops and places signatures — all running entirely in the user's browser, " +
       "with no upload, no sign-up and no watermark.",
     slogan: "Private tools for document-photo preparation.",
     knowsAbout: [
@@ -45,7 +45,7 @@ export function organizationSchema() {
       "Indian government exam photo and signature size limits",
       "Image compression and resizing to KB",
       "Background removal and white-background photos",
-      "PDF compression, merging and conversion",
+      "Signature cleanup, cropping and resizing for online forms",
     ],
     logo: {
       "@type": "ImageObject",

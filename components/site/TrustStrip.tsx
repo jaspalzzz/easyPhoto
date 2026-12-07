@@ -64,7 +64,8 @@ export function TrustStrip() {
 /** Trust signals as compact bordered chips. `className` controls alignment. */
 export function TrustPills({ className }: { className?: string }) {
   const pills = [
-    { icon: ShieldCheck, label: "100% Private" },
+    // About files only: pages with ads run Google's ad cookies.
+    { icon: ShieldCheck, label: "Files stay on your device" },
     { icon: Gift,        label: "Free to use"  },
     { icon: ImageOff,    label: "No watermark" },
     // Not "No measurable issues detected": shown before anything is uploaded,
