@@ -42,7 +42,8 @@ const TOOL_UPDATED: Record<string, string> = {
   "photo-with-name-date": "2026-11-02",
   "photo-signature-merge": "2026-11-02",
   // 15 Oct 2026: "Sign on Photo or Image" title, type-your-name signature, PNG stays PNG.
-  "sign-image": "2026-11-02",
+  // 7 Dec 2026: unsourced Adobe Reader and DSC / Aadhaar eSign claims cut to "check what your form accepts".
+  "sign-image": "2026-12-07",
   "dpi-converter": "2026-11-02",
   "signature-crop": "2026-11-02",
   "white-background": "2026-11-02",
