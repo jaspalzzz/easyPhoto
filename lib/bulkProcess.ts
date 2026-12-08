@@ -1,0 +1,361 @@
+/**
+ * Bulk, browser side: decode → frame → encode for each image, one at a time,
+ * then package the results as a ZIP or one PDF. Settings and pure helpers are
+ * in lib/bulk.ts. Nothing leaves the browser.
+ *
+ * One image at a time on purpose: each is decoded, processed, encoded and its
+ * canvases released before the next, so 100 phone photos fit in a cheap
+ * phone's memory (docs/feature-batch-2026-12.md §5).
+ */
+
+import {
+  BULK_PROBLEMS,
+  FORMAT_EXTENSION,
+  effectiveDpi,
+  framePixels,
+  outputNames,
+  pdfPageBudgetKb,
+  prescaleForCap,
+  type BulkItemResult,
+  type BulkSettings,
+} from "./bulk";
+import { compressToCap } from "./compress";
+import { ensureDecodable } from "./heic";
+import { canvasToBlob, cropAndResizeToExact, fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
+import { setBlobDensityDpi } from "./jpegDensity";
+import { loadImageFromFile } from "./pipeline";
+import { kbCapBytes } from "./utils";
+
+/** Quality for a JPG or WebP with no size limit: visually lossless, about a third of PNG. */
+const UNCAPPED_QUALITY = 0.92;
+/** Smallest share of its own size an image may shrink to, to meet a KB limit. */
+const MIN_SCALE_FREE = 0.1;
+/** PNG has no quality knob; it shrinks pixels down to this share at most. */
+const MIN_SCALE_PNG = 0.2;
+/** PDF pages: the longest edge each image is drawn at, before any KB squeeze. */
+const PDF_MAX_EDGE = 2000;
+/** PDF attempts: each one shrinks every page's budget to this share of the last. */
+const PDF_TIGHTENING = 0.85;
+const PDF_ATTEMPTS = 4;
+
+export interface BulkProgress {
+  done: number;
+  total: number;
+  /** The result just finished, for the list to show at once. */
+  latest: BulkItemResult | null;
+}
+
+interface FramedImage {
+  canvas: HTMLCanvasElement;
+  /** Set when the file was larger than this device can handle and was scaled down on load. */
+  shrunkFrom: { width: number; height: number } | null;
+}
+
+function background(settings: BulkSettings): string | undefined {
+  // JPG and PDF pages can't hold transparency: white. PNG and WebP keep it.
+  return settings.output === "pdf" || settings.format === "jpeg" ? "#ffffff" : undefined;
+}
+
+/** Decode a file and put it in the frame asked for. The caller drops the canvas when done. */
+async function frameImage(file: File, settings: BulkSettings, maxEdge?: number): Promise<FramedImage> {
+  const decodable = await ensureDecodable(file);
+  const { image, size, url, originalSize } = await loadImageFromFile(decodable);
+  try {
+    const bg = background(settings);
+    const frame = framePixels(settings.frame);
+    if (frame && settings.frame.kind !== "original") {
+      if (settings.frame.fit === "crop") {
+        return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
+      }
+      const whole = imageToCanvas(image, size.width, size.height);
+      return { canvas: await fitToExactFrame(whole, frame.width, frame.height, bg), shrunkFrom: null };
+    }
+    let { width, height } = size;
+    if (maxEdge && Math.max(width, height) > maxEdge) {
+      const scale = maxEdge / Math.max(width, height);
+      width = Math.max(1, Math.round(width * scale));
+      height = Math.max(1, Math.round(height * scale));
+    }
+    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom: maxEdge ? null : (originalSize ?? null) };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+interface Encoded {
+  /** Null when the browser couldn't make the format asked for. */
+  blob: Blob | null;
+  width: number;
+  height: number;
+  ok: boolean;
+  problem: string | null;
+  qualityReduced: boolean;
+}
+
+/** Encode one framed image to the format and limits asked for. */
+async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, maxKb: number | null): Promise<Encoded> {
+  const fixed = settings.frame.kind !== "original";
+  const dpi = effectiveDpi(settings);
+
+  if (settings.format === "png" && settings.output === "files") {
+    if (maxKb === null) {
+      const blob = await canvasToBlob(canvas, "image/png");
+      return { blob, width: canvas.width, height: canvas.height, ok: true, problem: null, qualityReduced: false };
+    }
+    // A fixed frame must keep its pixels; only a free image may shrink.
+    const res = await pngUnderKb(canvas, maxKb, fixed ? 1 : MIN_SCALE_PNG);
+    return {
+      blob: res.blob,
+      width: res.canvas.width,
+      height: res.canvas.height,
+      ok: res.underCap,
+      problem: res.underCap ? null : BULK_PROBLEMS.pngOverCap(maxKb),
+      qualityReduced: false,
+    };
+  }
+
+  const mimeType = settings.output === "pdf" || settings.format === "jpeg" ? "image/jpeg" : "image/webp";
+  if (maxKb === null) {
+    let blob = await canvasToBlob(canvas, mimeType, UNCAPPED_QUALITY);
+    if (mimeType === "image/webp" && blob.type !== "image/webp") {
+      // The browser gave a PNG instead: keep nothing rather than a PNG named .webp.
+      return { blob: null, width: 0, height: 0, ok: false, problem: BULK_PROBLEMS.webpUnsupported, qualityReduced: false };
+    }
+    if (mimeType === "image/jpeg" && dpi && settings.output === "files") blob = await setBlobDensityDpi(blob, dpi);
+    return { blob, width: canvas.width, height: canvas.height, ok: true, problem: null, qualityReduced: false };
+  }
+
+  // A free-size image starts at the largest size that could fit the cap
+  // (prescaleForCap); a fixed frame keeps its pixels.
+  const prescale = fixed ? 1 : prescaleForCap(canvas.width, canvas.height, maxKb);
+  const start =
+    prescale < 1
+      ? await picaResizeTo(canvas, Math.max(1, Math.round(canvas.width * prescale)), Math.max(1, Math.round(canvas.height * prescale)))
+      : canvas;
+  // Same options as the single-file resizer (components/tools/ResizeKbTool.tsx).
+  const res = await compressToCap(start, maxKb, {
+    minScale: fixed ? 1 : Math.min(1, MIN_SCALE_FREE / prescale),
+    minKb: settings.output === "files" ? (settings.minKb ?? undefined) : undefined,
+    densityDpi: settings.output === "files" ? (dpi ?? undefined) : undefined,
+    allowLowQualityFallback: fixed,
+    maxQuality: 1,
+    mimeType,
+  });
+  if (start !== canvas) start.width = 0;
+  if (mimeType === "image/webp" && res.blob.type !== "image/webp") {
+    return { blob: null, width: 0, height: 0, ok: false, problem: BULK_PROBLEMS.webpUnsupported, qualityReduced: false };
+  }
+  return {
+    blob: res.blob,
+    width: res.width,
+    height: res.height,
+    ok: res.underCap,
+    problem: res.underCap ? null : BULK_PROBLEMS.overCap(maxKb),
+    qualityReduced: res.qualityReduced,
+  };
+}
+
+function aborted(signal?: AbortSignal): boolean {
+  return signal?.aborted === true;
+}
+
+/** Longest edge of a result's preview in the list. */
+const THUMB_EDGE = 96;
+
+/**
+ * A small PNG preview made from the canvas while it is still in memory, so
+ * the list never decodes 100 full-size outputs (MakeAdsenseTool review,
+ * 7 Dec 2026). PNG keeps transparency visible on the checkerboard.
+ */
+async function makeThumbUrl(canvas: HTMLCanvasElement): Promise<string | null> {
+  try {
+    const scale = Math.min(1, THUMB_EDGE / Math.max(canvas.width, canvas.height));
+    const small = imageToCanvas(canvas, Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale)));
+    return URL.createObjectURL(await canvasToBlob(small, "image/png"));
+  } catch (error) {
+    console.warn("[bulk] no preview for an image", error);
+    return null;
+  }
+}
+
+/** Let the browser paint the progress bar between images. */
+const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Process each file into its own output file. Stops early when `signal` is
+ * aborted; the results so far are returned and stay downloadable.
+ */
+export async function processFiles(
+  files: readonly File[],
+  settings: BulkSettings,
+  onProgress: (progress: BulkProgress) => void,
+  signal?: AbortSignal,
+): Promise<BulkItemResult[]> {
+  const names = outputNames(
+    files.map((f) => f.name),
+    settings.naming,
+    FORMAT_EXTENSION[settings.format],
+  );
+  const results: BulkItemResult[] = [];
+  onProgress({ done: 0, total: files.length, latest: null });
+  for (let index = 0; index < files.length; index++) {
+    if (aborted(signal)) break;
+    await yieldToBrowser();
+    const file = files[index];
+    let result: BulkItemResult;
+    try {
+      const { canvas, shrunkFrom } = await frameImage(file, settings);
+      const encoded = await encodeImage(canvas, settings, settings.maxKb);
+      const thumbUrl = encoded.blob ? await makeThumbUrl(canvas) : null;
+      canvas.width = 0; // release the pixels now, not at the next GC
+      result = {
+        index,
+        sourceName: file.name,
+        outputName: names[index],
+        blob: encoded.blob,
+        bytes: encoded.blob?.size ?? 0,
+        width: encoded.width,
+        height: encoded.height,
+        ok: encoded.ok,
+        problem: encoded.problem,
+        qualityReduced: encoded.qualityReduced,
+        // With a KB limit the image is made smaller to fit anyway; say so only
+        // when the visitor asked for each image's own size with no limit.
+        shrunkFrom: settings.maxKb === null ? shrunkFrom : null,
+        thumbUrl,
+      };
+    } catch (error) {
+      console.error("[bulk] could not process a file", error);
+      result = {
+        index,
+        sourceName: file.name,
+        outputName: names[index],
+        blob: null,
+        bytes: 0,
+        width: 0,
+        height: 0,
+        ok: false,
+        problem: BULK_PROBLEMS.unreadable,
+        qualityReduced: false,
+        shrunkFrom: null,
+        thumbUrl: null,
+      };
+    }
+    results.push(result);
+    onProgress({ done: results.length, total: files.length, latest: result });
+  }
+  return results;
+}
+
+/**
+ * One ZIP of the ready files only: a file that missed a limit stays out, so
+ * nothing over the visitor's KB limit hides among the good ones. STORE:
+ * JPG/PNG/WebP are already compressed.
+ */
+export async function zipResults(results: readonly BulkItemResult[]): Promise<Blob> {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  for (const r of results) {
+    if (r.ok && r.blob) zip.file(r.outputName, r.blob);
+  }
+  return zip.generateAsync({ type: "blob", compression: "STORE", mimeType: "application/zip" });
+}
+
+export interface PdfResult {
+  blob: Blob | null;
+  pages: number;
+  ok: boolean;
+  problem: string | null;
+  /** Files that could not be read and were left out. */
+  skipped: string[];
+  /** Some pages only fit by lowering quality a lot: worth a look. */
+  qualityReduced: boolean;
+}
+
+const A4 = { w: 210, h: 297 };
+const MARGIN_MM = 10;
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the page image."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Every image on its own A4 page (orientation follows the image, 10 mm
+ * margin, as lib/imagesToPdf.ts). With a KB limit the pages share it equally;
+ * if the PDF still comes out over, every page gets a tighter budget and the
+ * PDF is built again, up to PDF_ATTEMPTS times.
+ */
+export async function buildPdf(
+  files: readonly File[],
+  settings: BulkSettings,
+  onProgress: (progress: BulkProgress) => void,
+  signal?: AbortSignal,
+): Promise<PdfResult> {
+  const { jsPDF } = await import("jspdf");
+  const total = files.length;
+  let tightening = 1;
+  let last: PdfResult = { blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped: [], qualityReduced: false };
+
+  for (let attempt = 0; attempt < (settings.maxKb ? PDF_ATTEMPTS : 1); attempt++) {
+    const budget = settings.maxKb ? pdfPageBudgetKb(settings.maxKb, total, tightening) : null;
+    let doc: import("jspdf").jsPDF | null = null;
+    const skipped: string[] = [];
+    let pages = 0;
+    let qualityReduced = false;
+    onProgress({ done: 0, total, latest: null });
+    for (let index = 0; index < total; index++) {
+      if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, qualityReduced };
+      await yieldToBrowser();
+      try {
+        const { canvas } = await frameImage(files[index], settings, PDF_MAX_EDGE);
+        const encoded = await encodeImage(canvas, settings, budget);
+        canvas.width = 0;
+        if (!encoded.blob) throw new Error("page could not be encoded");
+        qualityReduced ||= encoded.qualityReduced;
+        const orientation: "p" | "l" = encoded.width >= encoded.height ? "l" : "p";
+        const page = orientation === "l" ? { w: A4.h, h: A4.w } : A4;
+        if (!doc) doc = new jsPDF({ unit: "mm", format: "a4", orientation });
+        else doc.addPage("a4", orientation);
+        const availW = page.w - 2 * MARGIN_MM;
+        const availH = page.h - 2 * MARGIN_MM;
+        const fit = Math.min(availW / encoded.width, availH / encoded.height);
+        const drawW = encoded.width * fit;
+        const drawH = encoded.height * fit;
+        doc.addImage(
+          await blobToDataUrl(encoded.blob),
+          "JPEG",
+          MARGIN_MM + (availW - drawW) / 2,
+          MARGIN_MM + (availH - drawH) / 2,
+          drawW,
+          drawH,
+          undefined,
+          "NONE",
+        );
+        pages++;
+      } catch (error) {
+        console.error("[bulk] could not add a page", error);
+        skipped.push(files[index].name);
+      }
+      onProgress({ done: index + 1, total, latest: null });
+    }
+    if (!doc) return { blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped, qualityReduced };
+    const blob = doc.output("blob");
+    const fits = settings.maxKb === null || blob.size <= kbCapBytes(settings.maxKb);
+    last = {
+      blob,
+      pages,
+      ok: fits,
+      problem: fits ? null : BULK_PROBLEMS.pdfOverCap(settings.maxKb!),
+      skipped,
+      qualityReduced,
+    };
+    if (fits) return last;
+    tightening *= PDF_TIGHTENING;
+  }
+  return last;
+}

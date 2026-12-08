@@ -29,6 +29,9 @@ import {
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
 
+/** The bulk view, loaded only when someone picks several images (first-load JS +0). */
+const LazyBulkTool = React.lazy(() => import("./BulkTool").then((m) => ({ default: m.BulkTool })));
+
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
 
@@ -548,8 +551,11 @@ export function ResizeKbTool({
   targetFromUrl = false,
   allowCamera = false,
   minField = false,
+  bulk = false,
 }: {
   defaultKb?: number;
+  /** Take many images at once and open the bulk view (the standalone /tools/resize-kb/ page). */
+  bulk?: boolean;
   /** Honour a `?target=<kb>` URL preset (the standalone /tools/resize-kb/ page). */
   targetFromUrl?: boolean;
   /** See BodyProps.minField. */
@@ -589,6 +595,21 @@ export function ResizeKbTool({
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
+      bulk={
+        bulk
+          ? (files, exit) => (
+              <React.Suspense
+                fallback={
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening {files.length} images…
+                  </p>
+                }
+              >
+                <LazyBulkTool files={files} onExit={exit} />
+              </React.Suspense>
+            )
+          : undefined
+      }
     >
       {(source) => (
         <Body
