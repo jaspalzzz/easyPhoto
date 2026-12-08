@@ -97,14 +97,14 @@ interface BodyProps {
 export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: number) => void }) {
   return (
     <div role="group" aria-label="Compress to a common size" className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-muted-foreground">Or one tap:</span>
+      <span className="text-xs text-muted-foreground">Common sizes:</span>
       {QUICK_SIZES_KB.map((kb) => (
         <Button
           key={kb}
           type="button"
           variant="outline"
           size="sm"
-          className="h-10 min-w-[4.5rem] font-mono"
+          className="h-11 min-w-[4.5rem] font-mono"
           disabled={busy}
           onClick={() => onPick(kb)}
         >
