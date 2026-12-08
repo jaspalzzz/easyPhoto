@@ -17,7 +17,8 @@ We build with AI. We do not publish AI slop.
 
 ## 1. The index is frozen
 
-- The sitemap is **123 URLs**, listed in `test/fixtures/sitemap-baseline.txt`.
+- The sitemap is **84 URLs** (123 on 29 Sep 2026, cut by later cleanups),
+  listed in `test/fixtures/sitemap-baseline.txt`.
   `test/sitemap.test.ts` fails if a URL is added or removed. Never edit the
   baseline to make the test pass: changing the indexed set needs the owner's
   explicit approval in chat, and the reason goes in the commit message.
@@ -39,7 +40,7 @@ We build with AI. We do not publish AI slop.
 
 ## 1a. New pages the owner approved (8 Dec 2026)
 
-The owner approved growing the index beyond 123 URLs on 8 Dec 2026, for two
+The owner approved growing the index beyond its frozen set (84 URLs) on 8 Dec 2026, for two
 kinds of page only. Everything else in §1 still holds.
 
 - **Upgrade before you add.** Most of these pages already exist, live and
@@ -158,7 +159,7 @@ A result is correct only when **all** hold:
 - Flow: `feature branch → PR into dev → verify on the dev preview → release PR
   dev → master`.
 - Releases are **planned batches** (default: every two weeks, weekday morning
-  IST), each with release notes and a note in `docs/weekly-log.md`, so a change
+  IST; weekly during the 500k push, see `docs/plan-500k-2027.md` §2b), each with release notes and a note in `docs/weekly-log.md`, so a change
   in Search Console can be tied to one release.
 - **Hotfix exception:** a tool producing wrong output or crashing for users may
   go straight to `master` the same day — after the full gate (§6). A broken tool
