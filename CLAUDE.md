@@ -159,7 +159,7 @@ A result is correct only when **all** hold:
 - Flow: `feature branch → PR into dev → verify on the dev preview → release PR
   dev → master`.
 - Releases are **planned batches** (default: every two weeks, weekday morning
-  IST; weekly during the 500k push, see `docs/plan-500k-2027.md` §2b), each with release notes and a note in `docs/weekly-log.md`, so a change
+  IST; owner confirmed two weeks for the 500k push, 8 Dec 2026), each with release notes and a note in `docs/weekly-log.md`, so a change
   in Search Console can be tied to one release.
 - **Hotfix exception:** a tool producing wrong output or crashing for users may
   go straight to `master` the same day — after the full gate (§6). A broken tool
