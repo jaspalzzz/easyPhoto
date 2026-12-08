@@ -27,8 +27,8 @@ since 24 Nov. Nothing SEO-visible ships until it ends, plus 14 days (§2).
 
 | Release | Pages (at most 3) | Why now |
 |---|---|---|
-| R-A (first release after the quiet window) | `/tools/pdf-compress/` (upgrade, re-index) · `/exam-requirements/nta/` (JEE Main and NEET UG, both from their current bulletins, or narrowed to NEET) · one of CTET / SBI, whichever has a current official notice that publishes photo and signature figures | JEE Main session 2 and NEET UG registration usually open Jan–Mar (to be confirmed from the bulletins) |
-| R-B (+2 weeks) | the other of CTET / SBI · `/exam-requirements/cuet/` · one more that passes the demand bar | Dates to be confirmed from the official notices |
+| R-A (first release after the quiet window) | `/tools/pdf-compress/` (upgrade, re-index) · `/exam-requirements/nta/` (JEE Main and NEET UG, both from their current bulletins, or narrowed to NEET) · `/exam-requirements/ctet/` | JEE Main session 2 and NEET UG registration usually open Jan–Mar (to be confirmed from the bulletins) |
+| R-B (+2 weeks) | `/exam-requirements/sbi/` (once its notice is checked) · `/exam-requirements/cuet/` · one more that passes the demand bar | Dates to be confirmed from the official notices |
 | R-C (+2 weeks) | India Post GDS (needs a new preset and URL, since none exists) · two more from GSC/Bing demand | GDS schedules usually fall in Jan–Mar; a new URL only after R-A shows the upgraded pages get indexed |
 
 Each release is judged in GSC 14 days later. If the re-indexed pages are not
@@ -81,6 +81,27 @@ defaults (MakeAdsenseTool BLOCKER, 8 Dec).
    end + 14 days in the PR. Then release (owner's yes).
 8. **Rollback:** if a page is not indexed within 14 days, or clicks site-wide
    fall, the page goes back on the noindex lists.
+
+## Official specs checked 8 Dec 2026
+
+Read from the official PDFs. Re-check on the day each page is built.
+
+| Exam | Photo | Signature | Other | Source |
+|---|---|---|---|---|
+| JEE Main 2027 | 10–200 KB JPG, white background, 80% face incl. ears; **live webcam photo too**; no px/cm published | 10–100 KB JPG | Class 10 certificate PDF 50–300 KB | [Bulletin, 24 Oct 2026](https://cdnbbsr.s3waas.gov.in/s3f8e59f4b2fe7c5705bf878bbd494ccdf/uploads/2026/10/202610241890224107.pdf) p. 8. Session 1 closed 22 Nov; Session 2 window "to be notified" |
+| NEET UG 2026 (no 2027 bulletin yet) | 10–200 KB JPG, colour or black and white, white background; live photo too | 10–100 KB JPG | finger/thumb impressions: the bulletin says both 10–200 KB and 50–300 KB; certificates PDF 50–300 KB | [Bulletin](https://cdnbbsr.s3waas.gov.in/s37bc1ec1d9c3426357e69acd5bf320061/uploads/2026/02/202602231394640855.pdf) pp. 15–16 |
+| CTET (Sept 2026, exam 12–13 Dec) | 10–100 KB JPG, 3.5 × 4.5 cm; no px published | 3–30 KB JPG, 3.5 × 1.5 cm | none | [Bulletin](https://cdnbbsr.s3waas.gov.in/s3443dec3062d0286986e21dc0631734c9/uploads/2026/05/202605111250310617.pdf) |
+| Army Agniveer RY2027 | **not published** | not published | 20 printed photos at the rally | Notification (state-hosted copies; JIA site behind a CAPTCHA) |
+| India Post GDS (Aug 2026) | 30–100 KB JPG, 320 × 400 px recommended, plain white or light background | notification 20–100 KB vs user manual 20–50 KB (they conflict) | no documents uploaded | [Notification](https://www.indiapost.gov.in/gdsonlineengagement/pdf/descriptive-notification.pdf) para 5 |
+
+What the site has today:
+- `nta` preset: the figures match, but it is missing the live-photo
+  requirement, NEET's finger/thumb upload and JEE's Class 10 PDF. Its "compare
+  the JEE bulletin" note can now cite the 2027 bulletin.
+- `ctet` preset: matches. The pixel sizes (350 × 450, 280 × 120) are ours, set
+  from the cm sizes, and must be described that way.
+- GDS: when the page is built, aim for 20–50 KB, which meets both conflicting
+  signature figures, and say why.
 
 ## Separate cleanup (outside this plan)
 
