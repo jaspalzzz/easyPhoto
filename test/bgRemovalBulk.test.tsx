@@ -1,0 +1,46 @@
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("@/lib/pipeline", () => ({ loadImageFromFile: vi.fn() }));
+vi.mock("@/lib/heic", () => ({ ensureDecodable: vi.fn(async (file: File) => file) }));
+// The cut-out model never loads in these tests; only the bulk view's setup is checked.
+vi.mock("@/lib/segmentation", () => ({ removeBgSmart: vi.fn() }));
+
+import { BackgroundRemovalTool } from "@/components/tools/BackgroundRemovalTool";
+
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+
+beforeEach(() => {
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+});
+
+const image = (name: string) => new File([new Uint8Array(4)], name, { type: "image/jpeg" });
+
+describe("Background removal, several photos", () => {
+  it("opens the bulk view set to transparent PNG, without exam presets", async () => {
+    act(() => root.render(<BackgroundRemovalTool />));
+    const input = container.querySelector("input[type=file]") as HTMLInputElement;
+    expect(input.multiple).toBe(true);
+    Object.defineProperty(input, "files", { value: [image("shoe.jpg"), image("bag.jpg")], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(container.querySelector("#bulk-output")).not.toBeNull());
+    expect((container.querySelector("#bulk-output") as HTMLSelectElement).value).toBe("png");
+    expect(container.querySelector('optgroup[label="Exam and ID forms"]')).toBeNull();
+    expect(container.textContent).toContain("Each photo takes a few seconds.");
+  });
+});

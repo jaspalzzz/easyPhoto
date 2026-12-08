@@ -45,6 +45,46 @@ export interface BulkProgress {
   latest: BulkItemResult | null;
 }
 
+/**
+ * An optional step run on each decoded image before framing, such as removing
+ * the background (/tools/background-removal/). It returns the image to frame;
+ * transparency it adds is kept for PNG/WebP and filled white for JPG/PDF.
+ */
+export type ImagePrepare = (
+  image: CanvasImageSource,
+  file: File,
+  size: { width: number; height: number },
+) => Promise<HTMLCanvasElement>;
+
+/**
+ * Wrap a prepare step so that `limit` failures in a row call `onStop` once:
+ * when the step itself is broken here (the model didn't load), the run stops
+ * instead of failing every remaining file one timeout at a time.
+ */
+export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, onStop: () => void): ImagePrepare {
+  let inARow = 0;
+  return async (image, file, size) => {
+    try {
+      const out = await prepare(image, file, size);
+      inARow = 0;
+      return out;
+    } catch (error) {
+      inARow += 1;
+      if (inARow === limit) onStop();
+      throw error;
+    }
+  };
+}
+
+/** The prepare step failed (not the file): the row says which. */
+class PrepareError extends Error {
+  constructor(cause: unknown) {
+    super("prepare step failed");
+    this.name = "PrepareError";
+    this.cause = cause;
+  }
+}
+
 interface FramedImage {
   canvas: HTMLCanvasElement;
   /** Set when the file was larger than this device can handle and was scaled down on load. */
@@ -57,10 +97,18 @@ function background(settings: BulkSettings): string | undefined {
 }
 
 /** Decode a file and put it in the frame asked for. The caller drops the canvas when done. */
-async function frameImage(file: File, settings: BulkSettings, maxEdge?: number): Promise<FramedImage> {
+async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, prepare?: ImagePrepare): Promise<FramedImage> {
   const decodable = await ensureDecodable(file);
-  const { image, size, url, originalSize } = await loadImageFromFile(decodable);
+  const { image: loaded, size, url, originalSize } = await loadImageFromFile(decodable);
+  let image: CanvasImageSource = loaded;
   try {
+    if (prepare) {
+      try {
+        image = await prepare(loaded, decodable, size);
+      } catch (error) {
+        throw new PrepareError(error);
+      }
+    }
     const bg = background(settings);
     const frame = framePixels(settings.frame);
     if (frame && settings.frame.kind !== "original") {
@@ -79,6 +127,8 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number):
     return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom: maxEdge ? null : (originalSize ?? null) };
   } finally {
     URL.revokeObjectURL(url);
+    // The prepared copy has been drawn into the frame: free its pixels now.
+    if (image !== loaded && image instanceof HTMLCanvasElement) image.width = 0;
   }
 }
 
@@ -190,6 +240,7 @@ export async function processFiles(
   settings: BulkSettings,
   onProgress: (progress: BulkProgress) => void,
   signal?: AbortSignal,
+  prepare?: ImagePrepare,
 ): Promise<BulkItemResult[]> {
   const names = outputNames(
     files.map((f) => f.name),
@@ -204,7 +255,7 @@ export async function processFiles(
     const file = files[index];
     let result: BulkItemResult;
     try {
-      const { canvas, shrunkFrom } = await frameImage(file, settings);
+      const { canvas, shrunkFrom } = await frameImage(file, settings, undefined, prepare);
       const encoded = await encodeImage(canvas, settings, settings.maxKb);
       const thumbUrl = encoded.blob ? await makeThumbUrl(canvas) : null;
       canvas.width = 0; // release the pixels now, not at the next GC
@@ -226,6 +277,7 @@ export async function processFiles(
       };
     } catch (error) {
       console.error("[bulk] could not process a file", error);
+      const problem = error instanceof PrepareError ? BULK_PROBLEMS.backgroundFailed : BULK_PROBLEMS.unreadable;
       result = {
         index,
         sourceName: file.name,
@@ -235,7 +287,7 @@ export async function processFiles(
         width: 0,
         height: 0,
         ok: false,
-        problem: BULK_PROBLEMS.unreadable,
+        problem,
         qualityReduced: false,
         shrunkFrom: null,
         thumbUrl: null,
@@ -295,6 +347,7 @@ export async function buildPdf(
   settings: BulkSettings,
   onProgress: (progress: BulkProgress) => void,
   signal?: AbortSignal,
+  prepare?: ImagePrepare,
 ): Promise<PdfResult> {
   const { jsPDF } = await import("jspdf");
   const total = files.length;
@@ -312,7 +365,7 @@ export async function buildPdf(
       if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, qualityReduced };
       await yieldToBrowser();
       try {
-        const { canvas } = await frameImage(files[index], settings, PDF_MAX_EDGE);
+        const { canvas } = await frameImage(files[index], settings, PDF_MAX_EDGE, prepare);
         const encoded = await encodeImage(canvas, settings, budget);
         canvas.width = 0;
         if (!encoded.blob) throw new Error("page could not be encoded");

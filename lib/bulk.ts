@@ -273,6 +273,8 @@ export const BULK_PROBLEMS = {
   pngOverCap: (kb: number) =>
     `Couldn't get this PNG under ${kb} KB at this size. Try JPG, a larger limit or a smaller size.`,
   webpUnsupported: "This browser can't save WebP files. Pick JPG or PNG, or try another browser.",
+  backgroundFailed:
+    "Couldn't remove the background from this photo. Try it again, or use a photo where the subject stands out from what's behind it.",
   pdfUnreadable: "Couldn't read any of these files. Re-export them as JPG or PNG from your gallery, then add them again.",
   pdfOverCap: (kb: number) =>
     `The PDF couldn't get under ${kb} KB with every page still readable. Try a larger limit or fewer images.`,

@@ -26,7 +26,15 @@ import {
   type BulkSettings,
   type PhysicalUnit,
 } from "@/lib/bulk";
-import { buildPdf, processFiles, zipResults, type PdfResult } from "@/lib/bulkProcess";
+import {
+  buildPdf,
+  processFiles,
+  stopAfterFailuresInARow,
+  zipResults,
+  type ImagePrepare,
+  type PdfResult,
+} from "@/lib/bulkProcess";
+import { withTimeout } from "@/lib/withTimeout";
 import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
 import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
 import { downloadBlob } from "@/lib/download";
@@ -136,12 +144,41 @@ interface BulkToolProps {
   tool?: string;
   /** Show "Save as" before "Size", for a page whose job is changing the format. */
   formatFirst?: boolean;
+  /**
+   * Remove each image's background first (/tools/background-removal/ only:
+   * the cut-out model needs that page's cross-origin isolation).
+   */
+  removeBackground?: boolean;
+  /** Settings to start from instead of the defaults. */
+  initialSettings?: Partial<BulkSettings>;
 }
 
-export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, formatFirst = false }: BulkToolProps) {
+/** One photo's cut-out gets this long before it counts as failed (same as the single-photo tool). */
+const CUTOUT_TIMEOUT_MS = 120_000;
+/** After this many cut-outs fail in a row, the run stops: the model isn't working here. */
+const CUTOUT_FAILURES_TO_STOP = 3;
+/** Background removal is slow on a phone: suggest a computer above this many photos. */
+const PHONE_SOFT_CAP_CUTOUT = 20;
+
+/** Load the cut-out model's code only when a run needs it. */
+async function loadBackgroundRemover(): Promise<ImagePrepare> {
+  const { removeBgSmart } = await import("@/lib/segmentation");
+  return (image, file, size) => withTimeout(removeBgSmart(image, file, size), CUTOUT_TIMEOUT_MS);
+}
+
+export function BulkTool({
+  files: initialFiles,
+  onExit,
+  tool = DEFAULT_TOOL,
+  formatFirst = false,
+  removeBackground = false,
+  initialSettings,
+}: BulkToolProps) {
   const TOOL = tool;
   const [files, setFiles] = React.useState<File[]>(initialFiles);
-  const [form, setForm] = React.useState<Form>(EMPTY_FORM);
+  const [form, setForm] = React.useState<Form>(() =>
+    initialSettings ? settingsToForm({ ...DEFAULT_BULK_SETTINGS, ...initialSettings }, EMPTY_FORM) : EMPTY_FORM,
+  );
   const [presetId, setPresetId] = React.useState("custom");
   const [running, setRunning] = React.useState(false);
   const [progress, setProgress] = React.useState({ done: 0, total: 0 });
@@ -228,8 +265,15 @@ export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, for
     track({ name: "tool_start", tool: TOOL, device });
     const onProgress = ({ done, total }: { done: number; total: number }) => setProgress({ done, total });
     try {
+      let prepare: ImagePrepare | undefined;
+      if (removeBackground) {
+        prepare = stopAfterFailuresInARow(await loadBackgroundRemover(), CUTOUT_FAILURES_TO_STOP, () => {
+          controller.abort();
+          setError("Background removal isn't working in this browser right now. Check your connection, reload the page and try again.");
+        });
+      }
       if (settings.output === "pdf") {
-        const made = await buildPdf(files, settings, onProgress, controller.signal);
+        const made = await buildPdf(files, settings, onProgress, controller.signal, prepare);
         if (!controller.signal.aborted) setPdf(made);
         const ok = made.ok && made.skipped.length === 0;
         track(ok
@@ -239,7 +283,7 @@ export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, for
         const made = await processFiles(files, settings, (p) => {
           onProgress(p);
           if (p.latest) setResults((r) => [...r, p.latest!]);
-        }, controller.signal);
+        }, controller.signal, prepare);
         const passed = made.filter((r) => r.ok).length;
         track(passed === made.length
           ? { name: "tool_success", tool: TOOL, device, ms: Math.round(performance.now() - started) }
@@ -272,7 +316,7 @@ export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, for
   const dpiAllowed = supportsDpi(settings);
   const totalBytes = files.reduce((s, f) => s + f.size, 0);
   const onPhone = deviceClass() !== "desktop";
-  const manyOnPhone = files.length > BULK_LIMITS.phoneSoftCap && onPhone;
+  const manyOnPhone = files.length > (removeBackground ? PHONE_SOFT_CAP_CUTOUT : BULK_LIMITS.phoneSoftCap) && onPhone;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const provenance = preset?.spec ? specProvenance(preset.spec) : null;
   const showWhiteNote = (form.output === "jpeg" || form.output === "pdf") && files.some(mayBeTransparent);
@@ -345,6 +389,12 @@ export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, for
         </p>
       )}
 
+      {removeBackground && !hasOutput && (
+        <p className="text-sm text-muted-foreground">
+          Each photo takes a few seconds. The first one also downloads the cut-out software.
+        </p>
+      )}
+
       {/* Settings */}
       <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
         <legend className="sr-only">What to do with every image</legend>
@@ -358,8 +408,8 @@ export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, for
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </optgroup>
-            {/* A format page is about formats: exam presets stay on the resizer. */}
-            {!formatFirst && (
+            {/* Exam presets belong to the resizer, not the format or background pages. */}
+            {!formatFirst && !removeBackground && (
               <optgroup label="Exam and ID forms">
                 {presets.filter((p) => p.group === "exam").map((p) => (
                   <option key={p.id} value={p.id}>{p.label}</option>
