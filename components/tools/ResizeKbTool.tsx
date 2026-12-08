@@ -8,6 +8,7 @@ import { Loader2, Download, Share2, Crop, FileStack, ScanSearch } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/examWorkflow";
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
+
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
@@ -548,8 +550,11 @@ export function ResizeKbTool({
   targetFromUrl = false,
   allowCamera = false,
   minField = false,
+  bulk = false,
 }: {
   defaultKb?: number;
+  /** Take many images at once and open the bulk view (the standalone /tools/resize-kb/ page). */
+  bulk?: boolean;
   /** Honour a `?target=<kb>` URL preset (the standalone /tools/resize-kb/ page). */
   targetFromUrl?: boolean;
   /** See BodyProps.minField. */
@@ -580,6 +585,8 @@ export function ResizeKbTool({
   React.useEffect(() => {
     track({ name: "tool_view", tool: toolName });
   }, [toolName]);
+  // The bulk view's code is fetched on idle so it's ready when a multi-pick lands.
+  useIdleBulkPreload(bulk);
   // Body mounts only after a file is loaded, by which point this has resolved,
   // so the URL preset seeds its target field.
   const urlKb = useUrlKbTarget(targetFromUrl, minKb ? minCapKbForFloor(minKb) : 5, MAX_URL_TARGET_KB);
@@ -589,6 +596,21 @@ export function ResizeKbTool({
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
+      bulk={
+        bulk
+          ? (files, exit) => (
+              <React.Suspense
+                fallback={
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening {files.length} images…
+                  </p>
+                }
+              >
+                <LazyBulkTool files={files} onExit={exit} />
+              </React.Suspense>
+            )
+          : undefined
+      }
     >
       {(source) => (
         <Body
