@@ -8,6 +8,7 @@ import { Loader2, Download, Share2, Crop, FileStack, ScanSearch } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
@@ -29,8 +30,6 @@ import {
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
 
-/** The bulk view, loaded only when someone picks several images (first-load JS +0). */
-const LazyBulkTool = React.lazy(() => import("./BulkTool").then((m) => ({ default: m.BulkTool })));
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
@@ -586,6 +585,8 @@ export function ResizeKbTool({
   React.useEffect(() => {
     track({ name: "tool_view", tool: toolName });
   }, [toolName]);
+  // The bulk view's code is fetched on idle so it's ready when a multi-pick lands.
+  useIdleBulkPreload(bulk);
   // Body mounts only after a file is loaded, by which point this has resolved,
   // so the URL preset seeds its target field.
   const urlKb = useUrlKbTarget(targetFromUrl, minKb ? minCapKbForFloor(minKb) : 5, MAX_URL_TARGET_KB);
