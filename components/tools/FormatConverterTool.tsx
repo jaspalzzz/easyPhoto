@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertCircle, FileUp, Loader2 } from "lucide-react";
 import { CardContent, ToolCard } from "@/components/ui/card";
+import { LazyBulkTool, preloadBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 
 /**
  * The converter on /convert/.
@@ -12,17 +13,6 @@ import { CardContent, ToolCard } from "@/components/ui/card";
  * first: the same engine as bulk resize, so a conversion can also cap the KB,
  * set the size, or make one PDF, and every file that can't be made says why.
  */
-
-/**
- * The bulk view's code (about 18 KB gzipped) is fetched once the page is idle
- * after load, and at once when the visitor reaches for the drop box. It must
- * be ready when the file picker closes: a view that appears later than half a
- * second after the pick counts as a layout shift the visitor didn't cause
- * (measured 0.26 CLS on a throttled phone without this). First-load JS stays +0.
- */
-let bulkToolModule: Promise<typeof import("./BulkTool")> | null = null;
-const preloadBulkTool = () => (bulkToolModule ??= import("./BulkTool"));
-const LazyBulkTool = React.lazy(() => preloadBulkTool().then((m) => ({ default: m.BulkTool })));
 
 const ANALYTICS_TOOL = "convert-bulk";
 
@@ -36,12 +26,8 @@ export function FormatConverterTool() {
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
-  React.useEffect(() => {
-    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
-    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
-    const id = idle(() => void preloadBulkTool(), { timeout: 4000 });
-    return () => cancel(id);
-  }, []);
+  // Ready when the picker closes (see bulkToolLoader); reaching for the drop box starts it at once.
+  useIdleBulkPreload();
 
   const addFiles = (list: File[]) => {
     const images = list.filter(isConvertible);
