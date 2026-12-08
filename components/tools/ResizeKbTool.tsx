@@ -35,6 +35,12 @@ type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck
 const MAX_URL_TARGET_KB = 10_000;
 
 /**
+ * One-tap targets on the standalone resizer: the limits forms print most
+ * often, and the ones searchers type ("resize photo to 20 kb" … "200 kb").
+ */
+export const QUICK_SIZES_KB = [20, 50, 100, 200] as const;
+
+/**
  * The optional "Minimum (KB)" box on the standalone resizer, for forms that
  * give a range ("20 KB to 50 KB"). Empty means no minimum. The target must
  * leave room for the minimum when 1 KB is counted as 1024 bytes (see
@@ -73,6 +79,8 @@ interface BodyProps {
   minKb?: number;
   /** Offer an optional "Minimum (KB)" box (the standalone resizer, where no portal sets one). */
   minField?: boolean;
+  /** Offer one-tap buttons for QUICK_SIZES_KB that compress straight away (standalone resizer). */
+  quickSizes?: boolean;
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
@@ -85,7 +93,29 @@ interface BodyProps {
   onSourceChange?: (source: ToolSource | null) => void;
 }
 
-function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
+/** One-tap buttons that compress straight to a common limit. */
+export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: number) => void }) {
+  return (
+    <div role="group" aria-label="Compress to a common size" className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-muted-foreground">Or one tap:</span>
+      {QUICK_SIZES_KB.map((kb) => (
+        <Button
+          key={kb}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-10 min-w-[4.5rem] font-mono"
+          disabled={busy}
+          onClick={() => onPick(kb)}
+        >
+          {kb} KB
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -172,16 +202,18 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     };
   }, [result?.url]);
 
-  const run = async () => {
+  /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
+  const run = async (kb?: number) => {
     setBusy(true);
     setError(null);
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     // Clamp once here so a half-typed or below-minimum value (tapping the button
     // before the input blurs, common on mobile) still compresses to a sane
     // target, and reflect the clamped value back into the field.
+    const wanted = kb ?? targetKb;
     const effectiveKb =
-      Number.isFinite(targetKb) && targetKb >= minTarget
-        ? Math.floor(targetKb)
+      Number.isFinite(wanted) && wanted >= minTarget
+        ? Math.floor(wanted)
         : minTarget;
     if (effectiveKb !== targetKb) setTargetKb(effectiveKb);
     const typedMin = minField && !minKb ? parseMinKb(minText, effectiveKb) : { minKb: null, error: null };
@@ -379,7 +411,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
           />
         </label>
-        <Button variant="cta" onClick={run} disabled={busy}>
+        <Button variant="cta" onClick={() => void run()} disabled={busy}>
           {busy ? (
             <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
           ) : (
@@ -396,6 +428,8 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           </span>
         ) : null}
       </div>
+
+      {quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />}
 
       {error && (
         <p className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
@@ -550,6 +584,7 @@ export function ResizeKbTool({
   targetFromUrl = false,
   allowCamera = false,
   minField = false,
+  quickSizes = false,
   bulk = false,
 }: {
   defaultKb?: number;
@@ -559,6 +594,8 @@ export function ResizeKbTool({
   targetFromUrl?: boolean;
   /** See BodyProps.minField. */
   minField?: boolean;
+  /** See BodyProps.quickSizes. */
+  quickSizes?: boolean;
   /** Offer "Take a photo" next to upload (exam and ID photo resizers). */
   allowCamera?: boolean;
   toolName?: string;
@@ -625,6 +662,7 @@ export function ResizeKbTool({
           downloadName={downloadName}
           minKb={minKb}
           minField={minField}
+          quickSizes={quickSizes}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
