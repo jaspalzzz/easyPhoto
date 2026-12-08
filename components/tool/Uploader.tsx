@@ -23,6 +23,16 @@ interface UploaderProps {
    * inputs like signature scans or documents.
    */
   allowCamera?: boolean;
+  /**
+   * Take several images at once (bulk). When set, the picker allows many files
+   * and a choice of two or more goes here; a single file still goes to onFile.
+   */
+  onFiles?: (files: File[]) => void;
+}
+
+/** Images, plus HEIC by extension: phones often send HEIC with no image/* type. */
+function isAcceptedImage(file: File): boolean {
+  return file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 }
 
 /**
@@ -41,20 +51,22 @@ export function Uploader({
   hint = "A clear, front-facing photo works best",
   inputLabel = "Upload image file",
   allowCamera = false,
+  onFiles,
 }: UploaderProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
   const [camera, setCamera] = React.useState(false);
 
   const pick = (files: FileList | null) => {
+    if (onFiles) {
+      // The pipeline decodes and validates each file downstream.
+      const images = Array.from(files ?? []).filter(isAcceptedImage);
+      if (images.length > 1) onFiles(images);
+      else if (images.length === 1) onFile(images[0]);
+      return;
+    }
     const file = files?.[0];
-    if (!file) return;
-    // Accept images, plus HEIC by extension — iPhone/Android HEIC files often
-    // arrive with an empty or non-"image/*" MIME type, so the type check alone
-    // silently drops valid uploads. The pipeline decodes/validates downstream.
-    const ok =
-      file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
-    if (ok) onFile(file);
+    if (file && isAcceptedImage(file)) onFile(file);
   };
 
   if (camera) {
@@ -121,6 +133,7 @@ export function Uploader({
           ref={inputRef}
           type="file"
           accept="image/*,.heic,.heif"
+          multiple={!!onFiles}
           aria-label={inputLabel}
           className="hidden"
           onChange={(e) => pick(e.target.files)}

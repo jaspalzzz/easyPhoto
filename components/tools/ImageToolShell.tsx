@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { RotateCcw, AlertCircle } from "lucide-react";
+import { RotateCcw, AlertCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Uploader } from "@/components/tool/Uploader";
 import { ProcessingState } from "@/components/site/ProcessingState";
@@ -60,6 +60,7 @@ export function ImageToolShell({
   uploaderTitle,
   uploaderHint,
   allowCamera = false,
+  bulk,
 }: {
   children: (source: ToolSource, reset: () => void) => React.ReactNode;
   /** Asset kinds this workspace can safely interpret. */
@@ -69,6 +70,12 @@ export function ImageToolShell({
   uploaderHint?: string;
   /** Offer "Take a photo" next to upload — for photo inputs, not signature scans. */
   allowCamera?: boolean;
+  /**
+   * Renders the bulk view when two or more images are chosen at once. Without
+   * it the tool takes one image, as before. The picker allows many files only
+   * after hydration, so the static HTML is unchanged.
+   */
+  bulk?: (files: File[], exit: () => void) => React.ReactNode;
 }) {
   const [source, setSource] = React.useState<ToolSource | null>(null);
   // The camera option appears after hydration: whether a camera exists is only
@@ -78,6 +85,8 @@ export function ImageToolShell({
   React.useEffect(() => setMounted(true), []);
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [bulkFiles, setBulkFiles] = React.useState<File[] | null>(null);
+  const manyRef = React.useRef<HTMLInputElement>(null);
 
   const loadFile = React.useCallback(async (file: File) => {
     setLoading(true);
@@ -125,23 +134,61 @@ export function ImageToolShell({
           </div>
         )}
 
-        {!source && !loading && (
-          <Uploader onFile={onFile} title={uploaderTitle} hint={uploaderHint} allowCamera={allowCamera && mounted} />
+        {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null))}
+
+        {!source && !loading && !bulkFiles && (
+          <Uploader
+            onFile={onFile}
+            onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
+            title={uploaderTitle}
+            hint={uploaderHint}
+            allowCamera={allowCamera && mounted}
+          />
         )}
 
         {loading && <ProcessingState label="Reading your image…" />}
 
         {source && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between gap-3">
-              <p className="spec min-w-0 truncate normal-case tracking-[0.04em]">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <p className="spec min-w-0 max-w-full truncate normal-case tracking-[0.04em]">
                 {source.file.name} · {source.size.width}×{source.size.height}px
               </p>
-              <Button variant="ghost" size="sm" onClick={reset} className="shrink-0">
-                <RotateCcw className="h-4 w-4" strokeWidth={1.75} /> New image
-              </Button>
+              <div className="flex shrink-0 gap-2">
+                {bulk && (
+                  // Shown only once a visitor's own photo is loaded, so it tells
+                  // them about bulk without changing the page text Google sees.
+                  <Button variant="outline" size="sm" onClick={() => manyRef.current?.click()}>
+                    <Plus className="h-4 w-4" strokeWidth={1.75} /> Add more photos
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" onClick={reset}>
+                  <RotateCcw className="h-4 w-4" strokeWidth={1.75} /> New image
+                </Button>
+              </div>
             </div>
             {children(source, reset)}
+            {bulk && (
+              <input
+                ref={manyRef}
+                type="file"
+                multiple
+                accept="image/*,.heic,.heif"
+                aria-label="Add more photos"
+                className="hidden"
+                onChange={(e) => {
+                  const images = Array.from(e.target.files ?? []).filter(
+                    (f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name),
+                  );
+                  e.target.value = "";
+                  if (images.length === 0) return;
+                  // Keep the photo already chosen, then the new ones.
+                  const all = [source.file, ...images];
+                  reset();
+                  setBulkFiles(all);
+                }}
+              />
+            )}
           </div>
         )}
       </div>

@@ -4,54 +4,12 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ChevronDown, ArrowRight, Lock, Zap, Globe, GraduationCap,
-  PenLine, Search, Flame, ShieldCheck, BadgeCheck, Minimize2,
+  ChevronDown, ArrowRight, Lock, Zap,
+  Search, Flame, ShieldCheck, BadgeCheck,
 } from "lucide-react";
 import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { MENU_COLUMNS } from "@/lib/toolMenu";
 import { cn } from "@/lib/utils";
-
-/* ── Category shortcut cards ─────────────────────────────────────────── */
-const CATEGORY_CARDS = [
-  {
-    title: "Passport & Visa",
-    desc: "Prepare photos for passport & visa requirements.",
-    href: "/passport-photo/",
-    Icon: Globe,
-    badge: "Most Used",
-    iconBg:   "bg-amber-100 dark:bg-amber-900/30",
-    iconText: "text-amber-700 dark:text-amber-400",
-  },
-  {
-    title: "Exam Applications",
-    desc: "Photos for SSC, UPSC, Banking & more exams.",
-    href: "/tools/exam-package/",
-    Icon: GraduationCap,
-    badge: null,
-    iconBg:   "bg-blue-100 dark:bg-blue-900/30",
-    iconText: "text-blue-700 dark:text-blue-400",
-  },
-  {
-    title: "Signature Tools",
-    desc: "Create, resize & prepare signatures for forms.",
-    href: "/tools/#signature",
-    Icon: PenLine,
-    badge: null,
-    iconBg:   "bg-emerald-100 dark:bg-emerald-900/30",
-    iconText: "text-emerald-700 dark:text-emerald-400",
-  },
-  {
-    // The most-searched job in the niche ("photo resize 20kb") gets a top-level
-    // shortcut.
-    title: "Resize to a KB Size",
-    desc: "Compress a photo to an exact 20 / 50 / 100 KB target.",
-    href: "/tools/resize-kb/",
-    Icon: Minimize2,
-    badge: null,
-    iconBg:   "bg-violet-100 dark:bg-violet-900/30",
-    iconText: "text-violet-700 dark:text-violet-400",
-  },
-] as const;
 
 /* ── Trending strip ──────────────────────────────────────────────────── */
 const TRENDING = [
@@ -254,39 +212,6 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
                   ))}
                 </div>
               </div>
-            </div>
-
-            {/* ── 4 Category shortcut cards ─────────────────────────── */}
-            <div className="grid grid-cols-4 gap-2 bg-surface/60 px-4 py-2">
-              {CATEGORY_CARDS.map(({ title, desc, href, Icon, badge, iconBg, iconText }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  onClick={close}
-                  role="menuitem"
-                  className="group flex items-center gap-2.5 rounded-xl border border-hairline bg-surface p-2.5 shadow-sm transition-all hover:border-hairline-strong hover:shadow-md"
-                >
-                  {/* Compact icon circle */}
-                  <span className={cn(
-                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
-                    iconBg, iconText
-                  )}>
-                    <Icon className="h-5 w-5" strokeWidth={1.75} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <p className="text-[12px] font-bold leading-tight text-ink">{title}</p>
-                      {badge && (
-                        <span className="rounded-full bg-amber-100 dark:bg-amber-900/30 px-1.5 py-[1px] text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-400">
-                          {badge}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{desc}</p>
-                  </div>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                </Link>
-              ))}
             </div>
 
             {/* ── 5-column tool list ────────────────────────────────── */}

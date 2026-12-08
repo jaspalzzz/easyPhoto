@@ -1,0 +1,748 @@
+"use client";
+
+/**
+ * The bulk view: one job applied to many images (docs/feature-batch-2026-12.md).
+ * Opens only after files are picked (two or more on /tools/resize-kb/, any
+ * number on /convert/), so nothing here is in the static HTML (CLAUDE.md §2),
+ * and it is loaded on demand (first-load JS +0).
+ */
+
+import * as React from "react";
+import { AlertCircle, CheckCircle2, Download, Loader2, Plus, RotateCcw, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  BULK_LIMITS,
+  BULK_PROBLEMS,
+  DEFAULT_BULK_SETTINGS,
+  DPI_CHOICES,
+  FORMAT_LABEL,
+  summarize,
+  supportsDpi,
+  supportsMinKb,
+  validateBulkSettings,
+  type BulkFit,
+  type BulkFormat,
+  type BulkItemResult,
+  type BulkSettings,
+  type PhysicalUnit,
+} from "@/lib/bulk";
+import {
+  buildPdf,
+  processFiles,
+  stopAfterFailuresInARow,
+  oneAtATime,
+  zipResults,
+  type ImagePrepare,
+  type PdfResult,
+} from "@/lib/bulkProcess";
+import { withTimeout } from "@/lib/withTimeout";
+import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
+import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
+import { downloadBlob } from "@/lib/download";
+import { deviceClass, track } from "@/lib/analytics";
+import { formatKb } from "@/lib/utils";
+
+/** Analytics name when the page doesn't give one (the resizer, where bulk began). */
+const DEFAULT_TOOL = "resize-kb-bulk";
+
+const INPUT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]";
+const SELECT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 text-[14px]";
+const LABEL = "eyebrow mb-1 block";
+
+type SizeMode = "original" | "pixels" | "physical";
+type OutputChoice = BulkFormat | "pdf";
+
+/** The form as typed: strings, so a half-typed number never jumps. */
+interface Form {
+  sizeMode: SizeMode;
+  width: string;
+  height: string;
+  unit: PhysicalUnit;
+  frameDpi: string;
+  fit: BulkFit;
+  output: OutputChoice;
+  maxKb: string;
+  minKb: string;
+  dpi: string;
+  numbered: boolean;
+  base: string;
+}
+
+const EMPTY_FORM: Form = {
+  sizeMode: "original",
+  width: "",
+  height: "",
+  unit: "cm",
+  frameDpi: "200",
+  fit: "crop",
+  output: "jpeg",
+  maxKb: "",
+  minKb: "",
+  dpi: "",
+  numbered: false,
+  base: "photo",
+};
+
+const num = (text: string): number => (text.trim() === "" ? NaN : Number(text));
+const optional = (text: string): number | null => (text.trim() === "" ? null : Number(text));
+
+function formToSettings(form: Form): BulkSettings {
+  const fit = form.fit;
+  const frame: BulkSettings["frame"] =
+    form.sizeMode === "pixels"
+      ? { kind: "pixels", width: num(form.width), height: num(form.height), fit }
+      : form.sizeMode === "physical"
+        ? { kind: "physical", width: num(form.width), height: num(form.height), unit: form.unit, dpi: num(form.frameDpi), fit }
+        : { kind: "original" };
+  const pdf = form.output === "pdf";
+  return {
+    frame,
+    format: form.output === "pdf" ? "jpeg" : form.output,
+    output: pdf ? "pdf" : "files",
+    maxKb: optional(form.maxKb),
+    minKb: optional(form.minKb),
+    dpi: optional(form.dpi),
+    naming: form.numbered ? { kind: "numbered", base: form.base } : { kind: "original" },
+  };
+}
+
+function settingsToForm(settings: BulkSettings, current: Form): Form {
+  const f = settings.frame;
+  return {
+    ...current,
+    sizeMode: f.kind,
+    width: f.kind === "original" ? "" : String(f.width),
+    height: f.kind === "original" ? "" : String(f.height),
+    unit: f.kind === "physical" ? f.unit : current.unit,
+    frameDpi: f.kind === "physical" ? String(f.dpi) : current.frameDpi,
+    fit: f.kind === "original" ? current.fit : f.fit,
+    output: settings.output === "pdf" ? "pdf" : settings.format,
+    maxKb: settings.maxKb === null ? "" : String(settings.maxKb),
+    minKb: settings.minKb === null ? "" : String(settings.minKb),
+    dpi: settings.dpi === null ? "" : String(settings.dpi),
+  };
+}
+
+/** PNG and WebP can hold see-through areas; JPG and PDF pages turn them white. */
+function mayBeTransparent(file: File): boolean {
+  return /^image\/(png|webp)$/i.test(file.type) || /\.(png|webp)$/i.test(file.name);
+}
+
+function isImage(file: File): boolean {
+  return file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function revokeThumbs(results: readonly BulkItemResult[]) {
+  for (const r of results) if (r.thumbUrl) URL.revokeObjectURL(r.thumbUrl);
+}
+
+interface BulkToolProps {
+  files: File[];
+  onExit: () => void;
+  /** Analytics name for this page's bulk view. */
+  tool?: string;
+  /** Show "Save as" before "Size", for a page whose job is changing the format. */
+  formatFirst?: boolean;
+  /**
+   * Remove each image's background first (/tools/background-removal/ only:
+   * the cut-out model needs that page's cross-origin isolation).
+   */
+  removeBackground?: boolean;
+  /** Settings to start from instead of the defaults. */
+  initialSettings?: Partial<BulkSettings>;
+}
+
+/** One photo's cut-out gets this long before it counts as failed (same as the single-photo tool). */
+const CUTOUT_TIMEOUT_MS = 120_000;
+/** After this many cut-outs fail in a row, the run stops: the model isn't working here. */
+const CUTOUT_FAILURES_TO_STOP = 3;
+/** Background removal is slow on a phone: suggest a computer above this many photos. */
+const PHONE_SOFT_CAP_CUTOUT = 20;
+/** The first run downloads the model; give that its own, longer time. */
+const CUTOUT_WARMUP_TIMEOUT_MS = 180_000;
+/** Longest wait for a timed-out cut-out to finish before the next photo starts. */
+const CUTOUT_SETTLE_CAP_MS = 60_000;
+/** Photos are scaled to this long side before the cut-out (memory and time on weak devices). */
+const CUTOUT_MAX_EDGE = 2000;
+const WARMUP_EDGE = 64;
+
+/**
+ * Load the cut-out model and run it once on a tiny image, so the download is
+ * not counted against the first photo's time. Throws if the model can't run.
+ */
+async function loadBackgroundRemover(): Promise<ImagePrepare> {
+  const { removeBgSmart } = await import("@/lib/segmentation");
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = WARMUP_EDGE;
+  const ctx = probe.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, WARMUP_EDGE, WARMUP_EDGE);
+  }
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    probe.toBlob((b) => (b ? resolve(b) : reject(new Error("warm-up image failed"))), "image/png"),
+  );
+  const warmed = await withTimeout(removeBgSmart(probe, blob, { width: WARMUP_EDGE, height: WARMUP_EDGE }), CUTOUT_WARMUP_TIMEOUT_MS);
+  warmed.width = 0;
+  return oneAtATime(removeBgSmart, CUTOUT_TIMEOUT_MS, CUTOUT_SETTLE_CAP_MS);
+}
+
+export function BulkTool({
+  files: initialFiles,
+  onExit,
+  tool = DEFAULT_TOOL,
+  formatFirst = false,
+  removeBackground = false,
+  initialSettings,
+}: BulkToolProps) {
+  const TOOL = tool;
+  const [files, setFiles] = React.useState<File[]>(initialFiles);
+  const [form, setForm] = React.useState<Form>(() =>
+    initialSettings ? settingsToForm({ ...DEFAULT_BULK_SETTINGS, ...initialSettings }, EMPTY_FORM) : EMPTY_FORM,
+  );
+  const [presetId, setPresetId] = React.useState("custom");
+  const [running, setRunning] = React.useState(false);
+  const [progress, setProgress] = React.useState({ done: 0, total: 0 });
+  const [results, setResults] = React.useState<BulkItemResult[]>([]);
+  const [pdf, setPdf] = React.useState<PdfResult | null>(null);
+  const [zipping, setZipping] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
+  const addRef = React.useRef<HTMLInputElement>(null);
+
+  const presets = React.useMemo<BulkPreset[]>(() => [...GENERAL_BULK_PRESETS, ...examBulkPresets(listedPortalSpecs())], []);
+  const preset = presets.find((p) => p.id === presetId);
+  const settings = React.useMemo(() => formToSettings(form), [form]);
+  const problems = React.useMemo(() => validateBulkSettings(settings), [settings]);
+  const [showProblems, setShowProblems] = React.useState(false);
+  // The latest results, for revoking their previews on unmount.
+  const resultsRef = React.useRef(results);
+  resultsRef.current = results;
+  const summary = summarize(results);
+  const hasOutput = results.length > 0 || pdf !== null;
+
+  React.useEffect(() => {
+    track({ name: "tool_view", tool: TOOL });
+    return () => {
+      abortRef.current?.abort();
+      revokeThumbs(resultsRef.current);
+    };
+  }, [TOOL]);
+
+  // Safari can read WebP but not save it: say so on the option up front
+  // instead of failing every file after a run.
+  const [webpSavable, setWebpSavable] = React.useState(true);
+  React.useEffect(() => {
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 1;
+    probe.toBlob((b) => setWebpSavable(!!b && b.type === "image/webp"), "image/webp");
+  }, []);
+
+  const update = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    setPresetId("custom");
+  };
+
+  const choosePreset = (id: string) => {
+    setPresetId(id);
+    const chosen = presets.find((p) => p.id === id);
+    if (chosen) setForm((f) => settingsToForm(chosen.settings, f));
+    else setForm((f) => settingsToForm(DEFAULT_BULK_SETTINGS, f));
+  };
+
+  const clearOutput = () => {
+    revokeThumbs(resultsRef.current);
+    setResults([]);
+    setPdf(null);
+    setError(null);
+  };
+
+  const addFiles = (list: FileList | null) => {
+    const more = Array.from(list ?? []).filter(isImage);
+    if (more.length) {
+      setFiles((f) => [...f, ...more]);
+      clearOutput();
+    }
+  };
+
+  const removeFile = (index: number) => {
+    if (files.length <= 1) {
+      onExit();
+      return;
+    }
+    setFiles((f) => f.filter((_, i) => i !== index));
+    clearOutput();
+  };
+
+  const run = async () => {
+    setShowProblems(true);
+    if (problems.length || files.length === 0) return;
+    clearOutput();
+    setRunning(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const started = performance.now();
+    const device = deviceClass();
+    track({ name: "tool_start", tool: TOOL, device });
+    let doneSoFar = 0;
+    const onProgress = ({ done, total }: { done: number; total: number }) => {
+      doneSoFar = done;
+      setProgress({ done, total });
+    };
+    try {
+      let prepare: ImagePrepare | undefined;
+      if (removeBackground) {
+        setProgress({ done: 0, total: files.length });
+        let remover: ImagePrepare;
+        try {
+          remover = await loadBackgroundRemover();
+        } catch (e) {
+          console.error("[bulk] background remover failed to start", e);
+          setError(BULK_PROBLEMS.backgroundUnavailable);
+          track({ name: "tool_failure", tool: TOOL, device, reason: "model" });
+          return;
+        }
+        prepare = stopAfterFailuresInARow(remover, CUTOUT_FAILURES_TO_STOP, () => {
+          controller.abort();
+          // The photo that just failed is counted by the caller after this.
+          const left = Math.max(0, files.length - doneSoFar - 1);
+          setError(left > 0
+            ? `${BULK_PROBLEMS.backgroundUnavailable} ${plural(left, "photo wasn't", "photos weren't")} processed.`
+            : BULK_PROBLEMS.backgroundUnavailable);
+        });
+      }
+      if (settings.output === "pdf") {
+        const made = await buildPdf(files, settings, onProgress, controller.signal, prepare);
+        if (!controller.signal.aborted) setPdf(made);
+        const ok = made.ok && made.skipped.length === 0;
+        track(ok
+          ? { name: "tool_success", tool: TOOL, device, ms: Math.round(performance.now() - started) }
+          : { name: "tool_failure", tool: TOOL, device, reason: made.blob ? "over-cap" : "decode" });
+      } else {
+        const made = await processFiles(files, settings, (p) => {
+          onProgress(p);
+          if (p.latest) setResults((r) => [...r, p.latest!]);
+        }, controller.signal, prepare, CUTOUT_MAX_EDGE);
+        const passed = made.filter((r) => r.ok).length;
+        track(passed === made.length
+          ? { name: "tool_success", tool: TOOL, device, ms: Math.round(performance.now() - started) }
+          : { name: "tool_failure", tool: TOOL, device, reason: "some-failed" });
+      }
+    } catch (e) {
+      console.error("[bulk] run failed", e);
+      setError("Something went wrong while processing. Close other tabs and try again, or try fewer images at a time.");
+      track({ name: "tool_failure", tool: TOOL, device, reason: "crash" });
+    } finally {
+      setRunning(false);
+      abortRef.current = null;
+    }
+  };
+
+  const downloadZip = async () => {
+    setZipping(true);
+    try {
+      const zip = await zipResults(results);
+      downloadBlob(zip, "easyphoto-images.zip", TOOL);
+    } catch (e) {
+      console.error("[bulk] zip failed", e);
+      setError("Couldn't make the ZIP. Download the files one by one below, or try fewer images.");
+    } finally {
+      setZipping(false);
+    }
+  };
+
+  const minAllowed = supportsMinKb(settings);
+  const dpiAllowed = supportsDpi(settings);
+  const totalBytes = files.reduce((s, f) => s + f.size, 0);
+  const onPhone = deviceClass() !== "desktop";
+  const manyOnPhone = files.length > (removeBackground ? PHONE_SOFT_CAP_CUTOUT : BULK_LIMITS.phoneSoftCap) && onPhone;
+  const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const provenance = preset?.spec ? specProvenance(preset.spec) : null;
+  // A cut-out is see-through by definition, whatever the files were.
+  const showWhiteNote = (form.output === "jpeg" || form.output === "pdf") && (removeBackground || files.some(mayBeTransparent));
+  const sizeField = (
+    <div>
+      <label htmlFor="bulk-size" className={LABEL}>Size</label>
+      <select id="bulk-size" className={SELECT} value={form.sizeMode} onChange={(e) => update({ sizeMode: e.target.value as SizeMode })}>
+        <option value="original">Keep each image&apos;s size</option>
+        <option value="pixels">Exact pixels</option>
+        <option value="physical">Printed size (cm or mm)</option>
+      </select>
+    </div>
+  );
+  const outputField = (
+    <div>
+      <label htmlFor="bulk-output" className={LABEL}>Save as</label>
+      <select id="bulk-output" className={SELECT} value={form.output} aria-describedby={showWhiteNote ? "bulk-white-note" : undefined} onChange={(e) => {
+        const output = e.target.value as OutputChoice;
+        // Drop options the new format can't carry, so no error appears for them.
+        const jpgFiles = output === "jpeg";
+        update({ output, ...(jpgFiles ? {} : { minKb: "", dpi: "" }) });
+      }}>
+        {(Object.keys(FORMAT_LABEL) as BulkFormat[]).map((f) => (
+          <option key={f} value={f} disabled={f === "webp" && !webpSavable}>
+            {FORMAT_LABEL[f]} files{f === "webp" && !webpSavable ? " (this browser can't save WebP)" : ""}
+          </option>
+        ))}
+        <option value="pdf">One PDF (every image on its own page)</option>
+      </select>
+      {showWhiteNote && (
+        <p id="bulk-white-note" className="mt-1.5 text-xs text-muted-foreground">
+          {form.output === "pdf" ? "PDF pages" : "JPG files"} can&apos;t be see-through, so any see-through areas turn white. Pick PNG or WebP to keep them.
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      {/* Header: what's loaded */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="spec normal-case tracking-[0.04em]">
+          {plural(files.length, "image", "images")} · {formatKb(totalBytes)}
+        </p>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => addRef.current?.click()} disabled={running}>
+            <Plus className="h-4 w-4" strokeWidth={1.75} /> Add more
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onExit} disabled={running}>
+            <RotateCcw className="h-4 w-4" strokeWidth={1.75} /> Start over
+          </Button>
+          <input
+            ref={addRef}
+            type="file"
+            multiple
+            accept="image/*,.heic,.heif"
+            aria-label="Add more images"
+            className="hidden"
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      </div>
+
+      {manyOnPhone && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          That&apos;s a lot of photos for a phone. A computer is faster. Keep this tab open until it finishes.
+        </p>
+      )}
+
+      {removeBackground && !hasOutput && (
+        <p className="text-sm text-muted-foreground">
+          Each photo takes a few seconds. The first one also downloads the cut-out software.
+        </p>
+      )}
+
+      {/* Settings */}
+      <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
+        <legend className="sr-only">What to do with every image</legend>
+
+        <div>
+          <label htmlFor="bulk-preset" className={LABEL}>Quick setting</label>
+          <select id="bulk-preset" className={SELECT} value={presetId} onChange={(e) => choosePreset(e.target.value)}>
+            <option value="custom">Custom (set below)</option>
+            <optgroup label="General">
+              {presets.filter((p) => p.group === "general").map((p) => (
+                <option key={p.id} value={p.id}>{p.label}</option>
+              ))}
+            </optgroup>
+            {/* Exam presets belong to the resizer, not the format or background pages. */}
+            {!formatFirst && !removeBackground && (
+              <optgroup label="Exam and ID forms">
+                {presets.filter((p) => p.group === "exam").map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          {provenance && (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Checks size and KB only, not the face, background or ink. Open the files and check them before you upload.{" "}
+              {provenance.label}
+              {provenance.url && (
+                <>
+                  {" · "}
+                  <a href={provenance.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                    official source
+                  </a>
+                </>
+              )}
+            </p>
+          )}
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          {formatFirst ? <>{outputField}{sizeField}</> : <>{sizeField}{outputField}</>}
+        </div>
+
+        {form.sizeMode !== "original" && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <label htmlFor="bulk-w" className={LABEL}>Width {form.sizeMode === "pixels" ? "(px)" : `(${form.unit})`}</label>
+                <input id="bulk-w" inputMode="decimal" className={INPUT} value={form.width} onChange={(e) => update({ width: e.target.value })} />
+              </div>
+              <span className="pb-2.5 text-muted-foreground" aria-hidden="true">×</span>
+              <div className="flex-1">
+                <label htmlFor="bulk-h" className={LABEL}>Height {form.sizeMode === "pixels" ? "(px)" : `(${form.unit})`}</label>
+                <input id="bulk-h" inputMode="decimal" className={INPUT} value={form.height} onChange={(e) => update({ height: e.target.value })} />
+              </div>
+            </div>
+            {form.sizeMode === "physical" && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="bulk-unit" className={LABEL}>Unit</label>
+                  <select id="bulk-unit" className={SELECT} value={form.unit} onChange={(e) => update({ unit: e.target.value as PhysicalUnit })}>
+                    <option value="cm">cm</option>
+                    <option value="mm">mm</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="bulk-frame-dpi" className={LABEL}>At DPI</label>
+                  <input id="bulk-frame-dpi" inputMode="numeric" className={INPUT} value={form.frameDpi} onChange={(e) => update({ frameDpi: e.target.value })} />
+                </div>
+              </div>
+            )}
+            <div className="sm:col-span-2">
+              <span className={LABEL} id="bulk-fit-label">If an image is a different shape</span>
+              <div role="radiogroup" aria-labelledby="bulk-fit-label" className="flex flex-wrap gap-4 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="bulk-fit" checked={form.fit === "crop"} onChange={() => update({ fit: "crop" })} />
+                  Crop to fill (trims the edges)
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="bulk-fit" checked={form.fit === "pad"} onChange={() => update({ fit: "pad" })} />
+                  Fit inside (adds {form.output === "png" || form.output === "webp" ? "transparent" : "white"} edges)
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="grid gap-5 sm:grid-cols-3">
+          <div>
+            <label htmlFor="bulk-max" className={LABEL}>{form.output === "pdf" ? "PDF under (KB)" : "Each under (KB)"}</label>
+            <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} />
+          </div>
+          {minAllowed && (
+            <div>
+              <label htmlFor="bulk-min" className={LABEL}>Each at least (KB)</label>
+              <input id="bulk-min" inputMode="numeric" placeholder="Optional" className={INPUT} value={form.minKb} onChange={(e) => update({ minKb: e.target.value })} />
+            </div>
+          )}
+          {dpiAllowed && (
+            <div>
+              <label htmlFor="bulk-dpi" className={LABEL}>DPI in the file</label>
+              <select id="bulk-dpi" className={SELECT} value={form.dpi} onChange={(e) => update({ dpi: e.target.value })}>
+                <option value="">Leave as is</option>
+                {DPI_CHOICES.map((d) => (
+                  <option key={d} value={String(d)}>{d}</option>
+                ))}
+                {form.dpi && !DPI_CHOICES.some((d) => String(d) === form.dpi) && <option value={form.dpi}>{form.dpi}</option>}
+              </select>
+            </div>
+          )}
+        </div>
+
+        {form.output !== "pdf" && (
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="bulk-names" className={LABEL}>File names</label>
+              <select id="bulk-names" className={SELECT} value={form.numbered ? "numbered" : "original"} onChange={(e) => update({ numbered: e.target.value === "numbered" })}>
+                <option value="original">Keep the original names</option>
+                <option value="numbered">Number them</option>
+              </select>
+            </div>
+            {form.numbered && (
+              <div>
+                <label htmlFor="bulk-base" className={LABEL}>Name before the number</label>
+                <input id="bulk-base" className={INPUT} value={form.base} onChange={(e) => update({ base: e.target.value })} />
+              </div>
+            )}
+          </div>
+        )}
+      </fieldset>
+
+      {showProblems && problems.length > 0 && (
+        <ul className="space-y-1 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive" aria-live="polite">
+          {problems.map((p) => <li key={p}>{p}</li>)}
+        </ul>
+      )}
+
+      {/* Run */}
+      <div className="flex flex-wrap items-center gap-3">
+        {!running ? (
+          // One orange action per screen: once there's something to download, that's it.
+          <Button variant={hasOutput ? "outline" : "cta"} size="lg" onClick={run} disabled={(showProblems && problems.length > 0) || files.length === 0}>
+            {form.output === "pdf" ? `Make one PDF of ${plural(files.length, "image", "images")}` : `Process ${plural(files.length, "image", "images")}`}
+          </Button>
+        ) : (
+          <Button variant="outline" size="lg" onClick={() => abortRef.current?.abort()}>
+            <X className="h-4 w-4" strokeWidth={1.75} /> Stop
+          </Button>
+        )}
+        {running && (
+          <div className="min-w-[12rem] flex-1">
+            <div
+              role="progressbar"
+              aria-label="Processing images"
+              aria-valuemin={0}
+              aria-valuemax={progress.total}
+              aria-valuenow={progress.done}
+              className="h-2 overflow-hidden rounded-full bg-hairline"
+            >
+              <div className="h-full bg-brand transition-[width]" style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        )}
+      </div>
+      <p className="sr-only" aria-live="polite">
+        {running
+          ? `${progress.done} of ${progress.total} done`
+          : results.length > 0
+            ? `Finished: ${summary.passed} of ${summary.total} ready`
+            : pdf?.blob
+              ? "Finished: the PDF is ready"
+              : ""}
+      </p>
+      {running && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> {progress.done} of {progress.total} done. Everything stays on this device.
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} /> {error}
+        </p>
+      )}
+
+      {/* PDF run that made no file */}
+      {pdf && !pdf.blob && pdf.problem && (
+        <p className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive" role="status">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+          <span>
+            {pdf.problem}
+            {pdf.skipped.length > 0 && ` (${pdf.skipped.join(", ")})`}
+          </span>
+        </p>
+      )}
+
+      {/* PDF result */}
+      {pdf && pdf.blob && (
+        <div className="space-y-3 rounded-md border border-hairline p-4">
+          <p className={`flex items-center gap-2 text-sm ${pdf.ok ? "text-foreground" : "text-amber-900 dark:text-amber-200"}`}>
+            {pdf.ok ? <CheckCircle2 className="h-4 w-4 text-brand" strokeWidth={1.75} /> : <AlertCircle className="h-4 w-4" strokeWidth={1.75} />}
+            {pdf.pages} pages · {formatKb(pdf.blob.size)}
+            {pdf.problem && <span> · {pdf.problem}</span>}
+          </p>
+          {pdf.qualityReduced && (
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              Quality had to drop a lot on some pages to fit. Open the PDF and check every page is still clear.
+            </p>
+          )}
+          {pdf.skipped.length > 0 && (
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              Left out because they couldn&apos;t be read: {pdf.skipped.join(", ")}
+            </p>
+          )}
+          {pdf.prepareFailed.length > 0 && (
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              Left out because the background couldn&apos;t be removed: {pdf.prepareFailed.join(", ")}
+            </p>
+          )}
+          <Button variant="cta" onClick={() => downloadBlob(pdf.blob!, "easyphoto-images.pdf", TOOL)}>
+            <Download className="h-4 w-4" strokeWidth={1.75} /> Download the PDF
+          </Button>
+        </div>
+      )}
+
+      {/* Files result */}
+      {results.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm">
+              <strong>{summary.passed} of {summary.total}</strong> ready · {formatKb(summary.bytes)} in all
+              {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
+            </p>
+            {!running && summary.passed > 0 && (
+              <Button variant="cta" onClick={downloadZip} disabled={zipping || summary.passed === 0}>
+                {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
+                {summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`}
+              </Button>
+            )}
+          </div>
+          <ul className="divide-y divide-hairline rounded-md border border-hairline">
+            {results.map((r) => (
+              <li key={r.index} className="flex items-center gap-3 p-3">
+                <div className="checkerboard flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-hairline">
+                  {r.thumbUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={r.thumbUrl} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{r.outputName}</p>
+                  <p className="spec normal-case tracking-[0.04em]">
+                    {r.blob ? `${r.width}×${r.height}px · ${formatKb(r.bytes)}` : r.sourceName}
+                  </p>
+                  {r.problem && <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">{r.problem}</p>}
+                  {r.shrunkFrom && (
+                    <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">
+                      {removeBackground ? BULK_PROBLEMS.shrunkForCutout(r.shrunkFrom, CUTOUT_MAX_EDGE) : BULK_PROBLEMS.shrunk(r.shrunkFrom, onPhone)}
+                    </p>
+                  )}
+                  {r.ok && r.qualityReduced && (
+                    <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">
+                      Quality had to drop a lot to fit. Open it and check it&apos;s still clear.
+                    </p>
+                  )}
+                </div>
+                {r.ok ? (
+                  <span className="flex shrink-0 items-center">
+                    <CheckCircle2 className="h-4 w-4 text-brand" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="sr-only">Ready</span>
+                  </span>
+                ) : (
+                  <span className="flex shrink-0 items-center">
+                    <AlertCircle className="h-4 w-4 text-amber-600" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="sr-only">Needs a look, not in the ZIP</span>
+                  </span>
+                )}
+                {r.blob && (
+                  <Button variant="ghost" size="icon" onClick={() => downloadBlob(r.blob!, r.outputName, TOOL)} aria-label={`Download ${r.outputName}`}>
+                    <Download className="h-4 w-4" strokeWidth={1.75} />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Before a run: the files, removable */}
+      {!hasOutput && !running && (
+        <details className="rounded-md border border-hairline">
+          <summary className="cursor-pointer px-3 py-2 text-sm">See the {plural(files.length, "file", "files")}</summary>
+          <ul className="max-h-64 divide-y divide-hairline overflow-y-auto border-t border-hairline">
+            {files.map((f, i) => (
+              <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
+                <span className="min-w-0 truncate">{f.name}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="spec normal-case">{formatKb(f.size)}</span>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeFile(i)} aria-label={`Remove ${f.name}`}>
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
