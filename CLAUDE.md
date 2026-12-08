@@ -6,8 +6,10 @@ the owner decide — never work around it silently.
 
 **Where we are.** Google demoted the site on 25 Jul 2026 (non-brand clicks → 0)
 and restored it on 25 Sep 2026 (91 clicks, 4,890 impressions on 26 Sep). The
-recovery is fragile. **Target: ≥ 5,000 Google clicks per month**, earned by
-better tools and better results on the pages we already have — not by more pages.
+recovery is fragile. **Target: 50,000 Google clicks per month, then 500,000**
+(owner, 8 Dec 2026), earned first by better tools and better results on the
+pages we already have, then by a small number of new pages that each meet the
+rules in §1a. Never by mass-produced pages.
 
 We build with AI. We do not publish AI slop.
 
@@ -19,13 +21,14 @@ We build with AI. We do not publish AI slop.
   `test/sitemap.test.ts` fails if a URL is added or removed. Never edit the
   baseline to make the test pass: changing the indexed set needs the owner's
   explicit approval in chat, and the reason goes in the commit message.
-- No new routes. No programmatic or templated pages, no per-KB / per-exam /
-  per-country variants, no thin or duplicate pages, no doorway landers.
+- No new routes except under §1a. No programmatic or templated pages, no
+  per-KB / per-country variants, no thin or duplicate pages, no doorway landers.
 - Retired routes stay retired. Don't touch `public/_redirects`,
   `public/_headers`, `lib/deindexed.ts`, `app/robots.ts` or `app/sitemap.ts`
   without approval. A link to a retired route gets repointed, never revived.
 - New capability goes **inside an existing tool page** (an option, a preset, a
-  step, a check) — not onto a new URL.
+  step, a check) — not onto a new URL,
+  unless §1a allows it.
 - **Template families have a similarity ceiling.** `/exam-requirements/*`,
   `*-photo-maker/`, the US/UK/Canada/Schengen guides, `/tools/*` and `/blog/*`
   are measured with name- and number-normalised 5-word shingles
@@ -33,6 +36,31 @@ We build with AI. We do not publish AI slop.
   page may lose words of its own, and a new page needs ≥ 250 words not shared
   with its siblings. The baseline
   (`test/fixtures/quality/similarity-baseline.json`) only moves down.
+
+## 1a. New pages the owner approved (8 Dec 2026)
+
+The owner approved growing the index beyond 123 URLs on 8 Dec 2026, for two
+kinds of page only. Everything else in §1 still holds.
+
+- **Exam and form pages** under `/exam-requirements/` for an exam or form that
+  publishes its own photo and signature rules (for example JEE Main, CTET,
+  India Post GDS). Each page links the official notice or portal page and the
+  date we checked it, uses only the figures that source publishes (§3), has a
+  working tool step for that exam, and has ≥ 250 words not shared with its
+  siblings (`npm run quality`).
+- **One PDF tool page** that makes a PDF fit a size limit, built on the
+  existing PDF code (`lib/documentsPdf.ts`). One page, not one per KB size.
+- **Limits.** At most 3 new URLs per release. Never per-KB, per-city,
+  per-state-variant or name-swapped pages. No page goes live without a
+  working tool, the official source and the owner's read-aloud pass (§3).
+- **Checks at every step.** Before a new page is planned, built and released,
+  run the `make-adsense-tool` agent on it and fix every BLOCKER and MAJOR;
+  check it against Google's spam policies (scaled content, doorways, thin
+  affiliation) and the AdSense programme policies. Record the verdict in the
+  PR.
+- Adding a URL still updates `test/fixtures/sitemap-baseline.txt` in the same
+  PR, with the page and this section named in the commit message. New pages
+  are SEO-visible changes and follow §2 (quiet window, one release at a time).
 
 ## 2. What Google sees changes rarely and on purpose
 
