@@ -32,7 +32,8 @@ import { downloadBlob } from "@/lib/download";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 
-const TOOL = "resize-kb-bulk";
+/** Analytics name when the page doesn't give one (the resizer, where bulk began). */
+const DEFAULT_TOOL = "resize-kb-bulk";
 
 const INPUT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]";
 const SELECT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 text-[14px]";
@@ -112,6 +113,11 @@ function settingsToForm(settings: BulkSettings, current: Form): Form {
   };
 }
 
+/** PNG and WebP can hold see-through areas; JPG and PDF pages turn them white. */
+function mayBeTransparent(file: File): boolean {
+  return /^image\/(png|webp)$/i.test(file.type) || /\.(png|webp)$/i.test(file.name);
+}
+
 function isImage(file: File): boolean {
   return file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 }
@@ -122,7 +128,17 @@ function revokeThumbs(results: readonly BulkItemResult[]) {
   for (const r of results) if (r.thumbUrl) URL.revokeObjectURL(r.thumbUrl);
 }
 
-export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExit: () => void }) {
+interface BulkToolProps {
+  files: File[];
+  onExit: () => void;
+  /** Analytics name for this page's bulk view. */
+  tool?: string;
+  /** Show "Save as" before "Size", for a page whose job is changing the format. */
+  formatFirst?: boolean;
+}
+
+export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, formatFirst = false }: BulkToolProps) {
+  const TOOL = tool;
   const [files, setFiles] = React.useState<File[]>(initialFiles);
   const [form, setForm] = React.useState<Form>(EMPTY_FORM);
   const [presetId, setPresetId] = React.useState("custom");
@@ -330,7 +346,7 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
             </select>
           </div>
 
-          <div>
+          <div className={formatFirst ? "order-first" : undefined}>
             <label htmlFor="bulk-output" className={LABEL}>Save as</label>
             <select id="bulk-output" className={SELECT} value={form.output} onChange={(e) => {
               const output = e.target.value as OutputChoice;
@@ -343,6 +359,11 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
               ))}
               <option value="pdf">One PDF (every image on its own page)</option>
             </select>
+            {(form.output === "jpeg" || form.output === "pdf") && files.some(mayBeTransparent) && (
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                {form.output === "pdf" ? "PDF pages" : "JPG files"} can&apos;t be see-through, so any see-through areas turn white. Pick PNG or WebP to keep them.
+              </p>
+            )}
           </div>
         </div>
 
