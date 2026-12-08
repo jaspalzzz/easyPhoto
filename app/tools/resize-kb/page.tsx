@@ -56,15 +56,17 @@ export default function Page() {
         <h3 className="pt-2 text-sm font-semibold text-ink">Resize many photos at once</h3>
         <ol className="max-w-2xl list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
           <li>Choose all the photos together in the box above, or tap Add more photos after the first one.</li>
+          <li>Type the limit in the Each under box, or pick a quick setting such as Each under 50 KB.</li>
           <li>
-            Type the limit in the Each under box, or pick a quick setting such as Each under 50 KB.
-            You can also set an exact pixel size or a printed size in cm.
-          </li>
-          <li>
-            Tap Process, then download them all as one ZIP, or as one PDF with every photo on its own
-            page. Any photo that can&apos;t meet the limit is marked, with the reason.
+            Tap Process, then download them all as one ZIP. Any photo that can&apos;t meet the limit is
+            marked with the reason and left out of the ZIP.
           </li>
         </ol>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          For one PDF instead, choose One PDF under Save as before you start; the limit then applies to
+          the whole PDF, not to each photo. Many photos at once changes only size and file type: it
+          doesn&apos;t crop to the face or check it, so for an exam photo use your exam&apos;s page.
+        </p>
         <p className="text-sm text-muted-foreground">Or open the tool set to a common size:</p>
         <div className="flex flex-wrap gap-2">
           {KB_TARGETS.map((kb) => (

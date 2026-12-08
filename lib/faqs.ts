@@ -185,7 +185,7 @@ export const PHOTO_RESIZE_FAQ: FaqItem[] = [
   { q: "What's the difference between resizing by KB and by pixels?", a: "KB is the file size that an upload limit counts; pixels are the width and height. This tool works to a KB limit. When a form also states a pixel size, use the Exam Application Kit or your exam's page, which set both." },
   { q: "How do I resize a passport photo for online upload?", a: "Make the passport photo first so it is cropped to the right size, then compress it here to the portal's KB limit." },
   { q: "How small can I make an image?", a: "Down to around 10 KB while a face stays recognisable. Below that, detail starts to break up." },
-  { q: "Can I resize multiple photos at once?", a: "Yes. Choose them all together, type your form's limit in the Each under box and tap Process. Every photo comes out under that limit, and you download them as one ZIP. There is no cap on how many, though a phone gets slow after about 50." },
+  { q: "Can I resize multiple photos at once?", a: "Yes: choose them all together in the upload box. Each photo is made to fit under your limit; any that can't is marked with the reason and left out of the ZIP. You can add as many as you like, though on a phone the tool suggests a computer past about 50 photos, because it is faster." },
 ];
 
 export const SIGNATURE_FAQ: FaqItem[] = [
