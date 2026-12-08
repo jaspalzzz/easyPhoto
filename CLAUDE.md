@@ -42,6 +42,12 @@ We build with AI. We do not publish AI slop.
 The owner approved growing the index beyond 123 URLs on 8 Dec 2026, for two
 kinds of page only. Everything else in §1 still holds.
 
+- **Upgrade before you add.** Most of these pages already exist, live and
+  `noindex` (the exam pages in `lib/deindexed.ts` and `public/_headers`, and
+  `/tools/pdf-compress/`). Rewrite an existing page from its official source
+  and take it out of the noindex lists before making any new URL. A retired
+  (redirected) URL is still never revived.
+
 - **Exam and form pages** under `/exam-requirements/` for an exam or form that
   publishes its own photo and signature rules (for example JEE Main, CTET,
   India Post GDS). Each page links the official notice or portal page and the
@@ -49,8 +55,9 @@ kinds of page only. Everything else in §1 still holds.
   working tool step for that exam, and has ≥ 250 words not shared with its
   siblings (`npm run quality`).
 - **One PDF tool page** that makes a PDF fit a size limit, built on the
-  existing PDF code (`lib/documentsPdf.ts`). One page, not one per KB size.
-- **Limits.** At most 3 new URLs per release. Never per-KB, per-city,
+  existing PDF code (`lib/documentsPdf.ts`): `/tools/pdf-compress/`, upgraded.
+  One page, not one per KB size.
+- **Limits.** At most 3 pages added to the index per release. Never per-KB, per-city,
   per-state-variant or name-swapped pages. No page goes live without a
   working tool, the official source and the owner's read-aloud pass (§3).
 - **Checks at every step.** Before a new page is planned, built and released,
