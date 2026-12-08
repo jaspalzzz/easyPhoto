@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/download";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
-import type { DocumentsPdfResult } from "@/lib/documentsPdf";
+import type { DocumentsPdfResult, DocumentsProgress } from "@/lib/documentsPdf";
 
 /**
  * Exam Application Kit, after the photo and signature: certificates and other
@@ -18,6 +18,7 @@ const TOOL = "exam-documents-pdf";
 const DEFAULT_LIMIT_KB = "200";
 const MAX_LIMIT_KB = 100_000;
 const INPUT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]";
+const NOTICE = "border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200";
 
 function isDocument(file: File): boolean {
   return (
@@ -34,52 +35,97 @@ export function parseLimitKb(text: string): number | null {
   return kb >= 1 && kb <= MAX_LIMIT_KB ? kb : null;
 }
 
+function progressText(p: DocumentsProgress | null): string {
+  if (!p) return "Making the PDF…";
+  if (p.stage === "shrinking") return "Making the pages smaller to fit. This can take a minute on a phone…";
+  return `${p.stage === "pages" ? "Page" : "File"} ${Math.min(p.done + 1, p.total)} of ${p.total}…`;
+}
+
+/** Analytics reason for a result that isn't a clean success. */
+function failureReason(made: DocumentsPdfResult): "over-cap" | "decode" | "some-failed" | "locked" {
+  if (!made.blob) return made.skipped.length ? "decode" : "locked";
+  if (!made.underCap) return "over-cap";
+  return "some-failed";
+}
+
 export function DocumentsPdfStep() {
   const [files, setFiles] = React.useState<File[]>([]);
+  const [notAdded, setNotAdded] = React.useState<string[]>([]);
   const [limit, setLimit] = React.useState(DEFAULT_LIMIT_KB);
   const [running, setRunning] = React.useState(false);
+  const [progress, setProgress] = React.useState<DocumentsProgress | null>(null);
   const [result, setResult] = React.useState<DocumentsPdfResult | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const addRef = React.useRef<HTMLButtonElement>(null);
+  const abortRef = React.useRef<AbortController | null>(null);
   const limitKb = parseLimitKb(limit);
 
+  React.useEffect(() => () => abortRef.current?.abort(), []);
+
+  const clearOutput = () => {
+    setResult(null);
+    setError(null);
+  };
+
   const add = (list: FileList | null) => {
-    const more = Array.from(list ?? []).filter(isDocument);
-    if (more.length) {
-      setFiles((f) => [...f, ...more]);
-      setResult(null);
-      setError(null);
+    const picked = Array.from(list ?? []);
+    const ok = picked.filter(isDocument);
+    setNotAdded(picked.filter((f) => !isDocument(f)).map((f) => f.name));
+    if (ok.length) {
+      setFiles((f) => [...f, ...ok]);
+      clearOutput();
     }
   };
 
   const remove = (index: number) => {
     setFiles((f) => f.filter((_, i) => i !== index));
-    setResult(null);
+    clearOutput();
+    // The removed row's button is gone: keep keyboard focus in the box.
+    addRef.current?.focus();
+  };
+
+  const cancel = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setRunning(false);
+    setProgress(null);
   };
 
   const make = async () => {
-    if (!limitKb || files.length === 0) return;
+    if (running || !limitKb || files.length === 0) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setRunning(true);
-    setResult(null);
-    setError(null);
+    setProgress(null);
+    clearOutput();
     const device = deviceClass();
     const started = performance.now();
     track({ name: "tool_start", tool: TOOL, device });
     try {
       const { documentsToPdf } = await import("@/lib/documentsPdf");
-      const made = await documentsToPdf(files, limitKb);
+      const made = await documentsToPdf(files, limitKb, controller.signal, setProgress);
+      if (controller.signal.aborted) return;
       setResult(made);
       track(made.blob && made.underCap && made.skipped.length === 0
         ? { name: "tool_success", tool: TOOL, device, ms: Math.round(performance.now() - started) }
-        : { name: "tool_failure", tool: TOOL, device, reason: made.blob ? "over-cap" : "decode" });
+        : { name: "tool_failure", tool: TOOL, device, reason: failureReason(made) });
     } catch (e) {
+      if (controller.signal.aborted) return;
       console.error("[documents-pdf] failed", e);
       setError("Something went wrong while making the PDF. Close other tabs and try again, or try fewer files.");
       track({ name: "tool_failure", tool: TOOL, device, reason: "crash" });
     } finally {
-      setRunning(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setRunning(false);
+        setProgress(null);
+      }
     }
   };
+
+  const fits = !!result?.blob && result.underCap;
+  const overLimit = !!result?.blob && !result.underCap;
 
   return (
     <section aria-labelledby="documents-pdf-title" className="space-y-3 rounded-lg border border-hairline bg-paper p-4 text-sm">
@@ -88,7 +134,7 @@ export function DocumentsPdfStep() {
           <FileStack className="h-4 w-4 text-brand" strokeWidth={1.75} /> Certificates and other documents
         </h4>
         <p className="mt-1 text-muted-foreground">
-          Add photos or scans of certificates, marksheets or ID proof, or PDFs. They become one PDF under the limit the form states, in the order you add them.
+          Add photos or scans of certificates, marksheets or other documents, or PDFs. They become one PDF under the limit the form states, in the order you add them.
         </p>
       </div>
 
@@ -105,11 +151,11 @@ export function DocumentsPdfStep() {
             aria-describedby={limitKb === null ? "documents-pdf-limit-error" : undefined}
             onChange={(e) => {
               setLimit(e.target.value);
-              setResult(null);
+              clearOutput();
             }}
           />
         </div>
-        <Button variant="outline" onClick={() => inputRef.current?.click()} disabled={running}>
+        <Button ref={addRef} variant="outline" onClick={() => inputRef.current?.click()} disabled={running}>
           <Plus className="h-4 w-4" strokeWidth={1.75} /> {files.length ? "Add more" : "Choose files"}
         </Button>
         <input
@@ -130,13 +176,18 @@ export function DocumentsPdfStep() {
           Type the limit as whole KB from 1 to 1,00,000.
         </p>
       )}
+      {notAdded.length > 0 && (
+        <p className={NOTICE} role="alert">
+          Not added, because only photos and PDFs can go in: {notAdded.join(", ")}
+        </p>
+      )}
 
       {files.length > 0 && (
-        <ol className="space-y-1">
+        <ol className="max-w-xl space-y-1">
           {files.map((f, i) => (
             <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded-md border border-hairline bg-background px-3 py-1.5">
               <span className="min-w-0 truncate">
-                <span className="mr-2 font-mono text-xs text-muted-foreground">{i + 1}</span>
+                <span aria-hidden="true" className="mr-2 font-mono text-xs text-muted-foreground">{i + 1}</span>
                 {f.name}
               </span>
               <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => remove(i)} disabled={running} aria-label={`Remove ${f.name}`}>
@@ -148,18 +199,31 @@ export function DocumentsPdfStep() {
       )}
 
       {files.length > 0 && (
-        // Outline: the kit's own ZIP stays the one orange button on this screen.
-        <Button variant="outline" onClick={make} disabled={running || !limitKb}>
-          {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileStack className="h-4 w-4" strokeWidth={1.75} />}
-          {running ? "Making the PDF…" : "Make the PDF"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {/* Outline: the kit's own ZIP stays the one orange button until a PDF that fits is ready.
+              aria-disabled, not disabled, so keyboard focus stays here while it works. */}
+          <Button variant="outline" onClick={make} aria-disabled={running || !limitKb} disabled={!running && !limitKb}>
+            {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileStack className="h-4 w-4" strokeWidth={1.75} />}
+            {running ? "Making the PDF…" : "Make the PDF"}
+          </Button>
+          {running && (
+            <Button variant="ghost" onClick={cancel}>
+              Cancel
+            </Button>
+          )}
+        </div>
       )}
 
-      {error && <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-destructive">{error}</p>}
-
-      {result && (
-        <div className="space-y-2" aria-live="polite">
-          {result.blob && (
+      {/* Always present, so screen readers announce what appears in it. */}
+      <div role="status" aria-live="polite" className="space-y-2">
+        {running && <p className="text-muted-foreground">{progressText(progress)}</p>}
+        {error && <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-destructive">{error}</p>}
+        {result?.problem && <p className={NOTICE}>{result.problem}</p>}
+        {result && result.skipped.length > 0 && (
+          <p className={NOTICE}>Left out because they couldn&apos;t be read: {result.skipped.join(", ")}</p>
+        )}
+        {fits && result?.blob && (
+          <>
             <div className="flex flex-wrap items-center gap-3">
               <p className="spec normal-case tracking-[0.04em]">
                 {result.pages} {result.pages === 1 ? "page" : "pages"} · {formatKb(result.blob.size)}
@@ -168,26 +232,26 @@ export function DocumentsPdfStep() {
                 <Download className="h-4 w-4" strokeWidth={1.75} /> Download the PDF
               </Button>
             </div>
-          )}
-          {result.problem && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-              {result.problem}
-            </p>
-          )}
-          {result.skipped.length > 0 && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-              Left out because they couldn&apos;t be read: {result.skipped.join(", ")}
-            </p>
-          )}
-          {result.blob && (result.flattened || result.qualityReduced) && (
+            {(result.flattened || result.qualityReduced) && (
+              <p className="text-muted-foreground">
+                {result.flattened
+                  ? "To fit, each page was saved as a picture, so its text can't be selected. Open the PDF and check every page is easy to read."
+                  : "Quality had to drop a lot on some pages to fit. Open the PDF and check every page is still clear."}
+              </p>
+            )}
+          </>
+        )}
+        {overLimit && result?.blob && limitKb && (
+          <>
             <p className="text-muted-foreground">
-              {result.flattened
-                ? "To fit, each page was saved as a picture, so its text can't be selected. Open the PDF and check every page is easy to read."
-                : "Quality had to drop a lot on some pages to fit. Open the PDF and check every page is still clear."}
+              The smallest copy it could make is {formatKb(result.blob.size)}, at the lowest quality, so some pages may be hard to read.
             </p>
-          )}
-        </div>
-      )}
+            <Button variant="outline" onClick={() => downloadBlob(result.blob!, "documents.pdf", TOOL)}>
+              <Download className="h-4 w-4" strokeWidth={1.75} /> Download anyway ({formatKb(result.blob.size)}, over {limitKb} KB)
+            </Button>
+          </>
+        )}
+      </div>
     </section>
   );
 }

@@ -13,23 +13,21 @@
  * Never degrades silently (CLAUDE.md §4): a result over the limit, a skipped
  * file, a locked PDF or too many pages each come back as a plain message.
  */
-import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS } from "./bulk";
+import { DEFAULT_BULK_SETTINGS } from "./bulk";
 import { buildPdf } from "./bulkProcess";
 import { imagesToPdf } from "./imagesToPdf";
 import { compressPdfToTarget } from "./pdfCompress";
 import { loadPdfForEditing, PdfEncryptedError, PdfTooLargeError } from "./pdfToImages";
 import { kbCapBytes } from "./utils";
 
-/** Upload limits offered in the kit, in KB; any whole number can be typed. */
-export const DOCUMENT_PDF_LIMITS = [100, 200, 300, 500] as const;
-
 export const DOCUMENT_PROBLEMS = {
   locked: (name: string) =>
     `${name} is password-protected or locked. Save a copy without a password, then add it again.`,
   tooManyPages: (pages: number, max: number) =>
     `These come to ${pages} pages; up to ${max} can be made smaller at a time. Make two PDFs instead.`,
-  nothingReadable: BULK_PROBLEMS.pdfUnreadable,
-  overCap: BULK_PROBLEMS.pdfOverCap,
+  nothingReadable: "Couldn't read any of these files. Save them again as JPG, PNG or PDF, then add them again.",
+  overCap: (kb: number) =>
+    `The PDF couldn't get under ${kb} KB. Try a larger limit or fewer pages.`,
 } as const;
 
 export interface DocumentsPdfResult {
@@ -61,19 +59,34 @@ const empty = (problem: string, skipped: string[] = []): DocumentsPdfResult => (
   qualityReduced: false,
 });
 
+/** Where a run is, for the progress line. */
+export type DocumentsProgress =
+  | { stage: "pages"; done: number; total: number }
+  | { stage: "adding"; done: number; total: number }
+  | { stage: "shrinking" };
+
 /** Make one PDF of `files`, in order, at or under `maxKb`. */
 export async function documentsToPdf(
   files: readonly File[],
   maxKb: number,
   signal?: AbortSignal,
+  onProgress: (progress: DocumentsProgress) => void = () => {},
 ): Promise<DocumentsPdfResult> {
   if (!files.some(isPdfFile)) {
-    const made = await buildPdf(files, { ...DEFAULT_BULK_SETTINGS, output: "pdf", maxKb }, () => {}, signal);
+    const made = await buildPdf(
+      files,
+      { ...DEFAULT_BULK_SETTINGS, output: "pdf", maxKb },
+      ({ done, total }) => onProgress({ stage: "pages", done, total }),
+      signal,
+    );
     return {
       blob: made.blob,
       pages: made.pages,
       underCap: made.ok,
-      problem: made.problem,
+      // The bulk wording speaks of images; these are documents.
+      problem: made.blob
+        ? made.ok ? null : DOCUMENT_PROBLEMS.overCap(maxKb)
+        : made.problem ? DOCUMENT_PROBLEMS.nothingReadable : null,
       skipped: made.skipped,
       flattened: false,
       qualityReduced: made.qualityReduced,
@@ -83,8 +96,9 @@ export async function documentsToPdf(
   const { PDFDocument } = await import("pdf-lib");
   const out = await PDFDocument.create();
   const skipped: string[] = [];
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     if (signal?.aborted) return empty("", skipped);
+    onProgress({ stage: "adding", done: index, total: files.length });
     try {
       const source = isPdfFile(file)
         ? await loadPdfForEditing(file)
@@ -105,6 +119,8 @@ export async function documentsToPdf(
     return { blob: merged, pages, underCap: true, problem: null, skipped, flattened: false, qualityReduced: false };
   }
 
+  if (signal?.aborted) return empty("", skipped);
+  onProgress({ stage: "shrinking" });
   try {
     const fitted = await compressPdfToTarget(merged, maxKb);
     return {

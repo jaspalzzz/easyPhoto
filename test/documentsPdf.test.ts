@@ -56,6 +56,13 @@ describe("documentsToPdf", () => {
     expect(made).toMatchObject({ pages: 2, underCap: true, flattened: false });
   });
 
+  it("uses document wording when photos alone can't fit", async () => {
+    buildPdf.mockResolvedValue({ blob: new Blob(["x"]), pages: 2, ok: false, problem: "bulk wording", skipped: [], qualityReduced: true });
+    const made = await documentsToPdf([image("a.jpg")], 5);
+    expect(made.underCap).toBe(false);
+    expect(made.problem).toBe(DOCUMENT_PROBLEMS.overCap(5));
+  });
+
   it("joins PDFs and images in order without re-rendering when already under the limit", async () => {
     loadPdfForEditing.mockResolvedValue(await pdfWithPages(3));
     const made = await documentsToPdf([image("photo.jpg"), pdf("marksheet.pdf")], 500);
