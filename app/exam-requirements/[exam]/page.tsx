@@ -284,8 +284,9 @@ export default async function Page({
           />
         </header>
 
-        {/* Fixed-size banner, so the resizer stays on the first screen. */}
-        <AdSlot placement="exam-top" className="!my-0" />
+        {/* Guide pages keep the banner between the intro and the guide. Other
+            exam pages place it inside the column below, next to the resizer. */}
+        {guide && <AdSlot placement="exam-top" className="!my-0" />}
 
         {guide && <guide.Body />}
 
@@ -311,8 +312,15 @@ export default async function Page({
               <ArrowDown className="h-4 w-4" />
             </a>
 
+            {/* The banner. Desktop: first in this column, where it always was.
+                Phones: after the resizer, so the upload box is on the first
+                screen of a 390 × 844 phone (it started at 879 px with the
+                banner above it, 8 Dec 2026). Only the visual order changes. The
+                margin keeps it ≥ 48 px from the resizer's buttons. */}
+            <AdSlot placement="exam-top" className="!my-0 md:order-first max-md:order-1 max-md:!mt-4" />
+
             {/* The spec table — the authoritative, citable data */}
-            <section className="grid gap-8 md:grid-cols-2">
+            <section className="grid gap-8 md:grid-cols-2 max-md:order-2">
               <div className="space-y-3">
                 <h2 className="eyebrow">Photo requirement</h2>
                 {spec.noPhotoUpload ? (
