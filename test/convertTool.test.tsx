@@ -53,8 +53,11 @@ describe("FormatConverterTool", () => {
     await vi.waitFor(() => expect(container.querySelector("#bulk-output")).not.toBeNull());
     expect(container.textContent).toContain("2 images");
     expect(container.querySelector("#converter-dropzone")).toBeNull();
-    // Save as comes first in its row.
-    expect(container.querySelector("#bulk-output")!.parentElement!.className).toContain("order-first");
+    // Save as comes before Size in the page itself, so Tab and screen readers meet it first.
+    const ids = Array.from(container.querySelectorAll("select")).map((el) => el.id);
+    expect(ids.indexOf("bulk-output")).toBeLessThan(ids.indexOf("bulk-size"));
+    // Exam presets stay on the resizer.
+    expect(container.querySelector('optgroup[label="Exam and ID forms"]')).toBeNull();
   });
 
   it("warns that JPG turns see-through areas white only when a PNG or WebP is in the batch", async () => {
