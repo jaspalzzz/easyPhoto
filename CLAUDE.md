@@ -205,7 +205,7 @@ Write a short plan first — no plan, no code:
 
 ## 8. Measurement
 
-- North star: **Google clicks / month ≥ 5,000**. Bing tracked separately.
+- North star: **Google clicks / month ≥ 50,000, then 500,000** (owner, 8 Dec 2026). Bing tracked separately.
 - Weekly row in `docs/weekly-log.md`: clicks, impressions, average position,
   non-brand share, `/tools/sign-image/` position, top pages, indexed count.
 - Look at GSC before a release and again 14 days after it.
