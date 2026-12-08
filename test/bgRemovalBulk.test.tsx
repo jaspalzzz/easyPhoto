@@ -43,4 +43,22 @@ describe("Background removal, several photos", () => {
     expect(container.querySelector('optgroup[label="Exam and ID forms"]')).toBeNull();
     expect(container.textContent).toContain("Each photo takes a few seconds.");
   });
+
+  it("warns that JPG and PDF turn the removed background white, even for JPG photos", async () => {
+    act(() => root.render(<BackgroundRemovalTool />));
+    const input = container.querySelector("input[type=file]") as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: [image("shoe.jpg"), image("bag.jpg")], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(container.querySelector("#bulk-output")).not.toBeNull());
+    expect(container.querySelector("#bulk-white-note")).toBeNull();
+    const output = container.querySelector("#bulk-output") as HTMLSelectElement;
+    await act(async () => {
+      output.value = "jpeg";
+      output.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(container.querySelector("#bulk-white-note")?.textContent).toContain("turn white");
+    expect(output.getAttribute("aria-describedby")).toBe("bulk-white-note");
+  });
 });

@@ -143,5 +143,8 @@ describe("shrunk note", () => {
   });
   it("names the original size", () => {
     expect(BULK_PROBLEMS.shrunk(from, false)).toContain("6000×4000px");
+    expect(BULK_PROBLEMS.shrunkForCutout(from, 2000)).toBe(
+      "Made smaller from 6000×4000px to 2000px on the long side before removing the background.",
+    );
   });
 });

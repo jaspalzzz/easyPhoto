@@ -274,7 +274,11 @@ export const BULK_PROBLEMS = {
     `Couldn't get this PNG under ${kb} KB at this size. Try JPG, a larger limit or a smaller size.`,
   webpUnsupported: "This browser can't save WebP files. Pick JPG or PNG, or try another browser.",
   backgroundFailed:
-    "Couldn't remove the background from this photo. Try it again, or use a photo where the subject stands out from what's behind it.",
+    "Couldn't remove the background from this photo in time. Run it again, or use a photo where the subject stands out from what's behind it.",
+  backgroundFailedAll:
+    "Couldn't remove the background from any of these photos. Run it again, or use photos where the subject stands out from what's behind it.",
+  backgroundUnavailable:
+    "Background removal isn't working in this browser right now. Check your connection, reload the page and try again.",
   pdfUnreadable: "Couldn't read any of these files. Re-export them as JPG or PNG from your gallery, then add them again.",
   pdfOverCap: (kb: number) =>
     `The PDF couldn't get under ${kb} KB with every page still readable. Try a larger limit or fewer images.`,
@@ -287,4 +291,6 @@ export const BULK_PROBLEMS = {
     onPhone
       ? `Made smaller from ${from.width}×${from.height}px so this phone doesn't run out of memory. For full size, use a computer.`
       : `Made smaller from ${from.width}×${from.height}px, the largest this tool handles in a browser.`,
+  shrunkForCutout: (from: { width: number; height: number }, maxEdge: number) =>
+    `Made smaller from ${from.width}×${from.height}px to ${maxEdge}px on the long side before removing the background.`,
 } as const;

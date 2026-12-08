@@ -30,6 +30,7 @@ import {
   buildPdf,
   processFiles,
   stopAfterFailuresInARow,
+  oneAtATime,
   zipResults,
   type ImagePrepare,
   type PdfResult,
@@ -159,11 +160,33 @@ const CUTOUT_TIMEOUT_MS = 120_000;
 const CUTOUT_FAILURES_TO_STOP = 3;
 /** Background removal is slow on a phone: suggest a computer above this many photos. */
 const PHONE_SOFT_CAP_CUTOUT = 20;
+/** The first run downloads the model; give that its own, longer time. */
+const CUTOUT_WARMUP_TIMEOUT_MS = 180_000;
+/** Longest wait for a timed-out cut-out to finish before the next photo starts. */
+const CUTOUT_SETTLE_CAP_MS = 60_000;
+/** Photos are scaled to this long side before the cut-out (memory and time on weak devices). */
+const CUTOUT_MAX_EDGE = 2000;
+const WARMUP_EDGE = 64;
 
-/** Load the cut-out model's code only when a run needs it. */
+/**
+ * Load the cut-out model and run it once on a tiny image, so the download is
+ * not counted against the first photo's time. Throws if the model can't run.
+ */
 async function loadBackgroundRemover(): Promise<ImagePrepare> {
   const { removeBgSmart } = await import("@/lib/segmentation");
-  return (image, file, size) => withTimeout(removeBgSmart(image, file, size), CUTOUT_TIMEOUT_MS);
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = WARMUP_EDGE;
+  const ctx = probe.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, WARMUP_EDGE, WARMUP_EDGE);
+  }
+  const blob = await new Promise<Blob>((resolve, reject) =>
+    probe.toBlob((b) => (b ? resolve(b) : reject(new Error("warm-up image failed"))), "image/png"),
+  );
+  const warmed = await withTimeout(removeBgSmart(probe, blob, { width: WARMUP_EDGE, height: WARMUP_EDGE }), CUTOUT_WARMUP_TIMEOUT_MS);
+  warmed.width = 0;
+  return oneAtATime(removeBgSmart, CUTOUT_TIMEOUT_MS, CUTOUT_SETTLE_CAP_MS);
 }
 
 export function BulkTool({
@@ -263,13 +286,31 @@ export function BulkTool({
     const started = performance.now();
     const device = deviceClass();
     track({ name: "tool_start", tool: TOOL, device });
-    const onProgress = ({ done, total }: { done: number; total: number }) => setProgress({ done, total });
+    let doneSoFar = 0;
+    const onProgress = ({ done, total }: { done: number; total: number }) => {
+      doneSoFar = done;
+      setProgress({ done, total });
+    };
     try {
       let prepare: ImagePrepare | undefined;
       if (removeBackground) {
-        prepare = stopAfterFailuresInARow(await loadBackgroundRemover(), CUTOUT_FAILURES_TO_STOP, () => {
+        setProgress({ done: 0, total: files.length });
+        let remover: ImagePrepare;
+        try {
+          remover = await loadBackgroundRemover();
+        } catch (e) {
+          console.error("[bulk] background remover failed to start", e);
+          setError(BULK_PROBLEMS.backgroundUnavailable);
+          track({ name: "tool_failure", tool: TOOL, device, reason: "model" });
+          return;
+        }
+        prepare = stopAfterFailuresInARow(remover, CUTOUT_FAILURES_TO_STOP, () => {
           controller.abort();
-          setError("Background removal isn't working in this browser right now. Check your connection, reload the page and try again.");
+          // The photo that just failed is counted by the caller after this.
+          const left = Math.max(0, files.length - doneSoFar - 1);
+          setError(left > 0
+            ? `${BULK_PROBLEMS.backgroundUnavailable} ${plural(left, "photo wasn't", "photos weren't")} processed.`
+            : BULK_PROBLEMS.backgroundUnavailable);
         });
       }
       if (settings.output === "pdf") {
@@ -283,7 +324,7 @@ export function BulkTool({
         const made = await processFiles(files, settings, (p) => {
           onProgress(p);
           if (p.latest) setResults((r) => [...r, p.latest!]);
-        }, controller.signal, prepare);
+        }, controller.signal, prepare, CUTOUT_MAX_EDGE);
         const passed = made.filter((r) => r.ok).length;
         track(passed === made.length
           ? { name: "tool_success", tool: TOOL, device, ms: Math.round(performance.now() - started) }
@@ -319,7 +360,8 @@ export function BulkTool({
   const manyOnPhone = files.length > (removeBackground ? PHONE_SOFT_CAP_CUTOUT : BULK_LIMITS.phoneSoftCap) && onPhone;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const provenance = preset?.spec ? specProvenance(preset.spec) : null;
-  const showWhiteNote = (form.output === "jpeg" || form.output === "pdf") && files.some(mayBeTransparent);
+  // A cut-out is see-through by definition, whatever the files were.
+  const showWhiteNote = (form.output === "jpeg" || form.output === "pdf") && (removeBackground || files.some(mayBeTransparent));
   const sizeField = (
     <div>
       <label htmlFor="bulk-size" className={LABEL}>Size</label>
@@ -574,7 +616,7 @@ export function BulkTool({
       )}
 
       {error && (
-        <p className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+        <p role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} /> {error}
         </p>
       )}
@@ -606,6 +648,11 @@ export function BulkTool({
           {pdf.skipped.length > 0 && (
             <p className="text-sm text-amber-900 dark:text-amber-200">
               Left out because they couldn&apos;t be read: {pdf.skipped.join(", ")}
+            </p>
+          )}
+          {pdf.prepareFailed.length > 0 && (
+            <p className="text-sm text-amber-900 dark:text-amber-200">
+              Left out because the background couldn&apos;t be removed: {pdf.prepareFailed.join(", ")}
             </p>
           )}
           <Button variant="cta" onClick={() => downloadBlob(pdf.blob!, "easyphoto-images.pdf", TOOL)}>
@@ -646,7 +693,7 @@ export function BulkTool({
                   {r.problem && <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">{r.problem}</p>}
                   {r.shrunkFrom && (
                     <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">
-                      {BULK_PROBLEMS.shrunk(r.shrunkFrom, onPhone)}
+                      {removeBackground ? BULK_PROBLEMS.shrunkForCutout(r.shrunkFrom, CUTOUT_MAX_EDGE) : BULK_PROBLEMS.shrunk(r.shrunkFrom, onPhone)}
                     </p>
                   )}
                   {r.ok && r.qualityReduced && (
