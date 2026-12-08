@@ -53,6 +53,18 @@ export default function Page() {
           full-size original usually comes out above the minimum on its own. If it still comes out
           smaller, the file is brought up to the minimum. The picture itself does not change.
         </p>
+        <h3 className="pt-2 text-sm font-semibold text-ink">Resize many photos at once</h3>
+        <ol className="max-w-2xl list-decimal space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
+          <li>Choose all the photos together in the box above, or tap Add more photos after the first one.</li>
+          <li>
+            Type the limit in the Each under box, or pick a quick setting such as Each under 50 KB.
+            You can also set an exact pixel size or a printed size in cm.
+          </li>
+          <li>
+            Tap Process, then download them all as one ZIP, or as one PDF with every photo on its own
+            page. Any photo that can&apos;t meet the limit is marked, with the reason.
+          </li>
+        </ol>
         <p className="text-sm text-muted-foreground">Or open the tool set to a common size:</p>
         <div className="flex flex-wrap gap-2">
           {KB_TARGETS.map((kb) => (

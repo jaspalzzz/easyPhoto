@@ -164,3 +164,39 @@ since; a change now would muddy the 22 Oct read and risk the page that grew most
 Measured by: the existing analytics events on the signature tab
 (`tool_success` per `tool_start`, before and after A1), the
 release watch for B, and the weekly log.
+
+
+## C. Next 10,000 clicks a month (owner, 8 Dec: "Want huge traffic. Now traffic == money")
+
+**Where we are.** GSC for 8 Nov to 7 Dec 2026 shows **8,702 clicks** and **218,259 impressions**, about 300 clicks a day.
+
+The bulk tools went live on 8 Dec in #225. The December 2026 core update is still rolling, so everything Google reads waits for it to end, plus 14 days. Tool work ships any time.
+
+**Where the clicks are left, by search topic (30 days):**
+
+| Topic | Impressions | CTR | Position | What a top-3 spot is worth |
+|---|---|---|---|---|
+| Resize to KB ("photo resizer in kb", "resize image in kb", "photo in kb") | 34,186 | 1.8% | 7.5 | ~+2,800 clicks a month (about 10% CTR at 1–3) |
+| Signatures (RRB signature size, add signature to photo, merge) | 40,753 | 3.9% | 6.9 | ~+2,500 |
+| PAN photo and signature size | 4,886 query + 14,181 page | 0.6–1.0% | 7.6–8.6 | ~+800 |
+| Driving licence (Sarathi) | 8,818 page | 1.3% | 6.2 | ~+400 |
+
+These pages sit at positions 6–8. Their snippets already state the answer (PAN: "photo 3.5 × 2.5 cm, max 20 KB; signature 2 × 4.5 cm, max 10 KB"). So the gap is rank, not wording. Rank moves with:
+- a page that does the job better than the pages above it;
+- links;
+- the page showing that it covers what people search for.
+
+**Decided order (one page per release, about 2 weeks apart, each with a noted GSC baseline):**
+
+1. **R1, the first release after the window: /tools/resize-kb/ bulk text.** Draft PR `feat/seo-resize-kb-bulk`; wording in `docs/copy-review-resize-kb-bulk-text-2026-12.md`.
+   - The tool is now the only free, no-upload bulk KB resizer. imageresizer.com stops at 5 files.
+   - The page text has to say so, to rank for the head terms and for the "bulk / multiple" searches we get none of today.
+   - Move `TOOL_UPDATED["resize-kb"]` in `app/sitemap.ts` to the release day, with the owner's approval (§1).
+2. **R2: B2, the voter ID title** (`docs/experiment-b2-voter-id-title-2026-12.md`).
+3. **R3: /convert/ and /tools/background-removal/ bulk text.** Same pattern as R1, one page per release.
+4. **R4: the /tools/resize-kb/ title**, only after R1 has been read at 14 days: one variable at a time.
+
+**Now, nothing Google reads changes:**
+- **Off-site.** One YouTube Short for the bulk resizer: 100 photos to 50 KB in one go, phone screen recording. It joins the Shorts plan's phase 2 ("one Short per site tool"). Shorts link to the tool page and bring both visits and links.
+- **Bing.** Submit the sitemap after each release (`npm run indexnow` with the changed URLs).
+- **Measure.** Release watch for #225: `bulk_*` tool events per day, and whether /tools/resize-kb/ engagement holds.
