@@ -25,6 +25,7 @@ import { canvasToBlob, cropAndResizeToExact, fitToExactFrame, imageToCanvas, pic
 import { setBlobDensityDpi } from "./jpegDensity";
 import { loadImageFromFile } from "./pipeline";
 import { kbCapBytes } from "./utils";
+import { withTimeout } from "@/lib/withTimeout";
 
 /** Quality for a JPG or WebP with no size limit: visually lossless, about a third of PNG. */
 const UNCAPPED_QUALITY = 0.92;
@@ -45,6 +46,64 @@ export interface BulkProgress {
   latest: BulkItemResult | null;
 }
 
+/**
+ * An optional step run on each decoded image before framing, such as removing
+ * the background (/tools/background-removal/). It returns the image to frame;
+ * transparency it adds is kept for PNG/WebP and filled white for JPG/PDF.
+ */
+export type ImagePrepare = (
+  image: CanvasImageSource,
+  file: File,
+  size: { width: number; height: number },
+) => Promise<HTMLCanvasElement>;
+
+/**
+ * Wrap a prepare step so that `limit` failures in a row call `onStop` once:
+ * when the step itself is broken here (the model didn't load), the run stops
+ * instead of failing every remaining file one timeout at a time.
+ */
+export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, onStop: () => void): ImagePrepare {
+  let inARow = 0;
+  return async (image, file, size) => {
+    try {
+      const out = await prepare(image, file, size);
+      inARow = 0;
+      return out;
+    } catch (error) {
+      inARow += 1;
+      if (inARow === limit) onStop();
+      throw error;
+    }
+  };
+}
+
+/**
+ * Give each call `timeoutMs`, and never start a call while an earlier one is
+ * still working (a timed-out cut-out keeps running on the device and would
+ * slow the next one into a timeout too). Waits at most `settleCapMs` for it.
+ */
+export function oneAtATime(prepare: ImagePrepare, timeoutMs: number, settleCapMs: number, message?: string): ImagePrepare {
+  let running: Promise<unknown> = Promise.resolve();
+  return async (image, file, size) => {
+    let capTimer: ReturnType<typeof setTimeout> | undefined;
+    const cap = new Promise<void>((resolve) => { capTimer = setTimeout(resolve, settleCapMs); });
+    await Promise.race([running.then(() => undefined, () => undefined), cap]);
+    clearTimeout(capTimer);
+    const call = prepare(image, file, size);
+    running = call;
+    return withTimeout(call, timeoutMs, message);
+  };
+}
+
+/** The prepare step failed (not the file): the row says which. */
+class PrepareError extends Error {
+  constructor(cause: unknown) {
+    super("prepare step failed");
+    this.name = "PrepareError";
+    this.cause = cause;
+  }
+}
+
 interface FramedImage {
   canvas: HTMLCanvasElement;
   /** Set when the file was larger than this device can handle and was scaled down on load. */
@@ -57,10 +116,31 @@ function background(settings: BulkSettings): string | undefined {
 }
 
 /** Decode a file and put it in the frame asked for. The caller drops the canvas when done. */
-async function frameImage(file: File, settings: BulkSettings, maxEdge?: number): Promise<FramedImage> {
+async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, prepare?: ImagePrepare): Promise<FramedImage> {
   const decodable = await ensureDecodable(file);
-  const { image, size, url, originalSize } = await loadImageFromFile(decodable);
+  const { image: loaded, size: loadedSize, url, originalSize } = await loadImageFromFile(decodable);
+  let image: CanvasImageSource = loaded;
+  let size = loadedSize;
+  let preShrunk = false;
   try {
+    if (prepare) {
+      // The prepare step (a cut-out model) is the costly part: run it on the
+      // size that will be kept, not on the full photo.
+      if (maxEdge && Math.max(size.width, size.height) > maxEdge) {
+        const scale = maxEdge / Math.max(size.width, size.height);
+        size = { width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
+        image = imageToCanvas(loaded, size.width, size.height);
+        preShrunk = true;
+      }
+      const source = image;
+      try {
+        image = await prepare(source, decodable, size);
+      } catch (error) {
+        throw new PrepareError(error);
+      } finally {
+        if (source !== loaded && source !== image && source instanceof HTMLCanvasElement) source.width = 0;
+      }
+    }
     const bg = background(settings);
     const frame = framePixels(settings.frame);
     if (frame && settings.frame.kind !== "original") {
@@ -76,9 +156,12 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number):
       width = Math.max(1, Math.round(width * scale));
       height = Math.max(1, Math.round(height * scale));
     }
-    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom: maxEdge ? null : (originalSize ?? null) };
+    const shrunkFrom = preShrunk ? (originalSize ?? loadedSize) : maxEdge ? null : (originalSize ?? null);
+    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom };
   } finally {
     URL.revokeObjectURL(url);
+    // The prepared copy has been drawn into the frame: free its pixels now.
+    if (image !== loaded && image instanceof HTMLCanvasElement) image.width = 0;
   }
 }
 
@@ -190,6 +273,9 @@ export async function processFiles(
   settings: BulkSettings,
   onProgress: (progress: BulkProgress) => void,
   signal?: AbortSignal,
+  prepare?: ImagePrepare,
+  /** With `prepare`: scale each photo to this long side first (memory and time). */
+  prepareMaxEdge?: number,
 ): Promise<BulkItemResult[]> {
   const names = outputNames(
     files.map((f) => f.name),
@@ -204,7 +290,7 @@ export async function processFiles(
     const file = files[index];
     let result: BulkItemResult;
     try {
-      const { canvas, shrunkFrom } = await frameImage(file, settings);
+      const { canvas, shrunkFrom } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare);
       const encoded = await encodeImage(canvas, settings, settings.maxKb);
       const thumbUrl = encoded.blob ? await makeThumbUrl(canvas) : null;
       canvas.width = 0; // release the pixels now, not at the next GC
@@ -226,6 +312,7 @@ export async function processFiles(
       };
     } catch (error) {
       console.error("[bulk] could not process a file", error);
+      const problem = error instanceof PrepareError ? BULK_PROBLEMS.backgroundFailed : BULK_PROBLEMS.unreadable;
       result = {
         index,
         sourceName: file.name,
@@ -235,7 +322,7 @@ export async function processFiles(
         width: 0,
         height: 0,
         ok: false,
-        problem: BULK_PROBLEMS.unreadable,
+        problem,
         qualityReduced: false,
         shrunkFrom: null,
         thumbUrl: null,
@@ -268,6 +355,8 @@ export interface PdfResult {
   problem: string | null;
   /** Files that could not be read and were left out. */
   skipped: string[];
+  /** Files left out because the prepare step (background removal) failed on them. */
+  prepareFailed: string[];
   /** Some pages only fit by lowering quality a lot: worth a look. */
   qualityReduced: boolean;
 }
@@ -284,6 +373,43 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** Quality of the in-between page copies kept after the prepare step (re-encoded again later). */
+const PREPARED_PAGE_QUALITY = 0.95;
+
+/**
+ * Run `prepare` once per file for a PDF: each result becomes a white-backed
+ * JPG at most PDF_MAX_EDGE on its long side, which every size attempt then
+ * reuses. Null when stopped.
+ */
+async function prepareForPdf(
+  files: readonly File[],
+  settings: BulkSettings,
+  prepare: ImagePrepare,
+  onProgress: (progress: BulkProgress) => void,
+  signal: AbortSignal | undefined,
+  prepareFailed: string[],
+  unreadable: string[],
+): Promise<File[] | null> {
+  const out: File[] = [];
+  const asIs: BulkSettings = { ...settings, frame: { kind: "original" } };
+  onProgress({ done: 0, total: files.length, latest: null });
+  for (const [index, file] of files.entries()) {
+    if (aborted(signal)) return null;
+    await yieldToBrowser();
+    try {
+      const { canvas } = await frameImage(file, asIs, PDF_MAX_EDGE, prepare);
+      const blob = await canvasToBlob(canvas, "image/jpeg", PREPARED_PAGE_QUALITY);
+      canvas.width = 0;
+      out.push(new File([blob], file.name, { type: "image/jpeg" }));
+    } catch (error) {
+      console.error("[bulk] could not prepare a page", error);
+      (error instanceof PrepareError ? prepareFailed : unreadable).push(file.name);
+    }
+    onProgress({ done: index + 1, total: files.length, latest: null });
+  }
+  return out;
+}
+
 /**
  * Every image on its own A4 page (orientation follows the image, 10 mm
  * margin, as lib/imagesToPdf.ts). With a KB limit the pages share it equally;
@@ -295,24 +421,42 @@ export async function buildPdf(
   settings: BulkSettings,
   onProgress: (progress: BulkProgress) => void,
   signal?: AbortSignal,
+  prepare?: ImagePrepare,
 ): Promise<PdfResult> {
   const { jsPDF } = await import("jspdf");
-  const total = files.length;
+  let sources: readonly File[] = files;
+  const prepareFailed: string[] = [];
+  const unreadable: string[] = [];
+  if (prepare) {
+    // Run the costly step once per photo, not once per size attempt below.
+    const prepared = await prepareForPdf(files, settings, prepare, onProgress, signal, prepareFailed, unreadable);
+    if (prepared === null) {
+      return { blob: null, pages: 0, ok: false, problem: null, skipped: unreadable, prepareFailed, qualityReduced: false };
+    }
+    sources = prepared;
+    if (sources.length === 0) {
+      const problem = prepareFailed.length ? BULK_PROBLEMS.backgroundFailedAll : BULK_PROBLEMS.pdfUnreadable;
+      return { blob: null, pages: 0, ok: false, problem, skipped: unreadable, prepareFailed, qualityReduced: false };
+    }
+  }
+  const total = sources.length;
   let tightening = 1;
-  let last: PdfResult = { blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped: [], qualityReduced: false };
+  let last: PdfResult = {
+    blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped: unreadable, prepareFailed, qualityReduced: false,
+  };
 
   for (let attempt = 0; attempt < (settings.maxKb ? PDF_ATTEMPTS : 1); attempt++) {
     const budget = settings.maxKb ? pdfPageBudgetKb(settings.maxKb, total, tightening) : null;
     let doc: import("jspdf").jsPDF | null = null;
-    const skipped: string[] = [];
+    const skipped: string[] = [...unreadable];
     let pages = 0;
     let qualityReduced = false;
     onProgress({ done: 0, total, latest: null });
     for (let index = 0; index < total; index++) {
-      if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, qualityReduced };
+      if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, prepareFailed, qualityReduced };
       await yieldToBrowser();
       try {
-        const { canvas } = await frameImage(files[index], settings, PDF_MAX_EDGE);
+        const { canvas } = await frameImage(sources[index], settings, PDF_MAX_EDGE);
         const encoded = await encodeImage(canvas, settings, budget);
         canvas.width = 0;
         if (!encoded.blob) throw new Error("page could not be encoded");
@@ -339,11 +483,11 @@ export async function buildPdf(
         pages++;
       } catch (error) {
         console.error("[bulk] could not add a page", error);
-        skipped.push(files[index].name);
+        skipped.push(sources[index].name);
       }
       onProgress({ done: index + 1, total, latest: null });
     }
-    if (!doc) return { blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped, qualityReduced };
+    if (!doc) return { blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped, prepareFailed, qualityReduced };
     const blob = doc.output("blob");
     const fits = settings.maxKb === null || blob.size <= kbCapBytes(settings.maxKb);
     last = {
@@ -352,6 +496,7 @@ export async function buildPdf(
       ok: fits,
       problem: fits ? null : BULK_PROBLEMS.pdfOverCap(settings.maxKb!),
       skipped,
+      prepareFailed,
       qualityReduced,
     };
     if (fits) return last;

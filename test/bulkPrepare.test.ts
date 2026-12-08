@@ -1,0 +1,201 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const imageToCanvas = vi.hoisted(() => vi.fn());
+const canvasToBlob = vi.hoisted(() => vi.fn());
+const compressToCap = vi.hoisted(() => vi.fn());
+const pdfOutput = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/heic", () => ({ ensureDecodable: vi.fn(async (file: File) => file) }));
+vi.mock("@/lib/pipeline", () => ({
+  loadImageFromFile: vi.fn(async () => ({ image: { tag: "loaded" }, size: { width: 40, height: 30 }, url: "blob:x" })),
+}));
+vi.mock("@/lib/compress", () => ({ compressToCap }));
+vi.mock("jspdf", () => ({
+  jsPDF: class {
+    addPage() {}
+    addImage() {}
+    output() { return pdfOutput(); }
+  },
+}));
+vi.mock("@/lib/imaging", () => ({
+  imageToCanvas,
+  canvasToBlob,
+  cropAndResizeToExact: vi.fn(),
+  fitToExactFrame: vi.fn(),
+  picaResizeTo: vi.fn(),
+  pngUnderKb: vi.fn(),
+}));
+
+import { buildPdf, oneAtATime, processFiles, stopAfterFailuresInARow } from "@/lib/bulkProcess";
+import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS, type BulkSettings } from "@/lib/bulk";
+
+const png: BulkSettings = { ...DEFAULT_BULK_SETTINGS, format: "png" };
+const file = (name: string) => new File([new Uint8Array(4)], name, { type: "image/jpeg" });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  if (!URL.createObjectURL) URL.createObjectURL = vi.fn(() => "blob:thumb");
+  if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
+  imageToCanvas.mockImplementation((_src: unknown, width: number, height: number) => ({ width, height }));
+  canvasToBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+  compressToCap.mockImplementation(async (c: { width: number; height: number }) => ({
+    blob: new Blob(["jpg"], { type: "image/jpeg" }), width: c.width, height: c.height, underCap: true, qualityReduced: false,
+  }));
+  // Always too big, so buildPdf runs every size attempt.
+  pdfOutput.mockReturnValue(new Blob([new Uint8Array(500 * 1024)], { type: "application/pdf" }));
+});
+
+describe("processFiles with a prepare step (bulk background removal)", () => {
+  it("frames the prepared image, not the original", async () => {
+    const cutout = document.createElement("canvas");
+    const prepare = vi.fn(async () => cutout);
+    const [result] = await processFiles([file("shoe.jpg")], png, () => {}, undefined, prepare);
+    expect(prepare).toHaveBeenCalledWith({ tag: "loaded" }, expect.any(File), { width: 40, height: 30 });
+    expect(imageToCanvas.mock.calls[0][0]).toBe(cutout);
+    expect(result.ok).toBe(true);
+  });
+
+  it("names a failed cut-out instead of calling the file unreadable", async () => {
+    const prepare = vi.fn(async () => {
+      throw new Error("model failed");
+    });
+    const [result] = await processFiles([file("shoe.jpg")], png, () => {}, undefined, prepare);
+    expect(result.ok).toBe(false);
+    expect(result.problem).toBe(BULK_PROBLEMS.backgroundFailed);
+  });
+
+  it("keeps calling unreadable files unreadable", async () => {
+    const { loadImageFromFile } = await import("@/lib/pipeline");
+    vi.mocked(loadImageFromFile).mockRejectedValueOnce(new Error("decode"));
+    const prepare = vi.fn();
+    const [result] = await processFiles([file("broken.jpg")], png, () => {}, undefined, prepare);
+    expect(result.problem).toBe(BULK_PROBLEMS.unreadable);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it("scales a large photo down before the cut-out and says so", async () => {
+    const prepare = vi.fn(async (_image: CanvasImageSource, _file: File, _size: { width: number; height: number }) =>
+      document.createElement("canvas"));
+    const [result] = await processFiles([file("big.jpg")], png, () => {}, undefined, prepare, 20);
+    expect(prepare.mock.calls[0][2]).toEqual({ width: 20, height: 15 });
+    expect(result.shrunkFrom).toEqual({ width: 40, height: 30 });
+  });
+
+  it("frees the prepared copy's pixels after framing", async () => {
+    const cutout = document.createElement("canvas");
+    cutout.width = 40;
+    await processFiles([file("shoe.jpg")], png, () => {}, undefined, async () => cutout);
+    expect(cutout.width).toBe(0);
+  });
+});
+
+describe("stopAfterFailuresInARow", () => {
+  const args = [{} as CanvasImageSource, file("a.jpg"), { width: 1, height: 1 }] as const;
+
+  it("stops once after the set number of failures in a row", async () => {
+    const onStop = vi.fn();
+    const wrapped = stopAfterFailuresInARow(async () => { throw new Error("no model"); }, 3, onStop);
+    for (let i = 0; i < 4; i++) await expect(wrapped(...args)).rejects.toThrow("no model");
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not stop when failures are broken up by successes", async () => {
+    const onStop = vi.fn();
+    let call = 0;
+    const canvas = document.createElement("canvas");
+    const wrapped = stopAfterFailuresInARow(async () => {
+      call += 1;
+      if (call % 3 === 0) return canvas;
+      throw new Error("hard photo");
+    }, 3, onStop);
+    for (let i = 0; i < 9; i++) await wrapped(...args).catch(() => {});
+    expect(onStop).not.toHaveBeenCalled();
+  });
+});
+
+describe("buildPdf with a prepare step", () => {
+  const pdf: BulkSettings = { ...DEFAULT_BULK_SETTINGS, output: "pdf", format: "jpeg", maxKb: 100 };
+
+  it("removes each background once, not once per size attempt", async () => {
+    const prepare = vi.fn(async () => document.createElement("canvas"));
+    const made = await buildPdf([file("a.jpg"), file("b.jpg")], pdf, () => {}, undefined, prepare);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(pdfOutput.mock.calls.length).toBeGreaterThan(1);
+    expect(made.prepareFailed).toEqual([]);
+  });
+
+  it("names the cut-out as the reason when every photo fails it", async () => {
+    const prepare = vi.fn(async () => { throw new Error("model failed"); });
+    const made = await buildPdf([file("a.jpg"), file("b.jpg")], pdf, () => {}, undefined, prepare);
+    expect(made.blob).toBeNull();
+    expect(made.problem).toBe(BULK_PROBLEMS.backgroundFailedAll);
+    expect(made.prepareFailed).toEqual(["a.jpg", "b.jpg"]);
+  });
+
+  it("lists photos left out by the cut-out and still makes the PDF", async () => {
+    let call = 0;
+    const prepare = vi.fn(async () => {
+      call += 1;
+      if (call === 1) throw new Error("hard photo");
+      return document.createElement("canvas");
+    });
+    const made = await buildPdf([file("a.jpg"), file("b.jpg")], { ...pdf, maxKb: null }, () => {}, undefined, prepare);
+    expect(made.blob).not.toBeNull();
+    expect(made.pages).toBe(1);
+    expect(made.prepareFailed).toEqual(["a.jpg"]);
+  });
+});
+
+describe("oneAtATime", () => {
+  const args = [{} as CanvasImageSource, file("a.jpg"), { width: 1, height: 1 }] as const;
+
+  it("does not start a photo while a timed-out one is still working", async () => {
+    vi.useFakeTimers();
+    try {
+      let finishFirst: (c: HTMLCanvasElement) => void = () => {};
+      const started: number[] = [];
+      let n = 0;
+      const prepare = vi.fn(() => {
+        n += 1;
+        started.push(n);
+        return n === 1
+          ? new Promise<HTMLCanvasElement>((resolve) => { finishFirst = resolve; })
+          : Promise.resolve(document.createElement("canvas"));
+      });
+      const wrapped = oneAtATime(prepare, 1000, 60_000);
+      const first = wrapped(...args);
+      const firstFailed = expect(first).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(1000);
+      await firstFailed;
+      const second = wrapped(...args);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(started).toEqual([1]);
+      finishFirst(document.createElement("canvas"));
+      await expect(second).resolves.toBeDefined();
+      expect(started).toEqual([1, 2]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops waiting for a stuck call after the cap", async () => {
+    vi.useFakeTimers();
+    try {
+      let n = 0;
+      const prepare = vi.fn(() => {
+        n += 1;
+        return n === 1 ? new Promise<HTMLCanvasElement>(() => {}) : Promise.resolve(document.createElement("canvas"));
+      });
+      const wrapped = oneAtATime(prepare, 1000, 3000);
+      const first = wrapped(...args).catch(() => "timed out");
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await first).toBe("timed out");
+      const second = wrapped(...args);
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(second).resolves.toBeDefined();
+      expect(prepare).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
