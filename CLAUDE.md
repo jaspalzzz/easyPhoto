@@ -57,6 +57,14 @@ kinds of page only. Everything else in §1 still holds.
 - **One PDF tool page** that makes a PDF fit a size limit, built on the
   existing PDF code (`lib/documentsPdf.ts`): `/tools/pdf-compress/`, upgraded.
   One page, not one per KB size.
+- **Approved later the same day (owner: "Approve all", plan in
+  `docs/plan-500k-2027.md`):** the site's job is *"Make photos and documents
+  fit online-form upload limits"*. In Stage 3, and only after Stage 2's gate,
+  `/tools/jpg-to-pdf/` and `/tools/resize-dimensions/` may be indexed under
+  the plan's six conditions (one per release, a measured win over
+  competitors first). A Hindi pilot of one page, with a fluent reviewer.
+  Exam pages: one per release by default, at most 25 indexed until GSC shows
+  the new ones earn clicks.
 - **Limits.** At most 3 pages added to the index per release. Never per-KB, per-city,
   per-state-variant or name-swapped pages. No page goes live without a
   working tool, the official source and the owner's read-aloud pass (§3).
