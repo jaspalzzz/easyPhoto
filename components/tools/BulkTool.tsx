@@ -2,8 +2,9 @@
 
 /**
  * The bulk view: one job applied to many images (docs/feature-batch-2026-12.md).
- * Opens only after a drop of two or more files, so nothing here is in the
- * static HTML (CLAUDE.md §2), and it is loaded on demand (first-load JS +0).
+ * Opens only after files are picked (two or more on /tools/resize-kb/, any
+ * number on /convert/), so nothing here is in the static HTML (CLAUDE.md §2),
+ * and it is loaded on demand (first-load JS +0).
  */
 
 import * as React from "react";
@@ -32,7 +33,8 @@ import { downloadBlob } from "@/lib/download";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 
-const TOOL = "resize-kb-bulk";
+/** Analytics name when the page doesn't give one (the resizer, where bulk began). */
+const DEFAULT_TOOL = "resize-kb-bulk";
 
 const INPUT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]";
 const SELECT = "h-10 w-full rounded-md border border-hairline-strong bg-background px-3 text-[14px]";
@@ -112,6 +114,11 @@ function settingsToForm(settings: BulkSettings, current: Form): Form {
   };
 }
 
+/** PNG and WebP can hold see-through areas; JPG and PDF pages turn them white. */
+function mayBeTransparent(file: File): boolean {
+  return /^image\/(png|webp)$/i.test(file.type) || /\.(png|webp)$/i.test(file.name);
+}
+
 function isImage(file: File): boolean {
   return file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 }
@@ -122,7 +129,17 @@ function revokeThumbs(results: readonly BulkItemResult[]) {
   for (const r of results) if (r.thumbUrl) URL.revokeObjectURL(r.thumbUrl);
 }
 
-export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExit: () => void }) {
+interface BulkToolProps {
+  files: File[];
+  onExit: () => void;
+  /** Analytics name for this page's bulk view. */
+  tool?: string;
+  /** Show "Save as" before "Size", for a page whose job is changing the format. */
+  formatFirst?: boolean;
+}
+
+export function BulkTool({ files: initialFiles, onExit, tool = DEFAULT_TOOL, formatFirst = false }: BulkToolProps) {
+  const TOOL = tool;
   const [files, setFiles] = React.useState<File[]>(initialFiles);
   const [form, setForm] = React.useState<Form>(EMPTY_FORM);
   const [presetId, setPresetId] = React.useState("custom");
@@ -152,6 +169,15 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
       abortRef.current?.abort();
       revokeThumbs(resultsRef.current);
     };
+  }, [TOOL]);
+
+  // Safari can read WebP but not save it: say so on the option up front
+  // instead of failing every file after a run.
+  const [webpSavable, setWebpSavable] = React.useState(true);
+  React.useEffect(() => {
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 1;
+    probe.toBlob((b) => setWebpSavable(!!b && b.type === "image/webp"), "image/webp");
   }, []);
 
   const update = (patch: Partial<Form>) => {
@@ -249,6 +275,40 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
   const manyOnPhone = files.length > BULK_LIMITS.phoneSoftCap && onPhone;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const provenance = preset?.spec ? specProvenance(preset.spec) : null;
+  const showWhiteNote = (form.output === "jpeg" || form.output === "pdf") && files.some(mayBeTransparent);
+  const sizeField = (
+    <div>
+      <label htmlFor="bulk-size" className={LABEL}>Size</label>
+      <select id="bulk-size" className={SELECT} value={form.sizeMode} onChange={(e) => update({ sizeMode: e.target.value as SizeMode })}>
+        <option value="original">Keep each image&apos;s size</option>
+        <option value="pixels">Exact pixels</option>
+        <option value="physical">Printed size (cm or mm)</option>
+      </select>
+    </div>
+  );
+  const outputField = (
+    <div>
+      <label htmlFor="bulk-output" className={LABEL}>Save as</label>
+      <select id="bulk-output" className={SELECT} value={form.output} aria-describedby={showWhiteNote ? "bulk-white-note" : undefined} onChange={(e) => {
+        const output = e.target.value as OutputChoice;
+        // Drop options the new format can't carry, so no error appears for them.
+        const jpgFiles = output === "jpeg";
+        update({ output, ...(jpgFiles ? {} : { minKb: "", dpi: "" }) });
+      }}>
+        {(Object.keys(FORMAT_LABEL) as BulkFormat[]).map((f) => (
+          <option key={f} value={f} disabled={f === "webp" && !webpSavable}>
+            {FORMAT_LABEL[f]} files{f === "webp" && !webpSavable ? " (this browser can't save WebP)" : ""}
+          </option>
+        ))}
+        <option value="pdf">One PDF (every image on its own page)</option>
+      </select>
+      {showWhiteNote && (
+        <p id="bulk-white-note" className="mt-1.5 text-xs text-muted-foreground">
+          {form.output === "pdf" ? "PDF pages" : "JPG files"} can&apos;t be see-through, so any see-through areas turn white. Pick PNG or WebP to keep them.
+        </p>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -298,11 +358,14 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
                 <option key={p.id} value={p.id}>{p.label}</option>
               ))}
             </optgroup>
-            <optgroup label="Exam and ID forms">
-              {presets.filter((p) => p.group === "exam").map((p) => (
-                <option key={p.id} value={p.id}>{p.label}</option>
-              ))}
-            </optgroup>
+            {/* A format page is about formats: exam presets stay on the resizer. */}
+            {!formatFirst && (
+              <optgroup label="Exam and ID forms">
+                {presets.filter((p) => p.group === "exam").map((p) => (
+                  <option key={p.id} value={p.id}>{p.label}</option>
+                ))}
+              </optgroup>
+            )}
           </select>
           {provenance && (
             <p className="mt-1.5 text-xs text-muted-foreground">
@@ -321,29 +384,7 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="bulk-size" className={LABEL}>Size</label>
-            <select id="bulk-size" className={SELECT} value={form.sizeMode} onChange={(e) => update({ sizeMode: e.target.value as SizeMode })}>
-              <option value="original">Keep each image&apos;s size</option>
-              <option value="pixels">Exact pixels</option>
-              <option value="physical">Printed size (cm or mm)</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="bulk-output" className={LABEL}>Save as</label>
-            <select id="bulk-output" className={SELECT} value={form.output} onChange={(e) => {
-              const output = e.target.value as OutputChoice;
-              // Drop options the new format can't carry, so no error appears for them.
-              const jpgFiles = output === "jpeg";
-              update({ output, ...(jpgFiles ? {} : { minKb: "", dpi: "" }) });
-            }}>
-              {(Object.keys(FORMAT_LABEL) as BulkFormat[]).map((f) => (
-                <option key={f} value={f}>{FORMAT_LABEL[f]} files</option>
-              ))}
-              <option value="pdf">One PDF (every image on its own page)</option>
-            </select>
-          </div>
+          {formatFirst ? <>{outputField}{sizeField}</> : <>{sizeField}{outputField}</>}
         </div>
 
         {form.sizeMode !== "original" && (
