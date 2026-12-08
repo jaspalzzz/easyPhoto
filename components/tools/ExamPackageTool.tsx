@@ -38,6 +38,7 @@ import {
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
+import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { useExamSearch } from "@/components/tools/ExamSearch";
@@ -849,6 +850,9 @@ export function ExamPackageTool() {
                     </li>
                   </ol>
                 </div>
+
+                {/* Many forms also ask for certificates under a KB limit. */}
+                <DocumentsPdfStep />
 
                 <Button variant="outline" size="sm" onClick={reset}>
                   <RotateCcw className="h-4 w-4" /> Prepare another exam
