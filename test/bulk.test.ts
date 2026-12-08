@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BULK_PROBLEMS,
   DEFAULT_BULK_SETTINGS,
   effectiveDpi,
   framePixels,
@@ -131,5 +132,16 @@ describe("summarize", () => {
       failed: 2,
       bytes: 100,
     });
+  });
+});
+
+describe("shrunk note", () => {
+  const from = { width: 6000, height: 4000 };
+  it("tells only a phone to use a computer", () => {
+    expect(BULK_PROBLEMS.shrunk(from, true)).toMatch(/use a computer/);
+    expect(BULK_PROBLEMS.shrunk(from, false)).not.toMatch(/computer/);
+  });
+  it("names the original size", () => {
+    expect(BULK_PROBLEMS.shrunk(from, false)).toContain("6000×4000px");
   });
 });

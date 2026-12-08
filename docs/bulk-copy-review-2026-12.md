@@ -66,7 +66,8 @@ Read each line aloud. Mark any line to change and say how; the PR waits for this
 | ZIP button | **Download all as ZIP** — when some failed: **Download 13 ready files as ZIP** |
 | ZIP failed | Couldn't make the ZIP. Download the files one by one below, or try fewer images. |
 | Row | IMG_2041.jpg · 1095×1461px · 48.04 KB |
-| Photo shrunk on a phone | Made smaller from 3000×4000px so this device doesn't run out of memory. For full size, use a computer. |
+| Photo shrunk on a phone | Made smaller from 3000×4000px so this phone doesn't run out of memory. For full size, use a computer. |
+| Photo shrunk on a computer | Made smaller from 6000×4000px, the largest this tool handles in a browser. |
 | Quality dropped a lot | Quality had to drop a lot to fit. Open it and check it's still clear. |
 | Unreadable file | Couldn't read this file. Re-export it as JPG or PNG from your gallery, then add it again. |
 | JPG/WebP over the limit | Couldn't get it under 20 KB without it turning blurry. Try a larger limit or a smaller size. |

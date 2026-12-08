@@ -276,4 +276,13 @@ export const BULK_PROBLEMS = {
   pdfUnreadable: "Couldn't read any of these files. Re-export them as JPG or PNG from your gallery, then add them again.",
   pdfOverCap: (kb: number) =>
     `The PDF couldn't get under ${kb} KB with every page still readable. Try a larger limit or fewer images.`,
+  /**
+   * The image was downscaled on load (lib/pipeline.ts caps the longest side
+   * per device). Only a phone can do better elsewhere, so only a phone is
+   * told to use a computer.
+   */
+  shrunk: (from: { width: number; height: number }, onPhone: boolean) =>
+    onPhone
+      ? `Made smaller from ${from.width}×${from.height}px so this phone doesn't run out of memory. For full size, use a computer.`
+      : `Made smaller from ${from.width}×${from.height}px, the largest this tool handles in a browser.`,
 } as const;

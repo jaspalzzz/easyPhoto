@@ -11,6 +11,7 @@ import { AlertCircle, CheckCircle2, Download, Loader2, Plus, RotateCcw, X } from
 import { Button } from "@/components/ui/button";
 import {
   BULK_LIMITS,
+  BULK_PROBLEMS,
   DEFAULT_BULK_SETTINGS,
   DPI_CHOICES,
   FORMAT_LABEL,
@@ -244,7 +245,8 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
   const minAllowed = supportsMinKb(settings);
   const dpiAllowed = supportsDpi(settings);
   const totalBytes = files.reduce((s, f) => s + f.size, 0);
-  const manyOnPhone = files.length > BULK_LIMITS.phoneSoftCap && deviceClass() !== "desktop";
+  const onPhone = deviceClass() !== "desktop";
+  const manyOnPhone = files.length > BULK_LIMITS.phoneSoftCap && onPhone;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   const provenance = preset?.spec ? specProvenance(preset.spec) : null;
 
@@ -553,7 +555,7 @@ export function BulkTool({ files: initialFiles, onExit }: { files: File[]; onExi
                   {r.problem && <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">{r.problem}</p>}
                   {r.shrunkFrom && (
                     <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">
-                      Made smaller from {r.shrunkFrom.width}×{r.shrunkFrom.height}px so this device doesn&apos;t run out of memory. For full size, use a computer.
+                      {BULK_PROBLEMS.shrunk(r.shrunkFrom, onPhone)}
                     </p>
                   )}
                   {r.ok && r.qualityReduced && (
