@@ -49,11 +49,14 @@ async function upload(page: Page) {
   const inputs = page.locator('input[type="file"]');
   await inputs.nth(0).setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photo });
   await inputs.nth(1).setInputFiles({ name: "signature.jpg", mimeType: "image/jpeg", buffer: signature });
-  await expect(page.getByRole("button", { name: /merge into one image/i })).toBeVisible({ timeout: 15_000 });
+  // The tool merges on its own once both images are in.
+  await expect(page.getByRole("button", { name: /download jpg/i })).toBeVisible({ timeout: 15_000 });
 }
 
+/** Merges again if a setting was changed (the button only shows then), then downloads. */
 async function mergeAndDownload(page: Page): Promise<Buffer> {
-  await page.getByRole("button", { name: /merge into one image/i }).click();
+  const merge = page.getByRole("button", { name: /merge into one image/i });
+  if (await merge.isVisible()) await merge.click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /download jpg/i }).click({ timeout: 15_000 }),

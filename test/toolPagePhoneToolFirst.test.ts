@@ -31,8 +31,17 @@ describe("ToolPage: phoneToolFirst", () => {
     expect(banner).toBeLessThan(children);
   });
 
-  it("is on for photo-with-name-date only (one measured page per release)", () => {
+  // Opt-in one page at a time, each measured on its own (docs/plan-500k-2027.md
+  // §2a): photo-with-name-date (#237), photo-signature-merge (9 Dec 2026, with
+  // the merge tool's own result-first change; ships in the release after
+  // photo-with-name-date's).
+  it("is on only for the pages being measured", () => {
     const optedIn = toolPages("app").filter((p) => /<ToolPage[^>]*\bphoneToolFirst\b/s.test(read(p)));
-    expect(optedIn).toEqual([path.join("app", "tools", "photo-with-name-date", "page.tsx")]);
+    expect(optedIn.sort()).toEqual(
+      [
+        path.join("app", "tools", "photo-signature-merge", "page.tsx"),
+        path.join("app", "tools", "photo-with-name-date", "page.tsx"),
+      ].sort(),
+    );
   });
 });

@@ -199,6 +199,11 @@ export function PhotoSignatureMergeTool() {
     setResultBlob(null);
   };
 
+  // Each merge gets a number; only the latest one may show its result, so a
+  // slow merge for an image the visitor has since replaced can't win.
+  const mergeRunRef = React.useRef(0);
+  // The photo + signature pair already merged automatically.
+  const autoMergedRef = React.useRef<string | null>(null);
   const photoUrlRef = React.useRef<string | null>(null);
   const sigUrlRef = React.useRef<string | null>(null);
   const resultUrlRef = React.useRef<string | null>(null);
@@ -248,6 +253,7 @@ export function PhotoSignatureMergeTool() {
 
   const merge = React.useCallback(async () => {
     if (!photo || !signature) return;
+    const run = ++mergeRunRef.current;
     setMerging(true);
     setNotice(null);
     try {
@@ -326,6 +332,10 @@ export function PhotoSignatureMergeTool() {
       }
 
       const bitmap = await createImageBitmap(blob);
+      if (run !== mergeRunRef.current) {
+        bitmap.close();
+        return;
+      }
       setResultInfo({ width: bitmap.width, height: bitmap.height, bytes: blob.size });
       bitmap.close();
       setResultBlob(blob);
@@ -338,9 +348,22 @@ export function PhotoSignatureMergeTool() {
       console.error("[photo-signature-merge] merge failed", e);
       setNotice("Something went wrong while merging. Try again, or use smaller images.");
     } finally {
-      setMerging(false);
+      if (run === mergeRunRef.current) setMerging(false);
     }
   }, [photo, signature, layout, sizeMode, widthMm, heightMm, dpi, widthPx, heightPx, limitKb, maxKb]);
+
+  // Merge as soon as both images are in, with the current settings. On a
+  // 390 × 844 phone the "Merge into one image" button sat at 901 px, below the
+  // first screen, so after picking the signature nothing seemed to happen
+  // (9 Dec 2026). Once per new photo or signature; a changed setting still
+  // waits for the button, so typing a size doesn't merge on every key.
+  React.useEffect(() => {
+    if (!photo || !signature) return;
+    const pair = `${photo.url}|${signature.url}`;
+    if (autoMergedRef.current === pair) return;
+    autoMergedRef.current = pair;
+    void merge();
+  }, [photo, signature, merge]);
 
   const handleDownload = () => {
     if (!resultBlob) return;
@@ -364,6 +387,66 @@ export function PhotoSignatureMergeTool() {
         <SlotUploader label="Your photo" slot={photo} busy={photoBusy} onPick={pickPhoto} />
         <SlotUploader label="Your signature" slot={signature} busy={sigBusy} onPick={pickSignature} />
       </div>
+
+      {/* The result comes straight after the two images, Download above the
+          preview, so it is on screen when the merge finishes; the settings
+          follow. On a phone Download sat at 1373 px, two scrolls down. */}
+      {resultUrl && resultBlob && (
+        <div className="space-y-3">
+          <p className="eyebrow text-xs text-muted-foreground">
+            Merged result
+            {resultInfo && (
+              <span className="ml-2 normal-case tracking-normal">
+                {resultInfo.width} × {resultInfo.height} px · {formatKb(resultInfo.bytes)}
+              </span>
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="cta" size="sm" onClick={handleDownload}>
+              <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
+            </Button>
+            {"share" in navigator && (
+              <Button variant="outline" size="sm" onClick={handleShare}>
+                <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
+              </Button>
+            )}
+            <button
+              onClick={reset}
+              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            >
+              <RefreshCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Adjust
+            </button>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={resultUrl}
+            alt="Merged photo and signature"
+            className="w-full max-w-sm rounded-lg border border-hairline bg-white object-contain shadow-sm"
+          />
+          <WorkflowNextSteps
+            getBlob={async () => {
+              if (!resultBlob) throw new Error("No output");
+              return resultBlob;
+            }}
+            filename="photo-signature.jpg"
+            assetKind="photo"
+            steps={[
+              {
+                slug: "resize-kb",
+                label: "Compress to KB",
+                hint: "Hit exact file size limits for exam and visa portals",
+                icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
+              },
+              {
+                slug: "photo-with-name-date",
+                label: "Add Name & Date",
+                hint: "Add exam strip with your name, roll number, and date",
+                icon: <FileText className="h-4 w-4" strokeWidth={1.75} />,
+              },
+            ]}
+          />
+        </div>
+      )}
 
       {photo && signature && (
         <>
@@ -493,62 +576,6 @@ export function PhotoSignatureMergeTool() {
         </>
       )}
 
-      {resultUrl && resultBlob && (
-        <div className="space-y-3">
-          <p className="eyebrow text-xs text-muted-foreground">
-            Merged result
-            {resultInfo && (
-              <span className="ml-2 normal-case tracking-normal">
-                {resultInfo.width} × {resultInfo.height} px · {formatKb(resultInfo.bytes)}
-              </span>
-            )}
-          </p>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={resultUrl}
-            alt="Merged photo and signature"
-            className="w-full max-w-sm rounded-lg border border-hairline bg-white object-contain shadow-sm"
-          />
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="cta" size="sm" onClick={handleDownload}>
-              <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
-            </Button>
-            {"share" in navigator && (
-              <Button variant="outline" size="sm" onClick={handleShare}>
-                <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
-              </Button>
-            )}
-            <button
-              onClick={reset}
-              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              <RefreshCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Adjust
-            </button>
-          </div>
-          <WorkflowNextSteps
-            getBlob={async () => {
-              if (!resultBlob) throw new Error("No output");
-              return resultBlob;
-            }}
-            filename="photo-signature.jpg"
-            assetKind="photo"
-            steps={[
-              {
-                slug: "resize-kb",
-                label: "Compress to KB",
-                hint: "Hit exact file size limits for exam and visa portals",
-                icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
-              },
-              {
-                slug: "photo-with-name-date",
-                label: "Add Name & Date",
-                hint: "Add exam strip with your name, roll number, and date",
-                icon: <FileText className="h-4 w-4" strokeWidth={1.75} />,
-              },
-            ]}
-          />
-        </div>
-      )}
     </div>
   );
 }
