@@ -246,7 +246,15 @@ export default async function Page({
 
         <Breadcrumbs crumbs={crumbs} />
 
-        <header className="space-y-3 border-b border-hairline pb-7">
+        {/* Phones, pages with the resizer: the heading and the intro (which
+            states the figures), then the resizer, then the byline and source
+            line. The upload box started at 824 px on /exam-requirements/pan/ at
+            390 × 844, below the first screen (9 Dec 2026). The header's children
+            join this column (display: contents) so CSS order can place them; the
+            HTML order — what Google reads — is unchanged. Desktop and guide pages
+            are untouched. */}
+        <div className={`space-y-8${guide ? "" : " max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0"}`}>
+        <header className={`space-y-3 border-b border-hairline pb-7${guide ? "" : " max-md:contents"}`}>
           <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
             {EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? (
               <>
@@ -262,7 +270,7 @@ export default async function Page({
           {/* Reviewer byline — named-person E-E-A-T signal ("Who"), matching the
               blog post treatment. Compact (no full author card) since this
               template covers 50+ pages. */}
-          <div className="flex items-center gap-2">
+          <div className={`flex items-center gap-2${guide ? "" : " max-md:order-2"}`}>
             <AuthorAvatar src={AUTHOR.photo} name={AUTHOR.name} className="h-6 w-6" />
             <p className="text-xs text-ink-soft">
               Reviewed by{" "}
@@ -276,12 +284,14 @@ export default async function Page({
             </p>
           </div>
           {/* Provenance / trust signal */}
-          <SpecificationProvenance
-            verified={prov.verified}
-            verifiedOn={prov.verifiedOn}
-            sourceUrl={prov.url}
-            sourceLabel={prov.sourceLabel}
-          />
+          <div className={guide ? undefined : "max-md:order-2 max-md:border-b max-md:border-hairline max-md:pb-7"}>
+            <SpecificationProvenance
+              verified={prov.verified}
+              verifiedOn={prov.verifiedOn}
+              sourceUrl={prov.url}
+              sourceLabel={prov.sourceLabel}
+            />
+          </div>
         </header>
 
         {/* Guide pages keep the banner between the intro and the guide. Other
@@ -296,7 +306,7 @@ export default async function Page({
           // 13 Oct 2026), and the intro above already states the figures. Only
           // the visual order changes (CSS order below md); the HTML order — what
           // Google reads — stays the same.
-          <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-8 max-md:order-1">
             {/* Above-the-fold jump link to the embedded resizer further down this
                 same page. On mobile the tool section can sit several screens below
                 the spec table; this gives a visitor who already knows the numbers
@@ -455,6 +465,7 @@ export default async function Page({
             </div>
           </div>
         )}
+        </div>
 
         {/* Below the resizer and its result, never inside it. */}
         <AdSlot placement="exam-mid" className="!my-0" />
