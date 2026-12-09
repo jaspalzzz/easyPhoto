@@ -166,6 +166,17 @@ describe("PhotoSignatureMergeTool", () => {
     expect(container.querySelector(".h-60 img")).not.toBeNull();
   });
 
+  it("stops saying it is merging when the merge fails", async () => {
+    vi.mocked(createImageBitmap).mockRejectedValueOnce(new Error("out of memory"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+    expect(container.querySelector('[role="status"]')?.textContent).not.toMatch(/Merging/);
+    expect(buttonByText(/Merge into one image/)).toBeDefined();
+  });
+
   it("says so when an image can't be opened", async () => {
     const { loadImageFromFile } = await import("@/lib/pipeline");
     vi.mocked(loadImageFromFile).mockRejectedValueOnce(new Error("undecodable"));

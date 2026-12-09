@@ -230,9 +230,11 @@ export function PhotoSignatureMergeTool() {
   // merge code while the page is idle instead of after the second pick.
   React.useEffect(() => {
     const preload = () => {
-      void import("@/lib/compress");
-      void import("@/lib/jpegDensity");
-      void import("@/lib/paperFlatten");
+      // A failed preload is retried, and reported, by the merge itself.
+      const ignore = () => {};
+      import("@/lib/compress").catch(ignore);
+      import("@/lib/jpegDensity").catch(ignore);
+      import("@/lib/paperFlatten").catch(ignore);
     };
     if ("requestIdleCallback" in window) {
       const id = window.requestIdleCallback(preload, { timeout: 3000 });
@@ -262,7 +264,7 @@ export function PhotoSignatureMergeTool() {
       invalidate();
     } catch (e) {
       console.error("[photo-signature-merge] could not open the image", e);
-      setLoadError("This image couldn't be opened. Try a JPG or PNG photo of it.");
+      setLoadError("This image couldn't be opened. Save it as JPG or PNG and pick it again.");
     } finally {
       setPhotoBusy(false);
     }
@@ -279,7 +281,7 @@ export function PhotoSignatureMergeTool() {
       invalidate();
     } catch (e) {
       console.error("[photo-signature-merge] could not open the image", e);
-      setLoadError("This image couldn't be opened. Try a JPG or PNG photo of it.");
+      setLoadError("This image couldn't be opened. Save it as JPG or PNG and pick it again.");
     } finally {
       setSigBusy(false);
     }
@@ -435,18 +437,23 @@ export function PhotoSignatureMergeTool() {
           when the result arrives. */}
       {photo && signature && (
         <div className="space-y-3">
-          <p role="status" aria-live="polite" className="eyebrow min-h-4 text-xs text-muted-foreground">
+          <p role="status" aria-live="polite" className="min-h-4 text-xs text-muted-foreground">
             {resultBlob && resultInfo ? (
               <>
-                Merged result
-                <span className="ml-2 normal-case tracking-normal">
+                <span className="eyebrow">Merged result</span>
+                <span className="ml-2">
                   {resultInfo.width} × {resultInfo.height} px · {formatKb(resultInfo.bytes)}
                 </span>
               </>
-            ) : merging || !settingsChanged ? (
+            ) : merging ? (
               "Merging…"
+            ) : settingsChanged ? (
+              "Settings changed: merge again to update the image."
+            ) : notice ? (
+              "The images weren't merged."
             ) : (
-              "Settings changed: merge again to update the image"
+              // The automatic merge starts in the same commit as this render.
+              "Merging…"
             )}
           </p>
           <div className="flex min-h-10 flex-wrap items-center gap-3">
@@ -474,6 +481,10 @@ export function PhotoSignatureMergeTool() {
               <img src={resultUrl} alt="Merged photo and signature" className="min-h-0 max-w-full flex-1 object-contain" />
             ) : merging ? (
               <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />
+            ) : resultUrl ? (
+              // The last result, faded: it no longer matches the settings.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={resultUrl} alt="" className="min-h-0 max-w-full flex-1 object-contain opacity-30" />
             ) : null}
             {notice && (
               <p role="alert" className="shrink-0 text-center text-sm text-amber-700">
