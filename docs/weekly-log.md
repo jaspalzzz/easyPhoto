@@ -26,12 +26,35 @@ traffic-collapse notes). This is the log the December decision gate reads.
   1.5 is live.
 - `tool funnel` — from `scripts/usage-report.mjs` once the Analytics Engine
   binding is on (Phase 0.1): tool_view → tool_start → download.
+- **By page type** (second table below, from 30 Nov 2026) — `--dimensions page
+  --start-date <Mon> --end-date <Sun> --limit 5000 --json`, summed by path:
+  tools = `/tools/*` and `/convert/`; exam pages = `/exam-requirements/*` and
+  `/exam-photo-size/`; blog = `/blog/*`; passport & visa = `/passport-photo/`,
+  `*-photo-maker/`, the visa guides and `/aadhaar-photo/`; home = `/`. Position
+  is impression-weighted. Page rows can add up to a few clicks more than the
+  site total; the site total is the figure to track.
+
+**The two objectives** (owner, 9 Dec 2026), which these tables measure:
+1. Pages that rank 6–7 move up to positions 2–4, which roughly triples their
+   clicks (`docs/plan-500k-2027.md` §2a; judged per page 28 days after its
+   release).
+2. 500,000 Google clicks a month by December 2027. Checkpoints: 25k Feb, 50k
+   Apr, 100k Jun, 250k Sep (plan §2b).
 
 | Week (Mon) | sign-image pos | non-brand clicks | non-brand impr | Bing clicks / impr | resize-kb pos G / B | indexed | installs | yt→site | notes |
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-08-31 | ~71 | 0 | ~218 (28d) | 296 / 8,584 | — | 122 | — | — | Phase-1 baseline. Pre-change. |
 | 2026-09-21 | 67.5 → **6.6** (25–26 Sep) | 36 | 2,397 | 435 / 15,013 | 7.6 / 8.0 | 119 / 123 | — | — | **Demotion lifted 25 Sep**, the day after Google's September spam update began (24 Sep); every non-brand click this week came on 25–26 Sep. Site 21–26 Sep: 110 clicks / 5,729 impr, avg pos 7.6; 26 Sep alone: 91 / 4,890. Top pages: voter-id 25, sign-image 17, photo-with-name-date 13, signature-cleaner 8. Not indexed: 2 blog posts crawled-not-indexed, 1 discovered-not-indexed, and `/tools/compliance-checker/` still marked noindex from Google's 14 Aug crawl (indexable again since 1 Sep — request indexing in GSC). 27 Sep not yet in GSC. On `dev` 29 Sep, not in production: #47 QA fixes, #48 operating rules (CLAUDE.md). |
 | 2026-09-28 | 6.3 (109 clk / 3,032 imp) | 329 | 18,142 | 501 / 12,212 (6 days, to 3 Oct) | 9.9 / 7 | 119 / 123 | — | — | First full week after the recovery. Site: 872 clicks, 42,234 impr, avg pos 7.4 (~125 clicks/day); 65% of clicks mobile; brand only 14 of 343 query-attributed clicks. Top pages: photo-with-name-date 213, sign-image 109, ssc 78, voter-id 63, driving-licence 37 (pos 4.4), photo-signature-merge 30. **Release #57 (1 Oct)** shipped during the Sept spam update by owner override; no damage so far (clicks and position steady). Bing: best week yet but 'photo resizer in kb' impressions fell 6,403 → 2,288 from 1 Oct, position unchanged (~9) — demand/SERP, not indexing. Google's resize-kb position slipped 7.6 → 9.9 (watch; item 6 experiment). Not indexed: 2 blog posts crawled-not-indexed, 1 discovered, /tools/compliance-checker/ (stale 14 Aug noindex; owner requested indexing 6 Oct). 6 Oct production sweep: fixes in dev for 15 Oct; AdSense flag switched off in Cloudflare (takes effect on the next build). September spam update still rolling. |
+| 2026-11-30 | 6.6 (188 clk / 3,912 imp) | 1,202 | 44,125 | 298 / 4,542 | 7.0 / — | — | — | — | First row since 28 Sep; the 500k plan restarts the weekly fill. GSC data ends Sun 6 Dec. Site: **2,259 clicks, 69,456 impr, avg pos 7.3** (about 9,700 a month at this rate; Feb checkpoint 25k). Brand ("easyphoto", "easy photo") 54 of 1,256 query-attributed clicks (4%). Split by page type in the table below. Top pages: photo-with-name-date 845 (pos 5.5), resize-kb 264 (7.0, 23,824 impr), sign-image 188 (6.6), voter-id blog 164 (5.8), voter-id 158 (7.0), rrb 156 (6.5). Ads live all week (since 2 Dec). Not pulled this week: indexed count, Bing resize-kb position. December core update rolling (since 24 Nov). |
+
+### By page type (Google)
+
+Clicks / impressions · average position, Monday–Sunday.
+
+| Week (Mon) | Tools | Exam pages | Blog | Passport & visa | Home | Site total |
+|---|---|---|---|---|---|---|
+| 2026-11-30 | 1,557 / 43,180 · 6.9 | 414 / 17,244 · 7.6 | 205 / 7,268 · 7.6 | 22 / 2,060 · 12.7 | 69 / 395 · 5.9 | 2,259 / 69,456 · 7.3 |
 
 ## Releases
 
@@ -79,3 +102,5 @@ One row per production release, so a change in Search Console can be tied to it
 | 2026-12-08 | Target raised to 50,000 Google clicks a month, then 500,000. New exam/form pages with official sources and one PDF size-limit tool page approved, at most 3 new URLs per release, each checked against Google's guidelines and AdSense requirements at every step. Recorded as CLAUDE.md §1a. | "Then our minimum target must be 500k"; "Yes approve what on every step you need to check google guidelines and google adsense requriements." | CLAUDE.md header, §1, §1a |
 | 2026-12-08 | Plan to 500k approved (`docs/plan-500k-2027.md`), with all four decisions: 4a the site's job is "Make photos and documents fit online-form upload limits", and `/tools/jpg-to-pdf/` and `/tools/resize-dimensions/` may be indexed in Stage 3 under the plan's six conditions; 4b a Hindi pilot of one page with a fluent reviewer; 4c unlink the ~100 hidden pages from /tools/ and the menus in Jan, 301 only unused ones (never those two); 4d two Shorts a week. Recorded in CLAUDE.md §1a. | "Approve all" | CLAUDE.md §1a |
 | 2026-12-08 | Deadline: 500k Google clicks a month by **December 2027**. Releases every two weeks ("slow and steady"). Stages run side by side: non-SEO-visible work starts during the quiet window, generic tool pages are built Mar–Apr, the Hindi pilot is in April. Checkpoints: 25k Feb, 50k Apr, 100k Jun (re-plan if missed), 250k Sep. | "I can't beyond the 2027 … can we 2 week updates. Slow and steady grow the site and achieve the target" | plan §2b |
+| 2026-12-08 | **Phone anchor ad: keep it, watch earnings.** The AdSense anchor now sits at the bottom of the screen and is 330 px tall (39% of an 844 px phone screen); on exam pages with ads it covers the upload box until the visitor closes it (found after release #234; MakeAdsenseTool rates it MAJOR). Kept as is. Review at the ~16 Dec earnings check: earnings per page and the exam pages' clicks against the weeks before. | "Keep it, watch earnings" | plan §3 (AdSense) |
+| 2026-12-09 | **Two growth objectives:** (1) pages ranking 6–7 move to positions 2–4, roughly tripling their clicks; (2) 500,000 Google clicks a month by December 2027. Measured by the weekly rows above, split by page type. | — (set in the 9 Dec session brief) | plan §2a, §2b |
