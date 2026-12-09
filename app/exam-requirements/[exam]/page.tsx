@@ -104,6 +104,17 @@ const EXAM_REQUIREMENTS_TITLE_OVERRIDES: Record<string, string> = {
  * voter-id (owner, 15 Oct 2026): "voter photo resize", "voter card photo resize"
  * and "voter id photo resizer" had ~1,850 impressions in 90 days at 7.7–8.3.
  */
+/**
+ * Exam pages whose resizer also comes first on laptops and tablets (md and
+ * up), before the banner and the spec table. One page at a time, so each
+ * page's effect can be measured (docs/plan-500k-2027.md §2a, action 1).
+ * voter-id (9 Dec 2026): at 1366 × 768 the upload box started at 1035 px,
+ * below the first screen, and desktop brings two thirds of the page's
+ * impressions (GSC, 11 Nov – 6 Dec 2026: 3,286 of 4,953). Only the visual
+ * order changes; the HTML order stays the same.
+ */
+const LAPTOP_TOOL_FIRST = new Set(["voter-id"]);
+
 const EXAM_REQUIREMENTS_H1_OVERRIDES: Record<string, string> = {
   "voter-id": "Voter ID Photo Resizer & Size (ECI Form 6)",
 };
@@ -205,6 +216,7 @@ export default async function Page({
   const path = `/exam-requirements/${exam}/`;
   // A rewritten exam page brings its own body and FAQ; the rest use the template.
   const guide = EXAM_GUIDES[exam];
+  const laptopToolFirst = LAPTOP_TOOL_FIRST.has(exam);
   // Only rewritten pages carry a FAQ: the template's five questions were the
   // same on every exam page with the name swapped, and restated the spec table.
   const faqItems = guide?.faq ?? spec.faq ?? [];
@@ -314,7 +326,7 @@ export default async function Page({
                 anchor — no new route, no change to the H1 or section order. */}
             <a
               href="#resizer"
-              className={buttonVariants({ variant: "cta", className: "min-h-11 w-full max-md:hidden sm:w-auto" })}
+              className={buttonVariants({ variant: "cta", className: `min-h-11 w-full max-md:hidden sm:w-auto${laptopToolFirst ? " md:hidden" : ""}` })}
             >
               {spec.noPhotoUpload
                 ? <>Prepare your {spec.name.split(" (")[0]} signature now</>
@@ -326,11 +338,17 @@ export default async function Page({
                 Phones: after the resizer, so the upload box is on the first
                 screen of a 390 × 844 phone (it started at 879 px with the
                 banner above it, 8 Dec 2026). Only the visual order changes. The
-                margin keeps it ≥ 48 px from the resizer's buttons. */}
-            <AdSlot placement="exam-top" className="!my-0 md:order-first max-md:order-1 max-md:!mt-4" />
+                margin keeps it ≥ 48 px from the resizer's buttons. Pages in
+                LAPTOP_TOOL_FIRST get the phone order on laptops too, and their
+                jump button (which would point at the box right below it) is
+                not shown. */}
+            <AdSlot
+              placement="exam-top"
+              className={`!my-0 max-md:order-1 max-md:!mt-4 ${laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first"}`}
+            />
 
             {/* The spec table — the authoritative, citable data */}
-            <section className="grid gap-8 md:grid-cols-2 max-md:order-2">
+            <section className={`grid gap-8 md:grid-cols-2 max-md:order-2${laptopToolFirst ? " md:order-2" : ""}`}>
               <div className="space-y-3">
                 <h2 className="eyebrow">Photo requirement</h2>
                 {spec.noPhotoUpload ? (
