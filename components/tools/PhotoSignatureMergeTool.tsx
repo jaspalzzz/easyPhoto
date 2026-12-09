@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, Share2, RefreshCcw, ImagePlus, Loader2, Minimize2, FileText } from "lucide-react";
+import { Download, Share2, ImagePlus, Loader2, Minimize2, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ensureDecodable } from "@/lib/heic";
 import { loadImageFromFile } from "@/lib/pipeline";
@@ -121,11 +121,12 @@ function SlotUploader({
   busy: boolean;
   onPick: (file: File) => void;
 }) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
 
+  // A <label> around the input: tapping it opens the file picker, and the
+  // input stays focusable for keyboard users (Tab, then Enter or Space).
   return (
-    <div
+    <label
       onDragOver={(e) => {
         e.preventDefault();
         setDragging(true);
@@ -137,18 +138,17 @@ function SlotUploader({
         const f = e.dataTransfer.files[0];
         if (f && f.type.startsWith("image/")) onPick(f);
       }}
-      onClick={() => inputRef.current?.click()}
-      className={`flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center transition-colors ${
+      className={`flex min-h-[140px] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 text-center transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand has-[:focus-visible]:ring-offset-2 ${
         dragging
           ? "border-brand bg-brand-soft/20"
           : "border-hairline-strong bg-accent/20 hover:border-brand/50 hover:bg-accent/40"
       }`}
     >
       <input
-        ref={inputRef}
         type="file"
         accept="image/*"
-        className="hidden"
+        aria-label={label}
+        className="sr-only"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onPick(f);
@@ -170,7 +170,7 @@ function SlotUploader({
           <p className="text-xs text-muted-foreground">Tap or drop an image</p>
         </>
       )}
-    </div>
+    </label>
   );
 }
 
@@ -193,15 +193,29 @@ export function PhotoSignatureMergeTool() {
   const [merging, setMerging] = React.useState(false);
   const [resultInfo, setResultInfo] = React.useState<{ width: number; height: number; bytes: number } | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  // True after a setting changes, until the next merge starts.
+  const [settingsChanged, setSettingsChanged] = React.useState(false);
+
+  // Each merge gets a number; only the latest one may show its result or a
+  // notice, so a merge started with old settings or a replaced image can't
+  // win (a 20 KB limit set during the automatic merge was ignored and the
+  // 70 KB result shown, MakeAdsenseTool, 9 Dec 2026).
+  const mergeRunRef = React.useRef(0);
+  /** Drops the current result and any merge still running. */
+  const invalidate = () => {
+    mergeRunRef.current += 1;
+    setMerging(false);
+    setNotice(null);
+    setResultBlob(null);
+  };
   // Any setting change invalidates the last merged result.
   const changed = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
-    setResultBlob(null);
+    invalidate();
+    setSettingsChanged(true);
   };
 
-  // Each merge gets a number; only the latest one may show its result, so a
-  // slow merge for an image the visitor has since replaced can't win.
-  const mergeRunRef = React.useRef(0);
   // The photo + signature pair already merged automatically.
   const autoMergedRef = React.useRef<string | null>(null);
   const photoUrlRef = React.useRef<string | null>(null);
@@ -210,6 +224,22 @@ export function PhotoSignatureMergeTool() {
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "photo-signature-merge" });
+  }, []);
+
+  // Every visitor now merges as soon as both images are in, so fetch the
+  // merge code while the page is idle instead of after the second pick.
+  React.useEffect(() => {
+    const preload = () => {
+      void import("@/lib/compress");
+      void import("@/lib/jpegDensity");
+      void import("@/lib/paperFlatten");
+    };
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(preload, 1500);
+    return () => clearTimeout(id);
   }, []);
 
   // Revoke object URLs on unmount.
@@ -223,14 +253,16 @@ export function PhotoSignatureMergeTool() {
 
   const pickPhoto = async (file: File) => {
     setPhotoBusy(true);
+    setLoadError(null);
     try {
       const slot = await loadSlot(file);
       if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current);
       photoUrlRef.current = slot.url;
       setPhoto(slot);
-      setResultBlob(null);
+      invalidate();
     } catch (e) {
-      console.error(e);
+      console.error("[photo-signature-merge] could not open the image", e);
+      setLoadError("This image couldn't be opened. Try a JPG or PNG photo of it.");
     } finally {
       setPhotoBusy(false);
     }
@@ -238,14 +270,16 @@ export function PhotoSignatureMergeTool() {
 
   const pickSignature = async (file: File) => {
     setSigBusy(true);
+    setLoadError(null);
     try {
       const slot = await loadSlot(file);
       if (sigUrlRef.current) URL.revokeObjectURL(sigUrlRef.current);
       sigUrlRef.current = slot.url;
       setSignature(slot);
-      setResultBlob(null);
+      invalidate();
     } catch (e) {
-      console.error(e);
+      console.error("[photo-signature-merge] could not open the image", e);
+      setLoadError("This image couldn't be opened. Try a JPG or PNG photo of it.");
     } finally {
       setSigBusy(false);
     }
@@ -255,6 +289,7 @@ export function PhotoSignatureMergeTool() {
     if (!photo || !signature) return;
     const run = ++mergeRunRef.current;
     setMerging(true);
+    setSettingsChanged(false);
     setNotice(null);
     try {
       // Photo scaled to a fixed width, preserving aspect.
@@ -308,7 +343,7 @@ export function PhotoSignatureMergeTool() {
             : canvas;
       const densityDpi = sizeMode === "mm" ? dpi : undefined;
 
-      // Loaded on demand: most visitors never open the size options.
+      // Preloaded on idle (above); this waits only if that hasn't finished.
       const [{ compressToCap }, { setBlobDensityDpi }] = await Promise.all([
         import("@/lib/compress"),
         import("@/lib/jpegDensity"),
@@ -318,7 +353,7 @@ export function PhotoSignatureMergeTool() {
         // A chosen size is kept exactly; only the natural layout may shrink to fit.
         const res = await compressToCap(target, maxKb, { densityDpi, minScale: sizeMode === "auto" ? 0.3 : 1 });
         blob = res.blob;
-        if (!res.underCap) {
+        if (!res.underCap && run === mergeRunRef.current) {
           setNotice(
             `This couldn't be brought under ${maxKb} KB at this size (it's ${formatKb(res.bytes)}). ` +
               "Choose a smaller size or a higher KB limit."
@@ -346,7 +381,9 @@ export function PhotoSignatureMergeTool() {
       track({ name: "tool_success", tool: "photo-signature-merge", device: deviceClass() });
     } catch (e) {
       console.error("[photo-signature-merge] merge failed", e);
-      setNotice("Something went wrong while merging. Try again, or use smaller images.");
+      if (run === mergeRunRef.current) {
+        setNotice("Something went wrong while merging. Try again, or use smaller images.");
+      }
     } finally {
       if (run === mergeRunRef.current) setMerging(false);
     }
@@ -376,75 +413,74 @@ export function PhotoSignatureMergeTool() {
     await shareFile(resultBlob, "photo-signature.jpg", "Photo and signature");
   };
 
-  const reset = () => {
-    setResultBlob(null);
-    setResultUrl(null);
-  };
-
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {/* Side by side on phones too, so the boxes don't move when an image
+          arrives and the result below starts high on the first screen. */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <SlotUploader label="Your photo" slot={photo} busy={photoBusy} onPick={pickPhoto} />
         <SlotUploader label="Your signature" slot={signature} busy={sigBusy} onPick={pickSignature} />
       </div>
+      {loadError && (
+        <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+          {loadError}
+        </p>
+      )}
 
-      {/* The result comes straight after the two images, Download above the
-          preview, so it is on screen when the merge finishes; the settings
-          follow. On a phone Download sat at 1373 px, two scrolls down. */}
-      {resultUrl && resultBlob && (
+      {/* The result comes straight after the two images, with Download above
+          the preview, so it is on the first screen when the merge finishes
+          (on a phone Download sat at 1373 px, two scrolls down). Its space is
+          held from the moment both images are in: the status line, the
+          action row and a fixed-height preview box, so nothing below moves
+          when the result arrives. */}
+      {photo && signature && (
         <div className="space-y-3">
-          <p className="eyebrow text-xs text-muted-foreground">
-            Merged result
-            {resultInfo && (
-              <span className="ml-2 normal-case tracking-normal">
-                {resultInfo.width} × {resultInfo.height} px · {formatKb(resultInfo.bytes)}
-              </span>
+          <p role="status" aria-live="polite" className="eyebrow min-h-4 text-xs text-muted-foreground">
+            {resultBlob && resultInfo ? (
+              <>
+                Merged result
+                <span className="ml-2 normal-case tracking-normal">
+                  {resultInfo.width} × {resultInfo.height} px · {formatKb(resultInfo.bytes)}
+                </span>
+              </>
+            ) : merging || !settingsChanged ? (
+              "Merging…"
+            ) : (
+              "Settings changed: merge again to update the image"
             )}
           </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="cta" size="sm" onClick={handleDownload}>
-              <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
-            </Button>
-            {"share" in navigator && (
-              <Button variant="outline" size="sm" onClick={handleShare}>
-                <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
+          <div className="flex min-h-10 flex-wrap items-center gap-3">
+            {resultBlob ? (
+              <>
+                <Button variant="cta" onClick={handleDownload}>
+                  <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
+                </Button>
+                {"share" in navigator && (
+                  <Button variant="outline" onClick={handleShare}>
+                    <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
+                  </Button>
+                )}
+              </>
+            ) : (
+              <Button variant="cta" onClick={merge} disabled={merging}>
+                {merging && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
+                Merge into one image
               </Button>
             )}
-            <button
-              onClick={reset}
-              className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              <RefreshCcw className="h-3.5 w-3.5" strokeWidth={1.75} /> Adjust
-            </button>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={resultUrl}
-            alt="Merged photo and signature"
-            className="w-full max-w-sm rounded-lg border border-hairline bg-white object-contain shadow-sm"
-          />
-          <WorkflowNextSteps
-            getBlob={async () => {
-              if (!resultBlob) throw new Error("No output");
-              return resultBlob;
-            }}
-            filename="photo-signature.jpg"
-            assetKind="photo"
-            steps={[
-              {
-                slug: "resize-kb",
-                label: "Compress to KB",
-                hint: "Hit exact file size limits for exam and visa portals",
-                icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
-              },
-              {
-                slug: "photo-with-name-date",
-                label: "Add Name & Date",
-                hint: "Add exam strip with your name, roll number, and date",
-                icon: <FileText className="h-4 w-4" strokeWidth={1.75} />,
-              },
-            ]}
-          />
+          <div className="flex h-60 w-full max-w-sm flex-col items-center justify-center gap-2 overflow-hidden rounded-lg border border-hairline bg-white p-2 shadow-sm">
+            {resultBlob && resultUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={resultUrl} alt="Merged photo and signature" className="min-h-0 max-w-full flex-1 object-contain" />
+            ) : merging ? (
+              <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />
+            ) : null}
+            {notice && (
+              <p role="alert" className="shrink-0 text-center text-sm text-amber-700">
+                {notice}
+              </p>
+            )}
+          </div>
         </div>
       )}
 
@@ -459,10 +495,8 @@ export function PhotoSignatureMergeTool() {
               ] as [Layout, string][]).map(([val, lbl]) => (
                 <button
                   key={val}
-                  onClick={() => {
-                    setLayout(val);
-                    setResultBlob(null);
-                  }}
+                  onClick={() => changed(setLayout)(val)}
+                  aria-pressed={layout === val}
                   className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
                     layout === val
                       ? "border-brand bg-brand text-white"
@@ -562,18 +596,38 @@ export function PhotoSignatureMergeTool() {
             )}
           </div>
 
+          {/* Next to the settings, for a visitor who changed one. */}
           {!resultBlob && (
-            <Button variant="cta" onClick={merge} disabled={merging}>
-              {merging && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
-              Merge into one image
+            <Button variant="outline" onClick={merge} disabled={merging}>
+              Merge with these settings
             </Button>
           )}
-          {notice && (
-            <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
-              {notice}
-            </p>
-          )}
         </>
+      )}
+
+      {resultBlob && (
+        <WorkflowNextSteps
+          getBlob={async () => {
+            if (!resultBlob) throw new Error("No output");
+            return resultBlob;
+          }}
+          filename="photo-signature.jpg"
+          assetKind="photo"
+          steps={[
+            {
+              slug: "resize-kb",
+              label: "Compress to KB",
+              hint: "Hit exact file size limits for exam and visa portals",
+              icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
+            },
+            {
+              slug: "photo-with-name-date",
+              label: "Add Name & Date",
+              hint: "Add exam strip with your name, roll number, and date",
+              icon: <FileText className="h-4 w-4" strokeWidth={1.75} />,
+            },
+          ]}
+        />
       )}
 
     </div>
