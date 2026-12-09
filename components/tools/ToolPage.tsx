@@ -176,6 +176,10 @@ export function ToolPage({
             /tools/photo-with-name-date/ at 390 × 844, 9 Dec 2026; the bottom
             anchor ad, when shown, still covers most of it until closed). The
             margin keeps the banner ≥ 48 px from anything above it. */}
+        {/* The tool starts 48 px below the banner (it was 24 px, so the
+            banner's edge sat 24 px from the upload box, MakeAdsenseTool,
+            9 Dec 2026). With phoneToolFirst the banner follows the tool on
+            phones, so the tool keeps its smaller top margin there. */}
         <div className={phoneToolFirst ? "max-md:flex max-md:flex-col" : undefined}>
         <AdSlot
           placement="tool-top"
@@ -183,7 +187,7 @@ export function ToolPage({
         />
 
         {aside ? (
-          <div className={`mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]${phoneToolFirst ? " max-md:order-1" : ""}`}>
+          <div className={`grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px] ${phoneToolFirst ? "mt-8 max-md:order-1 md:mt-12" : "mt-12"}`}>
             <div className="min-w-0">
               {children}
               <SupportCard tool={supportTool} />
@@ -191,7 +195,7 @@ export function ToolPage({
             <aside>{aside}</aside>
           </div>
         ) : (
-          <div className={phoneToolFirst ? "mt-6 max-md:order-1" : "mt-6"}>
+          <div className={phoneToolFirst ? "mt-6 max-md:order-1 md:mt-12" : "mt-12"}>
             {children}
             <SupportCard tool={supportTool} />
           </div>

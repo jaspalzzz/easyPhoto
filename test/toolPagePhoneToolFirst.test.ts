@@ -21,7 +21,14 @@ describe("ToolPage: phoneToolFirst", () => {
   it("moves the top banner after the tool on phones only when opted in", () => {
     expect(toolPage).toContain('phoneToolFirst ? "max-md:flex max-md:flex-col" : undefined');
     expect(toolPage).toContain('"mb-0 mt-6 max-md:order-2 max-md:!mt-12" : "mb-0 mt-6"');
-    expect(toolPage).toContain('phoneToolFirst ? "mt-6 max-md:order-1" : "mt-6"');
+    expect(toolPage).toContain('phoneToolFirst ? "mt-6 max-md:order-1 md:mt-12" : "mt-12"');
+  });
+
+  it("starts the tool 48 px below the top banner wherever the banner is above it", () => {
+    // mt-12 = 48 px, the house minimum between an ad and a tool control.
+    expect(toolPage).not.toMatch(/phoneToolFirst \? "mt-6 max-md:order-1" : "mt-6"/);
+    expect(toolPage).toContain('phoneToolFirst ? "mt-6 max-md:order-1 md:mt-12" : "mt-12"');
+    expect(toolPage).toContain('phoneToolFirst ? "mt-8 max-md:order-1 md:mt-12" : "mt-12"');
   });
 
   it("keeps the HTML order: banner before the tool", () => {
