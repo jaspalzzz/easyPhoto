@@ -21,7 +21,14 @@ describe("ToolPage: phoneToolFirst", () => {
   it("moves the top banner after the tool on phones only when opted in", () => {
     expect(toolPage).toContain('phoneToolFirst ? "max-md:flex max-md:flex-col" : undefined');
     expect(toolPage).toContain('"mb-0 mt-6 max-md:order-2 max-md:!mt-12" : "mb-0 mt-6"');
-    expect(toolPage).toContain('phoneToolFirst ? "mt-6 max-md:order-1" : "mt-6"');
+    expect(toolPage).toContain('phoneToolFirst ? "mt-6 max-md:order-1 md:mt-12" : "mt-12"');
+  });
+
+  it("starts the tool 48 px below the top banner wherever the banner is above it", () => {
+    // mt-12 = 48 px, the house minimum between an ad and a tool control.
+    expect(toolPage).not.toMatch(/phoneToolFirst \? "mt-6 max-md:order-1" : "mt-6"/);
+    expect(toolPage).toContain('phoneToolFirst ? "mt-6 max-md:order-1 md:mt-12" : "mt-12"');
+    expect(toolPage).toContain('phoneToolFirst ? "mt-8 max-md:order-1 md:mt-12" : "mt-12"');
   });
 
   it("keeps the HTML order: banner before the tool", () => {
@@ -32,15 +39,16 @@ describe("ToolPage: phoneToolFirst", () => {
   });
 
   // Opt-in one page at a time, each measured on its own (docs/plan-500k-2027.md
-  // §2a): photo-with-name-date (#237), photo-signature-merge (9 Dec 2026, with
-  // the merge tool's own result-first change; ships in the release after
-  // photo-with-name-date's).
+  // §2a), one release each: photo-with-name-date (#237), then
+  // photo-signature-merge (#241, with the merge tool's result-first change),
+  // then sign-image (#243, with its upload-first change).
   it("is on only for the pages being measured", () => {
     const optedIn = toolPages("app").filter((p) => /<ToolPage[^>]*\bphoneToolFirst\b/s.test(read(p)));
     expect(optedIn.sort()).toEqual(
       [
         path.join("app", "tools", "photo-signature-merge", "page.tsx"),
         path.join("app", "tools", "photo-with-name-date", "page.tsx"),
+        path.join("app", "tools", "sign-image", "page.tsx"),
       ].sort(),
     );
   });
