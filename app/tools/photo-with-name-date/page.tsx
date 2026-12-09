@@ -48,6 +48,7 @@ export default function Page() {
   return (
     <ToolPage
       inlineResultAd
+      phoneToolFirst
       title="Photo with Name &amp; Date Generator"
       slug={tool.slug}
       blurb="Add your name and the date the photo was taken in a strip under your photo. Ready settings for TNPSC, APPSC and Kerala PSC, or set your own size for another form that asks for one."

@@ -30,6 +30,7 @@ export function ToolPage({
   aside,
   inlineResultAd = false,
   inlineContentAd = false,
+  phoneToolFirst = false,
 }: {
   title: string;
   blurb: string;
@@ -65,6 +66,12 @@ export function ToolPage({
    * after its guide.
    */
   inlineContentAd?: boolean;
+  /**
+   * Phones only: show the tool before the top banner. Only the visual order
+   * changes (CSS order below md); the HTML order stays the same. Opt-in per
+   * page so each page's effect can be measured (docs/plan-500k-2027.md §2a).
+   */
+  phoneToolFirst?: boolean;
 }) {
   const related = slug ? relatedTools(slug) : [];
   const entry = slug ? getTool(slug) : undefined;
@@ -164,10 +171,19 @@ export function ToolPage({
 
         {/* Above the tool: in view while the visitor uploads and adjusts. A
             fixed-size banner, so the tool stays on the first screen. */}
-        <AdSlot placement="tool-top" className="mb-0 mt-6" />
+        {/* phoneToolFirst: on phones the banner follows the tool and its guide
+            text, so the upload box starts higher (611 px → 467 px on
+            /tools/photo-with-name-date/ at 390 × 844, 9 Dec 2026; the bottom
+            anchor ad, when shown, still covers most of it until closed). The
+            margin keeps the banner ≥ 48 px from anything above it. */}
+        <div className={phoneToolFirst ? "max-md:flex max-md:flex-col" : undefined}>
+        <AdSlot
+          placement="tool-top"
+          className={phoneToolFirst ? "mb-0 mt-6 max-md:order-2 max-md:!mt-12" : "mb-0 mt-6"}
+        />
 
         {aside ? (
-          <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]">
+          <div className={`mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[1fr_300px]${phoneToolFirst ? " max-md:order-1" : ""}`}>
             <div className="min-w-0">
               {children}
               <SupportCard tool={supportTool} />
@@ -175,11 +191,12 @@ export function ToolPage({
             <aside>{aside}</aside>
           </div>
         ) : (
-          <div className="mt-6">
+          <div className={phoneToolFirst ? "mt-6 max-md:order-1" : "mt-6"}>
             {children}
             <SupportCard tool={supportTool} />
           </div>
         )}
+        </div>
 
         {/* Below the tool and its result, never inside it (components/site/AdSlot). */}
         {!inlineResultAd && <AdSlot placement="tool-result" />}
