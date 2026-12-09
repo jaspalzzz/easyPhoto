@@ -41,3 +41,36 @@ describe("exam page: tool first on laptops (opt-in)", () => {
     expect(table).toBeLessThan(resizer);
   });
 });
+
+// The same, on the built export (runs after `npm run build`; skipped without it).
+const built = (exam: string) => path.join("out", "exam-requirements", exam, "index.html");
+const hasBuild = fs.existsSync(built("voter-id"));
+
+describe.skipIf(!hasBuild)("exam page: tool first on laptops, built HTML", () => {
+  const html = (exam: string) => fs.readFileSync(built(exam), "utf8");
+  const cssDir = path.join("out", "_next", "static", "css");
+  const css = hasBuild
+    ? fs.readdirSync(cssDir).map((f) => fs.readFileSync(path.join(cssDir, f), "utf8")).join("\n")
+    : "";
+
+  it("orders voter-id's resizer, banner and spec table on md and up", () => {
+    const page = html("voter-id");
+    expect(page).toMatch(/class="grid gap-8 md:grid-cols-2 max-md:order-2 md:order-2"/);
+    expect(page).toMatch(/class="[^"]*max-md:hidden sm:w-auto md:hidden"/);
+  });
+
+  it("leaves other exam pages' laptop layout alone", () => {
+    for (const exam of ["rrb", "pan"]) {
+      const page = html(exam);
+      expect(page).toMatch(/class="grid gap-8 md:grid-cols-2 max-md:order-2"/);
+      expect(page).not.toMatch(/sm:w-auto md:hidden"/);
+      expect(page).not.toContain("max-md:order-2 md:order-2");
+    }
+  });
+
+  it("ships the CSS rules the classes need", () => {
+    for (const cls of ["md\\:order-1", "md\\:order-2", "md\\:hidden", "md\\:\\!mt-4"]) {
+      expect(css).toContain(`.${cls}`);
+    }
+  });
+});
