@@ -6,7 +6,7 @@ const FIELD = "h-10 rounded-md border border-hairline-strong bg-background px-3 
 const UNIT_LABEL: Record<SizeUnit, string> = { px: "pixels", cm: "cm", mm: "mm", in: "inches" };
 
 /** Width, height, unit, DPI and fit for the standalone KB resizer. */
-export default function OutputSizeFields({
+export function OutputSizeFields({
   value,
   onChange,
   disabled,

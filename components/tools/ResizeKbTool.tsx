@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { OutputSizeFields } from "./OutputSizeFields";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 import {
   cropAndResizeToExact,
@@ -23,7 +24,7 @@ import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
-import { EMPTY_OUTPUT_SIZE, parseOutputSize } from "@/lib/outputSize";
+import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -31,9 +32,6 @@ import {
   examPhotoNextAction,
   type ExamPhotoWorkflowFlags,
 } from "@/lib/examWorkflow";
-
-// Opened on request, so its code loads then.
-const OutputSizeFields = React.lazy(() => import("./OutputSizeFields"));
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
 
@@ -204,8 +202,11 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     target: number;
     /** The minimum this result was produced for: the portal's, or the one typed in. */
     floorKb?: number;
-    /** The typed size this result was made at, and what that did to the photo. */
+    /** The typed size and DPI this result was made at, and what that did to the photo. */
     typedPx?: { width: number; height: number };
+    asked?: string;
+    typedDpi?: number;
+    dpiAssumed?: boolean;
     reshaped?: "cropped" | "padded" | null;
     enlarged?: boolean;
   } | null>(null);
@@ -279,7 +280,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         Number.isFinite(requiredAspectRatio) &&
         requiredAspectRatio > 0;
       const differentShape =
-        !!typed?.px && !matchesAspectRatio(size.width, size.height, typed.px.width / typed.px.height);
+        !!typed?.px && !!typed.bothSides && changesShape(size, typed.px);
       const padded = differentShape && outputSize.fit === "pad";
       const scales = typed?.px ? [typed.px.width / size.width, typed.px.height / size.height] : [];
       let canvas = padded
@@ -351,6 +352,9 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         target: effectiveKb,
         floorKb,
         typedPx: typed?.px ?? undefined,
+        asked: typed?.asked,
+        typedDpi: typed?.dpi,
+        dpiAssumed: typed?.dpiAssumed,
         reshaped: differentShape ? (padded ? "padded" : "cropped") : null,
         // White edges fit the photo inside the size; cropping fills it.
         enlarged: scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1,
@@ -544,16 +548,25 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             size="sm"
             className="h-11"
             aria-expanded={sizeOpen}
-            onClick={() => setSizeOpen((open) => !open)}
+            onClick={() => {
+              setSizeOpen((open) => !open);
+              if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
+            }}
             disabled={busy}
           >
             <Ruler className="h-4 w-4" strokeWidth={1.75} />
             {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
           </Button>
           {sizeOpen && (
-            <React.Suspense fallback={<div className="h-44" />}>
-              <OutputSizeFields value={outputSize} onChange={setOutputSize} disabled={busy} />
-            </React.Suspense>
+            <OutputSizeFields
+              value={outputSize}
+              onChange={(next) => {
+                setOutputSize(next);
+                // The file on screen is no longer the size asked for.
+                setResult(null);
+              }}
+              disabled={busy}
+            />
           )}
         </div>
       )}
@@ -561,7 +574,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
       {quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />}
 
       {error && (
-        <p className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+        <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
           {error}
         </p>
       )}
@@ -607,10 +620,13 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                 ? [
                     {
                       label: "Dimensions",
-                      value: `${result.width}×${result.height}px (you asked for ${result.typedPx.width}×${result.typedPx.height})`,
+                      value: `${result.width}×${result.height}px (you asked for ${result.asked})`,
                       ok: result.width === result.typedPx.width && result.height === result.typedPx.height,
                     },
                   ]
+                : []),
+              ...(result.typedDpi
+                ? [{ label: "DPI", value: `${result.typedDpi}${result.dpiAssumed ? " (our default)" : ""}`, ok: true }]
                 : []),
               ...(!requiredWidth && !requiredHeight && requiredAspectRatio
                 ? [
@@ -629,6 +645,12 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               ...(wantsFaceCheck ? [faceLine] : []),
             ]}
           />
+          {result.dpiAssumed && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              You left DPI empty, so we used {result.typedDpi}. If your form gives a DPI, type it and
+              compress again: the pixel size depends on it.
+            </p>
+          )}
           {(result.reshaped || result.enlarged) && (
             <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
               {result.reshaped === "cropped" &&

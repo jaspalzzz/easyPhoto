@@ -29,7 +29,25 @@ export interface OutputSize {
   px: { width: number; height: number } | null;
   /** Written into the JPG; undefined leaves it unset. */
   dpi?: number;
+  /** The typed size in words, for the receipt. Set whenever `px` is. */
+  asked?: string;
+  /** The DPI is DEFAULT_DPI because none was typed. */
+  dpiAssumed?: boolean;
+  /** Both sides were typed, so the photo may have to change shape. */
+  bothSides?: boolean;
   error: string | null;
+}
+
+/**
+ * True when filling `target` would cut more than a pixel off the photo.
+ * Rounding alone (a missing side worked out from the other) does not count.
+ */
+export function changesShape(
+  source: { width: number; height: number },
+  target: { width: number; height: number },
+): boolean {
+  const scale = Math.max(target.width / source.width, target.height / source.height);
+  return Math.max(source.width * scale - target.width, source.height * scale - target.height) > 1;
 }
 
 /** `source` supplies the missing side when only one is typed. */
@@ -38,7 +56,9 @@ export function parseOutputSize(
   source: { width: number; height: number },
 ): OutputSize {
   const fail = (error: string): OutputSize => ({ px: null, error });
-  const number = (text: string) => (/^\d+(\.\d+)?$/.test(text.trim()) ? Number(text.trim()) : NaN);
+  // "3,5" is how some people write 3.5.
+  const clean = (text: string) => text.trim().replace(/^(\d+),(\d{1,2})$/, "$1.$2");
+  const number = (text: string) => (/^\d+(\.\d+)?$/.test(clean(text)) ? Number(clean(text)) : NaN);
 
   let dpi: number | undefined;
   if (fields.dpi.trim()) {
@@ -55,11 +75,17 @@ export function parseOutputSize(
   let [width, height] = typed;
   if (width === null && height === null) return { px: null, dpi, error: null };
 
+  const sides = [width, height].filter((n) => n !== null);
+  const bothSides = sides.length === 2;
+  const unitName = fields.unit === "in" ? "inches" : fields.unit;
+  let asked = `${sides.join(" × ")} ${unitName}${bothSides ? "" : width !== null ? " wide" : " high"}`;
+  const dpiAssumed = fields.unit !== "px" && dpi === undefined;
   if (fields.unit !== "px") {
     dpi ??= DEFAULT_DPI;
     const perUnit = dpi / PER_INCH[fields.unit];
     if (width !== null) width *= perUnit;
     if (height !== null) height *= perUnit;
+    asked += ` at ${dpi} DPI`;
   }
   const px = {
     width: Math.round(width ?? (height! * source.width) / source.height),
@@ -68,5 +94,5 @@ export function parseOutputSize(
   if (Object.values(px).some((n) => n < MIN_PX || n > MAX_PX)) {
     return fail(`That makes ${px.width} × ${px.height} px. Each side has to be from ${MIN_PX} to ${MAX_PX} px.`);
   }
-  return { px, dpi, error: null };
+  return { px, dpi, asked, dpiAssumed, bothSides, error: null };
 }

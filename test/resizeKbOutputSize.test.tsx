@@ -19,7 +19,7 @@ vi.mock("@/lib/imaging", async (orig) => ({
   padToExact: pad,
 }));
 vi.mock("@/components/tools/ImageToolShell", () => {
-  const source = { image: {}, size: { width: 300, height: 400 }, url: "blob:x", file: new File([], "a.jpg") };
+  const source = { image: {}, size: { width: 3024, height: 4032 }, url: "blob:x", file: new File([], "a.jpg") };
   return { PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>, ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</> };
 });
 
@@ -76,31 +76,55 @@ describe("ResizeKbTool with a typed size", () => {
     await compressNow();
     expect(crop.mock.calls[0].slice(1, 3)).toEqual([200, 200]);
     expect(compress.mock.calls[0][2]).toMatchObject({ minScale: 1, minDimensions: { width: 200, height: 200 }, densityDpi: 300 });
-    expect(box.textContent).toContain("200×200px (you asked for 200×200)");
+    expect(box.textContent).toContain("200×200px (you asked for 200 × 200 px)");
     expect(box.textContent).toContain("edges were cropped");
     expect(box.textContent).not.toContain("enlarged");
   });
 
   it("adds white edges instead when asked, and a frame is not an enlargement", async () => {
-    await type("Width", "400");
-    await type("Height", "400");
+    await type("Width", "4000");
+    await type("Height", "4032");
     await tap("Add white edges");
     await compressNow();
-    expect(pad.mock.calls[0].slice(1, 3)).toEqual([400, 400]);
+    expect(pad.mock.calls[0].slice(1, 3)).toEqual([4000, 4032]);
     expect(box.textContent).toContain("White edges were added");
     expect(box.textContent).not.toContain("enlarged");
   });
 
-  it("warns when the photo was enlarged", async () => {
-    await type("Width", "600");
+  it("doesn't claim a crop when only one side was typed", async () => {
+    await type("Width", "350");
     await compressNow();
-    expect(crop.mock.calls[0].slice(1, 3)).toEqual([600, 800]);
+    expect(crop.mock.calls[0].slice(1, 3)).toEqual([350, 467]);
+    expect(box.textContent).not.toMatch(/cropped|White edges were/);
+  });
+
+  it("says which DPI it used when none was typed", async () => {
+    await act(async () => {
+      const select = box.querySelector("select")!;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, "cm");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await type("Width", "3.5");
+    await type("Height", "4.5");
+    await compressNow();
+    expect(box.textContent).toContain("3.5 × 4.5 cm at 200 DPI");
+    expect(box.textContent).toContain("You left DPI empty, so we used 200");
+  });
+
+  it("takes the download away as soon as the size changes", async () => {
+    await compressNow();
+    expect(box.textContent).toContain("Download JPG");
+    await type("Width", "600");
+    expect(box.textContent).not.toContain("Download JPG");
+  });
+
+  it("warns when the photo was enlarged", async () => {
+    await type("Width", "3500");
+    await compressNow();
     expect(box.textContent).toContain("enlarged");
   });
 
-  it("takes an earlier download away when the size can't be made", async () => {
-    await compressNow();
-    expect(box.textContent).toContain("Download JPG");
+  it("makes no file when the size is out of range", async () => {
     await type("Width", "9000");
     await compressNow();
     expect(box.textContent).toContain("from 20 to 5000 px");
