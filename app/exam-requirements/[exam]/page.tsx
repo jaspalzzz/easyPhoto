@@ -113,9 +113,7 @@ const EXAM_REQUIREMENTS_TITLE_OVERRIDES: Record<string, string> = {
  * impressions (GSC, 11 Nov – 6 Dec 2026: 3,286 of 4,953). Only the visual
  * order changes; the HTML order stays the same.
  */
-// driving-licence: 30% of its impressions are on desktop, where the resizer
-// started at 915 px, below a 768 px screen (9 Dec 2026).
-const LAPTOP_TOOL_FIRST = new Set(["voter-id", "driving-licence"]);
+const LAPTOP_TOOL_FIRST = new Set(["voter-id"]);
 
 const EXAM_REQUIREMENTS_H1_OVERRIDES: Record<string, string> = {
   "voter-id": "Voter ID Photo Resizer & Size (ECI Form 6)",
