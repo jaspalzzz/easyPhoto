@@ -1,0 +1,161 @@
+/**
+ * Voter ID asks for a white background and a 4.5 x 3.5 cm photo. The tool only
+ * had a KB box: it trimmed photos from the middle without showing it, and left
+ * the background to the applicant (10 Dec 2026).
+ */
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fitWithin, startingCrop } from "@/lib/photoEdit";
+import { PORTAL_PRESETS } from "@/lib/portalPresets";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const h = vi.hoisted(() => ({ size: { width: 900, height: 1600 }, white: vi.fn(), compress: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
+vi.mock("@/lib/photoEdit", async (orig) => ({ ...(await orig<object>()), withWhiteBackground: h.white }));
+vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap: h.compress }));
+vi.mock("@/lib/imaging", async (orig) => ({
+  ...(await orig<object>()),
+  imageToCanvas: vi.fn(() => document.createElement("canvas")),
+  cropToAspectRatio: vi.fn((c: unknown) => c),
+}));
+vi.mock("@/components/tools/ImageToolShell", () => {
+  const source = { image: {}, get size() { return h.size; }, url: "blob:x", file: new File([], "a.jpg") };
+  return {
+    PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</>,
+  };
+});
+vi.mock("@/components/tools/PhotoCropPanel", () => ({
+  PhotoCropPanel: ({ crop, onApply }: { crop: object; onApply: (c: object) => void }) => (
+    <button onClick={() => onApply({ x: 0, y: 0, width: 700, height: 900 })}>panel {JSON.stringify(crop)}</button>
+  ),
+}));
+
+import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+
+const done = { blob: new Blob(["x"]), bytes: 50_000, width: 7, height: 9, quality: 0.9, scale: 1, underCap: true, qualityReduced: false };
+let box: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+let drawImage: ReturnType<typeof vi.fn>;
+const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const button = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent?.includes(name));
+const tap = async (name: string) => { await act(async () => button(name)!.click()); await tick(); };
+const mount = async (photoEdit = true) => {
+  await act(async () => root.render(<ResizeKbTool defaultKb={2000} requiredAspectRatio={3.5 / 4.5} photoEdit={photoEdit} />));
+  await tick();
+};
+
+beforeEach(() => {
+  h.size = { width: 900, height: 1600 };
+  h.white.mockReset();
+  h.compress.mockReset().mockResolvedValue(done);
+  drawImage = vi.fn();
+  URL.createObjectURL = vi.fn(() => "blob:r");
+  URL.revokeObjectURL = vi.fn();
+  window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage })) as never;
+  HTMLCanvasElement.prototype.toDataURL = vi.fn(() => "data:,");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+  vi.restoreAllMocks();
+});
+
+describe("which pages offer it", () => {
+  it("voter ID does, and never an authority that forbids edited photos", () => {
+    const ids = Object.values(PORTAL_PRESETS).filter((p) => p.photoEdit).map((p) => p.id);
+    expect(ids).toEqual(["voter-id"]);
+  });
+  it("is off elsewhere", async () => {
+    await mount(false);
+    expect(button("Adjust crop")).toBeUndefined();
+    expect(button("Make background white")).toBeUndefined();
+  });
+});
+
+describe("the crop", () => {
+  it("shows the trimmed photo and says so before anything is made", async () => {
+    await mount();
+    expect(box.textContent).toContain("edges are trimmed");
+    expect(box.querySelector("img")!.getAttribute("src")).toBe("data:,");
+    const [, , y, w, ht] = drawImage.mock.calls[0];
+    expect(w / ht).toBeCloseTo(3.5 / 4.5, 2);
+    // Less comes off above the head than below it.
+    expect(y).toBeLessThan((1600 - ht) / 2);
+  });
+
+  it("uses the crop the person picks", async () => {
+    await mount();
+    await tap("Adjust crop");
+    await tap("panel");
+    expect(drawImage.mock.calls.at(-1)!.slice(1, 5)).toEqual([0, 0, 700, 900]);
+    expect(box.textContent).not.toContain("edges are trimmed");
+  });
+
+  it("leaves a photo of the right shape alone", async () => {
+    h.size = { width: 700, height: 900 };
+    await mount();
+    expect(box.textContent).not.toContain("edges are trimmed");
+    expect(box.querySelector("img")!.getAttribute("src")).toBe("blob:x");
+  });
+
+  it("cuts sides evenly and never leaves the photo", () => {
+    expect(startingCrop({ width: 2000, height: 900 }, 7 / 9)).toEqual({ x: 650, y: 0, width: 700, height: 900 });
+    expect(startingCrop({ width: 700, height: 1300 }, 7 / 9)).toEqual({ x: 0, y: 100, width: 700, height: 900 });
+    expect(startingCrop({ width: 3500, height: 4500 }, 7 / 9)).toBeNull();
+  });
+
+  it("keeps edited photos small enough for a phone, and never enlarges", () => {
+    expect(fitWithin({ width: 3000, height: 4000 })).toEqual({ width: 1800, height: 2400 });
+    expect(fitWithin({ width: 300, height: 400 })).toEqual({ width: 300, height: 400 });
+  });
+});
+
+describe("the white background", () => {
+  const whiteCanvas = () => Object.assign(document.createElement("canvas"), { width: 450, height: 800 });
+
+  it("replaces the photo, at its own scale, and drops the old file", async () => {
+    h.white.mockResolvedValue(whiteCanvas());
+    await mount();
+    expect(box.textContent).toContain("up to 100 MB");
+    await tap("Compress to size");
+    expect(button("Download JPG")).toBeDefined();
+    await tap("Make background white");
+    expect(button("Download JPG")).toBeUndefined();
+    expect(box.textContent).toContain("Check your hair, ears and shoulders");
+    const [img, , , w] = drawImage.mock.calls.at(-1)!;
+    expect(img.width).toBe(450);
+    expect(w).toBe(450);
+    await tap("Use original background");
+    expect(drawImage.mock.calls.at(-1)![3]).toBe(900);
+  });
+
+  it("says so when it can't, and still resizes", async () => {
+    h.white.mockRejectedValue(new Error("no"));
+    await mount();
+    await tap("Make background white");
+    expect(box.querySelector('[role="alert"]')!.textContent).toContain("couldn't be changed");
+    await tap("Compress to size");
+    expect(button("Download JPG")).toBeDefined();
+  });
+
+  it("ignores one that was cancelled", async () => {
+    let finish!: (c: HTMLCanvasElement) => void;
+    h.white.mockReturnValue(new Promise((r) => (finish = r)));
+    await mount();
+    await tap("Make background white");
+    expect(button("Compress to size")!.disabled).toBe(true);
+    await tap("Cancel");
+    await act(async () => finish(whiteCanvas()));
+    await tick();
+    expect(button("Make background white")).toBeDefined();
+    expect(button("Compress to size")!.disabled).toBe(false);
+  });
+});
