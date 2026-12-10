@@ -368,7 +368,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           result fills it. */}
       {!smUp ? (
       <div>
-        <div className="mb-1 flex h-8 items-center justify-center gap-1">
+        <div className="mb-1 flex h-10 items-center justify-center gap-2">
           {result ? (
             (["before", "after"] as const).map((v) => (
               <button
@@ -376,8 +376,10 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                 type="button"
                 aria-pressed={phoneView === v}
                 onClick={() => setPhoneView(v)}
-                className={`eyebrow rounded-full px-3 py-1 text-xs ${
-                  phoneView === v ? "bg-brand-soft text-foreground" : "text-muted-foreground"
+                className={`eyebrow h-9 rounded-full border px-4 text-xs ${
+                  phoneView === v
+                    ? "border-transparent bg-brand-soft text-foreground"
+                    : "border-hairline-strong text-muted-foreground"
                 }`}
               >
                 {v === "before" ? "Before" : "After"}
@@ -502,6 +504,11 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           height is the shortest result block measured (resize-kb, UPSC). */}
       {(busy || result) && (
         <div className="min-h-[470px] sm:min-h-[384px]">
+      {busy && !result && (
+        <div role="status" className="flex h-40 items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
+        </div>
+      )}
       {result && (
         <div className="space-y-3">
           {/* The compliance receipt — the verdict an applicant actually needs. */}
