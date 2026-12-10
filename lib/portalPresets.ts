@@ -370,7 +370,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     verifiedOn: "2026-12-10",
     source: {
       url: "https://rrb.indianrailways.gov.in/getdata?cennum=06/2026&loc=chennai&category=Notification",
-      label: "RRB notices CEN 06/2026 to 09/2026, live photo and signature sections (CEN 06/2026 read on 13 Oct 2026)",
+      label: "RRB CEN 06/2026 and the notices listed below, live photo and signature sections (CEN 06/2026 read on 13 Oct 2026)",
     },
     verification: "official",
     isLiveCapture: true,

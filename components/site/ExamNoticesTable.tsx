@@ -21,7 +21,7 @@ export function ExamNoticesTable({
         Which {authority} notice covers your post
       </h2>
       {intro && <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">{intro}</p>}
-      <table className="w-full max-w-2xl border-collapse text-sm" aria-labelledby="exam-notices-heading">
+      <table className="w-full max-w-2xl border-collapse break-words text-sm" aria-labelledby="exam-notices-heading">
         <thead>
           <tr className="border-b border-hairline text-left">
             <th scope="col" className="py-2 pr-4 font-semibold text-ink">Notice for</th>
