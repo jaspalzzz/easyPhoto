@@ -37,7 +37,7 @@ describe("resize-kb page", () => {
   const page = fs.readFileSync(path.join("app", "tools", "resize-kb", "page.tsx"), "utf8");
 
   it("offers the minimum box and explains ranges", () => {
-    expect(page).toContain("<ResizeKbTool targetFromUrl minField quickSizes bulk />");
+    expect(page).toContain("<ResizeKbTool targetFromUrl minField quickSizes sizeOptions bulk />");
     expect(page).toContain("When your form gives a range, such as 20 KB to 50 KB");
   });
 
