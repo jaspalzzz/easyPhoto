@@ -7,6 +7,7 @@ import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Loader2, Download, Share2, Crop, FileStack, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { useMinWidth } from "@/lib/useMinWidth";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 import {
@@ -188,6 +189,16 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
   }, [toolName]);
 
+  // Phones show one preview: the result as soon as it exists, the original
+  // on request (Before / After on the label line).
+  const [phoneView, setPhoneView] = React.useState<"before" | "after">("after");
+  // Tailwind's sm: one layout is rendered at a time, so each image is in the
+  // page once (alt text stays unique for screen readers and tests).
+  const smUp = useMinWidth(640);
+  React.useEffect(() => {
+    if (result?.url) setPhoneView("after");
+  }, [result?.url]);
+
   // Fix 3: re-apply defaultKb when SPA navigation reuses this component instance
   React.useEffect(() => {
     setTargetKb(defaultKb);
@@ -345,34 +356,82 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
 
   return (
     <div className="space-y-4">
-      <div className={result ? "grid grid-cols-2 gap-3" : undefined}>
-        <div className="space-y-1">
-          {result && (
-            <p className="eyebrow text-center text-xs text-muted-foreground">Before</p>
+      {/* The preview keeps one footprint before and after compressing, so
+          the result doesn't move the page. When the single preview split
+          into Before / After halves on the result, the photo slid aside,
+          came out shorter and everything below jumped up (layout shift
+          0.259 at 390 x 844, 0.18 on laptops, 9 Dec 2026).
+          Phones: one full-width box, fixed height, big enough to check the
+          head, chin and ears; once there is a result it shows the result,
+          with Before / After on the label line to compare. Wider screens:
+          Before and After side by side, the After box empty until the
+          result fills it. */}
+      {!smUp ? (
+      <div>
+        <div className="mb-1 flex h-10 items-center justify-center gap-2">
+          {result ? (
+            (["before", "after"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={phoneView === v}
+                onClick={() => setPhoneView(v)}
+                className={`eyebrow h-9 rounded-full border px-4 text-xs ${
+                  phoneView === v
+                    ? "border-transparent bg-brand-soft text-foreground"
+                    : "border-hairline-strong text-muted-foreground"
+                }`}
+              >
+                {v === "before" ? "Before" : "After"}
+              </button>
+            ))
+          ) : (
+            <p className="eyebrow text-xs text-muted-foreground">Before</p>
           )}
+        </div>
+        <PreviewFrame>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={result && phoneView === "after" ? result.url : (cropped?.url ?? source.url)}
+            alt={
+              result && phoneView === "after"
+                ? "Compressed result"
+                : cropped
+                  ? "Original, cropped closer"
+                  : "Original"
+            }
+            className={PHONE_PREVIEW_IMG}
+          />
+        </PreviewFrame>
+      </div>
+      ) : (
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <p className="eyebrow text-center text-xs text-muted-foreground">Before</p>
           <PreviewFrame>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={cropped?.url ?? source.url}
               alt={cropped ? "Original, cropped closer" : "Original"}
-              className="max-h-[320px] w-auto rounded-md"
+              className={PREVIEW_IMG}
             />
           </PreviewFrame>
         </div>
-        {result && (
-          <div className="space-y-1">
-            <p className="eyebrow text-center text-xs text-muted-foreground">After</p>
-            <PreviewFrame>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={result.url}
-                alt="Compressed result"
-                className="max-h-[320px] w-auto rounded-md"
-              />
-            </PreviewFrame>
-          </div>
-        )}
+        <div className="space-y-1">
+          <p className="eyebrow text-center text-xs text-muted-foreground">After</p>
+          <PreviewFrame>
+            {result ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={result.url} alt="Compressed result" className={PREVIEW_IMG} />
+            ) : (
+              <div className={`${PREVIEW_IMG} flex aspect-[3/4] items-center justify-center`} aria-hidden>
+                {busy && <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />}
+              </div>
+            )}
+          </PreviewFrame>
+        </div>
       </div>
+      )}
 
       {faceCoverage && FaceCheck && (
         <FaceCheck
@@ -411,11 +470,12 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
           />
         </label>
-        <Button variant="cta" onClick={() => void run()} disabled={busy}>
-          {busy ? (
-            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-          ) : (
-            "Compress to size"
+        {/* The label stays (hidden) under the spinner, so the button keeps its
+            width and the row doesn't re-wrap while it runs. */}
+        <Button variant="cta" onClick={() => void run()} disabled={busy} className="relative">
+          <span className={busy ? "invisible" : undefined}>Compress to size</span>
+          {busy && (
+            <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
           )}
         </Button>
         {requiredWidth && requiredHeight ? (
@@ -437,6 +497,18 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         </p>
       )}
 
+      {/* The result's space is held from the tap on "Compress to size" (busy),
+          so the content below moves while the tap still counts as the cause,
+          not when the result lands up to a second later on a slow phone
+          (0.184 on /exam-requirements/upsc/ at 390 x 844, 9 Dec 2026). The
+          height is the shortest result block measured (resize-kb, UPSC). */}
+      {(busy || result) && (
+        <div className="min-h-[470px] sm:min-h-[384px]">
+      {busy && !result && (
+        <div role="status" className="flex h-40 items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
+        </div>
+      )}
       {result && (
         <div className="space-y-3">
           {/* The compliance receipt — the verdict an applicant actually needs. */}
@@ -563,9 +635,15 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           />
         </div>
       )}
+        </div>
+      )}
     </div>
   );
 }
+
+/** Same boxes before and after compressing, so the result doesn't move the page. */
+const PREVIEW_IMG = "h-80 w-auto max-w-full rounded-md object-contain";
+const PHONE_PREVIEW_IMG = "h-72 w-auto max-w-full rounded-md object-contain";
 
 export function ResizeKbTool({
   defaultKb = 200,
