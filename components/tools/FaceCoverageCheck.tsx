@@ -5,13 +5,16 @@ import { Loader2, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ToolSource } from "./ImageToolShell";
 import {
+  coveragePercent as pct,
   estimateHeadBox,
+  faceReceiptCheck,
   headCoverage,
   headInCrop,
   headIsCut,
   planCloserCrop,
   type Box,
   type CropRect,
+  type FaceFinding,
 } from "@/lib/faceCoverage";
 
 /**
@@ -27,14 +30,13 @@ type Check =
   | { state: "noFace" }
   | { state: "unavailable" };
 
-const pct = (x: number) => `${Math.round(x * 100)}%`;
-
 export function FaceCoverageCheck({
   source,
   min,
   authority,
   crop,
   onCropChange,
+  onFinding,
 }: {
   source: ToolSource;
   /** Published minimum share of the photo the head must fill (0–1). */
@@ -43,6 +45,8 @@ export function FaceCoverageCheck({
   authority: string;
   crop: CropRect | null;
   onCropChange: (crop: CropRect | null) => void;
+  /** The finding as a receipt line, so the result can't contradict it. */
+  onFinding: (line: ReturnType<typeof faceReceiptCheck>) => void;
 }) {
   const [check, setCheck] = React.useState<Check>({ state: "checking" });
 
@@ -74,6 +78,21 @@ export function FaceCoverageCheck({
       cancelled = true;
     };
   }, [source]);
+
+  React.useEffect(() => {
+    const finding: FaceFinding =
+      check.state === "measured"
+        ? {
+            state: "measured",
+            coverage: crop
+              ? headCoverage(headInCrop(check.head, crop), crop.width, crop.height)
+              : check.coverage,
+            cut: check.cut && !crop,
+            faces: check.faces,
+          }
+        : check;
+    onFinding(faceReceiptCheck(finding, min));
+  }, [check, crop, min, onFinding]);
 
   const box = "rounded-lg border border-hairline bg-card p-4 text-sm leading-relaxed";
 

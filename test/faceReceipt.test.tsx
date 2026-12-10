@@ -1,0 +1,44 @@
+/**
+ * The receipt after resizing must not say "No measurable issues detected"
+ * when the face check on the same page failed or never ran (found 10 Dec 2026).
+ */
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { faceReceiptCheck } from "@/lib/faceCoverage";
+
+const size = { label: "File size", value: "100 KB", ok: true as const };
+const html = (face: ReturnType<typeof faceReceiptCheck>) =>
+  renderToStaticMarkup(<ComplianceReceipt requirement="UPSC" checks={[size, face]} />);
+const measured = { state: "measured", coverage: 0.84, cut: false, faces: 1 } as const;
+
+describe("face check on the receipt", () => {
+  it("passes a face that meets the rule", () => {
+    const out = html(faceReceiptCheck(measured, 0.75));
+    expect(out).toContain("No measurable issues detected for UPSC");
+    expect(out).toContain("about 84% of the photo (needs 75% or more)");
+  });
+
+  it.each([
+    ["too small", { ...measured, coverage: 0.39 }],
+    ["cut off", { ...measured, cut: true }],
+    ["two faces", { ...measured, faces: 2 }],
+    ["no face", { state: "noFace" } as const],
+    ["not checked", { state: "unavailable" } as const],
+    ["still checking", { state: "checking" } as const],
+  ])("never claims a clean pass: %s", (_name, check) => {
+    const out = html(faceReceiptCheck(check, 0.75));
+    expect(out).not.toContain("No measurable issues");
+    expect(out).not.toContain("No detectable issues");
+  });
+
+  it("does not round a near miss up to the limit", () => {
+    const line = faceReceiptCheck({ ...measured, coverage: 0.749 }, 0.75);
+    expect(line.ok).toBe(false);
+    expect(line.value).toContain("about 74%");
+  });
+
+  it("does not mark an unchecked face as failed", () => {
+    expect(faceReceiptCheck({ state: "unavailable" }, 0.75).ok).toBeNull();
+  });
+});

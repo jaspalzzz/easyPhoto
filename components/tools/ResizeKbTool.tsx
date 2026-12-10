@@ -20,7 +20,7 @@ import {
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
-import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -30,6 +30,8 @@ import {
 } from "@/lib/examWorkflow";
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
+
+const FACE_NOT_CHECKED: ReceiptCheck = { label: "Face size", value: "couldn't check", ok: null };
 
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
@@ -140,6 +142,8 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   // Loaded only for exams that publish a face-coverage rule (UPSC), so every
   // other page using this tool keeps its first-load size.
   const wantsFaceCheck = !!faceCoverage;
+  // Until the check reports, the receipt says so rather than reading as a pass.
+  const [faceLine, setFaceLine] = React.useState<ReceiptCheck>(FACE_NOT_CHECKED);
   const [FaceCheck, setFaceCheck] = React.useState<FaceCheckComponent | null>(null);
   React.useEffect(() => {
     if (!wantsFaceCheck) return;
@@ -439,6 +443,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           min={faceCoverage.min}
           authority={faceCoverage.authority}
           crop={crop}
+          onFinding={setFaceLine}
           onCropChange={(rect) => {
             setCropFor(rect ? { source, rect } : null);
             setResult(null);
@@ -548,6 +553,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                   ]
                 : []),
               { label: "Format", value: "JPG", ok: true },
+              ...(wantsFaceCheck ? [faceLine] : []),
             ]}
           />
           {result.qualityReduced && (

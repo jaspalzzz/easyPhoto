@@ -16,6 +16,38 @@ export interface Box {
   bottom: number;
 }
 
+/** What the face check found, with `coverage` already reflecting any closer crop. */
+export type FaceFinding =
+  | { state: "checking" | "noFace" | "unavailable" }
+  | { state: "measured"; coverage: number; cut: boolean; faces: number };
+
+/** Whole percent, rounded down so 74.9% never reads as meeting a 75% rule. */
+export const coveragePercent = (share: number) => `${Math.floor(share * 100 + 1e-9)}%`;
+
+/** The finding as a line on the result's receipt. `ok: null` means it wasn't checked. */
+export function faceReceiptCheck(
+  finding: FaceFinding,
+  min: number,
+): { label: string; value: string; ok: boolean | null } {
+  const label = "Face size";
+  switch (finding.state) {
+    case "checking":
+      return { label, value: "still checking…", ok: null };
+    case "unavailable":
+      return { label, value: "couldn't check", ok: null };
+    case "noFace":
+      return { label, value: "no face found", ok: false };
+    case "measured":
+      if (finding.faces > 1) return { label, value: "more than one face", ok: false };
+      if (finding.cut) return { label, value: "head looks cut off", ok: false };
+      return {
+        label,
+        value: `about ${coveragePercent(finding.coverage)} of the photo (needs ${coveragePercent(min)} or more)`,
+        ok: finding.coverage >= min,
+      };
+  }
+}
+
 export interface FaceLandmarkBox {
   /** Horizontal and vertical extent of the face landmarks, in image pixels. */
   xSpan: { min: number; max: number };
