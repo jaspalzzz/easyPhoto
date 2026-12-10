@@ -4,17 +4,19 @@ import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
-import { Loader2, Download, Share2, Crop, FileStack, ScanSearch } from "lucide-react";
+import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { OutputSizeFields } from "./OutputSizeFields";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
   imageToCanvas,
   matchesAspectRatio,
+  padToExact,
   picaResizeTo,
   sideRangeScale,
 } from "@/lib/imaging";
@@ -22,6 +24,7 @@ import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
+import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -83,6 +86,8 @@ interface BodyProps {
   minField?: boolean;
   /** Offer one-tap buttons for QUICK_SIZES_KB that compress straight away (standalone resizer). */
   quickSizes?: boolean;
+  /** Offer an optional width, height and DPI (standalone resizer). */
+  sizeOptions?: boolean;
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
@@ -117,7 +122,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
   );
 }
 
-function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
+function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -133,6 +138,8 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   const kbField = useNumericField(targetKb, setTargetKb, { min: minTarget });
   // What the user typed in the optional Minimum box (standalone resizer only).
   const [minText, setMinText] = React.useState("");
+  const [outputSize, setOutputSize] = React.useState(EMPTY_OUTPUT_SIZE);
+  const [sizeOpen, setSizeOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   // A closer crop chosen in the face-coverage check, tied to the photo it was
   // planned for so a new photo starts uncropped.
@@ -195,6 +202,13 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     target: number;
     /** The minimum this result was produced for: the portal's, or the one typed in. */
     floorKb?: number;
+    /** The typed size and DPI this result was made at, and what that did to the photo. */
+    typedPx?: { width: number; height: number };
+    asked?: string;
+    typedDpi?: number;
+    dpiAssumed?: boolean;
+    reshaped?: "cropped" | "padded" | null;
+    enlarged?: boolean;
   } | null>(null);
 
   React.useEffect(() => {
@@ -248,19 +262,34 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     const floorKb = minKb ?? typedMin.minKb ?? undefined;
     const started = inputRef.current;
     try {
-      const hasRequiredDimensions = !!(requiredWidth && requiredHeight);
+      const image = cropped?.canvas ?? source.image;
+      const size = cropped ? { width: cropped.canvas.width, height: cropped.canvas.height } : source.size;
+      const typed = sizeOptions && sizeOpen ? parseOutputSize(outputSize, size) : null;
+      if (typed?.error) {
+        // An earlier file isn't the size now asked for, so don't leave it to download.
+        setResult(null);
+        setError(typed.error);
+        return;
+      }
+      const exactWidth = requiredWidth ?? typed?.px?.width;
+      const exactHeight = requiredHeight ?? typed?.px?.height;
+      const hasRequiredDimensions = !!(exactWidth && exactHeight);
       const hasRequiredAspect =
         !hasRequiredDimensions &&
         !!requiredAspectRatio &&
         Number.isFinite(requiredAspectRatio) &&
         requiredAspectRatio > 0;
-      const image = cropped?.canvas ?? source.image;
-      const size = cropped ? { width: cropped.canvas.width, height: cropped.canvas.height } : source.size;
-      let canvas = hasRequiredDimensions
+      const differentShape =
+        !!typed?.px && !!typed.bothSides && changesShape(size, typed.px);
+      const padded = differentShape && outputSize.fit === "pad";
+      const scales = typed?.px ? [typed.px.width / size.width, typed.px.height / size.height] : [];
+      let canvas = padded
+        ? await padToExact(image, exactWidth!, exactHeight!)
+        : hasRequiredDimensions
         ? await cropAndResizeToExact(
             image,
-            requiredWidth!,
-            requiredHeight!,
+            exactWidth!,
+            exactHeight!,
             "#ffffff"
           )
         : hasRequiredAspect
@@ -284,7 +313,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
       // Start at that exact frame and prevent compression from shrinking it.
       // Portals without published pixels can still scale down to hit a tight cap.
       const minDimensions = hasRequiredDimensions
-        ? { width: requiredWidth!, height: requiredHeight! }
+        ? { width: exactWidth!, height: exactHeight! }
         : undefined;
       const res = await compressToCap(canvas, effectiveKb, {
         // Compression may shrink a resizable photo to hit the cap, but never
@@ -296,7 +325,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             : 0.1,
         minDimensions,
         minKb: floorKb,
-        densityDpi,
+        densityDpi: densityDpi ?? typed?.dpi,
         // A fixed pixel frame can't shrink to reach the cap, so let quality
         // drop further there (e.g. Driving Licence 420×525 ≤ 20 KB). Resizable
         // photos keep the normal floor and report "could not fit" instead.
@@ -322,6 +351,13 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         blob: res.blob,
         target: effectiveKb,
         floorKb,
+        typedPx: typed?.px ?? undefined,
+        asked: typed?.asked,
+        typedDpi: typed?.dpi,
+        dpiAssumed: typed?.dpiAssumed,
+        reshaped: differentShape ? (padded ? "padded" : "cropped") : null,
+        // White edges fit the photo inside the size; cropping fills it.
+        enlarged: scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1,
       });
 
       const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
@@ -504,10 +540,43 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         ) : null}
       </div>
 
+      {sizeOptions && (
+        <div className="space-y-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-11"
+            aria-expanded={sizeOpen}
+            onClick={() => {
+              setSizeOpen((open) => !open);
+              setError(null);
+              if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
+            }}
+            disabled={busy}
+          >
+            <Ruler className="h-4 w-4" strokeWidth={1.75} />
+            {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
+          </Button>
+          {sizeOpen && (
+            <OutputSizeFields
+              value={outputSize}
+              onChange={(next) => {
+                setOutputSize(next);
+                setError(null);
+                // The file on screen is no longer the size asked for.
+                setResult(null);
+              }}
+              disabled={busy}
+            />
+          )}
+        </div>
+      )}
+
       {quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />}
 
       {error && (
-        <p className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+        <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
           {error}
         </p>
       )}
@@ -549,6 +618,18 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                     },
                   ]
                 : []),
+              ...(result.typedPx
+                ? [
+                    {
+                      label: "Dimensions",
+                      value: `${result.width}×${result.height}px (you asked for ${result.asked})`,
+                      ok: result.width === result.typedPx.width && result.height === result.typedPx.height,
+                    },
+                  ]
+                : []),
+              ...(result.typedDpi
+                ? [{ label: "DPI", value: `${result.typedDpi}${result.dpiAssumed ? " (our default)" : ""}`, ok: true }]
+                : []),
               ...(!requiredWidth && !requiredHeight && requiredAspectRatio
                 ? [
                     {
@@ -566,6 +647,20 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               ...(wantsFaceCheck ? [faceLine] : []),
             ]}
           />
+          {result.dpiAssumed && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              You left DPI empty, so we used {result.typedDpi}. If your form gives a DPI, type it and
+              compress again: the pixel size depends on it.
+            </p>
+          )}
+          {(result.reshaped || result.enlarged) && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              {result.reshaped === "cropped" &&
+                "The edges were cropped to make this shape. Check that nothing important is missing. "}
+              {result.reshaped === "padded" && "White edges were added to make this shape. "}
+              {result.enlarged && "The photo was enlarged, so it may look soft."}
+            </p>
+          )}
           {result.qualityReduced && (
             <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
               Quality was reduced to fit {result.target} KB at the required size.
@@ -576,8 +671,10 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           {!result.underCap && (
             <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
               {formatKb(result.bytes)} is the smallest this image can go without
-              turning blurry. Cropping closer to the subject usually fixes it —
-              or use a slightly higher target if your form allows one.
+              turning blurry.{" "}
+              {result.typedPx
+                ? "Set a smaller width and height, or a higher target, if your form allows it."
+                : "Cropping closer to the subject usually fixes it — or use a slightly higher target if your form allows one."}
             </p>
           )}
           {atFullFidelity && (
@@ -679,6 +776,7 @@ export function ResizeKbTool({
   allowCamera = false,
   minField = false,
   quickSizes = false,
+  sizeOptions = false,
   bulk = false,
 }: {
   defaultKb?: number;
@@ -690,6 +788,8 @@ export function ResizeKbTool({
   minField?: boolean;
   /** See BodyProps.quickSizes. */
   quickSizes?: boolean;
+  /** See BodyProps.sizeOptions. */
+  sizeOptions?: boolean;
   /** Offer "Take a photo" next to upload (exam and ID photo resizers). */
   allowCamera?: boolean;
   toolName?: string;
@@ -757,6 +857,7 @@ export function ResizeKbTool({
           minKb={minKb}
           minField={minField}
           quickSizes={quickSizes}
+          sizeOptions={sizeOptions}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
