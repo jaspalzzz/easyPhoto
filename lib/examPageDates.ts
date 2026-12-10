@@ -30,7 +30,8 @@ const PAGE_UPDATED: Record<string, string> = {
   "driving-licence": "2026-11-02",
   "voter-id": "2026-11-02",
   "airforce-agniveer": "2026-10-15",
-  pan: "2026-11-02",
+  // 10 Dec 2026: current form numbers, and UTIITSL's sizes beside Protean's.
+  pan: "2026-12-10",
   oci: "2026-11-02",
   "passport-seva": "2026-11-01",
   ds160: "2026-10-14",

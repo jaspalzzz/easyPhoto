@@ -31,8 +31,11 @@ export interface SignatureInkControlModel {
 }
 
 /** Shared state and debouncing for every signature-cleaning workflow. */
-export function useSignatureInkControls(debounceMs = 150): SignatureInkControlModel {
-  const [inkColor, setInkColor] = React.useState<SignatureInkColor>("original");
+export function useSignatureInkControls(
+  debounceMs = 150,
+  initialInkColor: SignatureInkColor = "original"
+): SignatureInkControlModel {
+  const [inkColor, setInkColor] = React.useState<SignatureInkColor>(initialInkColor);
   const [customInkColor, setCustomInkColor] = React.useState("#0033cb");
   const [inkContrast, setInkContrast] = React.useState(1.0);
   const [strokeWidth, setStrokeWidth] = React.useState(0);
