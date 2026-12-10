@@ -28,11 +28,10 @@ vi.mock("@/components/tools/ImageToolShell", () => {
     ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</>,
   };
 });
-vi.mock("@/components/tools/PhotoCropPanel", () => ({
-  PhotoCropPanel: ({ crop, onApply }: { crop: object; onApply: (c: object) => void }) => (
-    <button onClick={() => onApply({ x: 0, y: 0, width: 700, height: 900 })}>panel {JSON.stringify(crop)}</button>
-  ),
-}));
+vi.mock("@/components/tools/PhotoCropPanel", () => ({ PhotoCropPanel: Panel }));
+function Panel({ crop, onApply }: { crop: object; onApply: (c: object) => void }) {
+  return <button onClick={() => onApply({ x: 0, y: 0, width: 700, height: 900 })}>panel {JSON.stringify(crop)}</button>;
+}
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 
@@ -99,6 +98,20 @@ describe("the crop", () => {
     expect(box.textContent).not.toContain("edges are trimmed");
   });
 
+  it("keeps the photo when the crop box can't load, and can try again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.resetModules();
+    vi.doMock("@/components/tools/PhotoCropPanel", () => { throw new Error("ChunkLoadError"); });
+    await mount();
+    await tap("Adjust crop");
+    expect(box.querySelector('[role="alert"]')!.textContent).toContain("couldn't open");
+    expect(box.querySelector("img")).not.toBeNull();
+    vi.resetModules();
+    vi.doMock("@/components/tools/PhotoCropPanel", () => ({ PhotoCropPanel: Panel }));
+    await tap("Adjust crop");
+    expect(button("panel")).toBeDefined();
+  });
+
   it("leaves a photo of the right shape alone", async () => {
     h.size = { width: 700, height: 900 };
     await mount();
@@ -124,12 +137,12 @@ describe("the white background", () => {
   it("replaces the photo, at its own scale, and drops the old file", async () => {
     h.white.mockResolvedValue(whiteCanvas());
     await mount();
-    expect(box.textContent).toContain("up to 100 MB");
+    expect(box.textContent).toContain("about 100 MB");
     await tap("Compress to size");
     expect(button("Download JPG")).toBeDefined();
     await tap("Make background white");
     expect(button("Download JPG")).toBeUndefined();
-    expect(box.textContent).toContain("Check your hair, ears and shoulders");
+    expect(box.textContent).toContain("hair, ears and shoulders are whole");
     const [img, , , w] = drawImage.mock.calls.at(-1)!;
     expect(img.width).toBe(450);
     expect(w).toBe(450);
@@ -153,6 +166,7 @@ describe("the white background", () => {
     await tap("Make background white");
     expect(button("Compress to size")!.disabled).toBe(true);
     await tap("Cancel");
+    expect(box.textContent).toContain("The download may carry on");
     await act(async () => finish(whiteCanvas()));
     await tick();
     expect(button("Make background white")).toBeDefined();

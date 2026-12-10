@@ -37,12 +37,13 @@ import {
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
 
-const PhotoCropPanel = React.lazy(() =>
-  import("./PhotoCropPanel").then((m) => ({ default: m.PhotoCropPanel })),
-);
+type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
 
-/** Longest wait for a background change before saying it didn't work. */
-const WHITE_BACKGROUND_TIMEOUT_MS = 120_000;
+/**
+ * Longest wait for a white background. Includes a download of about 100 MB the
+ * first time, so it has to be generous; there is a Cancel button meanwhile.
+ */
+const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
 /** Longest side of an edited photo's on-screen preview. */
 const EDIT_PREVIEW_PX = 1000;
 
@@ -165,10 +166,41 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   );
   const crop = cropFor?.source === source ? cropFor.rect : firstCrop;
   const [cropping, setCropping] = React.useState(false);
+  const [CropPanel, setCropPanel] = React.useState<CropPanelComponent | null>(null);
+  const [cropError, setCropError] = React.useState(false);
+  const loadCropPanel = React.useCallback(
+    () => import("./PhotoCropPanel").then((m) => setCropPanel(() => m.PhotoCropPanel)),
+    [],
+  );
+  // Fetched as soon as there is a photo, so the crop box opens on the tap.
+  React.useEffect(() => {
+    if (!editAspect) return;
+    loadCropPanel().catch((err: unknown) => {
+      console.warn("[resize-kb] could not preload the crop box", err);
+    });
+  }, [editAspect, loadCropPanel]);
+  const cropButton = React.useRef<HTMLButtonElement>(null);
+  const openCrop = () => {
+    setCropError(false);
+    setCropping(true);
+    if (CropPanel) return;
+    loadCropPanel().catch((err: unknown) => {
+      // Weak signal, or a new release since the page opened: keep the photo.
+      console.error("[resize-kb] could not load the crop box", err);
+      setCropping(false);
+      setCropError(true);
+    });
+  };
+  const closeCrop = () => {
+    setCropping(false);
+    // Back to where the keyboard was, once the button is on the page again.
+    requestAnimationFrame(() => cropButton.current?.focus({ preventScroll: true }));
+  };
   const [whiteFor, setWhiteFor] = React.useState<{ source: ToolSource; canvas: HTMLCanvasElement } | null>(null);
   const white = whiteFor?.source === source ? whiteFor.canvas : null;
   const [whitening, setWhitening] = React.useState(false);
   const [whiteError, setWhiteError] = React.useState(false);
+  const [whiteStopped, setWhiteStopped] = React.useState(false);
   // Each background run has a number; one that was cancelled is ignored.
   const whiteRun = React.useRef(0);
   React.useEffect(
@@ -430,6 +462,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     const thisRun = ++whiteRun.current;
     setWhitening(true);
     setWhiteError(false);
+    setWhiteStopped(false);
     try {
       const canvas = await withTimeout(withWhiteBackground(source), WHITE_BACKGROUND_TIMEOUT_MS);
       if (whiteRun.current !== thisRun) return;
@@ -448,6 +481,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   const cancelWhite = () => {
     whiteRun.current += 1;
     setWhitening(false);
+    setWhiteStopped(true);
   };
 
   const handleDownload = () => {
@@ -476,27 +510,28 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   const croppedAlt = photoEdit ? "Your photo, ready to resize" : "Original, cropped closer";
 
   if (cropping && editAspect) {
+    // The height is held from the tap, so a slow load doesn't move the page.
     return (
-      <React.Suspense
-        fallback={
+      <div className="min-h-[calc(min(420px,55vh)+10.5rem)]">
+        {CropPanel ? (
+          <CropPanel
+            src={uncroppedUrl}
+            photoSize={source.size}
+            aspect={editAspect}
+            crop={crop}
+            onCancel={closeCrop}
+            onApply={(rect) => {
+              setCropFor({ source, rect });
+              setResult(null);
+              closeCrop();
+            }}
+          />
+        ) : (
           <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening the crop box…
           </p>
-        }
-      >
-        <PhotoCropPanel
-          src={uncroppedUrl}
-          photoSize={source.size}
-          aspect={editAspect}
-          crop={crop}
-          onCancel={() => setCropping(false)}
-          onApply={(rect) => {
-            setCropFor({ source, rect });
-            setResult(null);
-            setCropping(false);
-          }}
-        />
-      </React.Suspense>
+        )}
+      </div>
     );
   }
 
@@ -596,7 +631,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
       {editAspect && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setCropping(true)} disabled={busy || whitening}>
+            <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
               <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
             </Button>
             {white ? (
@@ -616,6 +651,11 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               </Button>
             )}
           </div>
+          {cropError && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              The crop box couldn&apos;t open. Check your connection and try again.
+            </p>
+          )}
           {firstCrop && !cropFor && (
             <p className="text-sm text-muted-foreground">
               The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
@@ -624,8 +664,9 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           )}
           {!white && !whitening && (
             <p className="text-sm text-muted-foreground">
-              Making the background white downloads up to 100 MB the first time, so use Wi-Fi if you
-              can.
+              {whiteStopped && "Stopped. The download may carry on until you close this page. "}
+              Making the background white downloads about 100 MB the first time, sometimes more, so
+              use Wi-Fi if you can.
             </p>
           )}
           {whitening && (
@@ -639,14 +680,14 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           )}
           {white && (
             <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              Check your hair, ears and shoulders. If any part is missing, go back to the original
-              background.
+              Check that your hair, ears and shoulders are whole and none of the old background is
+              left. If it isn&apos;t right, go back to the original background.
             </p>
           )}
           {whiteError && (
             <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-              The background couldn&apos;t be changed on this device. Try again, or take a new photo
-              against a white wall.
+              The background couldn&apos;t be changed, or it took too long. Check your connection and
+              try again, or take a new photo against a white wall.
             </p>
           )}
         </div>
