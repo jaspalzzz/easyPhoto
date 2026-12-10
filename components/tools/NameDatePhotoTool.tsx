@@ -6,7 +6,7 @@ import { Loader2, Download, AlertCircle, Calendar, User, Info, ShieldCheck, Mini
 import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { compressToCap } from "@/lib/compress";
-import { canvasToBlob } from "@/lib/imaging";
+import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { formatKb, minCapKbForFloor } from "@/lib/utils";
@@ -46,6 +46,10 @@ function isoToDmy(iso: string, sep: DateSeparator = "/"): string {
   return [parts[2], parts[1], parts[0]].join(sep);
 }
 
+/** A photo with no set size is kept under this, so phones with a canvas limit
+ *  (about 16.7 megapixels on iPhone) can still make it with its strip. */
+const MAX_FREE_SIDE_PX = 3600;
+
 /** 35 × 45 mm at 300 DPI, the strip inside the frame as studios print it. */
 const PASSPORT_W = 413;
 const PASSPORT_H = 531;
@@ -65,6 +69,8 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
     minKb: null,
     stripHeightPx: null,
   },
+  // The photo as it is, for searchers with no form in mind ("add date to photo").
+  { id: "whole", name: "Whole photo, no crop", specId: null, width: null, height: null, ar: Number.NaN, kb: 500, minKb: null, stripHeightPx: null },
   // Free-form crop: NaN is Cropper.js's "no aspect-ratio lock" value, so the
   // box can be dragged to ANY size — including the full width/height of a tall
   // screenshot or an odd source photo. The spec presets above stay locked to
@@ -75,6 +81,8 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
   { id: "custom", name: "Custom / Free Resize", specId: null, width: null, height: null, ar: Number.NaN, kb: 100, minKb: null, stripHeightPx: null },
 ];
 
+type TextAlign = "left" | "center" | "right";
+
 interface RenderOptions {
   name: string;
   date: string;
@@ -82,9 +90,11 @@ interface RenderOptions {
   /** Final frame height; when present, the strip stays inside this frame. */
   totalHeight?: number;
   stripHeightPx?: number;
+  /** Print on the photo itself, at this side of its bottom edge, with no strip. */
+  onPhoto?: TextAlign;
 }
 
-function drawNameDateStrip(
+export function drawNameDateStrip(
   imgCanvas: HTMLCanvasElement,
   options: RenderOptions
 ): { canvas: HTMLCanvasElement; legible: boolean } {
@@ -96,8 +106,8 @@ function drawNameDateStrip(
     options.stripHeightPx ??
       Math.round((options.totalHeight ?? h) * (options.stripHeightPercent / 100))
   );
-  const outHeight = options.totalHeight ?? h + s;
-  const imageHeight = Math.max(1, outHeight - s);
+  const outHeight = options.onPhoto ? h : (options.totalHeight ?? h + s);
+  const imageHeight = options.onPhoto ? h : Math.max(1, outHeight - s);
   
   const out = document.createElement("canvas");
   out.width = w;
@@ -113,22 +123,29 @@ function drawNameDateStrip(
   // Draw main cropped image
   ctx.drawImage(imgCanvas, 0, 0, w, imageHeight);
   
-  // Draw white strip at the bottom (covers any image bleed)
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, imageHeight, w, s);
-  
-  // Draw a thin grey border at the top of the strip to separate photo from text area
-  ctx.strokeStyle = "#E5E7EB";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, imageHeight);
-  ctx.lineTo(w, imageHeight);
-  ctx.stroke();
+  if (!options.onPhoto) {
+    // Draw white strip at the bottom (covers any image bleed)
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillRect(0, imageHeight, w, s);
+
+    // Draw a thin grey border at the top of the strip to separate photo from text area
+    ctx.strokeStyle = "#E5E7EB";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, imageHeight);
+    ctx.lineTo(w, imageHeight);
+    ctx.stroke();
+  }
 
   // Draw text — every line at one font size, wrapping a long name rather than
   // clipping it (see lib/nameDateLayout).
-  ctx.fillStyle = "#000000";
-  ctx.textAlign = "center";
+  const align = options.onPhoto ?? "center";
+  const x = align === "left" ? w * 0.04 : align === "right" ? w * 0.96 : w / 2;
+  // White with a dark edge stays readable on any photo.
+  ctx.fillStyle = options.onPhoto ? "#FFFFFF" : "#000000";
+  ctx.strokeStyle = "#000000";
+  ctx.lineJoin = "round";
+  ctx.textAlign = align;
   ctx.textBaseline = "middle";
 
   const measure = (text: string, px: number) => {
@@ -139,22 +156,43 @@ function drawNameDateStrip(
     options.name.toUpperCase(),
     options.date.toUpperCase(),
     measure,
-    w * 0.95,
+    w * (options.onPhoto ? 0.92 : 0.95),
     s * 0.8,
     Math.round(s * 0.3),
   );
   // Lines may differ in size (the date never shrinks with a long name), so
   // stack them by their own line heights, centred in the strip.
   const total = layout.lines.reduce((sum, l) => sum + l.fontPx * STRIP_LINE_HEIGHT, 0);
-  let y = imageHeight + (s - total) / 2;
+  let y = options.onPhoto ? h - total - w * 0.03 : imageHeight + (s - total) / 2;
   for (const line of layout.lines) {
     const lineH = line.fontPx * STRIP_LINE_HEIGHT;
     ctx.font = `bold ${line.fontPx}px sans-serif`;
-    ctx.fillText(line.text, w / 2, y + lineH / 2);
+    if (options.onPhoto) {
+      ctx.lineWidth = Math.max(1, line.fontPx * 0.18);
+      ctx.strokeText(line.text, x, y + lineH / 2);
+    }
+    ctx.fillText(line.text, x, y + lineH / 2);
     y += lineH;
   }
 
   return { canvas: out, legible: layout.legible };
+}
+
+function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
+        pressed
+          ? "border-brand bg-brand text-white"
+          : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
 function Body({
@@ -173,14 +211,30 @@ function Body({
       const p = PRESETS.find((pr) => pr.id === defaultPresetId);
       if (p) return p;
     }
-    return PRESETS[0];
-  }, [defaultPresetId]);
+    // A wide photo isn't a passport-style one; an exam crop would cut most of it away.
+    const wide = source.size.width > source.size.height;
+    return (wide && PRESETS.find((pr) => pr.id === "whole")) || PRESETS[0];
+  }, [defaultPresetId, source]);
 
+  const [cropperReady, setCropperReady] = React.useState(false);
   const [activePreset, setActivePreset] = React.useState(initialPreset);
   const [name, setName] = React.useState("");
   const [date, setDate] = React.useState(getTodayIsoString());
   const [stripText, setStripText] = React.useState<StripText>("both");
   const [dateSep, setDateSep] = React.useState<DateSeparator>("/");
+  const [placement, setPlacement] = React.useState<"strip" | "photo">("strip");
+  const [align, setAlign] = React.useState<TextAlign>("right");
+  // Exam and passport sizes always use the strip; a photo with no set size may not.
+  const canPrintOnPhoto = activePreset.height === null && activePreset.specId === null;
+  const onPhoto = canPrintOnPhoto && placement === "photo" ? align : undefined;
+  // Drawn from the photo itself, so no crop box can cut it.
+  const whole = activePreset.id === "whole";
+  const ready = whole || cropperReady;
+  const wholeCanvas = (maxSide: number) => {
+    const { width, height } = source.size;
+    const scale = Math.min(1, maxSide / Math.max(width, height));
+    return imageToCanvas(source.image, Math.round(width * scale), Math.round(height * scale), "#ffffff");
+  };
   const printedName = (n: string) => (stripText === "date" ? "" : n);
   const printedDate = (iso: string) => (stripText === "name" ? "" : isoToDmy(iso, dateSep));
   const [stripHeight, setStripHeight] = React.useState(15);
@@ -205,7 +259,6 @@ function Body({
      *  instead of re-encoding the JPEG above. */
     composite: HTMLCanvasElement;
   } | null>(null);
-  const [cropperReady, setCropperReady] = React.useState(false);
 
   React.useEffect(() => {
     track({ name: "tool_start", tool: "photo-with-name-date", device: deviceClass() });
@@ -234,6 +287,8 @@ function Body({
     if (cropper) {
       cropper.setAspectRatio(p.ar);
     }
+    // The crop box is not on the page for a whole photo; it gets ready again after.
+    if (p.id === "whole") setCropperReady(false);
   };
 
   // Debounce text/slider inputs so the preview re-renders when typing/dragging
@@ -256,30 +311,31 @@ function Body({
   // Generate live preview when crop boundaries or text options change
   const updatePreview = React.useCallback(() => {
     const cropper = cropperRef.current?.cropper;
-    if (!cropper || !cropperReady) return;
+    if (!ready || (!whole && !cropper)) return;
 
     // Use low-res crop to keep preview rendering snappy.
     // Pass both width and height when known so the preview aspect ratio
     // matches the final export exactly.
     const previewStripPx = fixedStripHeight(dStripHeight);
-    const croppedCanvas = cropper.getCroppedCanvas(
-      activePreset.width && activePreset.height
-        ? {
-            width: activePreset.width,
-            height: Math.max(1, activePreset.height - (previewStripPx ?? 0)),
-            fillColor: "#ffffff",
-          }
-        : { width: 400, fillColor: "#ffffff" }
-    );
-    if (!croppedCanvas) return;
-
     try {
+      const croppedCanvas = whole ? wholeCanvas(600) : cropper?.getCroppedCanvas(
+        activePreset.width && activePreset.height
+          ? {
+              width: activePreset.width,
+              height: Math.max(1, activePreset.height - (previewStripPx ?? 0)),
+              fillColor: "#ffffff",
+            }
+          : { width: 400, fillColor: "#ffffff" }
+      );
+      if (!croppedCanvas) return;
+
       const { canvas: annotCanvas, legible } = drawNameDateStrip(croppedCanvas, {
         name: printedName(dName),
         date: printedDate(dDate),
         stripHeightPercent: dStripHeight,
         totalHeight: activePreset.height ?? undefined,
         stripHeightPx: previewStripPx,
+        onPhoto,
       });
       setTextTooSmall(!legible);
 
@@ -295,8 +351,8 @@ function Body({
     } catch (e) {
       console.error("Preview render failed:", e);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep
-  }, [dName, dDate, dStripHeight, activePreset, cropperReady, fixedStripHeight, stripText, dateSep]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas reads source
+  }, [dName, dDate, dStripHeight, activePreset, ready, fixedStripHeight, stripText, dateSep, onPhoto, source]);
 
   React.useEffect(() => {
     updatePreview();
@@ -335,7 +391,7 @@ function Body({
 
   const onDownload = async () => {
     const cropper = cropperRef.current?.cropper;
-    if (!cropper) return;
+    if (!whole && !cropper) return;
 
     setBusy(true);
     setExportError(null);
@@ -343,13 +399,13 @@ function Body({
     try {
       // Get full resolution cropped canvas for high-quality output
       const exportStripPx = fixedStripHeight(stripHeight);
-      const croppedCanvas = cropper.getCroppedCanvas({
+      const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : cropper?.getCroppedCanvas({
         ...(activePreset.width && activePreset.height
           ? {
               width: activePreset.width,
               height: Math.max(1, activePreset.height - (exportStripPx ?? 0)),
             }
-          : {}),
+          : { maxWidth: MAX_FREE_SIDE_PX, maxHeight: MAX_FREE_SIDE_PX }),
         imageSmoothingEnabled: true,
         imageSmoothingQuality: "high",
         fillColor: "#ffffff",
@@ -364,6 +420,7 @@ function Body({
         stripHeightPercent: stripHeight,
         totalHeight: activePreset.height ?? undefined,
         stripHeightPx: exportStripPx,
+        onPhoto,
       });
 
       // Compress output canvas to target KB
@@ -423,8 +480,45 @@ function Body({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Left Column: Crop Workspace & Real-time preview */}
       <div className="lg:col-span-7 space-y-6">
+        {/* Preset Selector */}
         <div>
-          <h3 className="eyebrow mb-2">1. Crop Your Photo</h3>
+          <label htmlFor="name-date-preset" className="block text-sm font-semibold mb-2">Exam or photo size</label>
+          <select
+            id="name-date-preset"
+            value={activePreset.id}
+            onChange={(e) => handlePresetChange(e.target.value)}
+            className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm focus:border-brand"
+          >
+            {PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Form Provenance Block */}
+        {provenance && (
+          <div className="flex gap-2 rounded-md bg-brand-soft/30 border border-brand/10 p-3 text-xs text-ink-soft leading-relaxed">
+            <Info className="h-4 w-4 shrink-0 text-brand mt-0.5" />
+            <div>
+              <span>{provenance.label}. </span>
+              {provenance.url && (
+                <a
+                  href={provenance.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-brand underline font-medium inline-flex items-center gap-0.5"
+                >
+                  Confirm on official portal
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {!whole && <div>
+          <h3 className="eyebrow mb-2">Crop Your Photo</h3>
           <div className="overflow-hidden rounded-md border border-hairline bg-paper">
             <Cropper
               ref={cropperRef}
@@ -457,7 +551,7 @@ function Body({
               zoom={onCropEvent}
             />
           </div>
-        </div>
+        </div>}
 
         {previewUrl && (
           <div>
@@ -477,68 +571,50 @@ function Body({
       {/* Right Column: Customization Controls */}
       <div className="lg:col-span-5 space-y-6">
         <div className="panel p-5 space-y-5">
-          {/* Preset Selector */}
-          <div>
-            <label htmlFor="name-date-preset" className="block text-sm font-semibold mb-2">Exam or photo size</label>
-            <select
-              id="name-date-preset"
-              value={activePreset.id}
-              onChange={(e) => handlePresetChange(e.target.value)}
-              className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm focus:border-brand"
-            >
-              {PRESETS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Form Provenance Block */}
-          {provenance && (
-            <div className="flex gap-2 rounded-md bg-brand-soft/30 border border-brand/10 p-3 text-xs text-ink-soft leading-relaxed">
-              <Info className="h-4 w-4 shrink-0 text-brand mt-0.5" />
-              <div>
-                <span>{provenance.label}. </span>
-                {provenance.url && (
-                  <a
-                    href={provenance.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-brand underline font-medium inline-flex items-center gap-0.5"
-                  >
-                    Confirm on official portal
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
           {/* What the strip prints */}
           <fieldset>
-            <legend className="mb-1.5 block text-sm font-semibold">Print on the photo</legend>
+            <legend className="mb-1.5 block text-sm font-semibold">What to print</legend>
             <div className="flex flex-wrap gap-2">
               {([
                 ["both", "Name and date"],
                 ["name", "Name only"],
                 ["date", "Date only"],
               ] as [StripText, string][]).map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setStripText(val)}
-                  aria-pressed={stripText === val}
-                  className={`rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
-                    stripText === val
-                      ? "border-brand bg-brand text-white"
-                      : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
-                  }`}
-                >
+                <Choice key={val} pressed={stripText === val} onClick={() => setStripText(val)}>
                   {label}
-                </button>
+                </Choice>
               ))}
             </div>
           </fieldset>
+
+          {canPrintOnPhoto && (
+            <fieldset>
+              <legend className="mb-1.5 block text-sm font-semibold">Where to print it</legend>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  ["strip", "White strip below"],
+                  ["photo", "On the photo"],
+                ] as ["strip" | "photo", string][]).map(([val, label]) => (
+                  <Choice key={val} pressed={placement === val} onClick={() => setPlacement(val)}>
+                    {label}
+                  </Choice>
+                ))}
+              </div>
+              {onPhoto && (
+                <div role="group" aria-label="Side of the photo" className="mt-2 flex flex-wrap gap-2">
+                  {([
+                    ["left", "Left"],
+                    ["center", "Centre"],
+                    ["right", "Right"],
+                  ] as [TextAlign, string][]).map(([val, label]) => (
+                    <Choice key={val} pressed={align === val} onClick={() => setAlign(val)}>
+                      {label}
+                    </Choice>
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          )}
 
           {/* Name Input */}
           <div hidden={stripText === "date"}>
@@ -556,7 +632,9 @@ function Body({
               maxLength={40}
             />
             <span className="text-xs text-muted-foreground mt-1 block">
-              Printed at the bottom in bold black letters.
+              {onPhoto
+                ? "Printed at the bottom in bold white letters with a dark edge."
+                : "Printed at the bottom in bold black letters."}
             </span>
             {textTooSmall && (
               <span role="alert" className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
@@ -601,7 +679,7 @@ function Body({
           {/* Strip Height slider */}
           <div>
             <div className="flex items-center justify-between text-sm mb-1.5">
-              <span className="font-semibold">White Strip Height</span>
+              <span className="font-semibold">{onPhoto ? "Text Size" : "White Strip Height"}</span>
               <span className="font-mono text-xs text-ink-soft">
                 {activePreset.stripHeightPx ? `${activePreset.stripHeightPx}px` : `${stripHeight}%`}
               </span>
@@ -614,7 +692,7 @@ function Body({
               onChange={(e) => setStripHeight(Number(e.target.value))}
               disabled={activePreset.stripHeightPx !== null}
               className="w-full h-1.5 bg-hairline rounded-lg cursor-pointer accent-brand"
-              aria-label="White Strip Height"
+              aria-label={onPhoto ? "Text Size" : "White Strip Height"}
               aria-valuemin={10}
               aria-valuemax={25}
               aria-valuenow={stripHeight}
@@ -651,7 +729,7 @@ function Body({
 
           {/* Actions */}
           <div className="pt-2 space-y-2">
-            <Button variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !cropperReady}>
+            <Button variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin text-white" strokeWidth={2} />
               ) : (
