@@ -492,7 +492,7 @@ export default async function Page({
         <AdSlot placement="exam-mid" className="!my-0" />
 
         {!guide && spec.notices && spec.notices.length > 0 && (
-          <ExamNoticesTable authority={spec.name.split(" (")[0]} notices={spec.notices} />
+          <ExamNoticesTable authority={spec.name.split(" (")[0]} intro={spec.noticesIntro} notices={spec.notices} />
         )}
 
         {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
