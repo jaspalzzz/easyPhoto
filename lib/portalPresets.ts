@@ -166,6 +166,25 @@ export interface PortalSpec {
    * resizer pages. Verifiable facts only — no marketing fluff, no guessed numbers.
    */
   context?: string;
+  /**
+   * A second place to file the same application that publishes its own file
+   * rules (PAN: UTIITSL beside Protean). The fields above stay the primary
+   * route; the resizer offers a switch to this one. Not a separate preset,
+   * because every PORTAL_PRESETS key becomes a page.
+   */
+  altRoute?: PortalAltRoute;
+}
+
+export interface PortalAltRoute {
+  /** Short name of the primary route, e.g. "Protean". */
+  primaryLabel: string;
+  /** Short name of this route, e.g. "UTIITSL". */
+  label: string;
+  photo: { limitKb: number; widthPx: number; heightPx: number; dpi: number };
+  signature: { limitKb: number; dpi: number };
+  source: SpecSource;
+  /** ISO date we read `source`. */
+  checkedOn: string;
 }
 
 const pixelsAtDpi = (centimetres: number, dpi: number) =>
@@ -1286,7 +1305,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     photoFormat: "JPEG",
     sigFormat: "JPEG",
     description:
-      `Online PAN application (Form 49A/49AA) through Protean (formerly NSDL e-Gov). Photo ${PAN_PHOTO_HEIGHT_CM}×${PAN_PHOTO_WIDTH_CM} cm (height×width) colour JPEG at ${PAN_SCAN_DPI} DPI, max 20 KB; signature 2×4.5 cm colour JPEG at ${PAN_SCAN_DPI} DPI, max 10 KB. These are Protean's instructions for applying with a Digital Signature Certificate (DSC).`,
+      `Online PAN application through Protean (formerly NSDL e-Gov). Photo ${PAN_PHOTO_HEIGHT_CM}×${PAN_PHOTO_WIDTH_CM} cm (height×width) colour JPEG at ${PAN_SCAN_DPI} DPI, max 20 KB; signature 2×4.5 cm colour JPEG at ${PAN_SCAN_DPI} DPI, max 10 KB. These are Protean's instructions for applying with a Digital Signature Certificate (DSC).`,
     source: {
       url: "https://tin.tin.proteantech.in/pan/InstructionDSC.html",
       label: "Protean (NSDL e-Gov) PAN instructions",
@@ -1297,7 +1316,18 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     verifiedOn: "2026-10-31",
     dpi: PAN_SCAN_DPI, // officially mandated scan resolution
     context:
-      "A PAN application (Form 49A, or 49AA for foreign citizens) can be made through Protean (formerly NSDL e-Gov) or UTIITSL. This page follows Protean's instructions for applications signed with a DSC; if you apply through UTIITSL, or another Protean option, follow the instructions shown for that route.",
+      "A new PAN application (Form 93 for an Indian citizen and Form 95 for a foreign citizen, earlier Forms 49A and 49AA) can be made through Protean (formerly NSDL e-Gov) or UTIITSL. This page follows Protean's instructions for applications signed with a DSC. UTIITSL asks for different files: a 213 × 213 pixel colour JPEG photo at 300 DPI, under 30 KB, and a black-and-white JPEG signature at 600 DPI, under 60 KB. On any other Protean option, follow the limits its form shows.",
+    altRoute: {
+      primaryLabel: "Protean",
+      label: "UTIITSL",
+      photo: { limitKb: 30, widthPx: 213, heightPx: 213, dpi: 300 },
+      signature: { limitKb: 60, dpi: 600 },
+      source: {
+        url: "https://www.myutiitsl.com/panonlineservices/scanSpecification.html",
+        label: "UTIITSL's scanning specifications",
+      },
+      checkedOn: "2026-12-10",
+    },
     applicationNotes: [
       "To use this route you need a valid Class II or Class III Digital Signature Certificate issued by an authorised Certifying Authority in India, in the name written on the form. For a minor, the DSC of the parent or guardian named as Representative Assessee signs the application.",
       "Supporting documents are scanned at the same 200 DPI but in black and white, as PDF/A or JPEG, at most 300 KB a page. Only the photograph and signature are scanned in colour.",

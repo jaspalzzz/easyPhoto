@@ -22,6 +22,7 @@ import {
   padToAspect,
   padCanvas,
   sideRangeFit,
+  type SignatureInkColor,
 } from "@/lib/signature";
 import { downloadBlob } from "@/lib/download";
 import { formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
@@ -61,6 +62,10 @@ interface SignatureWorkflowProps {
   /** Preselect and enforce the signature settings for an embedded portal tool. */
   defaultPresetKey?: string;
   defaultFormat?: "png" | "jpeg";
+  /** Scan DPI to declare when no preset supplies one. */
+  densityDpi?: number;
+  /** Ink colour the cleaner starts on. */
+  defaultInkColor?: SignatureInkColor;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -106,6 +111,8 @@ function Body({
   minKb: pageMinKb,
   defaultPresetKey,
   defaultFormat,
+  densityDpi,
+  defaultInkColor,
   onSourceChange,
 }: {
   source: ToolSource;
@@ -116,6 +123,8 @@ function Body({
   minKb?: number;
   defaultPresetKey?: string;
   defaultFormat?: "png" | "jpeg";
+  densityDpi?: number;
+  defaultInkColor?: SignatureInkColor;
   onSourceChange?: (source: ToolSource | null) => void;
 }) {
   React.useEffect(() => {
@@ -136,7 +145,7 @@ function Body({
   // Clean Settings
   const [threshold, setThreshold] = React.useState<number>(SIGNATURE_CLEAN_DEFAULTS.threshold);
   const [softness, setSoftness] = React.useState<number>(SIGNATURE_CLEAN_DEFAULTS.softness);
-  const inkControls = useSignatureInkControls();
+  const inkControls = useSignatureInkControls(undefined, defaultInkColor);
 
   // Crop Settings
   const [autoCrop, setAutoCrop] = React.useState(autoCropDefault);
@@ -419,7 +428,7 @@ function Body({
               minScale: sides
                 ? Math.min(1, sides.min / Math.min(renderCanvas.width, renderCanvas.height))
                 : 0.1,
-              densityDpi: selectedPreset?.dpi,
+              densityDpi: selectedPreset?.dpi ?? densityDpi,
             });
             resultBlob = compressed.blob;
             resultCanvas = imageToCanvas(renderCanvas, compressed.width, compressed.height);
@@ -464,7 +473,7 @@ function Body({
               minDimensions: { width: targetWidth, height: targetHeight },
               minKb,
               maxQuality: 1,
-              densityDpi: selectedPreset?.dpi,
+              densityDpi: selectedPreset?.dpi ?? densityDpi,
             });
             resultBlob = compressed.blob;
             isUnderCap = compressed.underCap;
@@ -545,6 +554,7 @@ function Body({
     minKb,
     requiredCopies,
     selectedPreset?.dpi,
+    densityDpi,
     selectedPreset?.sigAspectRatio,
     selectedPreset?.sigSidePx,
   ]);
@@ -1135,6 +1145,8 @@ export function SignatureWorkflowTool({
   minKb,
   defaultPresetKey,
   defaultFormat,
+  densityDpi,
+  defaultInkColor,
   onSourceChange,
   targetFromUrl = false,
 }: SignatureWorkflowProps) {
@@ -1160,6 +1172,8 @@ export function SignatureWorkflowTool({
           minKb={minKb}
           defaultPresetKey={defaultPresetKey}
           defaultFormat={defaultFormat}
+          densityDpi={densityDpi}
+          defaultInkColor={defaultInkColor}
           onSourceChange={onSourceChange}
         />
       )}

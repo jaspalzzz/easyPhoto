@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
-import { photoDimsPx, sigDimsPx, specProvenance } from "@/lib/specRegistry";
+import { formatIsoDate, photoDimsPx, sigDimsPx, specProvenance } from "@/lib/specRegistry";
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { signatureExportFormat } from "@/lib/signature";
@@ -62,6 +62,21 @@ export function PortalResizer({
   const handleSignatureSourceChange = React.useCallback((source: ToolSource | null) => {
     if (source) sourceByToolRef.current.signature = source;
   }, []);
+  // PAN: the same application can be filed with a second agency (UTIITSL) that
+  // sets its own sizes. Switching remounts the tool, so hand the file over.
+  const altRoute = spec?.altRoute;
+  const [useAlt, setUseAlt] = React.useState(false);
+  const route = useAlt ? altRoute : undefined;
+  const switchRoute = () => {
+    const current = sourceByToolRef.current[activeSubTool];
+    if (current) {
+      setWorkflowPayload(current.file, current.file.name, {
+        kind: activeSubTool,
+        examId: portalId,
+      });
+    }
+    setUseAlt((on) => !on);
+  };
   const switchSubTool = (tool: "photo" | "signature") => {
     const targetSource = sourceByToolRef.current[tool];
     if (tool !== activeSubTool && targetSource) {
@@ -81,6 +96,7 @@ export function PortalResizer({
     if (mountedPortalRef.current === portalId) return;
     mountedPortalRef.current = portalId;
     setActiveSubTool(defaultSubTool);
+    setUseAlt(false);
     sourceByToolRef.current = { photo: null, signature: null };
   }, [defaultSubTool, portalId]);
 
@@ -196,17 +212,20 @@ export function PortalResizer({
               </div>
             )}
             <ResizeKbTool
+              key={route?.label ?? "primary"}
               allowCamera
-              defaultKb={spec.photoLimitKb}
-              requiredWidth={spec.photoWidthPx}
-              requiredHeight={spec.photoHeightPx}
-              requiredAspectRatio={spec.photoAspectRatio}
-              sidePx={spec.photoSidePx}
+              defaultKb={route?.photo.limitKb ?? spec.photoLimitKb}
+              requiredWidth={route?.photo.widthPx ?? spec.photoWidthPx}
+              requiredHeight={route?.photo.heightPx ?? spec.photoHeightPx}
+              requiredAspectRatio={
+                route ? route.photo.widthPx / route.photo.heightPx : spec.photoAspectRatio
+              }
+              sidePx={route ? undefined : spec.photoSidePx}
               faceCoverage={spec.faceCoverage}
               downloadName={spec.photoFileName}
-              minKb={spec.photoMinKb}
-              densityDpi={spec.dpi}
-              requirementLabel={shownName}
+              minKb={route ? undefined : spec.photoMinKb}
+              densityDpi={route?.photo.dpi ?? spec.dpi}
+              requirementLabel={route ? `${shownName} (${route.label})` : shownName}
               toolName={`form-resizer-${portalId}`}
               examWorkflow={{
                 examId: portalId,
@@ -234,17 +253,45 @@ export function PortalResizer({
               )}
             </div>
             <SignatureWorkflowTool
+              key={route?.label ?? "primary"}
               defaultTab="resize"
-              defaultKb={spec.sigLimitKb}
-              minKb={spec.sigMinKb}
-              defaultPresetKey={portalId}
-              defaultFormat={signatureExportFormat(spec)}
+              defaultKb={route?.signature.limitKb ?? spec.sigLimitKb}
+              minKb={route ? undefined : spec.sigMinKb}
+              defaultPresetKey={route ? undefined : portalId}
+              defaultFormat={route ? "jpeg" : signatureExportFormat(spec)}
+              densityDpi={route?.signature.dpi}
+              defaultInkColor={route ? "black" : undefined}
               autoCropDefault={true}
               onSourceChange={handleSignatureSourceChange}
             />
           </div>
         )}
       </div>
+
+      {altRoute && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <p role="status" className="text-ink">
+            {route
+              ? `Set to ${altRoute.label}: photo ${altRoute.photo.widthPx} × ${altRoute.photo.heightPx} px, under ${altRoute.photo.limitKb} KB; signature under ${altRoute.signature.limitKb} KB.`
+              : `Set to ${altRoute.primaryLabel}. Applying through ${altRoute.label}?`}
+          </p>
+          <button
+            type="button"
+            onClick={switchRoute}
+            className="min-h-10 rounded-md border border-brand px-4 font-semibold text-brand transition-colors hover:bg-brand-soft/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            Use {route ? altRoute.primaryLabel : altRoute.label} sizes
+          </button>
+          <a
+            href={altRoute.source.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-muted-foreground underline"
+          >
+            {altRoute.source.label}, checked {formatIsoDate(altRoute.checkedOn)}
+          </a>
+        </div>
+      )}
 
       {!compact && (
         <>
