@@ -20,7 +20,7 @@ import "cropperjs/dist/cropper.css";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { getExamWorkflowDraft } from "@/lib/workflowHandoff";
-import { layoutStripText, STRIP_LINE_HEIGHT } from "@/lib/nameDateLayout";
+import { layoutStripText, MIN_LEGIBLE_FONT_PX, STRIP_LINE_HEIGHT } from "@/lib/nameDateLayout";
 
 // Returns today as YYYY-MM-DD (value format for type='date' inputs).
 function getTodayIsoString() {
@@ -97,7 +97,7 @@ interface RenderOptions {
 export function drawNameDateStrip(
   imgCanvas: HTMLCanvasElement,
   options: RenderOptions
-): { canvas: HTMLCanvasElement; legible: boolean } {
+): { canvas: HTMLCanvasElement; smallestFontPx: number } {
   const w = imgCanvas.width;
   const h = imgCanvas.height;
   
@@ -163,7 +163,7 @@ export function drawNameDateStrip(
   // Lines may differ in size (the date never shrinks with a long name), so
   // stack them by their own line heights, centred in the strip.
   const total = layout.lines.reduce((sum, l) => sum + l.fontPx * STRIP_LINE_HEIGHT, 0);
-  let y = options.onPhoto ? h - total - w * 0.03 : imageHeight + (s - total) / 2;
+  let y = options.onPhoto ? h - total - Math.min(w, h) * 0.03 : imageHeight + (s - total) / 2;
   for (const line of layout.lines) {
     const lineH = line.fontPx * STRIP_LINE_HEIGHT;
     ctx.font = `bold ${line.fontPx}px sans-serif`;
@@ -175,7 +175,7 @@ export function drawNameDateStrip(
     y += lineH;
   }
 
-  return { canvas: out, legible: layout.legible };
+  return { canvas: out, smallestFontPx: Math.min(...layout.lines.map((line) => line.fontPx)) };
 }
 
 function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -212,9 +212,10 @@ function Body({
       if (p) return p;
     }
     // A wide photo isn't a passport-style one; an exam crop would cut most of it away.
-    const wide = source.size.width > source.size.height;
+    // The Exam Kit crops to its exam's shape, so there it would lose the text.
+    const wide = !workflowExamId && source.size.width > source.size.height;
     return (wide && PRESETS.find((pr) => pr.id === "whole")) || PRESETS[0];
-  }, [defaultPresetId, source]);
+  }, [defaultPresetId, source, workflowExamId]);
 
   const [cropperReady, setCropperReady] = React.useState(false);
   const [activePreset, setActivePreset] = React.useState(initialPreset);
@@ -225,7 +226,7 @@ function Body({
   const [placement, setPlacement] = React.useState<"strip" | "photo">("strip");
   const [align, setAlign] = React.useState<TextAlign>("right");
   // Exam and passport sizes always use the strip; a photo with no set size may not.
-  const canPrintOnPhoto = activePreset.height === null && activePreset.specId === null;
+  const canPrintOnPhoto = !workflowExamId && activePreset.height === null && activePreset.specId === null;
   const onPhoto = canPrintOnPhoto && placement === "photo" ? align : undefined;
   // Drawn from the photo itself, so no crop box can cut it.
   const whole = activePreset.id === "whole";
@@ -254,6 +255,7 @@ function Body({
     width: number;
     height: number;
     underCap: boolean;
+    textTooSmall: boolean;
     blob: Blob;
     /** Lossless strip composite. The Exam Kit encodes this to its spec once,
      *  instead of re-encoding the JPEG above. */
@@ -282,6 +284,8 @@ function Body({
     if (!p) return;
     setActivePreset(p);
     setTargetKb(p.kb);
+    // The file made at the old size is no longer the one on screen.
+    setResult(null);
     
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
@@ -329,7 +333,7 @@ function Body({
       );
       if (!croppedCanvas) return;
 
-      const { canvas: annotCanvas, legible } = drawNameDateStrip(croppedCanvas, {
+      const { canvas: annotCanvas, smallestFontPx } = drawNameDateStrip(croppedCanvas, {
         name: printedName(dName),
         date: printedDate(dDate),
         stripHeightPercent: dStripHeight,
@@ -337,7 +341,10 @@ function Body({
         stripHeightPx: previewStripPx,
         onPhoto,
       });
-      setTextTooSmall(!legible);
+      // Judge the text at the size the file is made, not at this small preview.
+      const { width, height } = whole ? source.size : (cropper?.getData() ?? source.size);
+      const exportWidth = activePreset.width ?? width * Math.min(1, MAX_FREE_SIDE_PX / Math.max(width, height));
+      setTextTooSmall((smallestFontPx * exportWidth) / croppedCanvas.width < MIN_LEGIBLE_FONT_PX);
 
       // Object URL, not a base64 data URI: each data URI held a ~1.37× copy
       // of the JPEG as a JS string, re-created on every debounced keystroke.
@@ -414,7 +421,7 @@ function Body({
       if (!croppedCanvas) throw new Error("Could not acquire cropped canvas");
 
       // Draw Name/Date strip at full resolution
-      const { canvas: annotCanvas } = drawNameDateStrip(croppedCanvas, {
+      const { canvas: annotCanvas, smallestFontPx } = drawNameDateStrip(croppedCanvas, {
         name: printedName(name),
         date: printedDate(date),
         stripHeightPercent: stripHeight,
@@ -441,6 +448,8 @@ function Body({
         width: res.width,
         height: res.height,
         underCap: res.underCap,
+        // Fitting the KB limit may have shrunk the photo, and the text with it.
+        textTooSmall: (smallestFontPx * res.width) / annotCanvas.width < MIN_LEGIBLE_FONT_PX,
         blob: res.blob,
         composite: annotCanvas,
       });
@@ -489,7 +498,7 @@ function Body({
             onChange={(e) => handlePresetChange(e.target.value)}
             className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm focus:border-brand"
           >
-            {PRESETS.map((p) => (
+            {PRESETS.filter((p) => !workflowExamId || p.id !== "whole").map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -638,8 +647,16 @@ function Body({
             </span>
             {textTooSmall && (
               <span role="alert" className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
-                This name is too long to print clearly at this photo&apos;s width. Shorten
-                middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
+                {activePreset.width ? (
+                  <>
+                    This name is too long to print clearly at this photo&apos;s width. Shorten
+                    middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
+                  </>
+                ) : onPhoto ? (
+                  "This text will be too small to read. Make it bigger below."
+                ) : (
+                  "This text will be too small to read. Make the strip taller below."
+                )}
               </span>
             )}
           </div>
@@ -681,7 +698,7 @@ function Body({
             <div className="flex items-center justify-between text-sm mb-1.5">
               <span className="font-semibold">{onPhoto ? "Text Size" : "White Strip Height"}</span>
               <span className="font-mono text-xs text-ink-soft">
-                {activePreset.stripHeightPx ? `${activePreset.stripHeightPx}px` : `${stripHeight}%`}
+                {activePreset.stripHeightPx ? `${activePreset.stripHeightPx}px` : onPhoto ? null : `${stripHeight}%`}
               </span>
             </div>
             <input
@@ -764,11 +781,17 @@ function Body({
                 )}
               </li>
             </ul>
+            {result.textTooSmall && result.underCap && (
+              <p role="alert" className="border-t border-hairline pt-2 leading-relaxed text-amber-700 dark:text-amber-300">
+                The text came out too small to read clearly. Raise the target file size or make
+                the {onPhoto ? "text bigger" : "strip taller"}, then download again.
+              </p>
+            )}
             {!result.underCap && (
               <div className="space-y-2 border-t border-hairline pt-2">
                 <p className="leading-relaxed text-amber-700 dark:text-amber-300">
                   Still above the {targetKb} KB limit even after compression — your
-                  portal may reject it. Try a smaller strip height or a higher
+                  portal may reject it. Try {onPhoto ? "smaller text" : "a smaller strip height"} or a higher
                   target, or download it anyway.
                 </p>
                 <Button
@@ -848,7 +871,7 @@ export function NameDatePhotoTool({ defaultPresetId }: { defaultPresetId?: strin
     >
       {(source) => (
         <Body
-          key={resolvedPresetId ?? "default"}
+          key={`${resolvedPresetId ?? "default"} ${workflowExamId ?? ""}`}
           source={source}
           defaultPresetId={resolvedPresetId}
           workflowExamId={workflowExamId}

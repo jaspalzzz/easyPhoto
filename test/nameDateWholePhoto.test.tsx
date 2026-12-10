@@ -12,9 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
   size: { width: 1600, height: 1200 },
+  draft: null as { examId: string } | null,
   cropper: { setAspectRatio: vi.fn(), getCroppedCanvas: vi.fn(() => null) },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
+vi.mock("@/lib/workflowHandoff", async (orig) => ({ ...(await orig<object>()), getExamWorkflowDraft: () => h.draft }));
 vi.mock("cropperjs/dist/cropper.css", () => ({}));
 vi.mock("react-cropper", async () => {
   const R = await import("react");
@@ -52,6 +54,7 @@ beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
   vi.clearAllMocks();
   h.size = { width: 1600, height: 1200 };
+  h.draft = null;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
@@ -94,6 +97,20 @@ describe("which size the tool opens with", () => {
   });
 });
 
+describe("in an Exam Kit visit", () => {
+  // The kit crops to its exam's shape: text at the edge of a wide photo was cut
+  // off while the kit said "size OK".
+  it.each(["kerala-psc", "upsc"])("offers neither the whole photo nor text on the photo (%s)", async (examId) => {
+    h.draft = { examId };
+    await mount();
+    expect(box.textContent).toContain("cropper ready");
+    expect(size().value).not.toBe("whole");
+    expect([...size().options].map((o) => o.value)).not.toContain("whole");
+    await pick("custom");
+    expect(box.textContent).not.toContain("On the photo");
+  });
+});
+
 describe("where the text goes", () => {
   it("offers the photo itself only when no form sets the size", async () => {
     await mount();
@@ -107,18 +124,18 @@ describe("where the text goes", () => {
     }
   });
 
-  const draw = (opts: object) => {
+  const draw = (opts: object, frame = {}) => {
     const ctx = {
       fillRect: vi.fn(), drawImage: vi.fn(), beginPath() {}, moveTo() {}, lineTo() {}, stroke: vi.fn(),
       strokeText: vi.fn(), fillText: vi.fn(), measureText: (t: string) => ({ width: t.length * 10 }),
     };
     const spy = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
-    const { canvas } = drawNameDateStrip(
-      { width: 1600, height: 1200 } as HTMLCanvasElement,
+    const { canvas, smallestFontPx } = drawNameDateStrip(
+      { width: 1600, height: 1200, ...frame } as HTMLCanvasElement,
       { name: "Ravi", date: "10/12/2026", stripHeightPercent: 15, ...opts },
     );
     spy.mockRestore();
-    return { canvas, ctx };
+    return { canvas, ctx, smallestFontPx };
   };
 
   it("adds a strip below by default", () => {
@@ -138,5 +155,19 @@ describe("where the text goes", () => {
       expect(y).toBeGreaterThan(900);
       expect(y).toBeLessThan(1200);
     }
+  });
+
+  it("stays on a very long, thin photo", () => {
+    const { ctx } = draw({ onPhoto: "right" }, { width: 6000, height: 150 });
+    for (const [, , y] of ctx.fillText.mock.calls) {
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(150);
+    }
+  });
+
+  it("reports the size of its smallest text", () => {
+    expect(draw({}).smallestFontPx).toBeGreaterThan(8);
+    expect(draw({}, { width: 100, height: 80 }).smallestFontPx).toBeLessThan(8);
+    expect(draw({ name: "", date: "" }).smallestFontPx).toBe(Infinity);
   });
 });
