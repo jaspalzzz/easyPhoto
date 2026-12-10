@@ -53,6 +53,25 @@ export default function Page() {
           full-size original usually comes out above the minimum on its own. If it still comes out
           smaller, the file is brought up to the minimum. The picture itself does not change.
         </p>
+        <h3 className="pt-2 text-sm font-semibold text-ink">
+          When your form also gives pixels, cm or DPI
+        </h3>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          After adding your photo, tap Set pixels, cm or DPI and copy the numbers from your form, such
+          as 200 × 230 pixels or 3.5 cm by 4.5 cm. If the photo is a different shape, choose whether to
+          crop its edges or add white ones, and check the result before you upload it.
+        </p>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          A size in cm needs a DPI too: 3.5 cm by 4.5 cm is 276 × 354 pixels at 200 DPI, but 413 × 531 at
+          300 DPI. If your form gives no DPI, leave it empty and the tool uses 200.
+        </p>
+        <h3 className="pt-2 text-sm font-semibold text-ink">Resize many photos at once</h3>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          Choose all the photos together in the box above. The KB limit, pixels and DPI you set apply
+          to every photo, and they download as one ZIP. Any photo that can&apos;t meet the limit is
+          marked with the reason and left out. To get a single PDF instead, choose One PDF under Save
+          as; the limit then covers the whole PDF.
+        </p>
         <p className="text-sm text-muted-foreground">Or open the tool set to a common size:</p>
         <div className="flex flex-wrap gap-2">
           {KB_TARGETS.map((kb) => (
