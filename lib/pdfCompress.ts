@@ -8,8 +8,8 @@
  *      selectable, and the UI says so.
  * Nothing is uploaded; all in-browser.
  */
-import { firstFitting, shrinkPdfImages, type ImageLevel, type ReencodedImage } from "./pdfImageShrink";
-import { loadPdfForEditing, pdfToCanvases } from "./pdfToImages";
+import { firstFitting, isDigitallySigned, shrinkPdfImages, type ImageLevel, type ReencodedImage } from "./pdfImageShrink";
+import { countPdfPages, loadPdfForEditing, pdfToCanvases } from "./pdfToImages";
 import { kbCapBytes } from "./utils";
 
 export interface PdfCompressResult {
@@ -26,6 +26,8 @@ export interface PdfCompressResult {
   alreadyUnder?: boolean;
   /** Set when pages became images: the resolution they were kept at. */
   imageDpi?: number;
+  /** The original was digitally signed; compressing it breaks that signature. */
+  signed?: boolean;
 }
 
 /** Below this, small print on a page image gets hard to read. */
@@ -57,12 +59,20 @@ export const LEVELS: ReadonlyArray<ImageLevel> = [
 
 const MAX_IMAGE_PAGES = 30;
 
-/**
- * Rendering resolution. All pages are held in memory at once, so long
- * documents render smaller: a low-end phone has to survive 30 pages.
- */
+/** Room for every rendered page at once, in bytes: a low-end phone has to survive it. */
+const PAGE_MEMORY = 145e6;
+const A4_SQUARE_INCHES = 8.27 * 11.7;
+
+/** Rendering resolution. All pages are held in memory, so long documents render smaller. */
 export function renderDpi(pages: number): number {
-  return pages <= 2 ? 200 : pages <= 6 ? 150 : 110;
+  const most = Math.sqrt(PAGE_MEMORY / (4 * A4_SQUARE_INCHES * Math.max(1, pages)));
+  return [200, 170, 150, 130].find((dpi) => dpi <= most) ?? 110;
+}
+
+/** The ladder for pages rendered at `baseDpi`, starting at its best quality. */
+export function pageLevels(baseDpi: number): ImageLevel[] {
+  const top = [0.85, 0.72, 0.6].map((quality) => ({ dpi: baseDpi, quality }));
+  return [...top, ...LEVELS.filter((l) => l.dpi < baseDpi || (l.dpi === baseDpi && l.quality < 0.6))];
 }
 
 /** Binary byte size of a base64 data URL (no re-encode needed). */
@@ -162,18 +172,20 @@ async function keepText(
   file: File,
   targetBytes: number,
   onProgress?: (msg: string) => void
-): Promise<{ pages?: number; bytes?: Uint8Array }> {
+): Promise<{ pages?: number; bytes?: Uint8Array; signed?: boolean }> {
   let pages: number | undefined;
+  let signed: boolean | undefined;
   try {
     const doc = await loadPdfForEditing(file);
     pages = doc.getPageCount();
+    signed = await isDigitallySigned(doc);
     const levels = LEVELS.filter((l) => l.dpi >= READABLE_DPI);
     const bytes = await shrinkPdfImages(doc, targetBytes, levels, reencodeJpeg, onProgress);
-    return bytes ? { pages, bytes } : { pages };
+    return bytes ? { pages, signed, bytes } : { pages, signed };
   } catch (err) {
     // Restricted or unusual PDFs: pdfjs can still render them in step 2.
     console.warn("[pdf-compress] could not keep the text, using page images", err);
-    return { pages };
+    return { pages, signed };
   }
 }
 
@@ -195,23 +207,23 @@ export async function compressPdfToTarget(
   const kept = await keepText(file, targetBytes, onProgress);
   if (kept.bytes && kept.pages) {
     const blob = new Blob([kept.bytes as BlobPart], { type: "application/pdf" });
-    return { blob, bytes: blob.size, underTarget: true, pages: kept.pages };
+    return { blob, bytes: blob.size, underTarget: true, pages: kept.pages, signed: kept.signed };
   }
 
   onProgress?.("Rendering PDF pages…");
-  const baseDpi = renderDpi(kept.pages ?? MAX_IMAGE_PAGES);
+  const baseDpi = renderDpi(kept.pages ?? (await countPdfPages(file)));
   const base = await pdfToCanvases(file, {
     scale: baseDpi / 72,
     maxPages: MAX_IMAGE_PAGES,
-    // A phone scan's page can be its pixel size (3000 pt). Legal paper is 14 in.
-    maxSide: 14 * baseDpi,
+    // A phone scan's page can be its pixel size (3000 pt). A3 paper is 16.5 in.
+    maxSide: 17 * baseDpi,
   });
   if (base.length === 0)
     throw new Error(
       "This PDF has no readable pages — it may be empty, corrupted, or password-protected. If it has a password, use a copy without one."
     );
 
-  const levels = LEVELS.filter((l) => l.dpi <= baseDpi);
+  const levels = pageLevels(baseDpi);
   // The PDF around the page images: about 3 KB plus 600 bytes a page.
   const budget = targetBytes - 3_000 - 600 * base.length;
   let pass = 0;
@@ -228,5 +240,6 @@ export async function compressPdfToTarget(
     underTarget: blob.size <= targetBytes,
     pages: base.length,
     imageDpi: level.dpi,
+    signed: kept.signed,
   };
 }

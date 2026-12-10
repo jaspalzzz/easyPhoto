@@ -56,6 +56,7 @@ export function PdfCompressTool({
     setTargetKb(t);
     setResult(null);
     setResultBlob(null);
+    setError(null);
   };
 
   const kbField = useNumericField(targetKb, chooseTarget, { min: MIN_TARGET_KB, max: MAX_TARGET_KB });
@@ -284,6 +285,12 @@ export function PdfCompressTool({
               <p className="mt-2 text-xs text-amber-700 border-l-2 border-amber-400 pl-2">
                 Small print may be hard to read at this size. Open the PDF and zoom in before you
                 upload it. If your form allows more KB, use that, or remove pages it doesn&apos;t ask for.
+              </p>
+            )}
+            {result.signed && result.bytes < file.size && (
+              <p className="mt-2 text-xs text-amber-700 border-l-2 border-amber-400 pl-2">
+                This PDF was digitally signed. Compressing changes the file, so the signature will
+                no longer verify. If your form needs the signed original, upload that one.
               </p>
             )}
             {result.alreadyUnder ? (

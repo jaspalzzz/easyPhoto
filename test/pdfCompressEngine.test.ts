@@ -4,8 +4,8 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument, PDFName, PDFRawStream, StandardFonts } from "pdf-lib";
-import { LEVELS, renderDpi } from "@/lib/pdfCompress";
-import { firstFitting, shrinkPdfImages, stripExif } from "@/lib/pdfImageShrink";
+import { LEVELS, pageLevels, renderDpi } from "@/lib/pdfCompress";
+import { firstFitting, isDigitallySigned, shrinkPdfImages, stripExif } from "@/lib/pdfImageShrink";
 
 const JPEG = (size: number) => {
   const bytes = new Uint8Array(size).map((_, i) => (i * 7919) % 251);
@@ -59,6 +59,18 @@ describe("shrinkPdfImages", () => {
     expect(await shrinkPdfImages(doc, 100_000, LEVELS, async () => ({ bytes: JPEG(250_000), width: 9, height: 9 }))).toBeNull();
   });
 
+  it("keeps what decides where the photo shows: cut-outs, transparency, layers", async () => {
+    // Losing /Mask painted a solid picture over the page's text.
+    const { doc } = await withPhoto(300_000);
+    const ctx = doc.context;
+    const marks = ["Mask", "SMask", "OC"].map((key) => [key, ctx.register(ctx.stream(new Uint8Array(4)))] as const);
+    for (const [key, ref] of marks) image(doc).dict.set(PDFName.of(key), ref);
+    const out = await shrinkPdfImages(doc, 100_000, LEVELS, async () => ({ bytes: JPEG(40_000), width: 8, height: 4 }));
+    const after = image(await PDFDocument.load(out!));
+    expect(after.contents.length).toBe(40_000);
+    for (const [key] of marks) expect(after.dict.get(PDFName.of(key)), key).toBeTruthy();
+  });
+
   it.each([
     ["CMYK", { ColorSpace: "DeviceCMYK" }],
     ["a colour-key mask", { Mask: [0, 1, 0, 1, 0, 1] }],
@@ -82,9 +94,21 @@ describe("page images", () => {
     expect(await firstFitting(17, async () => false)).toBe(-1);
   });
 
+  it("starts every resolution at its best quality", () => {
+    for (const dpi of [200, 150, 110]) expect(pageLevels(dpi)[0]).toEqual({ dpi, quality: 0.85 });
+  });
+
   it("renders short documents sharply and long ones within a phone's memory", () => {
     expect(renderDpi(1)).toBe(200);
     const megabytes = (n: number) => (n * (8.27 * renderDpi(n)) * (11.7 * renderDpi(n)) * 4) / 1e6;
     for (let n = 1; n <= 30; n++) expect(megabytes(n)).toBeLessThan(150);
   });
+});
+
+it("knows a digitally signed PDF", async () => {
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  expect(await isDigitallySigned(doc)).toBe(false);
+  doc.context.register(doc.context.obj({ Type: "Sig" }));
+  expect(await isDigitallySigned(doc)).toBe(true);
 });

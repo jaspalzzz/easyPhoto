@@ -52,7 +52,6 @@ interface Photo {
   bytes: Uint8Array;
   width: number;
   height: number;
-  smask: unknown;
 }
 
 /**
@@ -115,6 +114,9 @@ async function findPhotos(doc: PDFDocument): Promise<Photo[]> {
     if (filter instanceof PDFArray && filter.size() === 1) filter = filter.lookup(0);
     if (filter !== PDFName.of("DCTDecode")) continue;
     // Colour-key masks and remapped values depend on exact pixels.
+    // A matte soft mask only works at the picture's own size.
+    const softMask = get("SMask");
+    if (softMask instanceof PDFStream && softMask.dict.has(PDFName.of("Matte"))) continue;
     if (get("Decode") || get("Mask") instanceof PDFArray || !isPlainColour(get("ColorSpace"))) continue;
     const width = get("Width");
     const height = get("Height");
@@ -124,7 +126,6 @@ async function findPhotos(doc: PDFDocument): Promise<Photo[]> {
       bytes: obj.contents,
       width: width.asNumber(),
       height: height.asNumber(),
-      smask: obj.dict.get(PDFName.of("SMask")),
     });
   }
   return photos;
@@ -150,6 +151,17 @@ function pageInches(doc: PDFDocument): number {
   return longest > 17 ? 11.7 : longest;
 }
 
+/** True when the PDF carries a filled-in digital signature. */
+export async function isDigitallySigned(doc: PDFDocument): Promise<boolean> {
+  const { PDFName, PDFDict } = await import("pdf-lib");
+  return doc.context.enumerateIndirectObjects().some(
+    ([, obj]) =>
+      obj instanceof PDFDict &&
+      (obj.lookup(PDFName.of("Type")) === PDFName.of("Sig") ||
+        (obj.lookup(PDFName.of("FT")) === PDFName.of("Sig") && obj.has(PDFName.of("V")))),
+  );
+}
+
 export async function shrinkPdfImages(
   doc: PDFDocument,
   targetBytes: number,
@@ -157,7 +169,7 @@ export async function shrinkPdfImages(
   reencode: ReencodeJpeg,
   onProgress?: (msg: string) => void,
 ): Promise<Uint8Array | null> {
-  const { PDFName } = await import("pdf-lib");
+  const { PDFName, PDFStream } = await import("pdf-lib");
   await deflateRawStreams(doc);
   const plain = await doc.save({ useObjectStreams: true });
   if (plain.length <= targetBytes) return plain;
@@ -197,7 +209,15 @@ export async function shrinkPdfImages(
       BitsPerComponent: 8,
       Filter: "DCTDecode",
     });
-    if (photo.smask) stream.dict.set(PDFName.of("SMask"), photo.smask as PDFRef);
+    // Everything else stays: cut-out masks and hidden layers decide what shows.
+    const original = doc.context.lookup(photo.ref);
+    if (original instanceof PDFStream) {
+      for (const [key, value] of original.dict.entries()) {
+        if (key !== PDFName.of("DecodeParms") && key !== PDFName.of("Alternates") && !stream.dict.has(key)) {
+          stream.dict.set(key, value);
+        }
+      }
+    }
     doc.context.assign(photo.ref, stream);
   }
   const out = await doc.save({ useObjectStreams: true });
