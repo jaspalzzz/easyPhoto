@@ -129,6 +129,8 @@ describe("ResizeKbTool with a typed size", () => {
     await compressNow();
     expect(box.textContent).toContain("from 20 to 5000 px");
     expect(box.textContent).not.toContain("Download JPG");
+    await type("Width", "200");
+    expect(box.textContent).not.toContain("from 20 to 5000 px");
   });
 
   it("suggests a smaller size, not a crop, when the KB can't be met", async () => {

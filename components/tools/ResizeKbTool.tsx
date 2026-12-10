@@ -550,6 +550,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             aria-expanded={sizeOpen}
             onClick={() => {
               setSizeOpen((open) => !open);
+              setError(null);
               if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
             }}
             disabled={busy}
@@ -562,6 +563,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               value={outputSize}
               onChange={(next) => {
                 setOutputSize(next);
+                setError(null);
                 // The file on screen is no longer the size asked for.
                 setResult(null);
               }}
