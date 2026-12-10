@@ -54,6 +54,11 @@ export class PdfEncryptedError extends Error {
  * unlock) read owner-only PDFs correctly and must keep accepting them.
  */
 export async function assertPdfDecryptable(file: File): Promise<void> {
+  await countPdfPages(file);
+}
+
+/** Number of pages, for PDFs pdf-lib can't open (restricted ones). */
+export async function countPdfPages(file: File): Promise<number> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = new URL(
     "pdfjs-dist/build/pdf.worker.min.mjs",
@@ -70,7 +75,9 @@ export async function assertPdfDecryptable(file: File): Promise<void> {
     }
     throw err;
   }
+  const pages = pdf.numPages;
   await pdf.destroy();
+  return pages;
 }
 
 /**

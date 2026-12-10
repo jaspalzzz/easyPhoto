@@ -129,7 +129,7 @@ export async function documentsToPdf(
       underCap: fitted.underTarget,
       problem: fitted.underTarget ? null : DOCUMENT_PROBLEMS.overCap(maxKb),
       skipped,
-      flattened: true,
+      flattened: fitted.imageDpi !== undefined,
       qualityReduced: false,
     };
   } catch (error) {
