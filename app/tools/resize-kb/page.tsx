@@ -86,9 +86,12 @@ export default function Page() {
           or can&apos;t meet the limit is marked with the reason and left out of the ZIP.
         </p>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          To get a single PDF instead, choose One PDF under Save as; the limit then covers the whole
-          PDF. If you set a size, photos are cropped from the centre unless you choose Fit inside, and
+          If you set a size, photos are cropped from the centre unless you choose Fit inside, and
           faces aren&apos;t checked, so for an exam photo use your exam&apos;s page.
+        </p>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          To get a single PDF instead, choose One PDF under Save as; the limit then covers the whole
+          PDF.
         </p>
       </section>
     </ToolPage>
