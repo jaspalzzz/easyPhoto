@@ -83,6 +83,16 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
 
 type TextAlign = "left" | "center" | "right";
 
+/**
+ * In an Exam Kit visit, only sizes the kit can use: it crops to its exam's
+ * shape, so a name printed on any other shape can lose its ends.
+ */
+function offeredPresets(workflowExamId?: string) {
+  if (!workflowExamId) return PRESETS;
+  const own = PRESETS.filter((p) => p.id === workflowExamId);
+  return own.length > 0 ? own : PRESETS.filter((p) => p.id !== "whole" && p.id !== "custom");
+}
+
 interface RenderOptions {
   name: string;
   date: string;
@@ -498,7 +508,7 @@ function Body({
             onChange={(e) => handlePresetChange(e.target.value)}
             className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm focus:border-brand"
           >
-            {PRESETS.filter((p) => !workflowExamId || p.id !== "whole").map((p) => (
+            {offeredPresets(workflowExamId).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
@@ -645,20 +655,6 @@ function Body({
                 ? "Printed at the bottom in bold white letters with a dark edge."
                 : "Printed at the bottom in bold black letters."}
             </span>
-            {textTooSmall && (
-              <span role="alert" className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
-                {activePreset.width ? (
-                  <>
-                    This name is too long to print clearly at this photo&apos;s width. Shorten
-                    middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
-                  </>
-                ) : onPhoto ? (
-                  "This text will be too small to read. Make it bigger below."
-                ) : (
-                  "This text will be too small to read. Make the strip taller below."
-                )}
-              </span>
-            )}
           </div>
 
           {/* Date Input */}
@@ -692,6 +688,22 @@ function Body({
               Use the date the photograph was taken, as stated by the current notice.
             </span>
           </div>
+
+          {/* Outside the name box, which Date only hides */}
+          {textTooSmall && (
+            <span role="alert" className="block text-xs font-medium text-amber-700 dark:text-amber-400">
+              {activePreset.width ? (
+                <>
+                  This name is too long to print clearly at this photo&apos;s width. Shorten
+                  middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
+                </>
+              ) : onPhoto ? (
+                "This text will be too small to read. Make it bigger below."
+              ) : (
+                "This text will be too small to read. Make the strip taller below."
+              )}
+            </span>
+          )}
 
           {/* Strip Height slider */}
           <div>
@@ -781,10 +793,14 @@ function Body({
                 )}
               </li>
             </ul>
-            {result.textTooSmall && result.underCap && (
+            {result.textTooSmall && result.underCap && !activePreset.width && (
               <p role="alert" className="border-t border-hairline pt-2 leading-relaxed text-amber-700 dark:text-amber-300">
-                The text came out too small to read clearly. Raise the target file size or make
-                the {onPhoto ? "text bigger" : "strip taller"}, then download again.
+                The text came out too small to read clearly.{" "}
+                {activePreset.specId
+                  ? "Make the strip taller or shorten the name, then download again."
+                  : onPhoto
+                    ? "Make the text bigger or raise the target file size, then download again."
+                    : "Make the strip taller or raise the target file size, then download again."}
               </p>
             )}
             {!result.underCap && (

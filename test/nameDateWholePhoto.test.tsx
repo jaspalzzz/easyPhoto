@@ -100,14 +100,23 @@ describe("which size the tool opens with", () => {
 describe("in an Exam Kit visit", () => {
   // The kit crops to its exam's shape: text at the edge of a wide photo was cut
   // off while the kit said "size OK".
-  it.each(["kerala-psc", "upsc"])("offers neither the whole photo nor text on the photo (%s)", async (examId) => {
-    h.draft = { examId };
+  const offered = () => [...size().options].map((o) => o.value);
+
+  it("offers only that exam's size", async () => {
+    h.draft = { examId: "kerala-psc" };
     await mount();
     expect(box.textContent).toContain("cropper ready");
-    expect(size().value).not.toBe("whole");
-    expect([...size().options].map((o) => o.value)).not.toContain("whole");
-    await pick("custom");
+    expect(offered()).toEqual(["kerala-psc"]);
     expect(box.textContent).not.toContain("On the photo");
+  });
+
+  it("offers no free shape for an exam with no size here", async () => {
+    h.draft = { examId: "upsc" };
+    await mount();
+    expect(box.textContent).toContain("cropper ready");
+    expect(offered()).toContain("passport-35x45");
+    expect(offered()).not.toContain("whole");
+    expect(offered()).not.toContain("custom");
   });
 });
 
