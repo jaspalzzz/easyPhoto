@@ -54,7 +54,7 @@ describe("SideAdFrame", () => {
     screenWidth(1366);
     const html = renderInBrowser(<SideAdFrame placement={placement}>{page}</SideAdFrame>);
     const classes = (re: RegExp) => [...html.matchAll(re)].map((m) => m[1].split(" "));
-    const sides = classes(/<div class="(hidden flex-1[^"]*)"/g);
+    const sides = classes(/<div class="(hidden items-start[^"]*)"/g);
     const ads = classes(/<div class="(w-\[160px\][^"]*)"/g);
     const column = classes(/<div class="(min-w-0 [^"]*)"/g)[0];
     const outer = html.match(/^<div class="([^"]*)"/)![1].split(" ");
@@ -74,9 +74,9 @@ describe("SideAdFrame", () => {
 
   it("shows each side ad at an exact standard size, centred in its margin", () => {
     const { html, sides, ads } = frame();
-    // The margin takes the leftover width and centres the ad, so the space
-    // around the ad stays white (owner, 6 Dec 2026, after imageresizer.com).
-    for (const side of sides) expect(side).toEqual(expect.arrayContaining(["flex-1", "justify-center", "items-start"]));
+    // The margin fills its track and centres the ad, so the space around the
+    // ad stays white (owner, 6 Dec 2026, after imageresizer.com).
+    for (const side of sides) expect(side).toEqual(expect.arrayContaining(["justify-center", "items-start"]));
     // 160 × 600, or 300 × 600 from 1640 px, keeping 16 px of white either side.
     expect(ads).toHaveLength(2);
     for (const ad of ads) expect(ad).toEqual(expect.arrayContaining(["w-[160px]", "shrink-0", "min-[1640px]:w-[300px]"]));
@@ -86,15 +86,32 @@ describe("SideAdFrame", () => {
 
   it("gives every page the same 920 px column, narrowed only so both ads keep their white space", () => {
     const { outer, column } = frame();
-    expect(outer).toEqual(
-      expect.arrayContaining(["min-[1024px]:flex", "min-[1024px]:justify-center", "min-[1024px]:gap-4"]),
-    );
     // 2 × (16 + 160 + 2 × 16) = 416 px: the gaps, the ads and their white space.
-    expect(column).toContain("min-[1024px]:w-[min(920px,calc(100%-416px))]");
-    expect(column).toContain("min-[1024px]:shrink-0");
+    expect(outer).toEqual(
+      expect.arrayContaining([
+        "min-[1024px]:grid",
+        "min-[1024px]:grid-cols-[1fr_min(920px,calc(100%-416px))_1fr]",
+        "min-[1024px]:gap-4",
+      ]),
+    );
     // The page's own max width and padding give way, so a 3xl tool page and a
     // 5xl list come out the same, with room for the 728 px banner.
     expect(column).toEqual(expect.arrayContaining(["min-[1024px]:*:!max-w-none", "min-[1024px]:*:!px-5"]));
+  });
+
+  it("keeps the column in place before the right margin has arrived", () => {
+    // The right margin comes after the whole page in the HTML. On a slow
+    // connection the browser paints before it arrives; in the old flex row
+    // the left margin then took all the free space and the column jumped
+    // left when the right margin came in (1280 px, 6× CPU, 400 kbps: x 416 →
+    // 208, layout shift 0.12 in 3 of 6 loads, 9 Dec 2026). The column must
+    // sit in a fixed middle track and have no width or flex rule of its own.
+    const { outer, column } = frame();
+    expect(outer).not.toContain("min-[1024px]:flex");
+    expect(outer.find((c) => c.startsWith("min-[1024px]:grid-cols-["))?.match(/_/g)).toHaveLength(2);
+    expect(column.filter((c) => /:(w-|shrink|grow|flex|basis)/.test(c))).toEqual([]);
+    const sides = frame().sides;
+    for (const side of sides) expect(side).not.toContain("flex-1");
   });
 
   it("uses the page's own unit in both margins", () => {
