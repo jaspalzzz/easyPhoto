@@ -6,8 +6,10 @@ export interface ReceiptCheck {
   label: string;
   /** The achieved value, e.g. "24.3 KB (within 20–50 KB)". */
   value: string;
-  /** Pass/fail for this line. */
-  ok: boolean;
+  /** Pass/fail for this line; null when it couldn't be checked. */
+  ok: boolean | null;
+  /** The check is still running. */
+  pending?: boolean;
 }
 
 /**
@@ -24,6 +26,7 @@ export function ComplianceReceipt({
   className?: string;
 }) {
   const allOk = checks.every((c) => c.ok);
+  const anyFailed = checks.some((c) => c.ok === false);
 
   return (
     <div
@@ -51,7 +54,11 @@ export function ComplianceReceipt({
         <span>
           {allOk
             ? `No measurable issues detected for ${requirement}`
-            : `Review the marked ${requirement} measurements`}
+            : anyFailed
+              ? `Review the marked ${requirement} measurements`
+              : checks.some((c) => c.pending)
+                ? `Still checking the photo for ${requirement}`
+                : `One check wasn't completed for ${requirement}`}
         </span>
       </p>
 
@@ -65,7 +72,7 @@ export function ComplianceReceipt({
                 c.ok ? "text-ink" : "text-[hsl(32_80%_38%)]"
               )}
             >
-              {c.ok ? "✓ " : "✗ "}
+              {c.ok ? "✓ " : c.ok === null ? "– " : "✗ "}
               {c.value}
             </dd>
           </div>

@@ -20,7 +20,8 @@ import {
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
-import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
+import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -137,9 +138,19 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   // planned for so a new photo starts uncropped.
   const [cropFor, setCropFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
   const crop = cropFor?.source === source ? cropFor.rect : null;
+  // What a compression started now would use; one that finishes after the
+  // photo or crop changed is dropped, or its file wouldn't match the receipt.
+  const inputRef = React.useRef({ source, crop });
+  React.useEffect(() => {
+    inputRef.current = { source, crop };
+  }, [source, crop]);
   // Loaded only for exams that publish a face-coverage rule (UPSC), so every
   // other page using this tool keeps its first-load size.
   const wantsFaceCheck = !!faceCoverage;
+  // Until the check reports, the receipt says so rather than reading as a pass.
+  const [faceLine, setFaceLine] = React.useState<ReceiptCheck>(() =>
+    faceReceiptCheck({ state: "checking" }, 0),
+  );
   const [FaceCheck, setFaceCheck] = React.useState<FaceCheckComponent | null>(null);
   React.useEffect(() => {
     if (!wantsFaceCheck) return;
@@ -151,6 +162,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
       .catch((err: unknown) => {
         // Offline or a stale deploy: the check is optional, the resizer still works.
         console.warn("[resize-kb] could not load the face-coverage check", err);
+        if (active) setFaceLine(faceReceiptCheck({ state: "unavailable" }, 0));
       });
     return () => {
       active = false;
@@ -234,6 +246,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
       return;
     }
     const floorKb = minKb ?? typedMin.minKb ?? undefined;
+    const started = inputRef.current;
     try {
       const hasRequiredDimensions = !!(requiredWidth && requiredHeight);
       const hasRequiredAspect =
@@ -295,6 +308,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         // keep more fidelity, so distinct targets give distinct results.
         maxQuality: 1,
       });
+      if (inputRef.current !== started) return;
       // Previous result URL is revoked by the cleanup effect on result change.
       setResult({
         url: URL.createObjectURL(res.blob),
@@ -439,6 +453,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
           min={faceCoverage.min}
           authority={faceCoverage.authority}
           crop={crop}
+          onFinding={setFaceLine}
           onCropChange={(rect) => {
             setCropFor(rect ? { source, rect } : null);
             setResult(null);
@@ -548,6 +563,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                   ]
                 : []),
               { label: "Format", value: "JPG", ok: true },
+              ...(wantsFaceCheck ? [faceLine] : []),
             ]}
           />
           {result.qualityReduced && (

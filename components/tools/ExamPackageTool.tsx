@@ -40,6 +40,7 @@ import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { faceReceiptCheck, type FaceFinding } from "@/lib/faceCoverage";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { useExamSearch } from "@/components/tools/ExamSearch";
 import { whiteToTransparent, trimToContent, signatureExportFormat } from "@/lib/signature";
@@ -126,6 +127,8 @@ export function ExamPackageTool() {
   // not photo.blob: that JPEG is already cropped and compressed to the band,
   // and stamping it would re-crop and re-encode an encoded file.
   const [photoSource, setPhotoSource] = React.useState<File | null>(null);
+  // The prepared photo's face size, for exams that publish a rule (UPSC).
+  const [faceFinding, setFaceFinding] = React.useState<FaceFinding>({ state: "checking" });
   const [signature, setSignature] = React.useState<AssetResult | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -135,6 +138,27 @@ export function ExamPackageTool() {
   const spec = examId ? PORTAL_PRESETS[examId] : undefined;
   const needsSignature = !!spec?.sigLimitKb;
   const livePhoto = !!spec && usesLivePhotoCapture(spec);
+  const photoBlob = photo?.blob;
+  const wantsFaceCheck = !!spec?.faceCoverage;
+  React.useEffect(() => {
+    if (!photoBlob || !wantsFaceCheck) return;
+    let active = true;
+    setFaceFinding({ state: "checking" });
+    (async () => {
+      try {
+        const { measureFace } = await import("@/lib/measureFace");
+        const canvas = await fileToCanvas(new File([photoBlob], "photo.jpg", { type: "image/jpeg" }));
+        const found = await measureFace(canvas, canvas);
+        if (active) setFaceFinding(found);
+      } catch (err) {
+        console.warn("[exam-package] could not check the face size", err);
+        if (active) setFaceFinding({ state: "unavailable" });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [photoBlob, wantsFaceCheck]);
   // TNPSC, Kerala PSC, APPSC…: the photo must carry the candidate's name and
   // the photo date. A physical slate is photographed in-shot, so it's excluded.
   const needsNameDate = !!spec?.requiresNameDate && !spec.requiresSlateNameDate;
@@ -753,6 +777,9 @@ export function ExamPackageTool() {
                               },
                             ]
                           : []),
+                      ...(spec.faceCoverage
+                        ? [faceReceiptCheck(faceFinding, spec.faceCoverage.min)]
+                        : []),
                       ...(signature && spec.sigLimitKb
                         ? [
                             {
@@ -1037,7 +1064,7 @@ function AssetCard({ asset, onDownload }: { asset: AssetResult; onDownload?: () 
         {asset.kind} · {formatKb(asset.bytes)} · {asset.width}×{asset.height}px{" "}
         {asset.compliant ? (
           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-            <Check className="h-3 w-3" strokeWidth={2.25} /> no measurable issue detected
+            <Check className="h-3 w-3" strokeWidth={2.25} /> size OK
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 text-amber-600">

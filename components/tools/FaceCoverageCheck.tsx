@@ -5,14 +5,15 @@ import { Loader2, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ToolSource } from "./ImageToolShell";
 import {
-  estimateHeadBox,
+  coveragePercent as pct,
+  faceReceiptCheck,
   headCoverage,
   headInCrop,
-  headIsCut,
   planCloserCrop,
-  type Box,
   type CropRect,
+  type FaceFinding,
 } from "@/lib/faceCoverage";
+import { measureFace, type MeasuredFace } from "@/lib/measureFace";
 
 /**
  * Measures how much of the photo the head fills against a published minimum
@@ -21,13 +22,7 @@ import {
  * it can't run, the photo tool keeps working without the check.
  */
 
-type Check =
-  | { state: "checking" }
-  | { state: "measured"; head: Box; coverage: number; cut: boolean; faces: number }
-  | { state: "noFace" }
-  | { state: "unavailable" };
-
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+type Check = { state: "checking" } | MeasuredFace;
 
 export function FaceCoverageCheck({
   source,
@@ -35,6 +30,7 @@ export function FaceCoverageCheck({
   authority,
   crop,
   onCropChange,
+  onFinding,
 }: {
   source: ToolSource;
   /** Published minimum share of the photo the head must fill (0–1). */
@@ -43,37 +39,36 @@ export function FaceCoverageCheck({
   authority: string;
   crop: CropRect | null;
   onCropChange: (crop: CropRect | null) => void;
+  /** The finding as a receipt line, so the result can't contradict it. */
+  onFinding: (line: ReturnType<typeof faceReceiptCheck>) => void;
 }) {
   const [check, setCheck] = React.useState<Check>({ state: "checking" });
 
   React.useEffect(() => {
     let cancelled = false;
     setCheck({ state: "checking" });
-    (async () => {
-      try {
-        const { detectFace, NoFaceError } = await import("@/lib/faceDetection");
-        try {
-          const face = await detectFace(source.image, source.size);
-          if (cancelled) return;
-          const head = estimateHeadBox({ xSpan: face.faceXSpan, ySpan: face.faceYSpan });
-          setCheck({
-            state: "measured",
-            head,
-            coverage: headCoverage(head, source.size.width, source.size.height),
-            cut: headIsCut(head, source.size.width),
-            faces: face.faceCount,
-          });
-        } catch (err) {
-          if (!cancelled) setCheck(err instanceof NoFaceError ? { state: "noFace" } : { state: "unavailable" });
-        }
-      } catch {
-        if (!cancelled) setCheck({ state: "unavailable" });
-      }
-    })();
+    void measureFace(source.image, source.size).then((found) => {
+      if (!cancelled) setCheck(found);
+    });
     return () => {
       cancelled = true;
     };
   }, [source]);
+
+  React.useEffect(() => {
+    const finding: FaceFinding =
+      check.state === "measured"
+        ? {
+            state: "measured",
+            coverage: crop
+              ? headCoverage(headInCrop(check.head, crop), crop.width, crop.height)
+              : check.coverage,
+            cut: check.cut && !crop,
+            faces: check.faces,
+          }
+        : check;
+    onFinding(faceReceiptCheck(finding, min));
+  }, [check, crop, min, onFinding]);
 
   const box = "rounded-lg border border-hairline bg-card p-4 text-sm leading-relaxed";
 
