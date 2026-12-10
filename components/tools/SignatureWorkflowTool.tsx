@@ -1037,7 +1037,7 @@ function Body({
             <div className="space-y-5">
               <div className="space-y-1">
                 <h4 className="text-sm font-semibold">Presets &amp; Compression</h4>
-                <p className="text-xs text-muted-foreground">Select a government form template or configure target boundaries.</p>
+                <p className="text-xs text-muted-foreground">{lockLimits ? "Set to the limits for your form." : "Select a government form template or configure target boundaries."}</p>
               </div>
 
               {/* Portal Presets dropdown */}

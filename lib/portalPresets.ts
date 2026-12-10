@@ -1316,7 +1316,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     verifiedOn: "2026-10-31",
     dpi: PAN_SCAN_DPI, // officially mandated scan resolution
     context:
-      "A new PAN application (Form 93 for an Indian citizen and Form 95 for a foreign citizen, earlier Forms 49A and 49AA) can be made through Protean (formerly NSDL e-Gov) or UTIITSL. The figures on this page are Protean's, for applications signed with a DSC. UTIITSL's scanning specifications list a 213 × 213 pixel colour JPEG photo at 300 DPI, under 30 KB, and a black-and-white JPEG signature at 600 DPI, under 60 KB. On any other Protean option, follow the limits its form shows.",
+      "A new PAN application (Form 93 for an Indian citizen and Form 95 for a foreign citizen, earlier Forms 49A and 49AA) can be made through Protean (formerly NSDL e-Gov) or UTIITSL. We list Protean's sizes for applications signed with a DSC. UTIITSL's scanning specifications list a 213 × 213 pixel colour JPEG photo at 300 DPI, under 30 KB, and a black-and-white JPEG signature at 600 DPI, under 60 KB. On any other Protean option, follow the limits its form shows.",
     altRoute: {
       primaryLabel: "Protean",
       label: "UTIITSL",

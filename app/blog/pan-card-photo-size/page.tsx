@@ -17,7 +17,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Why does my PAN card photo keep getting rejected?",
-    a: "Usually a file over the limit for your route (Protean allows at most 20 KB for the photo and 10 KB for the signature), the wrong shape (UTIITSL needs a square crop), or a black-and-white photo where colour is required. The PAN card resizer on easyPhoto prepares both files at Protean's published sizes.",
+    a: "Usually a file over the limit for your route (Protean allows at most 20 KB for the photo and 10 KB for the signature), the wrong shape (UTIITSL needs a square crop), or a black-and-white photo where colour is required. The PAN card resizer on easyPhoto prepares both files at the sizes for either route.",
   },
   {
     q: "Can I use the same photo for NSDL and UTIITSL?",
@@ -134,8 +134,9 @@ export default function Page() {
         <Link href="/exam-requirements/pan/" className="text-brand underline">
           PAN card photo and signature resizer
         </Link>{" "}
-        on easyPhoto starts on Protean&apos;s sizes; tap &ldquo;Use UTIITSL sizes&rdquo;
-        under it for the square photo.
+        on easyPhoto starts on Protean&apos;s sizes; for UTIITSL, tap
+        &ldquo;Use UTIITSL sizes&rdquo; under the tool and it makes the square photo,
+        under 30&nbsp;KB.
       </p>
 
       <h2>What is the signature size for a PAN card application?</h2>
@@ -303,9 +304,9 @@ export default function Page() {
 
       <ol className="my-4 space-y-3 text-[15px]">
         <li>
-          <strong>Check your route</strong> — the tool is set to Protean&apos;s
-          published sizes and KB caps. If you apply through UTIITSL, use its
-          figures from the tables above instead.
+          <strong>Check your route</strong> — the tool starts on Protean&apos;s
+          published sizes and KB caps. If you apply through UTIITSL, tap &ldquo;Use
+          UTIITSL sizes&rdquo; under it before you download.
         </li>
         <li>
           <strong>Upload your photo</strong> — drop a JPG, PNG or HEIC from your
