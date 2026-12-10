@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { PHOTO_RESIZE_FAQ } from "@/lib/faqs";
 import { EMPTY_OUTPUT_SIZE, parseOutputSize } from "@/lib/outputSize";
 
-const read = (file: string) => fs.readFileSync(file, "utf8").replace(/\s+/g, " ");
+const read = (file: string) => fs.readFileSync(file, "utf8").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
 const page = read("app/tools/resize-kb/page.tsx");
 const tool = read("components/tools/ResizeKbTool.tsx");
 const bulk = read("components/tools/BulkTool.tsx");
@@ -18,6 +18,17 @@ describe("resize-kb page text", () => {
     expect(page).toContain("choose One PDF under Save as");
     expect(bulk).toContain(">One PDF (");
     expect(bulk).toContain(">Save as</label>");
+  });
+
+  it("doesn't promise the KB limit, which a typed pixel size can break", () => {
+    expect(page).not.toContain("The file stays under the limit");
+    expect(page).toContain("A large pixel size may not fit a small KB limit");
+  });
+
+  it("warns that bulk crops from the centre and checks no faces", () => {
+    expect(page).toContain("cropped from the centre unless you choose Fit inside");
+    expect(bulk).toContain("Fit inside (adds");
+    expect(bulk).toContain("Each under (KB)");
   });
 
   it("gives the pixels the tool makes for 3.5 × 4.5 cm", () => {
