@@ -34,7 +34,7 @@ describe("ResizeKbTool: the result doesn't move the page", () => {
   });
 
   it("keeps the Compress button's width while it runs, with a named spinner", () => {
-    expect(src).toContain('<span className={busy ? "invisible" : undefined}>Compress to size</span>');
+    expect(src).toContain('<span className={busy ? "invisible" : undefined}>{actionLabel}</span>');
     expect(src).toMatch(/animate-spin" strokeWidth=\{1\.75\} role="img" aria-label="Compressing"/);
   });
 });

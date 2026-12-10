@@ -76,6 +76,41 @@ export function HeroStarter({
   const [formFile, setFormFile] = React.useState<File | null>(null);
   const [opening, setOpening] = React.useState(false);
   const [openFailed, setOpenFailed] = React.useState(false);
+  // The country can change while the tool is still loading.
+  const selRef = React.useRef(sel);
+  const body = React.useRef<HTMLDivElement>(null);
+  // Space for the tool, held from the tap on the drop zone: a phone's photo
+  // picker stays open so long that growing the page afterwards counts as a
+  // jump (0.33 at 390 px, 10 Dec 2026).
+  const [reserved, setReserved] = React.useState(false);
+  React.useEffect(() => {
+    const el = body.current;
+    // The file picker was closed without a photo.
+    const release = () => setReserved(false);
+    el?.addEventListener("cancel", release, true);
+    return () => el?.removeEventListener("cancel", release, true);
+  }, []);
+  const showForm = wantsForm && !!FormPhoto && !!formFile;
+  // The drop zone that had the focus is gone.
+  React.useEffect(() => {
+    if (showForm) body.current?.focus({ preventScroll: true });
+  }, [showForm]);
+
+  // One load at a time; a failed one can be tried again.
+  const loading = React.useRef<Promise<typeof import("@/components/tools/FormPhotoTool")> | null>(null);
+  const loadFormPhoto = () =>
+    (loading.current ??= import("@/components/tools/FormPhotoTool").catch((err: unknown) => {
+      loading.current = null;
+      throw err;
+    }));
+
+  const prepare = () => {
+    if (!wantsForm) return;
+    setReserved(true);
+    loadFormPhoto().catch((err: unknown) => {
+      console.warn("[passport-photo] could not preload the photo tool", err);
+    });
+  };
 
   const start = async (file: File) => {
     if (!wantsForm) {
@@ -84,9 +119,14 @@ export function HeroStarter({
       return;
     }
     setOpening(true);
+    setReserved(true);
     setOpenFailed(false);
     try {
-      const { FormPhotoTool } = await import("@/components/tools/FormPhotoTool");
+      const { FormPhotoTool } = await loadFormPhoto();
+      if (selRef.current !== formPath) {
+        setPendingFile(file);
+        return;
+      }
       setWorkflowPayload(file, file.name, { kind: "photo" });
       setPendingFile(null);
       setFormPhoto(() => FormPhotoTool);
@@ -103,6 +143,8 @@ export function HeroStarter({
 
   const pick = (o: Opt) => {
     setSel(o.path);
+    selRef.current = o.path;
+    setReserved(false);
     setOpenFailed(false);
     if (formFile && o.path !== formPath) {
       setPendingFile(formFile);
@@ -153,7 +195,12 @@ export function HeroStarter({
         <span className="eyebrow flex items-center gap-2">
           <span className="text-ink-faint">02</span> Add your photo
         </span>
-        <div className="mt-3">
+        <div
+          ref={body}
+          tabIndex={-1}
+          onClickCapture={showForm ? undefined : prepare}
+          className={cn("mt-3 focus:outline-none", reserved && "min-h-[90vh]")}
+        >
           {openFailed && (
             <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
               The photo tool couldn&apos;t open. Check your connection and try again.
@@ -163,7 +210,7 @@ export function HeroStarter({
             <p role="status" className="flex min-h-[230px] items-center justify-center text-sm text-muted-foreground">
               Opening your photo…
             </p>
-          ) : FormPhoto && formFile ? (
+          ) : showForm && FormPhoto ? (
             <div className="space-y-3">
               <FormPhoto onPhoto={setFormFile} />
               {formPath && (
@@ -173,7 +220,7 @@ export function HeroStarter({
                     type="button"
                     className="font-medium text-brand hover:underline"
                     onClick={() => {
-                      setPendingFile(formFile);
+                      if (formFile) setPendingFile(formFile);
                       router.push(formPath);
                     }}
                   >

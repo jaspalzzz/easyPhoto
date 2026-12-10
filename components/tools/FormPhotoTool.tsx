@@ -97,6 +97,7 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
       densityDpi={DPI}
       photoEdit
       frameHead
+      actionLabel="Make my photo"
       allowCamera
       onSourceChange={(source) => {
         if (source) onPhoto?.(source.file);
