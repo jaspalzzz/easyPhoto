@@ -2,6 +2,7 @@
  * The receipt after resizing must not say "No measurable issues detected"
  * when the face check on the same page failed or never ran (found 10 Dec 2026).
  */
+import * as fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
@@ -41,4 +42,11 @@ describe("face check on the receipt", () => {
   it("does not mark an unchecked face as failed", () => {
     expect(faceReceiptCheck({ state: "unavailable" }, 0.75).ok).toBeNull();
   });
+});
+
+it("the Exam Kit's file line claims only what it checks", () => {
+  // It sits under a receipt that may have failed the photo's face size.
+  const kit = fs.readFileSync("components/tools/ExamPackageTool.tsx", "utf8");
+  expect(kit).toContain("size OK");
+  expect(kit).not.toMatch(/no measurable issue/i);
 });
