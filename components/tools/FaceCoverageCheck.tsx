@@ -6,16 +6,14 @@ import { Button } from "@/components/ui/button";
 import type { ToolSource } from "./ImageToolShell";
 import {
   coveragePercent as pct,
-  estimateHeadBox,
   faceReceiptCheck,
   headCoverage,
   headInCrop,
-  headIsCut,
   planCloserCrop,
-  type Box,
   type CropRect,
   type FaceFinding,
 } from "@/lib/faceCoverage";
+import { measureFace, type MeasuredFace } from "@/lib/measureFace";
 
 /**
  * Measures how much of the photo the head fills against a published minimum
@@ -24,11 +22,7 @@ import {
  * it can't run, the photo tool keeps working without the check.
  */
 
-type Check =
-  | { state: "checking" }
-  | { state: "measured"; head: Box; coverage: number; cut: boolean; faces: number }
-  | { state: "noFace" }
-  | { state: "unavailable" };
+type Check = { state: "checking" } | MeasuredFace;
 
 export function FaceCoverageCheck({
   source,
@@ -53,27 +47,9 @@ export function FaceCoverageCheck({
   React.useEffect(() => {
     let cancelled = false;
     setCheck({ state: "checking" });
-    (async () => {
-      try {
-        const { detectFace, NoFaceError } = await import("@/lib/faceDetection");
-        try {
-          const face = await detectFace(source.image, source.size);
-          if (cancelled) return;
-          const head = estimateHeadBox({ xSpan: face.faceXSpan, ySpan: face.faceYSpan });
-          setCheck({
-            state: "measured",
-            head,
-            coverage: headCoverage(head, source.size.width, source.size.height),
-            cut: headIsCut(head, source.size.width),
-            faces: face.faceCount,
-          });
-        } catch (err) {
-          if (!cancelled) setCheck(err instanceof NoFaceError ? { state: "noFace" } : { state: "unavailable" });
-        }
-      } catch {
-        if (!cancelled) setCheck({ state: "unavailable" });
-      }
-    })();
+    void measureFace(source.image, source.size).then((found) => {
+      if (!cancelled) setCheck(found);
+    });
     return () => {
       cancelled = true;
     };

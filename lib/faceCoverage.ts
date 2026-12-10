@@ -28,11 +28,11 @@ export const coveragePercent = (share: number) => `${Math.floor(share * 100 + 1e
 export function faceReceiptCheck(
   finding: FaceFinding,
   min: number,
-): { label: string; value: string; ok: boolean | null } {
+): { label: string; value: string; ok: boolean | null; pending?: boolean } {
   const label = "Face size";
   switch (finding.state) {
     case "checking":
-      return { label, value: "still checking…", ok: null };
+      return { label, value: "still checking…", ok: null, pending: true };
     case "unavailable":
       return { label, value: "couldn't check", ok: null };
     case "noFace":

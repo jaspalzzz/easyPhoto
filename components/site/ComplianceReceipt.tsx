@@ -8,6 +8,8 @@ export interface ReceiptCheck {
   value: string;
   /** Pass/fail for this line; null when it couldn't be checked. */
   ok: boolean | null;
+  /** The check is still running. */
+  pending?: boolean;
 }
 
 /**
@@ -54,7 +56,9 @@ export function ComplianceReceipt({
             ? `No measurable issues detected for ${requirement}`
             : anyFailed
               ? `Review the marked ${requirement} measurements`
-              : `One check wasn't completed for ${requirement}`}
+              : checks.some((c) => c.pending)
+                ? `Still checking the photo for ${requirement}`
+                : `One check wasn't completed for ${requirement}`}
         </span>
       </p>
 
