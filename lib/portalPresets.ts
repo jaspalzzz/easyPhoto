@@ -166,6 +166,29 @@ export interface PortalSpec {
    * resizer pages. Verifiable facts only — no marketing fluff, no guessed numbers.
    */
   context?: string;
+  /**
+   * The authority's current notices, one row per post, when it publishes a
+   * separate notice for each (RRB). Each row is read from that notice; the
+   * figures every notice shares stay in the fields above, and a row only
+   * carries what differs (the signature box). Rendered as one table on the
+   * exam page, never as a page or heading per post.
+   */
+  notices?: readonly ExamNotice[];
+}
+
+export interface ExamNotice {
+  /** The post as the notice names it, e.g. "Station Master". */
+  post: string;
+  /** Notice number as printed, e.g. "CEN 08/2026". */
+  number: string;
+  /** ISO date the notice was published. */
+  published: string;
+  /** Size of the box the signature is centred in, as printed. */
+  signatureBox: string;
+  /** The notice's listing on the official site. */
+  url: string;
+  /** ISO date we read this notice. */
+  checkedOn: string;
 }
 
 const pixelsAtDpi = (centimetres: number, dpi: number) =>
@@ -360,15 +383,49 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
         a: "Sign on plain white paper, take a clear photo or scan, and open it in the resizer on this page. It crops to 140 × 60 pixels and keeps the JPG between 30 and 49 KB, the size RRB's notice sets.",
       },
     ],
-    context: "RRB recruits through Centralised Employment Notices (CENs), published on every regional RRB website. These rules are from CEN 06/2026 for the NTPC graduate posts (7 October 2026); CEN 05/2026 for paramedical posts gives the same signature rules.",
+    context: "RRB recruits through Centralised Employment Notices (CENs), published on every regional RRB website. Each post has its own notice. The 2026 notices set the same signature file rules and differ only in the scan box.",
+    notices: [
+      {
+        post: "NTPC Graduate",
+        number: "CEN 06/2026",
+        published: "2026-10-07",
+        signatureBox: "35 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=06/2026&loc=chennai&category=Notification",
+        checkedOn: "2026-10-13",
+      },
+      {
+        post: "NTPC Under Graduate",
+        number: "CEN 07/2026",
+        published: "2026-10-14",
+        signatureBox: "35 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=07/2026&loc=chennai&category=Notification",
+        checkedOn: "2026-12-10",
+      },
+      {
+        post: "Station Master",
+        number: "CEN 08/2026",
+        published: "2026-10-26",
+        signatureBox: "50 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=08/2026&loc=chennai&category=Notification",
+        checkedOn: "2026-12-10",
+      },
+      {
+        post: "Isolated Categories",
+        number: "CEN 09/2026",
+        published: "2026-11-05",
+        signatureBox: "35 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=09/2026&loc=chennai&category=Notification",
+        checkedOn: "2026-12-10",
+      },
+    ],
     applicationNotes: [
       "Follow the capture screen's own instructions for lighting and framing; nothing prepared in advance substitutes for the live photo. RRB asks for a pure plain white background with no scenery or pictures behind you, and dark, non-white clothes that cover your shoulders and chest, so you stand out from the wall.",
       "Taking the live photo of a printed or digital copy of an old photo is not allowed; RRB summarily rejects such applications.",
       "The 30 KB minimum is high for a small signature image, so don't squeeze the file as far as it will go: a file under 30 KB is outside RRB's band just as one over 49 KB is.",
-      "Sign in running handwriting (joined letters) with a black ink pen on white paper — not in block, capital or separated letters — and keep the signature centred in a 35 × 20 mm box, then scan just that box.",
+      "Sign in running handwriting (joined letters) with a black ink pen on white paper — not in block, capital or separated letters — and keep the signature centred in your notice's scan box, then scan just that box.",
       "RRB lists the signature faults that get an application rejected at any stage: someone else's signature, a non-white background, non-black ink, block or capital letters, a blurred or partly hidden signature, an image that isn't a signature, a blank, or a thumb impression in place of a signature.",
       "Because the photograph is captured live and only the signature is uploaded, the usual advice to prepare both files in advance does not apply here. Spend the preparation time on the signature — it is the only file you control and the only one that can be rejected for a size fault.",
-      "The 35 × 20 mm box is a taller shape than the 140 × 60 pixel file, so sign across the middle of the box and keep clear of its top and bottom edges. Then no stroke is lost when the scan is fitted to 140 × 60.",
+      "The 35 × 20 mm box is a taller shape than the 140 × 60 pixel file, so sign across the middle of the box and keep clear of its top and bottom edges. The Station Master box is a little wider than the file, so leave a few millimetres free at each end instead. Then no stroke is lost when the scan is fitted to 140 × 60.",
     ],
   },
   ibps: {

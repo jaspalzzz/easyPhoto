@@ -30,6 +30,7 @@ import { examGuideLinks } from "@/lib/examGuides";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { SupportCard } from "@/components/site/SupportCard";
 import { AdSlot } from "@/components/site/AdSlot";
+import { ExamNoticesTable } from "@/components/site/ExamNoticesTable";
 import { SideAdFrame } from "@/components/site/SideAdFrame";
 import { examPageLastModified } from "@/lib/examPageDates";
 import { EXAM_GUIDES } from "@/components/site/exam";
@@ -489,6 +490,10 @@ export default async function Page({
 
         {/* Below the resizer and its result, never inside it. */}
         <AdSlot placement="exam-mid" className="!my-0" />
+
+        {!guide && spec.notices && spec.notices.length > 0 && (
+          <ExamNoticesTable authority={spec.name.split(" (")[0]} notices={spec.notices} />
+        )}
 
         {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
           <section className="space-y-3 border-t border-hairline pt-8">
