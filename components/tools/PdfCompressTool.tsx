@@ -7,15 +7,18 @@ import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { consumeWorkflowPayload, WORKFLOW_PDF_KINDS } from "@/lib/workflowHandoff";
 import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
-import { compressPdfToTarget, type PdfCompressResult } from "@/lib/pdfCompress";
-import { assertPdfDecryptable, PdfEncryptedError } from "@/lib/pdfToImages";
+import { compressPdfToTarget, READABLE_DPI, type PdfCompressResult } from "@/lib/pdfCompress";
+import { assertPdfDecryptable, PdfEncryptedError, PdfTooLargeError } from "@/lib/pdfToImages";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
+import { useNumericField } from "@/components/tool/useNumericField";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 
 const TARGETS = [50, 100, 200, 500] as const;
+const MIN_TARGET_KB = 20;
+const MAX_TARGET_KB = 10_000;
 
 export function PdfCompressTool({
   defaultKb = 100,
@@ -55,6 +58,8 @@ export function PdfCompressTool({
     setResultBlob(null);
   };
 
+  const kbField = useNumericField(targetKb, chooseTarget, { min: MIN_TARGET_KB, max: MAX_TARGET_KB });
+
   React.useEffect(() => {
     const payload = consumeWorkflowPayload(WORKFLOW_PDF_KINDS);
     if (payload) {
@@ -87,6 +92,9 @@ export function PdfCompressTool({
 
   const run = async () => {
     if (!file) return;
+    // A half-typed size (the button tapped before the field loses focus).
+    const wantedKb = Math.max(MIN_TARGET_KB, targetKb);
+    if (wantedKb !== targetKb) setTargetKb(wantedKb);
     setBusy(true);
     setError(null);
     setResult(null);
@@ -94,7 +102,7 @@ export function PdfCompressTool({
     track({ name: "tool_start", tool: "pdf-compress", device: deviceClass() });
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
-      const res = await compressPdfToTarget(file, targetKb, setProgress);
+      const res = await compressPdfToTarget(file, wantedKb, setProgress);
       setResult(res);
       setResultBlob(res.blob);
       // Fix 3: only auto-download when the compressed file is actually smaller
@@ -111,6 +119,10 @@ export function PdfCompressTool({
       console.error(e);
       if (e instanceof PdfEncryptedError) {
         setError("encrypted");
+      } else if (e instanceof PdfTooLargeError) {
+        setError(
+          `This PDF has ${e.totalPages} pages. To reach ${wantedKb} KB its pages would have to become images, and this tool does that for up to ${e.maxPages} pages. Choose a larger size, or split the PDF first.`
+        );
       } else {
         setError("Couldn't compress this PDF. If it's password-protected, unlock it first; otherwise re-saving it from the original source as a plain PDF usually fixes it.");
       }
@@ -203,6 +215,15 @@ export function PdfCompressTool({
                   </button>
                 ))}
               </div>
+              <label className="mt-3 flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Or type a size (KB)</span>
+                <input
+                  id="pdf-compress-target"
+                  type="text"
+                  {...kbField}
+                  className="h-10 w-24 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+                />
+              </label>
             </div>
 
             <Button id="pdf-compress-run" variant="cta" className="w-full h-11" onClick={run}>
@@ -210,9 +231,8 @@ export function PdfCompressTool({
             </Button>
 
             <p className="text-xs leading-snug text-muted-foreground">
-              To fit the size limit, pages are optimised to images — the text in the
-              compressed PDF is no longer selectable. For a lossless PDF, use the
-              merge/split tools instead.
+              Typed text stays as text when the size allows. If it doesn&apos;t, the
+              pages become images and their text can&apos;t be selected.
             </p>
           </div>
         )}
@@ -243,21 +263,29 @@ export function PdfCompressTool({
                       <>
                         Across {result.pages} pages that&apos;s about{" "}
                         {Math.max(1, Math.round(targetKb / result.pages))} KB per
-                        page — too low to keep them legible, so it stopped at{" "}
-                        {formatKb(result.bytes)}, the smallest this tool makes
-                        without turning the text unreadable.
+                        page, less than this tool can reach. It stopped at{" "}
+                        {formatKb(result.bytes)}.
                       </>
                     ) : (
                       <>
                         This page has too much detail (likely a high-resolution
-                        scan) to compress that far without making the text
-                        unreadable. It stopped at {formatKb(result.bytes)}.
+                        scan) to compress that far. It stopped at{" "}
+                        {formatKb(result.bytes)}.
                       </>
                     )}
                   </span>
                 )}
               </li>
             </ul>
+            {result.imageDpi !== undefined && result.bytes < file.size && (
+              <p className="text-ink-soft">The pages are now images, so their text can&apos;t be selected.</p>
+            )}
+            {result.imageDpi !== undefined && result.imageDpi < READABLE_DPI && (
+              <p className="mt-2 text-xs text-amber-700 border-l-2 border-amber-400 pl-2">
+                Small print may be hard to read at this size. Open the PDF and zoom in before you
+                upload it. If your form allows more KB, use that, or remove pages it doesn&apos;t ask for.
+              </p>
+            )}
             {result.alreadyUnder ? (
               <>
                 <p className="mt-2 text-xs text-emerald-700 border-l-2 border-emerald-400 pl-2">
