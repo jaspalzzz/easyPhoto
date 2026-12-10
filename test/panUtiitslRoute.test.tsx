@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PortalResizer } from "@/components/tools/PortalResizer";
@@ -18,5 +19,17 @@ describe("PAN: UTIITSL sizes", () => {
     expect(pan).toContain("Use UTIITSL sizes");
     expect(pan).toContain("scanSpecification.html");
     expect(renderToStaticMarkup(<PortalResizer portalId="rrb" compact />)).not.toContain("UTIITSL");
+  });
+
+  it("leaves nothing in UTIITSL mode that would switch back to Protean's limits", () => {
+    const portal = fs.readFileSync("components/tools/PortalResizer.tsx", "utf8");
+    expect(portal).toContain("hideNextSteps={!!route}");
+    expect(portal).toContain("lockLimits={!!route}");
+    expect(fs.readFileSync("components/tools/ResizeKbTool.tsx", "utf8")).toMatch(
+      /\{!hideNextSteps && \(\s*<WorkflowNextSteps/,
+    );
+    const sig = fs.readFileSync("components/tools/SignatureWorkflowTool.tsx", "utf8");
+    // Exam Kit step, quick exam buttons, preset menu.
+    expect(sig.match(/\{!lockLimits && \(/g)).toHaveLength(3);
   });
 });

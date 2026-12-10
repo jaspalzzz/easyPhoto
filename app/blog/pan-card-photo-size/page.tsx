@@ -134,8 +134,8 @@ export default function Page() {
         <Link href="/exam-requirements/pan/" className="text-brand underline">
           PAN card photo and signature resizer
         </Link>{" "}
-        on easyPhoto is set to Protean&apos;s sizes; for UTIITSL, crop the photo to
-        213×213&nbsp;px yourself and keep it under 30&nbsp;KB.
+        on easyPhoto starts on Protean&apos;s sizes; tap &ldquo;Use UTIITSL sizes&rdquo;
+        under it for the square photo.
       </p>
 
       <h2>What is the signature size for a PAN card application?</h2>
@@ -254,8 +254,7 @@ export default function Page() {
         <Link href="/exam-requirements/pan/" className="text-brand underline">
           easyPhoto PAN card resizer
         </Link>{" "}
-        makes the Protean file; for UTIITSL, square-crop the same photo before you
-        compress it.
+        makes both, one at a time.
       </p>
 
       <h2>Why do PAN card photos and signatures get rejected?</h2>

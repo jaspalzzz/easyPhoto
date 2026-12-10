@@ -227,6 +227,7 @@ export function PortalResizer({
               densityDpi={route?.photo.dpi ?? spec.dpi}
               requirementLabel={route ? `${shownName} (${route.label})` : shownName}
               toolName={`form-resizer-${portalId}`}
+              hideNextSteps={!!route}
               examWorkflow={{
                 examId: portalId,
                 hasSignature,
@@ -259,6 +260,7 @@ export function PortalResizer({
               minKb={route ? undefined : spec.sigMinKb}
               defaultPresetKey={route ? undefined : portalId}
               defaultFormat={route ? "jpeg" : signatureExportFormat(spec)}
+              lockLimits={!!route}
               densityDpi={route?.signature.dpi}
               defaultInkColor={route ? "black" : undefined}
               autoCropDefault={true}
