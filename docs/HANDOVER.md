@@ -16,19 +16,11 @@ snapshot.
 
 ## Next step
 
-All December pages now have their tool work done. The Sign Image text (#259)
-was approved on 11 Dec.
+All December pages now have their tool work done. The Sign Image (#259) and
+driving licence (#262) texts were approved on 11 Dec.
 
-1. **Ask the owner to approve the driving licence text** (below).
-2. **The owner tries the tools on a real phone.**
-3. **Next release, about 24 Dec** (section "The release").
-
-### Driving licence text still to approve (#262)
-
-- Sarathi asks for a light background, preferably white.
-- Stopped. The download may carry on until you close this page. Press "Compress to size" to get your photo.
-- …go back to the original background. Then press "Compress to size".
-- The background couldn't be changed, or it took too long. Check your connection and try again, or press "Compress to size" to use the photo as it is.
+1. **The owner tries the tools on a real phone.**
+2. **Next release, about 24 Dec** (section "The release").
 
 ## The release (about 24 Dec, dev → master)
 
@@ -43,7 +35,7 @@ Production is `c3463cf` (#246, 10 Dec). In dev, not live:
 | #255 | Voter ID: crop and white background. Text approved |
 | #256, #257 | /passport-photo/: India form photo tool; blank-gap fix. Text approved |
 | #259, #260 | Sign on photo: no grey block, one-step placing, no jump. Text approved 11 Dec |
-| #262 | Driving licence: head-and-shoulders crop, white background; crop box opens on screen (also voter ID, passport). Text **not yet approved** |
+| #262 | Driving licence: head-and-shoulders crop, white background; crop box opens on screen (also voter ID, passport). Text approved 11 Dec |
 | #243, #244 | Sign-image upload first; driving-licence laptop tool-first. Left out of #246 |
 
 Before opening it:
