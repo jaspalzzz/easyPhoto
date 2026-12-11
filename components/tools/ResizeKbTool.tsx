@@ -171,7 +171,9 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   // A closer crop chosen in the face-coverage check, tied to the photo it was
   // planned for so a new photo starts uncropped.
   const [cropFor, setCropFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
-  const editAspect = photoEdit ? requiredAspectRatio : undefined;
+  const editAspect = photoEdit
+    ? requiredAspectRatio ?? (requiredWidth && requiredHeight ? requiredWidth / requiredHeight : undefined)
+    : undefined;
   // Shown before compressing, so a photo is never trimmed out of sight.
   const firstCrop = React.useMemo(
     () => (editAspect ? startingCrop(source.size, editAspect) : null),
@@ -521,11 +523,14 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     setWhitening(true);
     setWhiteError(false);
     setWhiteStopped(false);
+    // The old file goes on the tap, not when the new background lands: removed
+    // later, its space closed up by itself and the page jumped (0.104 at
+    // 390 x 844, driving licence page, 11 Dec 2026).
+    setResult(null);
     try {
       const canvas = await withTimeout(withWhiteBackground(source), WHITE_BACKGROUND_TIMEOUT_MS);
       if (whiteRun.current !== thisRun) return;
       setWhiteFor({ source, canvas });
-      setResult(null);
     } catch (err) {
       if (whiteRun.current !== thisRun) return;
       console.error("[resize-kb] could not make the background white", err);
@@ -726,28 +731,31 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               showing, adjust the crop.
             </p>
           )}
-          {!white && !whitening && (
-            <p className="text-sm text-muted-foreground">
-              {whiteStopped && "Stopped. The download may carry on until you close this page. "}
-              Making the background white downloads about 100 MB the first time, sometimes more, so
-              use Wi-Fi if you can.
-            </p>
-          )}
-          {whitening && (
-            <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-              <span>Making the background white… The first time can take a few minutes.</span>
-              <Button variant="ghost" size="sm" onClick={cancelWhite}>
-                Cancel
-              </Button>
-            </div>
-          )}
-          {white && (
-            <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              Check that your hair, ears and shoulders are whole and none of the old background is
-              left. If it isn&apos;t right, go back to the original background.
-            </p>
-          )}
+          {/* One height for all three, so neither the wait nor its end moves the page. */}
+          <div className="min-h-[7.75rem] sm:min-h-[3.75rem]">
+            {!white && !whitening && (
+              <p className="text-sm text-muted-foreground">
+                {whiteStopped && "Stopped. The download may carry on until you close this page. "}
+                Making the background white downloads about 100 MB the first time, sometimes more, so
+                use Wi-Fi if you can.
+              </p>
+            )}
+            {whitening && (
+              <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <span>Making the background white… The first time can take a few minutes.</span>
+                <Button variant="ghost" size="sm" onClick={cancelWhite}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+            {white && (
+              <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+                Check that your hair, ears and shoulders are whole and none of the old background is
+                left. If it isn&apos;t right, go back to the original background.
+              </p>
+            )}
+          </div>
           {whiteError && (
             <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
               The background couldn&apos;t be changed, or it took too long. Check your connection and

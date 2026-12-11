@@ -70,7 +70,7 @@ afterEach(() => {
 describe("which pages offer it", () => {
   it("voter ID does, and never an authority that forbids edited photos", () => {
     const ids = Object.values(PORTAL_PRESETS).filter((p) => p.photoEdit).map((p) => p.id);
-    expect(ids).toEqual(["voter-id"]);
+    expect(ids.sort()).toEqual(["driving-licence", "voter-id"]);
   });
   it("is off elsewhere", async () => {
     await mount(false);
@@ -148,6 +148,14 @@ describe("the white background", () => {
     expect(w).toBe(450);
     await tap("Use original background");
     expect(drawImage.mock.calls.at(-1)![3]).toBe(900);
+  });
+
+  it("drops the old file on the tap, so the page doesn't jump when the wait ends", async () => {
+    h.white.mockReturnValue(new Promise(() => {}));
+    await mount();
+    await tap("Compress to size");
+    await tap("Make background white");
+    expect(button("Download JPG")).toBeUndefined();
   });
 
   it("says so when it can't, and still resizes", async () => {

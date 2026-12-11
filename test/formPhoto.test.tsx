@@ -52,6 +52,7 @@ vi.mock("@/components/tools/ImageToolShell", () => {
 });
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+import { PortalResizer } from "@/components/tools/PortalResizer";
 import { HeroStarter } from "@/components/site/HeroStarter";
 
 let box: HTMLDivElement;
@@ -262,5 +263,24 @@ describe("what the result admits", () => {
     await make();
     expect(box.textContent).not.toContain("couldn't frame");
     expect(receipt()).toContain("not checked");
+  });
+
+  // Sarathi publishes pixels and no ratio: the page showed no crop and saved
+  // the middle of the photo, head small and the room behind it (11 Dec 2026).
+  it("frames the head on the driving licence page, at Sarathi's pixel shape", async () => {
+    const drawImage = vi.fn();
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage })) as never;
+    await act(async () => root.render(<PortalResizer portalId="driving-licence" compact />));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(button("Adjust crop")).toBeDefined();
+    expect(button("Make background white")).toBeDefined();
+    const [, , , w, ht] = drawImage.mock.calls.at(-1)!;
+    expect(w / ht).toBeCloseTo(420 / 525, 2);
+    expect(280 / ht).toBeCloseTo(0.6, 1);
+  });
+
+  it("leaves a page alone that doesn't offer photo editing", async () => {
+    await act(async () => root.render(<PortalResizer portalId="cuet" compact />));
+    expect(button("Adjust crop")).toBeUndefined();
   });
 });
