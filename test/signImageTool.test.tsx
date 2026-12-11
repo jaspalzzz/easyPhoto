@@ -90,12 +90,23 @@ describe("SignImageTool", () => {
 
   it("puts an uploaded signature on the photo straight away and offers Save", async () => {
     await photo();
-    expect(button(/Save Image/)).toBeUndefined();
+    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(true);
     await signature();
     expect(urls()).toEqual(["data:sig-1"]);
-    expect(button(/Save Image/)).toBeDefined();
+    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(false);
     // Ready for the arrow keys.
     expect(document.activeElement).toBe(signatures()[0]);
+  });
+
+  it("keeps Save above the signature box, so nothing jumps when the signature lands", async () => {
+    const order = () => {
+      const html = container.innerHTML;
+      return html.indexOf("image-signer-save-btn") < html.indexOf("our signature</span>") && html.includes("image-signer-save-btn");
+    };
+    await photo();
+    expect(order()).toBe(true);
+    await signature();
+    expect(order()).toBe(true);
   });
 
   it("swaps the signature on Change, and keeps it on Add another", async () => {
