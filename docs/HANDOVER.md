@@ -16,25 +16,19 @@ snapshot.
 
 ## Next step
 
-1. **Ask the owner to approve the Sign Image text** (below). It ships in the
-   next release.
-2. **Next release, about 24 Dec** (section "The release").
-3. Next December page after that: **driving-licence**
-   (`/exam-requirements/driving-licence/`, 9,467 impressions, position 6.4).
+All December pages now have their tool work done. The Sign Image text (#259)
+was approved on 11 Dec.
 
-### Sign Image text still to approve (#259)
+1. **Ask the owner to approve the driving licence text** (below).
+2. **The owner tries the tools on a real phone.**
+3. **Next release, about 24 Dec** (section "The release").
 
-- Add your signature / Your signature
-- Upload signature photo / Draw signature / Use my last signature
-- Sign on plain white paper and photograph just the paper. We'll cut out the signature.
-- Cleaning up your signature…
-- Drag the signature to move it. Drag the dot at its corner to resize it.
-- Change / Change last one / Add another
-- Your signature looks faint. For a clearer one, sign with a dark pen.
-- Couldn't find a signature in this image. Use dark ink on plain white paper, photographed straight-on in good light.
-- This signature photo couldn't be opened. Try a JPG or PNG.
-- This signature couldn't be placed. Try again.
-- Quality was reduced to fit 50 KB. Check that it is still sharp.
+### Driving licence text still to approve (#262)
+
+- Sarathi asks for a light background, preferably white.
+- Stopped. The download may carry on until you close this page. Press "Compress to size" to get your photo.
+- …go back to the original background. Then press "Compress to size".
+- The background couldn't be changed, or it took too long. Check your connection and try again, or press "Compress to size" to use the photo as it is.
 
 ## The release (about 24 Dec, dev → master)
 
@@ -48,14 +42,15 @@ Production is `c3463cf` (#246, 10 Dec). In dev, not live:
 | #254 | Name and date: whole photos, text on the photo, Exam Kit name fix (that bug is live today) |
 | #255 | Voter ID: crop and white background. Text approved |
 | #256, #257 | /passport-photo/: India form photo tool; blank-gap fix. Text approved |
-| #259, #260 | Sign on photo: no grey block, one-step placing, no jump. Text **not yet approved** |
+| #259, #260 | Sign on photo: no grey block, one-step placing, no jump. Text approved 11 Dec |
+| #262 | Driving licence: head-and-shoulders crop, white background; crop box opens on screen (also voter ID, passport). Text **not yet approved** |
 | #243, #244 | Sign-image upload first; driving-licence laptop tool-first. Left out of #246 |
 
 Before opening it:
 - Recheck Google's status page and the quiet window (CLAUDE.md §2). Checked
-  10 Dec: spam update ended 9 Dec 04:45 PT; a December core update is
-  announced with no rollout recorded, though older notes say it has been
-  rolling since 24 Nov.
+  11 Dec: spam update ended 9 Dec 04:45 PT; the December core update is listed
+  from 24 Nov with no end. If it is still open, only changes Google can't see
+  may ship: prove it with the SEO diff against `master`.
 - Look at Search Console for #246 (14 days after 10 Dec).
 - #243 and #244 were reverted on #246's release branch (`16f08ca`, `8b7dcc1`).
   On the new release branch, **revert those two reverts**, or they won't ship.
@@ -85,7 +80,7 @@ Order from plan §2a. GSC 12 Nov – 9 Dec 2026.
 | passport-photo | | | In dev |
 | photo-signature-merge | 6,317 (129 clicks) | 7.1 | #258, held |
 | sign-image | 11,694 (491 clicks) | 6.4 | In dev |
-| driving-licence | 9,467 | 6.4 | Next |
+| driving-licence | 9,467 | 6.4 | In dev |
 
 ## How each change is made
 
@@ -144,6 +139,10 @@ Useful to know:
   "Use my last signature" drops the faint-ink warning.
 - Occasional React hydration error #418; some stale e2e specs.
 - HEIC photos decode slowly.
+- After "Make background white", the line "Then press …" stays once pressed.
+- At 360 x 640 an anchor ad could cover "Use this crop".
+- "Prepare the signature next" leaves the driving licence page for the Exam
+  Kit, though the page has its own signature tab.
 - US passport tool: background-replacement warning. Receipt footer says
   "current portal instructions" where no portal was chosen.
 - The voter ID resizer can grow a file (722 KB became 1.15 MB, under the 2 MB
