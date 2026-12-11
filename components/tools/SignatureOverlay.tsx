@@ -277,7 +277,9 @@ export function SignatureOverlay({
 
       {/* Resize Handle: Bottom Right */}
       <div
-        className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 bg-brand border border-white cursor-se-resize rounded-full shadow-sm"
+        // The dot stays small; the area that takes the finger is 40 px, above
+        // Delete's on a very flat signature.
+        className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 bg-brand border border-white cursor-se-resize z-10 rounded-full shadow-sm before:absolute before:-left-2 before:top-0 before:h-10 before:w-10 before:content-['']"
         onMouseDown={(e) => handlePointerDown(e, "resize")}
         onTouchStart={(e) => handlePointerDown(e, "resize")}
       />
@@ -288,7 +290,7 @@ export function SignatureOverlay({
           {/* Connector line from the box edge up to the handle */}
           <div className="pointer-events-none absolute left-1/2 -top-6 h-6 w-px -translate-x-1/2 bg-brand/60" />
           <div
-            className="absolute left-1/2 -top-[30px] h-3.5 w-3.5 -translate-x-1/2 rounded-full border border-white bg-brand shadow-sm"
+            className="absolute left-1/2 -top-[30px] h-3.5 w-3.5 -translate-x-1/2 rounded-full border border-white bg-brand shadow-sm before:absolute before:-left-[13px] before:-top-5 before:h-10 before:w-10 before:content-['']"
             style={{ cursor: dragState?.type === "rotate" ? "grabbing" : "grab" }}
             onMouseDown={(e) => handlePointerDown(e, "rotate")}
             onTouchStart={(e) => handlePointerDown(e, "rotate")}
@@ -311,7 +313,7 @@ export function SignatureOverlay({
           e.stopPropagation();
           onDelete();
         }}
-        className="absolute -top-3 -right-3 h-5 w-5 bg-destructive hover:bg-red-700 text-white rounded-full flex items-center justify-center border border-white shadow shadow-black/25 transition-colors"
+        className="absolute -top-3 -right-3 h-5 w-5 bg-destructive hover:bg-red-700 text-white rounded-full flex items-center justify-center border border-white shadow shadow-black/25 transition-colors before:absolute before:-bottom-1 before:-left-1 before:h-10 before:w-10 before:content-['']"
         title="Remove signature"
         aria-label="Remove signature"
       >
