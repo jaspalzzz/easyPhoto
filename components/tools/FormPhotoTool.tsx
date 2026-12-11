@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/download";
 import { generatePrintSheet, maxCopiesPerSheet, type PaperSize } from "@/lib/printSheet";
 import { ResizeKbTool } from "./ResizeKbTool";
+import { preloadResizeKbBody } from "./LazyResizeKbBody";
 
 /**
  * The passport size photo Indian job, exam and college forms ask for: head and
@@ -77,6 +78,9 @@ function PrintSheet({ photo }: { photo: HTMLCanvasElement }) {
     </div>
   );
 }
+
+// This tool is only opened with a photo in hand, so don't wait for idle.
+void preloadResizeKbBody();
 
 /**
  * Takes the photo handed over with setWorkflowPayload, or asks for one.

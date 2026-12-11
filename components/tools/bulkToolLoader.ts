@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useWhenIdle } from "@/lib/useWhenIdle";
 
 /**
  * Loading the bulk view (BulkTool, about 18 KB gzipped) without adding to
@@ -24,13 +25,5 @@ export const LazyBulkTool = React.lazy(() => preloadBulkTool().then((m) => ({ de
 
 /** Fetch the bulk view's code once the page is idle after load. */
 export function useIdleBulkPreload(enabled = true): void {
-  React.useEffect(() => {
-    if (!enabled) return;
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(() => void preloadBulkTool(), { timeout: 4000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = window.setTimeout(() => void preloadBulkTool(), 1500);
-    return () => window.clearTimeout(id);
-  }, [enabled]);
+  useWhenIdle(() => void preloadBulkTool(), enabled);
 }
