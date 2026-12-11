@@ -1,26 +1,32 @@
 "use client";
 
 import * as React from "react";
-import { Download, Share2, ImagePlus, Loader2, Minimize2, FileText } from "lucide-react";
+import { Crop, Download, Share2, ImagePlus, Loader2, Minimize2, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ensureDecodable } from "@/lib/heic";
 import { loadImageFromFile } from "@/lib/pipeline";
 import { trimToContent } from "@/lib/signature";
+import { startingCrop } from "@/lib/photoEdit";
+import type { CropRect } from "@/lib/faceCoverage";
 import { formatKb } from "@/lib/utils";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { downloadBlob, shareFile } from "@/lib/download";
+import { LazyCropPanel, preloadCropPanel } from "@/components/tools/LazyCropPanel";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { track, deviceClass } from "@/lib/analytics";
 
 type Layout = "stack" | "side";
 /** "auto" keeps the natural layout size; "mm" prints at a DPI; "px" is exact pixels. */
 type SizeMode = "auto" | "mm" | "px";
+type SlotName = "photo" | "signature";
 
 interface Slot {
   image: HTMLImageElement;
   width: number;
   height: number;
   url: string;
+  /** The part of the image to use; all of it without this. */
+  crop?: CropRect;
 }
 
 const PAD = 40; // white margin around the whole composite (px)
@@ -28,6 +34,12 @@ const GAP = 32; // space between photo and signature (px)
 const PHOTO_W = 480; // target photo width in the composite (px)
 const SIG_MAX_W = 480; // signature scaled to fit this width
 const SIG_MAX_H = 200; // …but never taller than this
+const SIG_MAX_SCALE = 2; // a small signature is enlarged up to this much
+const BOX_PAD = 14; // space between the signature and its box (px)
+/** Passport size, 35 × 45 mm: the shape the photo's crop box keeps. */
+const PHOTO_ASPECT = 35 / 45;
+/** The limits forms most often state (competitors lead with them). */
+const KB_LIMITS = [20, 50, 100] as const;
 const SIG_MAX_EDGE = 1600; // a phone photo of a signature is cleaned at this size at most
 const MM_PER_INCH = 25.4;
 
@@ -43,6 +55,9 @@ async function loadSlot(file: File): Promise<Slot> {
   };
 }
 
+/** The part of the slot's image in use, in the image's own pixels. */
+const areaOf = (slot: Slot): CropRect => slot.crop ?? { x: 0, y: 0, width: slot.width, height: slot.height };
+
 /**
  * Whiten the paper (grey phone-photo paper and soft shadows included, see
  * lib/paperFlatten.ts), then trim the white space so the signature sits tight
@@ -50,12 +65,13 @@ async function loadSlot(file: File): Promise<Slot> {
  */
 async function trimSignature(slot: Slot): Promise<{ canvas: HTMLCanvasElement; w: number; h: number }> {
   const { whitenPaperOnCanvas } = await import("@/lib/paperFlatten");
-  const scale = Math.min(1, SIG_MAX_EDGE / Math.max(slot.width, slot.height));
+  const area = areaOf(slot);
+  const scale = Math.min(1, SIG_MAX_EDGE / Math.max(area.width, area.height));
   const c = document.createElement("canvas");
-  c.width = Math.max(1, Math.round(slot.width * scale));
-  c.height = Math.max(1, Math.round(slot.height * scale));
+  c.width = Math.max(1, Math.round(area.width * scale));
+  c.height = Math.max(1, Math.round(area.height * scale));
   const ctx = c.getContext("2d")!;
-  ctx.drawImage(slot.image, 0, 0, c.width, c.height);
+  ctx.drawImage(slot.image, area.x, area.y, area.width, area.height, 0, 0, c.width, c.height);
   whitenPaperOnCanvas(c);
 
   const { canvas } = trimToContent(c, { mode: "luma", threshold: 235, padding: 8 });
@@ -189,6 +205,10 @@ export function PhotoSignatureMergeTool() {
   const [widthPx, setWidthPx] = React.useState(350);
   const [heightPx, setHeightPx] = React.useState(450);
   const [limitKb, setLimitKb] = React.useState(false);
+  const [otherKb, setOtherKb] = React.useState(false);
+  const [boxed, setBoxed] = React.useState(false);
+  const [cropping, setCropping] = React.useState<SlotName | null>(null);
+  const [cropFailed, setCropFailed] = React.useState(false);
   const [maxKb, setMaxKb] = React.useState(50);
   const [merging, setMerging] = React.useState(false);
   const [resultInfo, setResultInfo] = React.useState<{ width: number; height: number; bytes: number } | null>(null);
@@ -209,14 +229,22 @@ export function PhotoSignatureMergeTool() {
     setNotice(null);
     setResultBlob(null);
   };
-  // Any setting change invalidates the last merged result.
+  // Raised by every choice made with one tap, which merges again on its own.
+  const [choices, setChoices] = React.useState(0);
+  /** A one-tap choice: nothing left to type, so merge again straight away. */
+  const chose = (apply: () => void) => {
+    apply();
+    invalidate();
+    setChoices((n) => n + 1);
+  };
+  // A typed setting drops the last result and waits for the button.
   const changed = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
     invalidate();
     setSettingsChanged(true);
   };
 
-  // The photo + signature pair already merged automatically.
+  // The images and choices already merged automatically.
   const autoMergedRef = React.useRef<string | null>(null);
   const photoUrlRef = React.useRef<string | null>(null);
   const sigUrlRef = React.useRef<string | null>(null);
@@ -295,42 +323,64 @@ export function PhotoSignatureMergeTool() {
     setNotice(null);
     try {
       // Photo scaled to a fixed width, preserving aspect.
+      const from = areaOf(photo);
       const pW = PHOTO_W;
-      const pH = Math.round((photo.height / photo.width) * pW);
+      const pH = Math.round((from.height / from.width) * pW);
 
       // Signature trimmed, then scaled to fit within the max box.
       const sig = await trimSignature(signature);
-      const sScale = Math.min(SIG_MAX_W / sig.w, SIG_MAX_H / sig.h, 1);
+      const sScale = Math.min(SIG_MAX_W / sig.w, SIG_MAX_H / sig.h, SIG_MAX_SCALE);
       const sW = Math.round(sig.w * sScale);
       const sH = Math.round(sig.h * sScale);
+      // The space the signature takes: its own size, or its box's. Stacked,
+      // the box is as wide as the photo above it.
+      const boxH = boxed ? sH + BOX_PAD * 2 : sH;
+      const boxW = boxed ? (layout === "stack" ? Math.max(pW, sW + BOX_PAD * 2) : sW + BOX_PAD * 2) : sW;
 
       let canvasW: number;
       let canvasH: number;
       const canvas = document.createElement("canvas");
 
       if (layout === "stack") {
-        canvasW = PAD * 2 + Math.max(pW, sW);
-        canvasH = PAD * 2 + pH + GAP + sH;
+        canvasW = PAD * 2 + Math.max(pW, boxW);
+        canvasH = PAD * 2 + pH + GAP + boxH;
       } else {
-        canvasW = PAD * 2 + pW + GAP + sW;
-        canvasH = PAD * 2 + Math.max(pH, sH);
+        canvasW = PAD * 2 + pW + GAP + boxW;
+        canvasH = PAD * 2 + Math.max(pH, boxH);
       }
       canvas.width = canvasW;
       canvas.height = canvasH;
       const ctx = canvas.getContext("2d")!;
+      ctx.imageSmoothingQuality = "high";
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvasW, canvasH);
 
-      if (layout === "stack") {
-        const px = Math.round((canvasW - pW) / 2);
-        const sx = Math.round((canvasW - sW) / 2);
-        ctx.drawImage(photo.image, px, PAD, pW, pH);
-        ctx.drawImage(sig.canvas, sx, PAD + pH + GAP, sW, sH);
-      } else {
-        const py = Math.round((canvasH - pH) / 2);
-        const sy = Math.round((canvasH - sH) / 2);
-        ctx.drawImage(photo.image, PAD, py, pW, pH);
-        ctx.drawImage(sig.canvas, PAD + pW + GAP, sy, sW, sH);
+      const at =
+        layout === "stack"
+          ? {
+              px: Math.round((canvasW - pW) / 2),
+              py: PAD,
+              bx: Math.round((canvasW - boxW) / 2),
+              by: PAD + pH + GAP,
+            }
+          : {
+              px: PAD,
+              py: Math.round((canvasH - pH) / 2),
+              bx: PAD + pW + GAP,
+              by: Math.round((canvasH - boxH) / 2),
+            };
+      ctx.drawImage(photo.image, from.x, from.y, from.width, from.height, at.px, at.py, pW, pH);
+      ctx.drawImage(
+        sig.canvas,
+        at.bx + Math.round((boxW - sW) / 2),
+        at.by + Math.round((boxH - sH) / 2),
+        sW,
+        sH,
+      );
+      if (boxed) {
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(at.bx + 1, at.by + 1, boxW - 2, boxH - 2);
       }
 
       const target =
@@ -389,20 +439,45 @@ export function PhotoSignatureMergeTool() {
     } finally {
       if (run === mergeRunRef.current) setMerging(false);
     }
-  }, [photo, signature, layout, sizeMode, widthMm, heightMm, dpi, widthPx, heightPx, limitKb, maxKb]);
+  }, [photo, signature, layout, sizeMode, widthMm, heightMm, dpi, widthPx, heightPx, limitKb, maxKb, boxed]);
 
   // Merge as soon as both images are in, with the current settings. On a
   // 390 × 844 phone the "Merge into one image" button sat at 901 px, below the
   // first screen, so after picking the signature nothing seemed to happen
-  // (9 Dec 2026). Once per new photo or signature; a changed setting still
-  // waits for the button, so typing a size doesn't merge on every key.
+  // (9 Dec 2026). Again after each one-tap choice; a typed size or limit still
+  // waits for the button, so it doesn't merge on every key.
   React.useEffect(() => {
     if (!photo || !signature) return;
-    const pair = `${photo.url}|${signature.url}`;
-    if (autoMergedRef.current === pair) return;
-    autoMergedRef.current = pair;
+    const wanted = `${photo.url}|${signature.url}|${choices}`;
+    if (autoMergedRef.current === wanted) return;
+    autoMergedRef.current = wanted;
     void merge();
-  }, [photo, signature, merge]);
+  }, [photo, signature, choices, merge]);
+
+  const bothIn = !!photo && !!signature;
+  React.useEffect(() => {
+    if (bothIn) preloadCropPanel();
+  }, [bothIn]);
+
+  const cropTarget = cropping === "photo" ? photo : cropping === "signature" ? signature : null;
+  const cropButtons = {
+    photo: React.useRef<HTMLButtonElement>(null),
+    signature: React.useRef<HTMLButtonElement>(null),
+  };
+  const openCrop = (name: SlotName) => {
+    setCropFailed(false);
+    setCropping(name);
+  };
+  const closeCrop = () => {
+    const name = cropping;
+    setCropping(null);
+    // Back to where the keyboard was, once the button is on the page again.
+    requestAnimationFrame(() => {
+      if (name) cropButtons[name].current?.focus({ preventScroll: true });
+    });
+  };
+  const setCrop = (name: SlotName, crop: CropRect | undefined) =>
+    chose(() => (name === "photo" ? setPhoto : setSignature)((slot) => slot && { ...slot, crop }));
 
   const handleDownload = () => {
     if (!resultBlob) return;
@@ -435,7 +510,27 @@ export function PhotoSignatureMergeTool() {
           held from the moment both images are in: the status line, the
           action row and a fixed-height preview box, so nothing below moves
           when the result arrives. */}
-      {photo && signature && (
+      {cropping && cropTarget && (
+        <LazyCropPanel
+          key={`${cropping} ${cropTarget.url}`}
+          src={cropTarget.url}
+          photoSize={cropTarget}
+          aspect={cropping === "photo" ? PHOTO_ASPECT : undefined}
+          hint={cropping === "signature" ? "Keep your whole signature inside." : undefined}
+          crop={cropTarget.crop ?? (cropping === "photo" ? startingCrop(cropTarget, PHOTO_ASPECT) : null)}
+          onCancel={closeCrop}
+          onApply={(rect) => {
+            setCrop(cropping, rect);
+            closeCrop();
+          }}
+          onFailed={() => {
+            setCropping(null);
+            setCropFailed(true);
+          }}
+        />
+      )}
+
+      {photo && signature && !cropping && (
         <div className="space-y-3">
           <p role="status" aria-live="polite" className="min-h-4 text-xs text-muted-foreground">
             {resultBlob && resultInfo ? (
@@ -495,8 +590,73 @@ export function PhotoSignatureMergeTool() {
         </div>
       )}
 
-      {photo && signature && (
+      {photo && signature && !cropping && (
         <>
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {(["photo", "signature"] as const).map((name) => (
+                <Button key={name} ref={cropButtons[name]} variant="outline" onClick={() => openCrop(name)}>
+                  <Crop className="h-4 w-4" strokeWidth={1.75} /> Crop {name}
+                </Button>
+              ))}
+              {photo.crop && (
+                <Button variant="ghost" onClick={() => setCrop("photo", undefined)}>
+                  Use whole photo
+                </Button>
+              )}
+              {signature.crop && (
+                <Button variant="ghost" onClick={() => setCrop("signature", undefined)}>
+                  Use whole signature
+                </Button>
+              )}
+            </div>
+            {cropFailed && (
+              <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+                The crop box couldn&apos;t open. Check your connection and try again.
+              </p>
+            )}
+            {!photo.crop && (
+              <p className="text-sm text-muted-foreground">
+                If your photo shows more than head and shoulders, crop it to passport shape.
+              </p>
+            )}
+          </div>
+
+          <fieldset>
+            <legend className="eyebrow mb-2 block text-xs">File size limit</legend>
+            <div className="flex flex-wrap gap-2">
+              {[null, ...KB_LIMITS, "other" as const].map((kb) => {
+                const on = kb === null ? !limitKb : limitKb && (kb === "other" ? otherKb : !otherKb && maxKb === kb);
+                return (
+                  <button
+                    key={kb ?? "none"}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() =>
+                      chose(() => {
+                        setLimitKb(kb !== null);
+                        setOtherKb(kb === "other");
+                        if (typeof kb === "number") setMaxKb(kb);
+                      })
+                    }
+                    className={`h-10 rounded-md border px-3 text-sm font-medium transition-colors ${
+                      on
+                        ? "border-brand bg-brand text-white"
+                        : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
+                    }`}
+                  >
+                    {kb === null ? "No limit" : kb === "other" ? "Other" : `${kb} KB`}
+                  </button>
+                );
+              })}
+            </div>
+            {limitKb && otherKb && (
+              <div className="mt-3">
+                <NumberInput label="Limit" value={maxKb} onChange={changed(setMaxKb)} min={5} max={5000} suffix="KB" />
+              </div>
+            )}
+          </fieldset>
+
           <fieldset>
             <legend className="eyebrow mb-2 block text-xs">Layout</legend>
             <div className="flex gap-2">
@@ -506,7 +666,7 @@ export function PhotoSignatureMergeTool() {
               ] as [Layout, string][]).map(([val, lbl]) => (
                 <button
                   key={val}
-                  onClick={() => changed(setLayout)(val)}
+                  onClick={() => chose(() => setLayout(val))}
                   aria-pressed={layout === val}
                   className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
                     layout === val
@@ -530,7 +690,7 @@ export function PhotoSignatureMergeTool() {
               ] as [SizeMode, string][]).map(([val, lbl]) => (
                 <button
                   key={val}
-                  onClick={() => changed(setSizeMode)(val)}
+                  onClick={() => chose(() => setSizeMode(val))}
                   aria-pressed={sizeMode === val}
                   className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${
                     sizeMode === val
@@ -550,7 +710,10 @@ export function PhotoSignatureMergeTool() {
                   <span className="mb-1 block text-xs text-muted-foreground">DPI</span>
                   <select
                     value={dpi}
-                    onChange={(e) => changed(setDpi)(Number(e.target.value))}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      chose(() => setDpi(next));
+                    }}
                     className="h-10 rounded-md border border-hairline-strong bg-background px-2 text-[14px]"
                   >
                     <option value={200}>200</option>
@@ -572,43 +735,21 @@ export function PhotoSignatureMergeTool() {
             )}
           </fieldset>
 
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={limitKb}
-                onChange={(e) => changed(setLimitKb)(e.target.checked)}
-                className="h-4 w-4"
-              />
-              Keep the file under
-            </label>
-            {limitKb && (
-              <>
-                <NumberInput label="Limit" value={maxKb} onChange={changed(setMaxKb)} min={5} max={5000} suffix="KB" />
-                {/* The limits forms most often state (competitors lead with them). */}
-                <div className="flex gap-1.5">
-                  {[20, 50, 100].map((kb) => (
-                    <button
-                      key={kb}
-                      type="button"
-                      onClick={() => changed(setMaxKb)(kb)}
-                      aria-pressed={maxKb === kb}
-                      className={`h-10 rounded-md border px-3 text-sm font-medium transition-colors ${
-                        maxKb === kb
-                          ? "border-brand bg-brand text-white"
-                          : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
-                      }`}
-                    >
-                      {kb} KB
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
+          <label className="flex min-h-10 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={boxed}
+              onChange={(e) => {
+                const next = e.target.checked;
+                chose(() => setBoxed(next));
+              }}
+              className="h-4 w-4"
+            />
+            Box around the signature
+          </label>
 
           {/* Next to the settings, for a visitor who changed one. */}
-          {!resultBlob && (
+          {!resultBlob && settingsChanged && (
             <Button variant="outline" onClick={merge} disabled={merging}>
               Merge with these settings
             </Button>
@@ -616,7 +757,7 @@ export function PhotoSignatureMergeTool() {
         </>
       )}
 
-      {resultBlob && (
+      {resultBlob && !cropping && (
         <WorkflowNextSteps
           getBlob={async () => {
             if (!resultBlob) throw new Error("No output");

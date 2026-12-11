@@ -37,16 +37,27 @@ vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () =>
 
 import { PhotoSignatureMergeTool } from "@/components/tools/PhotoSignatureMergeTool";
 
+vi.mock("@/components/tools/PhotoCropPanel", () => ({
+  PhotoCropPanel: ({ aspect, onApply }: { aspect?: number; onApply: (c: object) => void }) => (
+    <button onClick={() => onApply({ x: 50, y: 60, width: 350, height: 450 })}>use crop, aspect {aspect?.toFixed(2)}</button>
+  ),
+}));
+
+const drawImage = vi.fn();
+const strokeRect = vi.fn();
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   loads = 0;
+  drawImage.mockReset();
+  strokeRect.mockReset();
   // jsdom has no canvas or image decoding: a 2D context that draws nothing,
   // toBlob that returns a small JPEG-typed blob, and a 560 × 692 bitmap.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     fillRect: () => {},
-    drawImage: () => {},
+    drawImage,
+    strokeRect,
   } as unknown as CanvasRenderingContext2D);
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (cb: BlobCallback) {
     cb(new Blob([new Uint8Array(70_000)], { type: "image/jpeg" }));
@@ -113,38 +124,73 @@ describe("PhotoSignatureMergeTool", () => {
     expect(preview).toBeLessThan(settings);
   });
 
-  it("waits for the button after a setting changes", async () => {
+  it("merges again by itself after a one-tap choice, and waits for the button after typing", async () => {
     act(() => root.render(<PhotoSignatureMergeTool />));
     await pick(0, image("photo.jpg"));
     await pick(1, image("signature.jpg"));
     await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    for (const choice of [/Side by side/, /^50 KB/, /Size in pixels/]) {
+      const merges = vi.mocked(createImageBitmap).mock.calls.length;
+      await act(async () => buttonByText(choice)!.click());
+      await vi.waitFor(() => expect(vi.mocked(createImageBitmap).mock.calls.length).toBe(merges + 1));
+      await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    }
+    const width = container.querySelector('input[aria-label="Width (px)"]') as HTMLInputElement;
     await act(async () => {
-      buttonByText(/Side by side/)!.click();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(width, "400");
+      width.dispatchEvent(new Event("input", { bubbles: true }));
     });
     expect(buttonByText(/Download JPG/)).toBeUndefined();
-    expect(buttonByText(/Merge into one image/)).toBeDefined();
+    expect(buttonByText(/Merge with these settings/)).toBeDefined();
   });
 
-  it("drops a merge that was running when a setting changed (no stale result)", async () => {
-    // The automatic merge is still running when the visitor ticks a KB limit:
+  it("drops a merge that was running when a limit was chosen (no stale result)", async () => {
+    // The automatic merge is still running when the visitor picks a KB limit:
     // its result, made with the old settings, must not appear as the answer.
     let finish: (v: unknown) => void = () => {};
-    vi.mocked(createImageBitmap).mockImplementationOnce(() => new Promise((r) => (finish = r)) as never);
+    vi.mocked(createImageBitmap)
+      .mockImplementationOnce(() => new Promise((r) => (finish = r)) as never)
+      .mockImplementationOnce(() => new Promise(() => {}) as never);
     act(() => root.render(<PhotoSignatureMergeTool />));
     await pick(0, image("photo.jpg"));
     await pick(1, image("signature.jpg"));
     await vi.waitFor(() => expect(vi.mocked(createImageBitmap)).toHaveBeenCalled());
-    const limit = Array.from(container.querySelectorAll('input[type="checkbox"]'))[0] as HTMLInputElement;
-    await act(async () => {
-      limit.click();
-    });
+    await act(async () => buttonByText(/^20 KB/)!.click());
     await act(async () => {
       finish({ width: 560, height: 692, close: () => {} });
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(buttonByText(/Download JPG/)).toBeUndefined();
-    expect(buttonByText(/Merge into one image/)).toBeDefined();
-    expect(container.querySelector('[role="status"]')?.textContent).toMatch(/Settings changed/);
+    const { compressToCap } = await import("@/lib/compress");
+    expect(vi.mocked(compressToCap).mock.calls.at(-1)![1]).toBe(20);
+  });
+
+  it("uses the photo crop the person picks, and can go back to the whole photo", async () => {
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    // The 600 × 800 photo, whole: source rectangle of the first draw that isn't the signature's.
+    const photoDraws = () => drawImage.mock.calls.filter((c) => c.length === 9 && c[7] === 480).map((c) => c.slice(1, 5));
+    expect(photoDraws().at(-1)).toEqual([0, 0, 600, 800]);
+    await act(async () => buttonByText(/Crop photo/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/use crop/)).toBeDefined());
+    expect(container.textContent).toContain("aspect 0.78");
+    await act(async () => buttonByText(/use crop/)!.click());
+    await vi.waitFor(() => expect(photoDraws().at(-1)).toEqual([50, 60, 350, 450]));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    await act(async () => buttonByText(/Use whole photo/)!.click());
+    await vi.waitFor(() => expect(photoDraws().at(-1)).toEqual([0, 0, 600, 800]));
+  });
+
+  it("draws a box around the signature only when asked", async () => {
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(strokeRect).not.toHaveBeenCalled();
+    await act(async () => (container.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
+    await vi.waitFor(() => expect(strokeRect).toHaveBeenCalledTimes(1));
   });
 
   it("holds the result's space and says it is merging while the merge runs", async () => {
