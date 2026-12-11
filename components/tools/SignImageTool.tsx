@@ -705,7 +705,7 @@ export function SignImageTool() {
                   <img
                     src={baseImage.src}
                     alt="Document Base"
-                    className="block max-h-[400px] w-auto object-contain pointer-events-none"
+                    className="block max-h-[min(400px,45svh)] w-auto md:max-h-[400px] object-contain pointer-events-none"
                     draggable={false}
                   />
 
