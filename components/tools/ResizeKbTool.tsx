@@ -24,7 +24,7 @@ import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
-import { fitWithin, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
@@ -44,6 +44,8 @@ type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
  * first time, so it has to be generous; there is a Cancel button meanwhile.
  */
 const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
+/** Longest wait for the face finder: it downloads about 15 MB the first time. */
+const FIND_HEAD_TIMEOUT_MS = 20_000;
 /** Longest side of an edited photo's on-screen preview. */
 const EDIT_PREVIEW_PX = 1000;
 
@@ -102,6 +104,17 @@ interface BodyProps {
   sizeOptions?: boolean;
   /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
   photoEdit?: boolean;
+  /**
+   * With photoEdit: start from a head-and-shoulders crop when a face is found,
+   * and say on the result when it wasn't, or when the background is unchanged.
+   */
+  frameHead?: boolean;
+  /** The main button's words. */
+  actionLabel?: string;
+  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
+  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /** Suggested next tools, instead of the standard ones. */
+  nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
@@ -136,7 +149,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
   );
 }
 
-function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
+function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, frameHead, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -164,7 +177,9 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     () => (editAspect ? startingCrop(source.size, editAspect) : null),
     [editAspect, source],
   );
-  const crop = cropFor?.source === source ? cropFor.rect : firstCrop;
+  const [headFor, setHeadFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
+  const crop =
+    cropFor?.source === source ? cropFor.rect : headFor?.source === source ? headFor.rect : firstCrop;
   const [cropping, setCropping] = React.useState(false);
   const [CropPanel, setCropPanel] = React.useState<CropPanelComponent | null>(null);
   const [cropError, setCropError] = React.useState(false);
@@ -179,8 +194,45 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
       console.warn("[resize-kb] could not preload the crop box", err);
     });
   }, [editAspect, loadCropPanel]);
+  // Move to the head only until the person does something with the photo.
+  const untouched = React.useRef(true);
+  // "missing": looked, and found no single whole head. "unknown": couldn't look,
+  // or the person had already started, so the crop was left alone.
+  const [headSearch, setHeadSearch] = React.useState<"looking" | "framed" | "missing" | "unknown">("looking");
+  React.useEffect(() => {
+    if (!frameHead || !editAspect) return;
+    let cancelled = false;
+    untouched.current = true;
+    setHeadSearch("looking");
+    const look = import("@/lib/measureFace").then(({ measureFace }) => measureFace(source.image, source.size));
+    withTimeout(look, FIND_HEAD_TIMEOUT_MS)
+      .then((found) => {
+        if (cancelled) return;
+        if (found.state === "unavailable") return setHeadSearch("unknown");
+        const rect =
+          found.state === "measured" && found.faces === 1
+            ? headAndShouldersCrop(found.head, source.size, editAspect)
+            : null;
+        if (!rect) return setHeadSearch("missing");
+        if (!untouched.current) return setHeadSearch("unknown");
+        setHeadFor({ source, rect });
+        setHeadSearch("framed");
+      })
+      .catch((err: unknown) => {
+        // Optional: the starting crop stays, and can be adjusted.
+        console.warn("[resize-kb] could not find the head", err);
+        if (!cancelled) setHeadSearch("unknown");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [frameHead, editAspect, source]);
+  // Nothing to say once the head is framed, or the person chose the crop.
+  const headDoubt =
+    frameHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
   const cropButton = React.useRef<HTMLButtonElement>(null);
   const openCrop = () => {
+    untouched.current = false;
     setCropError(false);
     setCropping(true);
     if (CropPanel) return;
@@ -274,6 +326,8 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     /** The cap was only met by lowering quality below the normal floor. */
     qualityReduced: boolean;
     blob: Blob;
+    /** The photo before its KB limit, kept only when something needs it. */
+    full?: HTMLCanvasElement;
     /** The KB target this result was produced for (so the receipt/notes don't
      *  go stale if the user edits the field without re-running). */
     target: number;
@@ -318,6 +372,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number) => {
+    untouched.current = false;
     setBusy(true);
     setError(null);
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
@@ -426,6 +481,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         underCap: res.underCap,
         qualityReduced: res.qualityReduced,
         blob: res.blob,
+        full: afterDownload ? canvas : undefined,
         target: effectiveKb,
         floorKb,
         typedPx: typed?.px ?? undefined,
@@ -434,7 +490,9 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         dpiAssumed: typed?.dpiAssumed,
         reshaped: differentShape ? (padded ? "padded" : "cropped") : null,
         // White edges fit the photo inside the size; cropping fills it.
-        enlarged: scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1,
+        enlarged:
+          (scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1) ||
+          (!!photoEdit && !!requiredWidth && size.width < requiredWidth),
       });
 
       const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
@@ -656,8 +714,14 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               The crop box couldn&apos;t open. Check your connection and try again.
             </p>
           )}
-          {firstCrop && !cropFor && (
-            <p className="text-sm text-muted-foreground">
+          {headDoubt === "missing" ? (
+            <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
+              head shows.
+            </p>
+          ) : crop && !cropFor && (
+            <p className={`text-sm text-muted-foreground${frameHead ? " min-h-[3.75rem]" : ""}`}>
+              {headDoubt === "looking" && "Finding your face… "}
               The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
               showing, adjust the crop.
             </p>
@@ -720,7 +784,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         {/* The label stays (hidden) under the spinner, so the button keeps its
             width and the row doesn't re-wrap while it runs. */}
         <Button variant="cta" onClick={() => void run()} disabled={busy || whitening} className="relative">
-          <span className={busy ? "invisible" : undefined}>Compress to size</span>
+          <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
           {busy && (
             <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
           )}
@@ -841,6 +905,16 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                 : []),
               { label: "Format", value: "JPG", ok: true },
               ...(wantsFaceCheck ? [faceLine] : []),
+              ...(headDoubt
+                ? [
+                    headDoubt === "missing"
+                      ? { label: "Face", value: "no single face found", ok: false }
+                      : { label: "Face", value: "not checked", ok: null },
+                  ]
+                : []),
+              ...(frameHead && !white
+                ? [{ label: "Background", value: "as in your photo, not checked", ok: null }]
+                : []),
             ]}
           />
           {result.dpiAssumed && (
@@ -898,6 +972,24 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                 Try a larger or clearer original.
               </p>
             )}
+          {frameHead && !white && !whitening && (
+            <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              <p>
+                The background is as it was in your photo. Many forms ask for plain white.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  // Its progress and Cancel button are up by the crop button.
+                  cropButton.current?.scrollIntoView({ block: "center" });
+                  void makeWhite();
+                }}
+              >
+                Make it white
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="cta" size="sm" onClick={handleDownload}>
               <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
@@ -913,10 +1005,12 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             </span>
           </div>
 
+          {afterDownload && result.full && afterDownload(result.full)}
+
           <WorkflowNextSteps
             getBlob={async () => result.blob}
             filename="resized-photo.jpg"
-            assetKind={examWorkflow ? "photo" : "image"}
+            assetKind={examWorkflow || photoEdit ? "photo" : "image"}
             rememberForExamKit={!!examWorkflow}
             examId={examWorkflow?.examId}
             steps={examWorkflow
@@ -927,7 +1021,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
                     icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
                   }];
                 })()
-              : [
+              : nextSteps ?? [
                   {
                     slug: "compliance-checker",
                     label: "Run a photo pre-check",
@@ -986,6 +1080,10 @@ export function ResizeKbTool({
   quickSizes = false,
   sizeOptions = false,
   photoEdit = false,
+  frameHead = false,
+  actionLabel = "Compress to size",
+  afterDownload,
+  nextSteps,
   bulk = false,
 }: {
   defaultKb?: number;
@@ -1015,6 +1113,17 @@ export function ResizeKbTool({
   minKb?: number;
   /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
   photoEdit?: boolean;
+  /**
+   * With photoEdit: start from a head-and-shoulders crop when a face is found,
+   * and say on the result when it wasn't, or when the background is unchanged.
+   */
+  frameHead?: boolean;
+  /** The main button's words. */
+  actionLabel?: string;
+  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
+  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /** Suggested next tools, instead of the standard ones. */
+  nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
@@ -1070,6 +1179,10 @@ export function ResizeKbTool({
           quickSizes={quickSizes}
           sizeOptions={sizeOptions}
           photoEdit={photoEdit}
+          frameHead={frameHead}
+          actionLabel={actionLabel}
+          afterDownload={afterDownload}
+          nextSteps={nextSteps}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}

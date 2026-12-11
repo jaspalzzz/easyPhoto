@@ -7,8 +7,19 @@ import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/site/Flag";
 import { useToolStore } from "@/store/useToolStore";
 import { hubCountries } from "@/lib/makerPages";
+import { setWorkflowPayload } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+
+/**
+ * On the passport hub, "India" means a passport size photo for a form, made on
+ * this page. Indian passport applicants rarely need a photo of their own, so
+ * the India passport maker (a close-up for missions abroad and small children)
+ * is a link under it.
+ */
+const FORM_PHOTO_COUNTRY = "india";
+
+type FormPhotoComponent = typeof import("@/components/tools/FormPhotoTool").FormPhotoTool;
 
 interface Opt {
   key: string;
@@ -19,7 +30,8 @@ interface Opt {
 
 /**
  * In-hero quick start: pick a country, drop a photo — we stash the file and
- * route to that maker page, which processes it immediately.
+ * route to that maker page, which processes it immediately. India on the
+ * passport hub opens here instead (FORM_PHOTO_COUNTRY).
  *
  * `kind` selects which maker pages to offer:
  *  - "primary" (homepage): every launch country → its main page
@@ -57,9 +69,88 @@ export function HeroStarter({
   const visible = !collapsible || showAll ? opts : opts.slice(0, TOP);
   const hiddenCount = opts.length - TOP;
 
-  const start = (file: File) => {
-    setPendingFile(file);
-    router.push(sel);
+  const formPath = kind === "passport" ? opts.find((o) => o.key === FORM_PHOTO_COUNTRY)?.path : undefined;
+  const wantsForm = sel === formPath;
+  const [FormPhoto, setFormPhoto] = React.useState<FormPhotoComponent | null>(null);
+  // The photo being made here, kept so another country can be picked for it.
+  const [formFile, setFormFile] = React.useState<File | null>(null);
+  const [opening, setOpening] = React.useState(false);
+  const [openFailed, setOpenFailed] = React.useState(false);
+  // The country can change while the tool is still loading.
+  const selRef = React.useRef(sel);
+  const body = React.useRef<HTMLDivElement>(null);
+  // Space for the tool, held from the tap on the drop zone: a phone's photo
+  // picker stays open so long that growing the page afterwards counts as a
+  // jump (0.33 at 390 px, 10 Dec 2026).
+  const [reserved, setReserved] = React.useState(false);
+  React.useEffect(() => {
+    const el = body.current;
+    // The file picker was closed without a photo.
+    const release = () => setReserved(false);
+    el?.addEventListener("cancel", release, true);
+    return () => el?.removeEventListener("cancel", release, true);
+  }, []);
+  const showForm = wantsForm && !!FormPhoto && !!formFile;
+  // The drop zone that had the focus is gone.
+  React.useEffect(() => {
+    if (showForm) body.current?.focus({ preventScroll: true });
+  }, [showForm]);
+
+  // One load at a time; a failed one can be tried again.
+  const loading = React.useRef<Promise<typeof import("@/components/tools/FormPhotoTool")> | null>(null);
+  const loadFormPhoto = () =>
+    (loading.current ??= import("@/components/tools/FormPhotoTool").catch((err: unknown) => {
+      loading.current = null;
+      throw err;
+    }));
+
+  const prepare = () => {
+    if (!wantsForm) return;
+    setReserved(true);
+    loadFormPhoto().catch((err: unknown) => {
+      console.warn("[passport-photo] could not preload the photo tool", err);
+    });
+  };
+
+  const start = async (file: File) => {
+    if (!wantsForm) {
+      setPendingFile(file);
+      router.push(sel);
+      return;
+    }
+    setOpening(true);
+    setReserved(true);
+    setOpenFailed(false);
+    try {
+      const { FormPhotoTool } = await loadFormPhoto();
+      if (selRef.current !== formPath) {
+        setPendingFile(file);
+        return;
+      }
+      setWorkflowPayload(file, file.name, { kind: "photo" });
+      setPendingFile(null);
+      setFormPhoto(() => FormPhotoTool);
+      setFormFile(file);
+    } catch (err) {
+      // Weak signal, or a new release since the page opened: keep the photo.
+      console.error("[passport-photo] could not open the photo tool", err);
+      setPendingFile(file);
+      setOpenFailed(true);
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  const pick = (o: Opt) => {
+    setSel(o.path);
+    selRef.current = o.path;
+    setReserved(false);
+    setOpenFailed(false);
+    if (formFile && o.path !== formPath) {
+      setPendingFile(formFile);
+      setFormFile(null);
+    }
+    track({ name: "country_select", country: o.key });
   };
 
   if (opts.length === 0) return null;
@@ -75,10 +166,7 @@ export function HeroStarter({
             <button
               key={o.key}
               type="button"
-              onClick={() => {
-                setSel(o.path);
-                track({ name: "country_select", country: o.key });
-              }}
+              onClick={() => pick(o)}
               aria-pressed={sel === o.path}
               className={cn(
                 "inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
@@ -107,15 +195,49 @@ export function HeroStarter({
         <span className="eyebrow flex items-center gap-2">
           <span className="text-ink-faint">02</span> Add your photo
         </span>
-        <div className="mt-3">
-          {pendingFile ? (
+        <div
+          ref={body}
+          tabIndex={-1}
+          onClickCapture={showForm ? undefined : prepare}
+          className={cn("mt-3 focus:outline-none", reserved && "min-h-[90vh]")}
+        >
+          {openFailed && (
+            <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
+              The photo tool couldn&apos;t open. Check your connection and try again.
+            </p>
+          )}
+          {opening ? (
+            <p role="status" className="flex min-h-[230px] items-center justify-center text-sm text-muted-foreground">
+              Opening your photo…
+            </p>
+          ) : showForm && FormPhoto ? (
+            <div className="space-y-3">
+              <FormPhoto onPhoto={setFormFile} />
+              {formPath && (
+                <p className="text-sm text-muted-foreground">
+                  Applying for an Indian passport abroad, or for a child under four?{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-brand hover:underline"
+                    onClick={() => {
+                      if (formFile) setPendingFile(formFile);
+                      router.push(formPath);
+                    }}
+                  >
+                    Use the India passport photo maker
+                  </button>
+                  .
+                </p>
+              )}
+            </div>
+          ) : pendingFile ? (
             <div className="rounded-lg border border-brand/40 bg-brand-soft/20 p-4 text-sm">
               <p className="font-medium text-ink">Your photo is ready.</p>
               <p className="mt-1 text-muted-foreground">
                 Choose your country above, then continue — no need to add it again.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" onClick={() => router.push(sel)}>
+                <Button type="button" onClick={() => (wantsForm ? void start(pendingFile) : router.push(sel))}>
                   Continue with this photo
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setPendingFile(null)}>
@@ -124,7 +246,7 @@ export function HeroStarter({
               </div>
             </div>
           ) : (
-            <Uploader onFile={start} allowCamera className="min-h-[230px] gap-4 py-12" />
+            <Uploader onFile={(file) => void start(file)} allowCamera className="min-h-[230px] gap-4 py-12" />
           )}
         </div>
       </div>

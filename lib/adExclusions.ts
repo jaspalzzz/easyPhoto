@@ -67,8 +67,9 @@ const PRIVATE_PATHS = new Set<string>([
  * hub, which hand a chosen photo straight to a maker.
  *
  * /passport-photo/ is NOT isolated (owner, 3 Dec 2026), so it can carry ads.
- * It runs no model itself: its photo picker hands the photo to a country
- * maker in the same document, which then runs without isolation. Measured on
+ * For India it makes a form photo on the page: a face finder, and the
+ * background model only if asked, both fine without isolation. For any other
+ * country its photo picker hands the photo to a country maker in the same document, which then runs without isolation. Measured on
  * a desktop with the model cached: 4.8 s unisolated vs 5.2 s isolated. A
  * country card or link still opens the maker isolated (IsolationBoundary).
  */
