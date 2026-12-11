@@ -18,8 +18,11 @@ import { useToolStore } from "@/store/useToolStore";
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/components/tool/Uploader", () => ({
-  Uploader: ({ onFile }: { onFile: (f: File) => void }) => (
-    <button onClick={() => onFile(new File(["x"], "me.jpg"))}>add photo</button>
+  Uploader: ({ onFile, onCameraCancel }: { onFile: (f: File) => void; onCameraCancel?: () => void }) => (
+    <>
+      <button onClick={() => onFile(new File(["x"], "me.jpg"))}>add photo</button>
+      <button onClick={() => onCameraCancel?.()}>back to upload</button>
+    </>
   ),
 }));
 vi.mock("@/components/tools/FormPhotoTool", () => ({ FormPhotoTool: FakeTool }));
@@ -141,6 +144,21 @@ describe("the passport page's photo picker", () => {
     await tap("add photo");
     expect(held()).toBe(true);
     await act(async () => { button("form tool")!.dispatchEvent(new Event("cancel", { bubbles: true })); });
+    expect(held()).toBe(false);
+  });
+
+  it("leaves no blank gap once the camera is closed or the photo is on the page", async () => {
+    vi.resetModules();
+    vi.doMock("@/components/tools/FormPhotoTool", () => ({ FormPhotoTool: FakeTool }));
+    const held = () => box.querySelector('[tabindex="-1"]')!.className.includes("min-h-[90vh]");
+    await act(async () => { box.querySelector<HTMLElement>('[tabindex="-1"]')!.click(); });
+    expect(held()).toBe(true);
+    await tap("back to upload");
+    expect(held()).toBe(false);
+    await tap("add photo");
+    expect(held()).toBe(true);
+    // Its click reports a photo loaded, and isn't a tap on a drop zone.
+    await tap("form tool");
     expect(held()).toBe(false);
   });
 

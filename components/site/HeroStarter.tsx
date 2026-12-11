@@ -104,8 +104,10 @@ export function HeroStarter({
       throw err;
     }));
 
-  const prepare = () => {
+  const prepare = (e: React.MouseEvent) => {
     if (!wantsForm) return;
+    // With the tool open, only its own drop zone (after "New image") leads to a photo.
+    if (showForm && !(e.target as Element).closest('[role="button"]')) return;
     setReserved(true);
     loadFormPhoto().catch((err: unknown) => {
       console.warn("[passport-photo] could not preload the photo tool", err);
@@ -198,8 +200,8 @@ export function HeroStarter({
         <div
           ref={body}
           tabIndex={-1}
-          onClickCapture={showForm ? undefined : prepare}
-          className={cn("mt-3 focus:outline-none", reserved && "min-h-[90vh]")}
+          onClickCapture={prepare}
+          className={cn("mt-3 focus:outline-none", reserved && "min-h-[90vh] has-[[data-upload-error]]:min-h-0")}
         >
           {openFailed && (
             <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
@@ -212,7 +214,13 @@ export function HeroStarter({
             </p>
           ) : showForm && FormPhoto ? (
             <div className="space-y-3">
-              <FormPhoto onPhoto={setFormFile} />
+              <FormPhoto
+                onPhoto={(file) => {
+                  setFormFile(file);
+                  // The photo is on the page now, and holds its own space.
+                  setReserved(false);
+                }}
+              />
               {formPath && (
                 <p className="text-sm text-muted-foreground">
                   Applying for an Indian passport abroad, or for a child under four?{" "}
@@ -246,7 +254,7 @@ export function HeroStarter({
               </div>
             </div>
           ) : (
-            <Uploader onFile={(file) => void start(file)} allowCamera className="min-h-[230px] gap-4 py-12" />
+            <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="min-h-[230px] gap-4 py-12" />
           )}
         </div>
       </div>
