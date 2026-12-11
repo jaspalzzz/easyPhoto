@@ -24,6 +24,8 @@ import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
+import { fitWithin, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
@@ -34,6 +36,16 @@ import {
 } from "@/lib/examWorkflow";
 
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
+
+type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
+
+/**
+ * Longest wait for a white background. Includes a download of about 100 MB the
+ * first time, so it has to be generous; there is a Cancel button meanwhile.
+ */
+const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
+/** Longest side of an edited photo's on-screen preview. */
+const EDIT_PREVIEW_PX = 1000;
 
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
@@ -88,6 +100,8 @@ interface BodyProps {
   quickSizes?: boolean;
   /** Offer an optional width, height and DPI (standalone resizer). */
   sizeOptions?: boolean;
+  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  photoEdit?: boolean;
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
@@ -122,7 +136,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
   );
 }
 
-function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
+function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -144,13 +158,64 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   // A closer crop chosen in the face-coverage check, tied to the photo it was
   // planned for so a new photo starts uncropped.
   const [cropFor, setCropFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
-  const crop = cropFor?.source === source ? cropFor.rect : null;
+  const editAspect = photoEdit ? requiredAspectRatio : undefined;
+  // Shown before compressing, so a photo is never trimmed out of sight.
+  const firstCrop = React.useMemo(
+    () => (editAspect ? startingCrop(source.size, editAspect) : null),
+    [editAspect, source],
+  );
+  const crop = cropFor?.source === source ? cropFor.rect : firstCrop;
+  const [cropping, setCropping] = React.useState(false);
+  const [CropPanel, setCropPanel] = React.useState<CropPanelComponent | null>(null);
+  const [cropError, setCropError] = React.useState(false);
+  const loadCropPanel = React.useCallback(
+    () => import("./PhotoCropPanel").then((m) => setCropPanel(() => m.PhotoCropPanel)),
+    [],
+  );
+  // Fetched as soon as there is a photo, so the crop box opens on the tap.
+  React.useEffect(() => {
+    if (!editAspect) return;
+    loadCropPanel().catch((err: unknown) => {
+      console.warn("[resize-kb] could not preload the crop box", err);
+    });
+  }, [editAspect, loadCropPanel]);
+  const cropButton = React.useRef<HTMLButtonElement>(null);
+  const openCrop = () => {
+    setCropError(false);
+    setCropping(true);
+    if (CropPanel) return;
+    loadCropPanel().catch((err: unknown) => {
+      // Weak signal, or a new release since the page opened: keep the photo.
+      console.error("[resize-kb] could not load the crop box", err);
+      setCropping(false);
+      setCropError(true);
+    });
+  };
+  const closeCrop = () => {
+    setCropping(false);
+    // Back to where the keyboard was, once the button is on the page again.
+    requestAnimationFrame(() => cropButton.current?.focus({ preventScroll: true }));
+  };
+  const [whiteFor, setWhiteFor] = React.useState<{ source: ToolSource; canvas: HTMLCanvasElement } | null>(null);
+  const white = whiteFor?.source === source ? whiteFor.canvas : null;
+  const [whitening, setWhitening] = React.useState(false);
+  const [whiteError, setWhiteError] = React.useState(false);
+  const [whiteStopped, setWhiteStopped] = React.useState(false);
+  // Each background run has a number; one that was cancelled is ignored.
+  const whiteRun = React.useRef(0);
+  React.useEffect(
+    () => () => {
+      whiteRun.current += 1;
+      setWhitening(false);
+    },
+    [source],
+  );
   // What a compression started now would use; one that finishes after the
   // photo or crop changed is dropped, or its file wouldn't match the receipt.
-  const inputRef = React.useRef({ source, crop });
+  const inputRef = React.useRef({ source, crop, white });
   React.useEffect(() => {
-    inputRef.current = { source, crop };
-  }, [source, crop]);
+    inputRef.current = { source, crop, white };
+  }, [source, crop, white]);
   // Loaded only for exams that publish a face-coverage rule (UPSC), so every
   // other page using this tool keeps its first-load size.
   const wantsFaceCheck = !!faceCoverage;
@@ -176,15 +241,27 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     };
   }, [wantsFaceCheck]);
   const cropped = React.useMemo(() => {
-    if (!crop) return null;
+    if (!crop && !white) return null;
+    const area = crop ?? { x: 0, y: 0, ...source.size };
+    const out = photoEdit ? fitWithin(area) : area;
     const canvas = document.createElement("canvas");
-    canvas.width = crop.width;
-    canvas.height = crop.height;
-    canvas
-      .getContext("2d")
-      ?.drawImage(source.image, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
-    return { canvas, url: canvas.toDataURL("image/jpeg", 0.9) };
-  }, [crop, source]);
+    canvas.width = out.width;
+    canvas.height = out.height;
+    // Crops are in the photo's own pixels; a white-background copy may be smaller.
+    const k = white ? white.width / source.size.width : 1;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        white ?? source.image,
+        area.x * k, area.y * k, area.width * k, area.height * k,
+        0, 0, out.width, out.height,
+      );
+    }
+    return { canvas, url: photoEdit ? previewUrl(canvas) : canvas.toDataURL("image/jpeg", 0.9) };
+  }, [crop, white, source, photoEdit]);
+  // What the crop box shows: the whole photo, on white if that was asked for.
+  const uncroppedUrl = React.useMemo(() => (white ? previewUrl(white) : source.url), [white, source]);
   const [error, setError] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<{
     url: string;
@@ -381,6 +458,32 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     }
   };
 
+  const makeWhite = async () => {
+    const thisRun = ++whiteRun.current;
+    setWhitening(true);
+    setWhiteError(false);
+    setWhiteStopped(false);
+    try {
+      const canvas = await withTimeout(withWhiteBackground(source), WHITE_BACKGROUND_TIMEOUT_MS);
+      if (whiteRun.current !== thisRun) return;
+      setWhiteFor({ source, canvas });
+      setResult(null);
+    } catch (err) {
+      if (whiteRun.current !== thisRun) return;
+      console.error("[resize-kb] could not make the background white", err);
+      track({ name: "tool_failure", tool: toolName, device: deviceClass(), reason: "white-background" });
+      setWhiteError(true);
+    } finally {
+      if (whiteRun.current === thisRun) setWhitening(false);
+    }
+  };
+
+  const cancelWhite = () => {
+    whiteRun.current += 1;
+    setWhitening(false);
+    setWhiteStopped(true);
+  };
+
   const handleDownload = () => {
     if (!result) return;
     downloadBlob(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, toolName);
@@ -403,6 +506,34 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
     result.scale >= 0.999 &&
     result.quality >= 0.999 &&
     result.bytes < kbCapBytes(result.target) * 0.95;
+
+  const croppedAlt = photoEdit ? "Your photo, ready to resize" : "Original, cropped closer";
+
+  if (cropping && editAspect) {
+    // The height is held from the tap, so a slow load doesn't move the page.
+    return (
+      <div className="min-h-[calc(min(420px,55vh)+10.5rem)]">
+        {CropPanel ? (
+          <CropPanel
+            src={uncroppedUrl}
+            photoSize={source.size}
+            aspect={editAspect}
+            crop={crop}
+            onCancel={closeCrop}
+            onApply={(rect) => {
+              setCropFor({ source, rect });
+              setResult(null);
+              closeCrop();
+            }}
+          />
+        ) : (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening the crop box…
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -447,7 +578,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
               result && phoneView === "after"
                 ? "Compressed result"
                 : cropped
-                  ? "Original, cropped closer"
+                  ? croppedAlt
                   : "Original"
             }
             className={PHONE_PREVIEW_IMG}
@@ -462,7 +593,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={cropped?.url ?? source.url}
-              alt={cropped ? "Original, cropped closer" : "Original"}
+              alt={cropped ? croppedAlt : "Original"}
               className={PREVIEW_IMG}
             />
           </PreviewFrame>
@@ -497,6 +628,71 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         />
       )}
 
+      {editAspect && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
+              <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
+            </Button>
+            {white ? (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setWhiteFor(null);
+                  setResult(null);
+                }}
+              >
+                Use original background
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => void makeWhite()} disabled={busy || whitening}>
+                Make background white
+              </Button>
+            )}
+          </div>
+          {cropError && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              The crop box couldn&apos;t open. Check your connection and try again.
+            </p>
+          )}
+          {firstCrop && !cropFor && (
+            <p className="text-sm text-muted-foreground">
+              The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
+              showing, adjust the crop.
+            </p>
+          )}
+          {!white && !whitening && (
+            <p className="text-sm text-muted-foreground">
+              {whiteStopped && "Stopped. The download may carry on until you close this page. "}
+              Making the background white downloads about 100 MB the first time, sometimes more, so
+              use Wi-Fi if you can.
+            </p>
+          )}
+          {whitening && (
+            <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+              <span>Making the background white… The first time can take a few minutes.</span>
+              <Button variant="ghost" size="sm" onClick={cancelWhite}>
+                Cancel
+              </Button>
+            </div>
+          )}
+          {white && (
+            <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              Check that your hair, ears and shoulders are whole and none of the old background is
+              left. If it isn&apos;t right, go back to the original background.
+            </p>
+          )}
+          {whiteError && (
+            <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+              The background couldn&apos;t be changed, or it took too long. Check your connection and
+              try again, or take a new photo against a white wall.
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-end gap-3">
         {minField && !minKb && (
           <label className="text-sm">
@@ -523,7 +719,7 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
         </label>
         {/* The label stays (hidden) under the spinner, so the button keeps its
             width and the row doesn't re-wrap while it runs. */}
-        <Button variant="cta" onClick={() => void run()} disabled={busy} className="relative">
+        <Button variant="cta" onClick={() => void run()} disabled={busy || whitening} className="relative">
           <span className={busy ? "invisible" : undefined}>Compress to size</span>
           {busy && (
             <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
@@ -754,6 +950,18 @@ function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requ
   );
 }
 
+/** A small JPEG of a large canvas, for showing on screen. */
+function previewUrl(canvas: HTMLCanvasElement): string {
+  const { width, height } = fitWithin(canvas, EDIT_PREVIEW_PX);
+  try {
+    return imageToCanvas(canvas, width, height, "#ffffff").toDataURL("image/jpeg", 0.9);
+  } catch (err) {
+    // Out of canvas memory: the tool still works without the small copy.
+    console.warn("[resize-kb] could not draw the preview", err);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  }
+}
+
 /** Same boxes before and after compressing, so the result doesn't move the page. */
 const PREVIEW_IMG = "h-80 w-auto max-w-full rounded-md object-contain";
 const PHONE_PREVIEW_IMG = "h-72 w-auto max-w-full rounded-md object-contain";
@@ -777,6 +985,7 @@ export function ResizeKbTool({
   minField = false,
   quickSizes = false,
   sizeOptions = false,
+  photoEdit = false,
   bulk = false,
 }: {
   defaultKb?: number;
@@ -804,6 +1013,8 @@ export function ResizeKbTool({
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
   minKb?: number;
+  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  photoEdit?: boolean;
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
@@ -858,6 +1069,7 @@ export function ResizeKbTool({
           minField={minField}
           quickSizes={quickSizes}
           sizeOptions={sizeOptions}
+          photoEdit={photoEdit}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
