@@ -197,7 +197,7 @@ export function SignImageTool() {
   const showWork = () => {
     const frame = frameRef.current;
     if (!frame) return;
-    const next = document.getElementById("image-signer-save-btn") ?? document.getElementById("image-signer-create-sig-btn");
+    const next = document.getElementById("image-signer-create-sig-btn") ?? document.getElementById("image-signer-save-btn");
     const nextBottom = next?.getBoundingClientRect().bottom ?? 0;
     const { top, bottom } = frame.getBoundingClientRect();
     const hidden = top < 64 || Math.max(bottom, nextBottom) > window.innerHeight - ANCHOR_AD_PX;
@@ -551,8 +551,10 @@ export function SignImageTool() {
   };
 
   const choosingNow = placements.length === 0 || choosing !== null;
+  // Save keeps one place above this box, and the box is as tall with a signature
+  // as without one, so nothing jumps when the signature lands.
   const signaturePanel = (
-    <div className="bg-paper border border-hairline rounded-md p-4 space-y-3">
+    <div className="min-h-[13.5rem] space-y-3 rounded-md border border-hairline bg-paper p-4">
       <span className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
         {placements.length === 0 ? "Add your signature" : "Your signature"}
       </span>
@@ -690,7 +692,7 @@ export function SignImageTool() {
                   {baseFile.name}
                 </h4>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Dimensions: {baseImage.width}×{baseImage.height}px · {placements.length} {placements.length === 1 ? "signature" : "signatures"} placed
+                  Dimensions: {baseImage.width}×{baseImage.height}px
                 </p>
               </div>
 
@@ -725,19 +727,16 @@ export function SignImageTool() {
 
             {/* Right Column: Signature Controls */}
             <div className="space-y-4">
-              {choosingNow && signaturePanel}
               {/* Reset or Save Actions */}
               <div className="flex gap-2">
                 <Button id="image-signer-reset-btn" variant="outline" className="h-11 flex-1" onClick={reset} disabled={busy}>
                   Reset
                 </Button>
-                {placements.length > 0 && (
-                  <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1" onClick={runExport} disabled={busy || edgeBusy}>
-                    <Download className="h-4 w-4" /> Save Image
-                  </Button>
-                )}
+                <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1" onClick={runExport} disabled={busy || edgeBusy || placements.length === 0}>
+                  <Download className="h-4 w-4" /> Save Image
+                </Button>
               </div>
-              {!choosingNow && signaturePanel}
+              {signaturePanel}
               <div className="space-y-2 rounded-md border border-hairline bg-paper p-3 text-xs">
                 <label className="flex items-start gap-2">
                   <input
