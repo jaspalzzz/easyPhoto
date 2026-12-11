@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ensureDecodable } from "@/lib/heic";
 import { loadImageFromFile } from "@/lib/pipeline";
 import { trimToContent } from "@/lib/signature";
-import { startingCrop } from "@/lib/photoEdit";
+import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import type { CropRect } from "@/lib/faceCoverage";
 import { formatKb } from "@/lib/utils";
 import { useNumericField } from "@/components/tool/useNumericField";
@@ -41,6 +41,10 @@ const PHOTO_ASPECT = 35 / 45;
 /** The limits forms most often state (competitors lead with them). */
 const KB_LIMITS = [20, 50, 100] as const;
 const SIG_MAX_EDGE = 1600; // a phone photo of a signature is cleaned at this size at most
+/** Longest side of the picture in the crop box; a full phone photo can exhaust a cheap phone. */
+const CROP_PREVIEW_PX = 1000;
+/** Enlarging by less than this doesn't show. */
+const VISIBLE_ENLARGEMENT = 1.05;
 const MM_PER_INCH = 25.4;
 
 /** Load a File into an HTMLImageElement via the app's HEIC-safe decode path. */
@@ -58,12 +62,34 @@ async function loadSlot(file: File): Promise<Slot> {
 /** The part of the slot's image in use, in the image's own pixels. */
 const areaOf = (slot: Slot): CropRect => slot.crop ?? { x: 0, y: 0, width: slot.width, height: slot.height };
 
+/** The whole image, on white, small enough to handle in the crop box. */
+function cropPreview(slot: Slot): string {
+  const c = document.createElement("canvas");
+  Object.assign(c, fitWithin(slot, CROP_PREVIEW_PX));
+  const ctx = c.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(slot.image, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+/** What the person should check in the result, in plain words; null when nothing. */
+function qualityNotice(enlarged: { photo: boolean; signature: boolean }, reducedToKb: number | null): string | null {
+  const notes: string[] = [];
+  if (enlarged.photo && enlarged.signature) notes.push("The photo and signature were enlarged, so they may look soft.");
+  else if (enlarged.photo) notes.push("The photo was enlarged, so it may look soft.");
+  else if (enlarged.signature) notes.push("The signature was enlarged, so it may look soft.");
+  if (reducedToKb) notes.push(`Quality was reduced to fit ${reducedToKb} KB. Check that your face is still sharp.`);
+  return notes.join(" ") || null;
+}
+
 /**
  * Whiten the paper (grey phone-photo paper and soft shadows included, see
  * lib/paperFlatten.ts), then trim the white space so the signature sits tight
  * in the layout. A fixed threshold alone kept grey paper as a grey block.
  */
-async function trimSignature(slot: Slot): Promise<{ canvas: HTMLCanvasElement; w: number; h: number }> {
+async function trimSignature(slot: Slot): Promise<{ canvas: HTMLCanvasElement; w: number; h: number; scale: number }> {
   const { whitenPaperOnCanvas } = await import("@/lib/paperFlatten");
   const area = areaOf(slot);
   const scale = Math.min(1, SIG_MAX_EDGE / Math.max(area.width, area.height));
@@ -75,7 +101,7 @@ async function trimSignature(slot: Slot): Promise<{ canvas: HTMLCanvasElement; w
   whitenPaperOnCanvas(c);
 
   const { canvas } = trimToContent(c, { mode: "luma", threshold: 235, padding: 8 });
-  return { canvas, w: canvas.width, h: canvas.height };
+  return { canvas, w: canvas.width, h: canvas.height, scale };
 }
 
 /** Draw `source` centred on a white `width × height` canvas, scaled to fit without stretching. */
@@ -401,15 +427,19 @@ export function PhotoSignatureMergeTool() {
         import("@/lib/jpegDensity"),
       ]);
       let blob: Blob;
+      let shrunk = 1;
+      let reduced = false;
+      let overLimit: string | null = null;
       if (limitKb) {
         // A chosen size is kept exactly; only the natural layout may shrink to fit.
         const res = await compressToCap(target, maxKb, { densityDpi, minScale: sizeMode === "auto" ? 0.3 : 1 });
         blob = res.blob;
-        if (!res.underCap && run === mergeRunRef.current) {
-          setNotice(
+        shrunk = res.scale;
+        reduced = res.qualityReduced;
+        if (!res.underCap) {
+          overLimit =
             `This couldn't be brought under ${maxKb} KB at this size (it's ${formatKb(res.bytes)}). ` +
-              "Choose a smaller size or a higher KB limit."
-          );
+            "Choose a smaller size or a higher KB limit.";
         }
       } else {
         blob = await new Promise<Blob>((resolve, reject) =>
@@ -423,6 +453,16 @@ export function PhotoSignatureMergeTool() {
         bitmap.close();
         return;
       }
+      // How much bigger each image ended up than the pixels it came with.
+      const fitted = target === canvas ? 1 : Math.min(target.width / canvasW, target.height / canvasH);
+      const grew = (k: number) => k * fitted * shrunk > VISIBLE_ENLARGEMENT;
+      setNotice(
+        overLimit ??
+          qualityNotice(
+            { photo: grew(pW / from.width), signature: grew(sScale * sig.scale) },
+            reduced ? maxKb : null,
+          ),
+      );
       setResultInfo({ width: bitmap.width, height: bitmap.height, bytes: blob.size });
       bitmap.close();
       setResultBlob(blob);
@@ -464,18 +504,35 @@ export function PhotoSignatureMergeTool() {
     photo: React.useRef<HTMLButtonElement>(null),
     signature: React.useRef<HTMLButtonElement>(null),
   };
+  const cropSrc = React.useMemo(() => (cropTarget ? cropPreview(cropTarget) : ""), [cropTarget]);
+  const cropArea = React.useRef<HTMLDivElement>(null);
+  const resultArea = React.useRef<HTMLDivElement>(null);
+  // What to show once the box has closed: the new result, or the button it opened from.
+  const closedBy = React.useRef<{ name: SlotName; applied: boolean } | null>(null);
   const openCrop = (name: SlotName) => {
     setCropFailed(false);
     setCropping(name);
   };
-  const closeCrop = () => {
-    const name = cropping;
+  const closeCrop = (applied: boolean) => {
+    if (cropping) closedBy.current = { name: cropping, applied };
     setCropping(null);
-    // Back to where the keyboard was, once the button is on the page again.
-    requestAnimationFrame(() => {
-      if (name) cropButtons[name].current?.focus({ preventScroll: true });
-    });
   };
+  // The box takes the result's place, above the button that was tapped, so on
+  // most screens it opened half out of view, and so did the new result.
+  React.useEffect(() => {
+    if (cropping) {
+      cropArea.current?.scrollIntoView({ block: "start" });
+      return;
+    }
+    const closed = closedBy.current;
+    closedBy.current = null;
+    if (!closed) return;
+    const button = cropButtons[closed.name].current;
+    button?.focus({ preventScroll: true });
+    if (closed.applied) resultArea.current?.scrollIntoView({ block: "start" });
+    else button?.scrollIntoView({ block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the button refs never change
+  }, [cropping]);
   const setCrop = (name: SlotName, crop: CropRect | undefined) =>
     chose(() => (name === "photo" ? setPhoto : setSignature)((slot) => slot && { ...slot, crop }));
 
@@ -511,27 +568,29 @@ export function PhotoSignatureMergeTool() {
           action row and a fixed-height preview box, so nothing below moves
           when the result arrives. */}
       {cropping && cropTarget && (
-        <LazyCropPanel
-          key={`${cropping} ${cropTarget.url}`}
-          src={cropTarget.url}
-          photoSize={cropTarget}
-          aspect={cropping === "photo" ? PHOTO_ASPECT : undefined}
-          hint={cropping === "signature" ? "Keep your whole signature inside." : undefined}
-          crop={cropTarget.crop ?? (cropping === "photo" ? startingCrop(cropTarget, PHOTO_ASPECT) : null)}
-          onCancel={closeCrop}
-          onApply={(rect) => {
-            setCrop(cropping, rect);
-            closeCrop();
-          }}
-          onFailed={() => {
-            setCropping(null);
-            setCropFailed(true);
-          }}
-        />
+        <div ref={cropArea} className="scroll-mt-20">
+          <LazyCropPanel
+            key={`${cropping} ${cropTarget.url}`}
+            src={cropSrc}
+            photoSize={cropTarget}
+            aspect={cropping === "photo" ? PHOTO_ASPECT : undefined}
+            hint={cropping === "signature" ? "Keep your whole signature inside." : undefined}
+            crop={cropTarget.crop ?? (cropping === "photo" ? startingCrop(cropTarget, PHOTO_ASPECT) : null)}
+            onCancel={() => closeCrop(false)}
+            onApply={(rect) => {
+              setCrop(cropping, rect);
+              closeCrop(true);
+            }}
+            onFailed={() => {
+              closeCrop(false);
+              setCropFailed(true);
+            }}
+          />
+        </div>
       )}
 
       {photo && signature && !cropping && (
-        <div className="space-y-3">
+        <div ref={resultArea} className="scroll-mt-20 space-y-3">
           <p role="status" aria-live="polite" className="min-h-4 text-xs text-muted-foreground">
             {resultBlob && resultInfo ? (
               <>

@@ -101,6 +101,10 @@ export function PhotoCropPanel({
     if (!ready || !box || (!dx && !dy)) return;
     e.preventDefault();
     const step = box.width * 0.02;
+    if (e.shiftKey && !aspect) {
+      cropper()?.setData({ ...box, width: box.width + dx * step, height: box.height + dy * step });
+      return;
+    }
     cropper()?.setData({ ...box, x: box.x + dx * step, y: box.y + dy * step });
   };
 
@@ -113,7 +117,7 @@ export function PhotoCropPanel({
         ref={frame}
         tabIndex={0}
         role="group"
-        aria-label="Crop box. Use the arrow keys to move it."
+        aria-label={`Crop box. Use the arrow keys to move it${aspect ? "" : ", with Shift to resize it"}.`}
         onKeyDown={nudge}
         className="overflow-hidden rounded-md border border-hairline bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         style={{ height: "min(420px, 55vh)" }}

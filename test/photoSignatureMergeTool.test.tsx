@@ -30,7 +30,7 @@ vi.mock("@/lib/signature", () => ({
 }));
 vi.mock("@/lib/jpegDensity", () => ({ setBlobDensityDpi: vi.fn(async (b: Blob) => b) }));
 vi.mock("@/lib/compress", () => ({
-  compressToCap: vi.fn(async () => ({ blob: new Blob([new Uint8Array(10)]), bytes: 10, underCap: true })),
+  compressToCap: vi.fn(async () => ({ blob: new Blob([new Uint8Array(10)]), bytes: 10, underCap: true, scale: 1, qualityReduced: false })),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), deviceClass: () => "mobile" }));
 vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => null }));
@@ -38,8 +38,11 @@ vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () =>
 import { PhotoSignatureMergeTool } from "@/components/tools/PhotoSignatureMergeTool";
 
 vi.mock("@/components/tools/PhotoCropPanel", () => ({
-  PhotoCropPanel: ({ aspect, onApply }: { aspect?: number; onApply: (c: object) => void }) => (
+  PhotoCropPanel: ({ aspect, onApply, onCancel }: { aspect?: number; onApply: (c: object) => void; onCancel: () => void }) => (
+    <>
+    <button onClick={onCancel}>cancel crop</button>
     <button onClick={() => onApply({ x: 50, y: 60, width: 350, height: 450 })}>use crop, aspect {aspect?.toFixed(2)}</button>
+    </>
   ),
 }));
 
@@ -63,6 +66,8 @@ beforeEach(() => {
     cb(new Blob([new Uint8Array(70_000)], { type: "image/jpeg" }));
   });
   vi.stubGlobal("createImageBitmap", vi.fn(async () => ({ width: 560, height: 692, close: () => {} })));
+  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:,");
+  Element.prototype.scrollIntoView = () => {};
   URL.createObjectURL = vi.fn(() => "blob:result");
   URL.revokeObjectURL = vi.fn();
   container = document.createElement("div");
@@ -181,6 +186,52 @@ describe("PhotoSignatureMergeTool", () => {
     await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
     await act(async () => buttonByText(/Use whole photo/)!.click());
     await vi.waitFor(() => expect(photoDraws().at(-1)).toEqual([0, 0, 600, 800]));
+  });
+
+  it("says when an image was enlarged or its quality cut, and only then", async () => {
+    const { loadImageFromFile } = await import("@/lib/pipeline");
+    const { compressToCap } = await import("@/lib/compress");
+    const small = (url: string) => ({ image: document.createElement("img"), size: { width: 160, height: 120 }, url });
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(container.textContent).not.toMatch(/enlarged|Quality was reduced/);
+
+    vi.mocked(loadImageFromFile).mockResolvedValueOnce(small("blob:small-1") as never);
+    await pick(0, image("small.jpg"));
+    await vi.waitFor(() => expect(container.textContent).toContain("The photo was enlarged"));
+    vi.mocked(loadImageFromFile).mockResolvedValueOnce(small("blob:small-2") as never);
+    await pick(1, image("small.jpg"));
+    await vi.waitFor(() => expect(container.textContent).toContain("The photo and signature were enlarged"));
+
+    // Made small anyway: 40 px wide shows no enlargement.
+    vi.mocked(compressToCap).mockResolvedValueOnce({
+      blob: new Blob(["x"]), bytes: 10, underCap: true, scale: 0.1, qualityReduced: true, width: 40, height: 40, quality: 0.4,
+    } as never);
+    await act(async () => buttonByText(/^20 KB/)!.click());
+    await vi.waitFor(() => expect(container.textContent).toContain("Quality was reduced to fit 20 KB"));
+    expect(container.textContent).not.toContain("enlarged");
+  });
+
+  it("brings the crop box into view, then the new result or the button", async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      seen.push(this.tagName === "BUTTON" ? "button" : this.querySelector('[role="status"][aria-live]') ? "result" : "box");
+    };
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(seen).toEqual([]);
+    await act(async () => buttonByText(/Crop photo/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/use crop/)).toBeDefined());
+    await act(async () => buttonByText(/use crop/)!.click());
+    await act(async () => buttonByText(/Crop signature/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/cancel crop/)).toBeDefined());
+    await act(async () => buttonByText(/cancel crop/)!.click());
+    expect(seen).toEqual(["box", "result", "box", "button"]);
+    expect(document.activeElement?.textContent).toContain("Crop signature");
   });
 
   it("draws a box around the signature only when asked", async () => {
