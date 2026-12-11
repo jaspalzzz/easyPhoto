@@ -42,7 +42,8 @@ const TOOL_UPDATED: Record<string, string> = {
   "photo-with-name-date": "2026-11-02",
   "photo-signature-merge": "2026-11-02",
   // 15 Oct 2026: "Sign on Photo or Image" title, type-your-name signature, PNG stays PNG.
-  "sign-image": "2026-11-02",
+  // 7 Dec 2026: unsourced Adobe Reader and DSC / Aadhaar eSign claims cut to "check what your form accepts".
+  "sign-image": "2026-12-07",
   "dpi-converter": "2026-11-02",
   "signature-crop": "2026-11-02",
   "white-background": "2026-11-02",
@@ -109,8 +110,8 @@ const TRUST_PAGE_UPDATED: Record<string, string> = {
 const TRUST_PAGES_UPDATED = "2026-07-13";
 /** /terms/ — moves only when the terms text changes (7 Oct 2026: support-payment refunds). */
 const TERMS_UPDATED = "2026-11-02";
-/** /privacy/ — moves only when the policy text changes (8 Oct 2026: ad-cookie disclosure, tips; 14 Oct 2026: where ads run; 21 Nov 2026: face detection served from easyphoto.in; 23 Nov 2026: both background-removal downloads named; 24 Nov 2026: the document scanner is no longer listed among the ad-free pages, as it is retired; 2 Dec 2026: ads above the tool, the lists of tools and guides, the phone anchor bar and side-margin ads). */
-const PRIVACY_UPDATED = "2026-12-02";
+/** /privacy/ — moves only when the policy text changes (8 Oct 2026: ad-cookie disclosure, tips; 14 Oct 2026: where ads run; 21 Nov 2026: face detection served from easyphoto.in; 23 Nov 2026: both background-removal downloads named; 24 Nov 2026: the document scanner is no longer listed among the ad-free pages, as it is retired; 2 Dec 2026: ads above the tool, the lists of tools and guides, the phone anchor bar and side-margin ads; 7 Dec 2026: ads described as live, not planned, and Google's own side-margin ads no longer promised). */
+const PRIVACY_UPDATED = "2026-12-07";
 /** /tools/ index — moves only when its own content changes (8 Oct 2026: unfinished-tool cards removed; 24 Nov 2026: ID-reader tools and the scanner retired). */
 const TOOLS_INDEX_UPDATED = "2026-11-24";
 /**

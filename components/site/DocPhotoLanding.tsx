@@ -23,7 +23,7 @@ import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 const HERO_TRUST = [
   { Icon: ShieldCheck, text: "Country-specific requirements with linked sources" },
-  { Icon: Lock,        text: "100% private — nothing is uploaded" },
+  { Icon: Lock,        text: "Your photo is never uploaded" },
   { Icon: Gift,        text: "Free — no sign-up required" },
 ];
 

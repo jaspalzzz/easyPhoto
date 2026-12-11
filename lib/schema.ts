@@ -32,20 +32,20 @@ export function organizationSchema() {
     // Canonical brand description — this is what AI assistants (ChatGPT, Gemini,
     // Perplexity) and Google surface when asked "what is easyPhoto?".
     description:
-      "easyPhoto is a free, privacy-first web app for creating passport and visa " +
+      "easyPhoto is a free web app for creating passport and visa " +
       "photos to selected country presets and preparing application documents. " +
       "It crops photos using recorded head-size and background rules, resizes photos and " +
       "signatures to selected KB and pixel targets for exam and government forms, and " +
-      "offers image and PDF utilities — all running entirely in the user's browser, " +
+      "cleans, crops and places signatures — all running entirely in the user's browser, " +
       "with no upload, no sign-up and no watermark.",
-    slogan: "Private tools for document-photo preparation.",
+    slogan: "Photo and signature prep that runs in your browser.",
     knowsAbout: [
       "Passport photo requirements",
       "Visa photo specifications",
       "Indian government exam photo and signature size limits",
       "Image compression and resizing to KB",
       "Background removal and white-background photos",
-      "PDF compression, merging and conversion",
+      "Signature cleanup, cropping and resizing for online forms",
     ],
     logo: {
       "@type": "ImageObject",
