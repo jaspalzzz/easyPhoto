@@ -50,6 +50,7 @@ const mount = async (photoEdit = true) => {
 beforeEach(() => {
   h.size = { width: 900, height: 1600 };
   h.white.mockReset();
+  Element.prototype.scrollIntoView = vi.fn();
   h.compress.mockReset().mockResolvedValue(done);
   drawImage = vi.fn();
   URL.createObjectURL = vi.fn(() => "blob:r");
@@ -110,6 +111,19 @@ describe("the crop", () => {
     vi.doMock("@/components/tools/PhotoCropPanel", () => ({ PhotoCropPanel: Panel }));
     await tap("Adjust crop");
     expect(button("panel")).toBeDefined();
+  });
+
+  it("brings the crop box, then its button, onto the screen", async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element, o) {
+      seen.push(`${this.tagName} ${(o as ScrollIntoViewOptions).block}`);
+    });
+    await mount();
+    await tap("Adjust crop");
+    expect(seen).toEqual(["DIV start"]);
+    await tap("panel");
+    await tick();
+    expect(seen).toEqual(["DIV start", "BUTTON center"]);
   });
 
   it("leaves a photo of the right shape alone", async () => {

@@ -277,6 +277,9 @@ describe("what the result admits", () => {
     const [, , , w, ht] = drawImage.mock.calls.at(-1)!;
     expect(w / ht).toBeCloseTo(420 / 525, 2);
     expect(280 / ht).toBeCloseTo(0.6, 1);
+    await tap("Compress to size");
+    expect(box.textContent).toContain("Sarathi asks for a light background");
+    expect(box.textContent).not.toContain("Many forms ask");
   });
 
   it("leaves a page alone that doesn't offer photo editing", async () => {
