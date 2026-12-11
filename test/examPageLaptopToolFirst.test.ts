@@ -12,10 +12,12 @@ import { describe, expect, it } from "vitest";
 const page = fs.readFileSync(path.join("app", "exam-requirements", "[exam]", "page.tsx"), "utf8");
 
 describe("exam page: tool first on laptops (opt-in)", () => {
-  it("turns it on for voter-id only", () => {
+  // One page per release, each measured on its own: voter-id (#239), then
+  // driving-licence (resizer at 915 px on laptops, 9 Dec 2026).
+  it("turns it on for voter-id and driving-licence only", () => {
     const match = page.match(/const LAPTOP_TOOL_FIRST = new Set\(\[([^\]]*)\]\)/);
     expect(match).not.toBeNull();
-    expect(match![1].trim()).toBe('"voter-id"');
+    expect(match![1].trim()).toBe('"voter-id", "driving-licence"');
     expect(page).toContain("const laptopToolFirst = LAPTOP_TOOL_FIRST.has(exam);");
   });
 
@@ -53,10 +55,12 @@ describe.skipIf(!hasBuild)("exam page: tool first on laptops, built HTML", () =>
     ? fs.readdirSync(cssDir).map((f) => fs.readFileSync(path.join(cssDir, f), "utf8")).join("\n")
     : "";
 
-  it("orders voter-id's resizer, banner and spec table on md and up", () => {
-    const page = html("voter-id");
-    expect(page).toMatch(/class="grid gap-8 md:grid-cols-2 max-md:order-2 md:order-2"/);
-    expect(page).toMatch(/class="[^"]*max-md:hidden sm:w-auto md:hidden"/);
+  it("orders the resizer, banner and spec table on md and up for the opted-in pages", () => {
+    for (const exam of ["voter-id", "driving-licence"]) {
+      const page = html(exam);
+      expect(page).toMatch(/class="grid gap-8 md:grid-cols-2 max-md:order-2 md:order-2"/);
+      expect(page).toMatch(/class="[^"]*max-md:hidden sm:w-auto md:hidden"/);
+    }
   });
 
   it("leaves other exam pages' laptop layout alone", () => {
