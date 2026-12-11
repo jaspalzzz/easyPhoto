@@ -47,6 +47,7 @@ beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:photo");
   URL.revokeObjectURL = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.spyOn(console, "error").mockImplementation(() => {});
   container = document.createElement("div");
   document.body.appendChild(container);
