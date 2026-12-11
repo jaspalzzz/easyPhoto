@@ -7,7 +7,8 @@ import { trimToContent } from "@/lib/signature";
 import { signatureErrorMessage } from "@/lib/signatureErrors";
 
 interface SignaturePadProps {
-  onSignatureReady: (dataUrl: string) => void;
+  /** `faint`: an uploaded signature whose ink was pale. */
+  onSignatureReady: (dataUrl: string, faint?: boolean) => void;
   onCancel?: () => void;
 }
 
@@ -237,7 +238,8 @@ export function SignaturePad({ onSignatureReady, onCancel }: SignaturePadProps) 
     setUploadError(null);
     try {
       const { signatureFromPhoto } = await import("@/lib/signatureUpload");
-      onSignatureReady(await signatureFromPhoto(file));
+      const signature = await signatureFromPhoto(file);
+      onSignatureReady(signature.url, signature.faint);
     } catch (err) {
       console.error("[signature-pad] could not read the signature", err);
       setUploadError(signatureErrorMessage(err));

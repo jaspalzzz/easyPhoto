@@ -27,7 +27,7 @@ let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
-  signatureFromPhoto.mockReset().mockResolvedValue("data:sig-1");
+  signatureFromPhoto.mockReset().mockResolvedValue({ url: "data:sig-1", faint: false });
   // Every picture "loads" at once, 1000 × 800.
   vi.stubGlobal(
     "Image",
@@ -100,38 +100,74 @@ describe("SignImageTool", () => {
   it("swaps the signature on Change, and keeps it on Add another", async () => {
     await photo();
     await signature();
-    signatureFromPhoto.mockResolvedValue("data:sig-2");
+    signatureFromPhoto.mockResolvedValue({ url: "data:sig-2", faint: false });
     await click(/^Change/);
     await signature();
     expect(urls()).toEqual(["data:sig-2"]);
-    signatureFromPhoto.mockResolvedValue("data:sig-3");
+    signatureFromPhoto.mockResolvedValue({ url: "data:sig-3", faint: false });
     await click(/^Add another/);
     await signature();
     expect(urls()).toEqual(["data:sig-2", "data:sig-3"]);
     expect(signatures()[0].style.top).not.toBe(signatures()[1].style.top);
   });
 
-  it("puts the same signature on the next photo, and back after it was removed", async () => {
+  it("offers the last signature for the next photo, but never adds it by itself", async () => {
+    // A shared phone or cyber cafe: the next photo may be another person's.
     await photo();
     await signature();
     await click(/^Reset/);
     await photo();
-    expect(urls()).toEqual(["data:sig-1"]);
-    await act(async () => (container.querySelector('[aria-label="Remove signature"]') as HTMLElement).click());
     expect(urls()).toEqual([]);
-    await click(/Put my signature back/);
+    await click(/Use my last signature/);
     expect(urls()).toEqual(["data:sig-1"]);
   });
 
+  it("swaps the signature that is left after another was removed", async () => {
+    await photo();
+    await signature();
+    signatureFromPhoto.mockResolvedValue({ url: "data:sig-2", faint: false });
+    await click(/^Add another/);
+    await signature();
+    await act(async () => (container.querySelectorAll('[aria-label="Remove signature"]')[1] as HTMLElement).click());
+    signatureFromPhoto.mockResolvedValue({ url: "data:sig-3", faint: true });
+    await click(/^Change/);
+    await signature();
+    expect(urls()).toEqual(["data:sig-3"]);
+    expect(container.textContent).toContain("Your signature looks faint");
+  });
+
+  it("can't save before the paper for signing across the edge is there", async () => {
+    let finish: () => void = () => {};
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => {
+      finish = () => cb(new Blob(["x"]));
+    });
+    await photo();
+    await signature();
+    const edge = container.querySelector("#image-signer-across-edge") as HTMLInputElement;
+    await act(async () => edge.click());
+    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(true);
+    // Reset meanwhile: the late paper must not become the next photo.
+    await click(/^Reset/);
+    await photo();
+    await signature();
+    await act(async () => {
+      finish();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect((container.querySelector("#image-signer-across-edge") as HTMLInputElement).checked).toBe(false);
+    expect(URL.revokeObjectURL).toHaveBeenCalled();
+    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("drops a signature that was still being read when the photo was reset", async () => {
-    let finish: (url: string) => void = () => {};
+    let finish: (s: { url: string; faint: boolean }) => void = () => {};
     signatureFromPhoto.mockImplementation(() => new Promise((r) => (finish = r)));
     await photo();
     await signature();
     await click(/^Reset/);
     await photo();
     await act(async () => {
-      finish("data:late");
+      finish({ url: "data:late", faint: false });
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(urls()).toEqual([]);

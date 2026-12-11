@@ -277,8 +277,9 @@ export function SignatureOverlay({
 
       {/* Resize Handle: Bottom Right */}
       <div
-        // The dot stays small; the area that takes the finger is 40 px.
-        className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 bg-brand border border-white cursor-se-resize rounded-full shadow-sm before:absolute before:-left-2 before:-top-2 before:h-10 before:w-10 before:content-['']"
+        // The dot stays small; the area that takes the finger is 40 px, above
+        // Delete's on a very flat signature.
+        className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 bg-brand border border-white cursor-se-resize z-10 rounded-full shadow-sm before:absolute before:-left-2 before:top-0 before:h-10 before:w-10 before:content-['']"
         onMouseDown={(e) => handlePointerDown(e, "resize")}
         onTouchStart={(e) => handlePointerDown(e, "resize")}
       />
