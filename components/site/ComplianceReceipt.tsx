@@ -10,6 +10,11 @@ export interface ReceiptCheck {
   ok: boolean | null;
   /** The check is still running. */
   pending?: boolean;
+  /**
+   * Never shown: a value as long as the one the check usually ends with, so
+   * the line keeps its height when the result replaces "still checking…".
+   */
+  holds?: string;
 }
 
 /**
@@ -69,11 +74,19 @@ export function ComplianceReceipt({
             <dd
               className={cn(
                 "text-right font-mono font-medium tabular-nums",
+                c.holds && "grid justify-items-end",
                 c.ok ? "text-ink" : "text-[hsl(32_80%_38%)]"
               )}
             >
-              {c.ok ? "✓ " : c.ok === null ? "– " : "✗ "}
-              {c.value}
+              <span className={c.holds ? "col-start-1 row-start-1" : undefined}>
+                {c.ok ? "✓ " : c.ok === null ? "– " : "✗ "}
+                {c.value}
+              </span>
+              {c.holds && (
+                <span aria-hidden className="invisible col-start-1 row-start-1">
+                  ✗ {c.holds}
+                </span>
+              )}
             </dd>
           </div>
         ))}
