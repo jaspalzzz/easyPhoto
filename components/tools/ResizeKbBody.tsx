@@ -378,6 +378,20 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     };
   }, [result?.url]);
 
+  // On a phone the result lands below the preview, out of sight: bring its
+  // download button into view, and give it focus, once a tap's result is in.
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const revealResult = React.useRef(false);
+  React.useEffect(() => {
+    if (!result || !revealResult.current) return;
+    revealResult.current = false;
+    const row = downloadRow.current;
+    if (!row) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    row.querySelector("button")?.focus({ preventScroll: true });
+  }, [result]);
+
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number) => {
     untouched.current = false;
@@ -478,6 +492,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         maxQuality: 1,
       });
       if (inputRef.current !== started) return;
+      revealResult.current = true;
       // Previous result URL is revoked by the cleanup effect on result change.
       setResult({
         url: URL.createObjectURL(res.blob),
@@ -1005,7 +1020,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-3">
+          <div ref={downloadRow} className="flex flex-wrap items-center gap-3">
             <Button variant="cta" size="sm" onClick={handleDownload}>
               <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
               {formatKb(result.bytes)}
