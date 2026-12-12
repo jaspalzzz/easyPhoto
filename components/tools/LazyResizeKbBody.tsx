@@ -62,7 +62,10 @@ export function LazyResizeKbBody(props: ResizeKbBodyProps) {
 
   React.useEffect(() => {
     mounted.current = true;
-    if (!body) load();
+    // A preload can finish after the first render read `body` and before
+    // this ran, so check again here rather than trust the first render.
+    if (body) setLoaded(() => body);
+    else load();
     return () => {
       mounted.current = false;
     };

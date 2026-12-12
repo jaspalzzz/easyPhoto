@@ -65,6 +65,37 @@ describe("the resizer's lazy body", () => {
     expect(box.textContent).toBe("the tool");
   });
 
+  it("shows once a load that ends between its first render and its effects lands", async () => {
+    // A phone's idle preload can finish right as the photo arrives: after the
+    // body first rendered "Opening your photo…" but before its effects ran.
+    // That photo stayed on "Opening" for good (review of 12c9834, 12 Dec 2026).
+    vi.resetModules();
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    vi.doMock("@/components/tools/ResizeKbBody", async () => {
+      await gate;
+      return { ResizeKbBody: FakeBody };
+    });
+    const m = await import("@/components/tools/LazyResizeKbBody");
+    const preloaded = m.preloadResizeKbBody();
+    const Opener = () => {
+      open();
+      return null;
+    };
+    const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      // Outside act, as in a browser: effects run in a later task, after the
+      // import has finished in between.
+      root.render(<><m.LazyResizeKbBody {...props} /><Opener /></>);
+      await preloaded;
+      await new Promise((r) => setTimeout(r, 50));
+      expect(box.textContent).toBe("the tool");
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+  });
+
   it("is never part of the page's first load", () => {
     for (const f of ["ResizeKbTool", "LazyResizeKbBody"]) {
       const src = fs.readFileSync(`components/tools/${f}.tsx`, "utf8");
