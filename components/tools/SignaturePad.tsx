@@ -3,17 +3,12 @@
 import * as React from "react";
 import { Loader2, Trash2, Check, FileUp, PenTool } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  SIGNATURE_CLEAN_DEFAULTS,
-  signatureUploadTrim,
-  trimToContent,
-  whiteToTransparent,
-} from "@/lib/signature";
-import { imageToCanvas } from "@/lib/imaging";
-import { ensureDecodable } from "@/lib/heic";
+import { trimToContent } from "@/lib/signature";
+import { signatureErrorMessage } from "@/lib/signatureErrors";
 
 interface SignaturePadProps {
-  onSignatureReady: (dataUrl: string) => void;
+  /** `faint`: an uploaded signature whose ink was pale. */
+  onSignatureReady: (dataUrl: string, faint?: boolean) => void;
   onCancel?: () => void;
 }
 
@@ -242,43 +237,12 @@ export function SignaturePad({ onSignatureReady, onCancel }: SignaturePadProps) 
     setUploadLoading(true);
     setUploadError(null);
     try {
-      const decodable = await ensureDecodable(file);
-      
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const image = new Image();
-        image.src = URL.createObjectURL(decodable);
-        image.onload = () => {
-          URL.revokeObjectURL(image.src);
-          resolve(image);
-        };
-        image.onerror = (err) => {
-          URL.revokeObjectURL(image.src);
-          reject(err);
-        };
-      });
-      
-      const base = imageToCanvas(img, img.width, img.height);
-      const cleaned = whiteToTransparent(base, {
-        ...SIGNATURE_CLEAN_DEFAULTS,
-        inkColor: "original",
-      });
-
-      // Crop to the signature and every stroke attached to it, ignoring dust
-      // specks and stray marks away from it (a lone speck used to stretch the
-      // crop, leaving a wide empty margin and a smaller-looking signature).
-      const { canvas: trimmed, bbox } = trimToContent(
-        cleaned,
-        signatureUploadTrim(cleaned.width, cleaned.height),
-      );
-      
-      if (!bbox) {
-        throw new Error("No signature detected. Verify the image has dark strokes on light paper.");
-      }
-      
-      onSignatureReady(trimmed.toDataURL("image/png"));
+      const { signatureFromPhoto } = await import("@/lib/signatureUpload");
+      const signature = await signatureFromPhoto(file);
+      onSignatureReady(signature.url, signature.faint);
     } catch (err) {
-      console.error(err);
-      setUploadError(err instanceof Error ? err.message : "Couldn't find a signature in this image. Dark ink on plain white paper, photographed straight-on in good light, works best.");
+      console.error("[signature-pad] could not read the signature", err);
+      setUploadError(signatureErrorMessage(err));
     } finally {
       setUploadLoading(false);
     }

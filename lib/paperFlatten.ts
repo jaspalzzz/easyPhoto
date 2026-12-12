@@ -114,7 +114,7 @@ export function floorPaperLevels(levels: Uint8ClampedArray, share: number): Uint
   return levels;
 }
 
-export interface WhitenOptions {
+export interface WhitenOptions extends FlattenOptions {
   /** See {@link floorPaperLevels}; off unless given. */
   paperFloorShare?: number;
 }
@@ -140,7 +140,7 @@ export function whitenPaperOnCanvas(canvas: HTMLCanvasElement, opts: WhitenOptio
   if (opts.paperFloorShare) floorPaperLevels(levels, opts.paperFloorShare);
   const paper = upsampleLevels(levels, small.width, small.height, canvas.width, canvas.height);
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  flattenPaper(img.data, paper);
+  flattenPaper(img.data, paper, opts);
   ctx.putImageData(img, 0, 0);
 }
 
@@ -161,7 +161,8 @@ export const SIGNATURE_PAPER_FLOOR_SHARE = 0.6;
 export function whitenedPaperCopy(
   source: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   width: number,
-  height: number
+  height: number,
+  opts: FlattenOptions = {},
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -173,6 +174,6 @@ export function whitenedPaperCopy(
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, 0, 0, width, height);
   // A signature can be written with a thick marker; keep solid ink as ink.
-  whitenPaperOnCanvas(canvas, { paperFloorShare: SIGNATURE_PAPER_FLOOR_SHARE });
+  whitenPaperOnCanvas(canvas, { ...opts, paperFloorShare: SIGNATURE_PAPER_FLOOR_SHARE });
   return canvas;
 }

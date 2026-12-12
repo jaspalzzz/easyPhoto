@@ -1,0 +1,1107 @@
+"use client";
+
+import * as React from "react";
+import { useNumericField } from "@/components/tool/useNumericField";
+import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { useMinWidth } from "@/lib/useMinWidth";
+import { PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { OutputSizeFields } from "./OutputSizeFields";
+import {
+  cropAndResizeToExact,
+  cropToAspectRatio,
+  imageToCanvas,
+  matchesAspectRatio,
+  padToExact,
+  picaResizeTo,
+  sideRangeScale,
+} from "@/lib/imaging";
+import { compressToCap } from "@/lib/compress";
+import type { CropRect } from "@/lib/faceCoverage";
+import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
+import { faceReceiptCheck } from "@/lib/faceCoverage";
+import { fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { withTimeout } from "@/lib/withTimeout";
+import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
+import { downloadBlob, shareFile } from "@/lib/download";
+import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
+import { track, deviceClass } from "@/lib/analytics";
+import {
+  examPhotoNextAction,
+  type ExamPhotoWorkflowFlags,
+} from "@/lib/examWorkflow";
+
+type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
+
+type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
+
+/**
+ * Longest wait for a white background. Includes a download of about 100 MB the
+ * first time, so it has to be generous; there is a Cancel button meanwhile.
+ */
+const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
+/** Longest wait for the face finder: it downloads about 15 MB the first time. */
+const FIND_HEAD_TIMEOUT_MS = 20_000;
+/**
+ * The download row. Its scroll margins hold it below the 62 px header and
+ * 160 px above the bottom of the screen: the anchor ad (about 110 px) plus
+ * the 48 px kept clear between an ad and a tool's controls.
+ */
+const DOWNLOAD_ROW = "flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3";
+
+/** Longest side of an edited photo's on-screen preview. */
+const EDIT_PREVIEW_PX = 1000;
+
+
+/**
+ * One-tap targets on the standalone resizer: the limits forms print most
+ * often, and the ones searchers type ("resize photo to 20 kb" … "200 kb").
+ */
+export const QUICK_SIZES_KB = [20, 50, 100, 200] as const;
+
+/**
+ * The optional "Minimum (KB)" box on the standalone resizer, for forms that
+ * give a range ("20 KB to 50 KB"). Empty means no minimum. The target must
+ * leave room for the minimum when 1 KB is counted as 1024 bytes (see
+ * minCapKbForFloor), or no file could satisfy both.
+ */
+export function parseMinKb(text: string, targetKb: number): { minKb: number | null; error: string | null } {
+  const raw = text.trim();
+  if (!raw) return { minKb: null, error: null };
+  if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1) {
+    return { minKb: null, error: "Type the minimum as a whole number of KB, or leave it empty." };
+  }
+  const minKb = Number(raw);
+  const lowestTarget = minCapKbForFloor(minKb);
+  if (targetKb < lowestTarget) {
+    return { minKb: null, error: `For a ${minKb} KB minimum, set the target to ${lowestTarget} KB or more.` };
+  }
+  return { minKb, error: null };
+}
+
+export interface ResizeKbBodyProps {
+  source: ToolSource;
+  defaultKb: number;
+  toolName: string;
+  /** Published portal output dimensions. When present, the export is exact. */
+  requiredWidth?: number;
+  requiredHeight?: number;
+  /** Published width/height ratio when the portal does not publish fixed pixels. */
+  requiredAspectRatio?: number;
+  /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
+  sidePx?: { min: number; max: number };
+  /** Published minimum share of the photo the head must fill (UPSC: 75%). */
+  faceCoverage?: { min: number; authority: string };
+  /** File name the authority asks for, without ".jpg" (UPSC: "photo"). */
+  downloadName?: string;
+  /** Portal minimum file size (KB band floor) — output is padded up to it. */
+  minKb?: number;
+  /** Offer an optional "Minimum (KB)" box (the standalone resizer, where no portal sets one). */
+  minField?: boolean;
+  /** Offer one-tap buttons for QUICK_SIZES_KB that compress straight away (standalone resizer). */
+  quickSizes?: boolean;
+  /** Offer an optional width, height and DPI (standalone resizer). */
+  sizeOptions?: boolean;
+  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  photoEdit?: boolean;
+  /**
+   * With photoEdit: start from a head-and-shoulders crop when a face is found,
+   * and say on the result when it wasn't, or when the background is unchanged.
+   */
+  frameHead?: boolean;
+  /** With frameHead: what the form says about the background. */
+  backgroundNote?: string;
+  /** The main button's words. */
+  actionLabel?: string;
+  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
+  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /** Suggested next tools, instead of the standard ones. */
+  nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
+  /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
+  densityDpi?: number;
+  /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
+  requirementLabel?: string;
+  /** Registry-derived routing for an embedded exam photo result. */
+  examWorkflow?: ExamPhotoWorkflowFlags;
+  /** Reports the currently-loaded source up to a parent that embeds this tool
+   *  inline (e.g. a photo/signature tab switcher) so it can hand the same
+   *  file to a sibling tool instead of losing it on switch. */
+  onSourceChange?: (source: ToolSource | null) => void;
+}
+
+/** One-tap buttons that compress straight to a common limit. */
+export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: number) => void }) {
+  return (
+    <div role="group" aria-label="Compress to a common size" className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-muted-foreground">Common sizes:</span>
+      {QUICK_SIZES_KB.map((kb) => (
+        <Button
+          key={kb}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-11 min-w-[4.5rem] font-mono"
+          disabled={busy}
+          onClick={() => onPick(kb)}
+        >
+          {kb} KB
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, frameHead, backgroundNote, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+  React.useEffect(() => {
+    onSourceChange?.(source);
+    return () => onSourceChange?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
+  const [targetKb, setTargetKb] = React.useState(defaultKb);
+  // Shared numeric-field behaviour: the field holds what you type (including an
+  // empty string) and only clamps on blur, so a target whose first digit is
+  // below the floor stays typeable. See components/tool/useNumericField.
+  // Lowest target: above a portal floor far enough that the padded file still
+  // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
+  const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
+  const kbField = useNumericField(targetKb, setTargetKb, { min: minTarget });
+  // What the user typed in the optional Minimum box (standalone resizer only).
+  const [minText, setMinText] = React.useState("");
+  const [outputSize, setOutputSize] = React.useState(EMPTY_OUTPUT_SIZE);
+  const [sizeOpen, setSizeOpen] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  // A closer crop chosen in the face-coverage check, tied to the photo it was
+  // planned for so a new photo starts uncropped.
+  const [cropFor, setCropFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
+  const editAspect = photoEdit
+    ? requiredAspectRatio ?? (requiredWidth && requiredHeight ? requiredWidth / requiredHeight : undefined)
+    : undefined;
+  // Shown before compressing, so a photo is never trimmed out of sight.
+  const firstCrop = React.useMemo(
+    () => (editAspect ? startingCrop(source.size, editAspect) : null),
+    [editAspect, source],
+  );
+  const [headFor, setHeadFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
+  const crop =
+    cropFor?.source === source ? cropFor.rect : headFor?.source === source ? headFor.rect : firstCrop;
+  const [cropping, setCropping] = React.useState(false);
+  const [CropPanel, setCropPanel] = React.useState<CropPanelComponent | null>(null);
+  const [cropError, setCropError] = React.useState(false);
+  const loadCropPanel = React.useCallback(
+    () => import("./PhotoCropPanel").then((m) => setCropPanel(() => m.PhotoCropPanel)),
+    [],
+  );
+  // Fetched as soon as there is a photo, so the crop box opens on the tap.
+  React.useEffect(() => {
+    if (!editAspect) return;
+    loadCropPanel().catch((err: unknown) => {
+      console.warn("[resize-kb] could not preload the crop box", err);
+    });
+  }, [editAspect, loadCropPanel]);
+  // Move to the head only until the person does something with the photo.
+  const untouched = React.useRef(true);
+  // "missing": looked, and found no single whole head. "unknown": couldn't look,
+  // or the person had already started, so the crop was left alone.
+  const [headSearch, setHeadSearch] = React.useState<"looking" | "framed" | "missing" | "unknown">("looking");
+  React.useEffect(() => {
+    if (!frameHead || !editAspect) return;
+    let cancelled = false;
+    untouched.current = true;
+    setHeadSearch("looking");
+    const look = import("@/lib/measureFace").then(({ measureFace }) => measureFace(source.image, source.size));
+    withTimeout(look, FIND_HEAD_TIMEOUT_MS)
+      .then((found) => {
+        if (cancelled) return;
+        if (found.state === "unavailable") return setHeadSearch("unknown");
+        const rect =
+          found.state === "measured" && found.faces === 1
+            ? headAndShouldersCrop(found.head, source.size, editAspect)
+            : null;
+        if (!rect) return setHeadSearch("missing");
+        if (!untouched.current) return setHeadSearch("unknown");
+        setHeadFor({ source, rect });
+        setHeadSearch("framed");
+      })
+      .catch((err: unknown) => {
+        // Optional: the starting crop stays, and can be adjusted.
+        console.warn("[resize-kb] could not find the head", err);
+        if (!cancelled) setHeadSearch("unknown");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [frameHead, editAspect, source]);
+  // Nothing to say once the head is framed, or the person chose the crop.
+  const headDoubt =
+    frameHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
+  const cropButton = React.useRef<HTMLButtonElement>(null);
+  const openCrop = () => {
+    untouched.current = false;
+    setCropError(false);
+    setCropping(true);
+    if (CropPanel) return;
+    loadCropPanel().catch((err: unknown) => {
+      // Weak signal, or a new release since the page opened: keep the photo.
+      console.error("[resize-kb] could not load the crop box", err);
+      setCropping(false);
+      setCropError(true);
+    });
+  };
+  const closeCrop = () => {
+    setCropping(false);
+    // Back to where the keyboard was, once the button is on the page again.
+    requestAnimationFrame(() => {
+      cropButton.current?.focus({ preventScroll: true });
+      cropButton.current?.scrollIntoView({ block: "center" });
+    });
+  };
+  // The crop box is taller than what it replaces, so it opened with its top
+  // behind the header or off the screen (review, 11 Dec 2026).
+  const cropArea = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (cropping) cropArea.current?.scrollIntoView({ block: "start" });
+  }, [cropping]);
+  const [whiteFor, setWhiteFor] = React.useState<{ source: ToolSource; canvas: HTMLCanvasElement } | null>(null);
+  const white = whiteFor?.source === source ? whiteFor.canvas : null;
+  const [whitening, setWhitening] = React.useState(false);
+  const [whiteError, setWhiteError] = React.useState(false);
+  const [whiteStopped, setWhiteStopped] = React.useState(false);
+  // Each background run has a number; one that was cancelled is ignored.
+  const whiteRun = React.useRef(0);
+  React.useEffect(
+    () => () => {
+      whiteRun.current += 1;
+      setWhitening(false);
+    },
+    [source],
+  );
+  // What a compression started now would use; one that finishes after the
+  // photo or crop changed is dropped, or its file wouldn't match the receipt.
+  const inputRef = React.useRef({ source, crop, white });
+  React.useEffect(() => {
+    inputRef.current = { source, crop, white };
+  }, [source, crop, white]);
+  // Loaded only for exams that publish a face-coverage rule (UPSC), so every
+  // other page using this tool keeps its first-load size.
+  const wantsFaceCheck = !!faceCoverage;
+  // Until the check reports, the receipt says so rather than reading as a pass.
+  const [faceLine, setFaceLine] = React.useState<ReceiptCheck>(() =>
+    faceReceiptCheck({ state: "checking" }, 0),
+  );
+  const [FaceCheck, setFaceCheck] = React.useState<FaceCheckComponent | null>(null);
+  React.useEffect(() => {
+    if (!wantsFaceCheck) return;
+    let active = true;
+    import("./FaceCoverageCheck")
+      .then(({ FaceCoverageCheck }) => {
+        if (active) setFaceCheck(() => FaceCoverageCheck);
+      })
+      .catch((err: unknown) => {
+        // Offline or a stale deploy: the check is optional, the resizer still works.
+        console.warn("[resize-kb] could not load the face-coverage check", err);
+        if (active) setFaceLine(faceReceiptCheck({ state: "unavailable" }, 0));
+      });
+    return () => {
+      active = false;
+    };
+  }, [wantsFaceCheck]);
+  const cropped = React.useMemo(() => {
+    if (!crop && !white) return null;
+    const area = crop ?? { x: 0, y: 0, ...source.size };
+    const out = photoEdit ? fitWithin(area) : area;
+    const canvas = document.createElement("canvas");
+    canvas.width = out.width;
+    canvas.height = out.height;
+    // Crops are in the photo's own pixels; a white-background copy may be smaller.
+    const k = white ? white.width / source.size.width : 1;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(
+        white ?? source.image,
+        area.x * k, area.y * k, area.width * k, area.height * k,
+        0, 0, out.width, out.height,
+      );
+    }
+    return { canvas, url: photoEdit ? previewUrl(canvas) : canvas.toDataURL("image/jpeg", 0.9) };
+  }, [crop, white, source, photoEdit]);
+  // What the crop box shows: the whole photo, on white if that was asked for.
+  const uncroppedUrl = React.useMemo(() => (white ? previewUrl(white) : source.url), [white, source]);
+  const [error, setError] = React.useState<string | null>(null);
+  const [result, setResult] = React.useState<{
+    url: string;
+    bytes: number;
+    width: number;
+    height: number;
+    quality: number;
+    scale: number;
+    underCap: boolean;
+    /** The cap was only met by lowering quality below the normal floor. */
+    qualityReduced: boolean;
+    blob: Blob;
+    /** The photo before its KB limit, kept only when something needs it. */
+    full?: HTMLCanvasElement;
+    /** The KB target this result was produced for (so the receipt/notes don't
+     *  go stale if the user edits the field without re-running). */
+    target: number;
+    /** The minimum this result was produced for: the portal's, or the one typed in. */
+    floorKb?: number;
+    /** The typed size and DPI this result was made at, and what that did to the photo. */
+    typedPx?: { width: number; height: number };
+    asked?: string;
+    typedDpi?: number;
+    dpiAssumed?: boolean;
+    reshaped?: "cropped" | "padded" | null;
+    enlarged?: boolean;
+  } | null>(null);
+
+  React.useEffect(() => {
+    track({ name: "tool_start", tool: toolName, device: deviceClass() });
+  }, [toolName]);
+
+  // Phones show one preview: the result as soon as it exists, the original
+  // on request (Before / After on the label line).
+  const [phoneView, setPhoneView] = React.useState<"before" | "after">("after");
+  // Tailwind's sm: one layout is rendered at a time, so each image is in the
+  // page once (alt text stays unique for screen readers and tests).
+  const smUp = useMinWidth(640);
+  React.useEffect(() => {
+    if (result?.url) setPhoneView("after");
+  }, [result?.url]);
+
+  // Fix 3: re-apply defaultKb when SPA navigation reuses this component instance
+  React.useEffect(() => {
+    setTargetKb(defaultKb);
+  }, [defaultKb]);
+
+  // Revoke the result's object URL when it's replaced or the tool unmounts,
+  // so compressed-image blobs don't leak across runs / navigation.
+  React.useEffect(() => {
+    const url = result?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [result?.url]);
+
+  // On a phone the result lands below the preview, out of sight: bring its
+  // download button into view, and give it focus, once a tap's result is in.
+  // The row's scroll margins (see DOWNLOAD_ROW) keep it clear of the header
+  // and of the anchor ad at the bottom of the screen.
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const revealResult = React.useRef(false);
+  // Where focus was when the run began; a result that lands after the
+  // visitor moved on to another field doesn't take focus from it.
+  const focusAtStart = React.useRef<Element | null>(null);
+  React.useEffect(() => {
+    if (!result || !revealResult.current) return;
+    revealResult.current = false;
+    const row = downloadRow.current;
+    if (!row) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    const now = document.activeElement;
+    if (!now || now === document.body || now === focusAtStart.current) {
+      row.querySelector("button")?.focus({ preventScroll: true });
+    }
+  }, [result]);
+
+  /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
+  const run = async (kb?: number) => {
+    untouched.current = false;
+    focusAtStart.current = document.activeElement;
+    setBusy(true);
+    setError(null);
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+    // Clamp once here so a half-typed or below-minimum value (tapping the button
+    // before the input blurs, common on mobile) still compresses to a sane
+    // target, and reflect the clamped value back into the field.
+    const wanted = kb ?? targetKb;
+    const effectiveKb =
+      Number.isFinite(wanted) && wanted >= minTarget
+        ? Math.floor(wanted)
+        : minTarget;
+    if (effectiveKb !== targetKb) setTargetKb(effectiveKb);
+    const typedMin = minField && !minKb ? parseMinKb(minText, effectiveKb) : { minKb: null, error: null };
+    if (typedMin.error) {
+      setError(typedMin.error);
+      setBusy(false);
+      return;
+    }
+    const floorKb = minKb ?? typedMin.minKb ?? undefined;
+    const started = inputRef.current;
+    try {
+      const image = cropped?.canvas ?? source.image;
+      const size = cropped ? { width: cropped.canvas.width, height: cropped.canvas.height } : source.size;
+      const typed = sizeOptions && sizeOpen ? parseOutputSize(outputSize, size) : null;
+      if (typed?.error) {
+        // An earlier file isn't the size now asked for, so don't leave it to download.
+        setResult(null);
+        setError(typed.error);
+        return;
+      }
+      const exactWidth = requiredWidth ?? typed?.px?.width;
+      const exactHeight = requiredHeight ?? typed?.px?.height;
+      const hasRequiredDimensions = !!(exactWidth && exactHeight);
+      const hasRequiredAspect =
+        !hasRequiredDimensions &&
+        !!requiredAspectRatio &&
+        Number.isFinite(requiredAspectRatio) &&
+        requiredAspectRatio > 0;
+      const differentShape =
+        !!typed?.px && !!typed.bothSides && changesShape(size, typed.px);
+      const padded = differentShape && outputSize.fit === "pad";
+      const scales = typed?.px ? [typed.px.width / size.width, typed.px.height / size.height] : [];
+      let canvas = padded
+        ? await padToExact(image, exactWidth!, exactHeight!)
+        : hasRequiredDimensions
+        ? await cropAndResizeToExact(
+            image,
+            exactWidth!,
+            exactHeight!,
+            "#ffffff"
+          )
+        : hasRequiredAspect
+          ? cropToAspectRatio(image, requiredAspectRatio!, "#ffffff")
+        : imageToCanvas(
+            image,
+            size.width,
+            size.height,
+            "#ffffff" // JPEG output — fill white so transparent areas don't go black
+          );
+      // A published per-side range (OCI: 200–900 px) is enforced by the portal,
+      // so bring the image inside it before compressing.
+      const sides = hasRequiredDimensions ? undefined : sidePx;
+      if (sides) {
+        const scale = sideRangeScale(canvas.width, canvas.height, sides.min, sides.max);
+        if (scale !== 1) {
+          canvas = await picaResizeTo(canvas, canvas.width * scale, canvas.height * scale);
+        }
+      }
+      // A published width/height is the final output frame, not a lower bound.
+      // Start at that exact frame and prevent compression from shrinking it.
+      // Portals without published pixels can still scale down to hit a tight cap.
+      const minDimensions = hasRequiredDimensions
+        ? { width: exactWidth!, height: exactHeight! }
+        : undefined;
+      const res = await compressToCap(canvas, effectiveKb, {
+        // Compression may shrink a resizable photo to hit the cap, but never
+        // below a published per-side minimum.
+        minScale: hasRequiredDimensions
+          ? 1
+          : sides
+            ? Math.min(1, sides.min / Math.min(canvas.width, canvas.height))
+            : 0.1,
+        minDimensions,
+        minKb: floorKb,
+        densityDpi: densityDpi ?? typed?.dpi,
+        // A fixed pixel frame can't shrink to reach the cap, so let quality
+        // drop further there (e.g. Driving Licence 420×525 ≤ 20 KB). Resizable
+        // photos keep the normal floor and report "could not fit" instead.
+        allowLowQualityFallback: hasRequiredDimensions,
+        // "Resize TO a size" tool: let the target actually bind. The default
+        // 0.95 ceiling means an already-small image lands byte-identical for
+        // every target above its q0.95/full-res size (e.g. 50 KB and 500 KB
+        // produced the same file). Allowing full quality lets a larger target
+        // keep more fidelity, so distinct targets give distinct results.
+        maxQuality: 1,
+      });
+      if (inputRef.current !== started) return;
+      revealResult.current = true;
+      // Previous result URL is revoked by the cleanup effect on result change.
+      setResult({
+        url: URL.createObjectURL(res.blob),
+        bytes: res.bytes,
+        width: res.width,
+        height: res.height,
+        quality: res.quality,
+        scale: res.scale,
+        underCap: res.underCap,
+        qualityReduced: res.qualityReduced,
+        blob: res.blob,
+        full: afterDownload ? canvas : undefined,
+        target: effectiveKb,
+        floorKb,
+        typedPx: typed?.px ?? undefined,
+        asked: typed?.asked,
+        typedDpi: typed?.dpi,
+        dpiAssumed: typed?.dpiAssumed,
+        reshaped: differentShape ? (padded ? "padded" : "cropped") : null,
+        // White edges fit the photo inside the size; cropping fills it.
+        enlarged:
+          (scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1) ||
+          (!!photoEdit && !!requiredWidth && size.width < requiredWidth),
+      });
+
+      const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
+      track({
+        name: "tool_success",
+        tool: toolName,
+        device: deviceClass(),
+        ms: Math.round(duration),
+      });
+    } catch (e) {
+      console.error(e);
+      track({
+        name: "tool_failure",
+        tool: toolName,
+        device: deviceClass(),
+        reason: "compress-error",
+      });
+      setError("Couldn't compress this image — it may be corrupted. Re-exporting it as a plain JPG from your gallery usually fixes it.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const makeWhite = async () => {
+    const thisRun = ++whiteRun.current;
+    setWhitening(true);
+    setWhiteError(false);
+    setWhiteStopped(false);
+    // The old file goes on the tap, not when the new background lands: removed
+    // later, its space closed up by itself and the page jumped (0.104 at
+    // 390 x 844, driving licence page, 11 Dec 2026).
+    setResult(null);
+    try {
+      const canvas = await withTimeout(withWhiteBackground(source), WHITE_BACKGROUND_TIMEOUT_MS);
+      if (whiteRun.current !== thisRun) return;
+      setWhiteFor({ source, canvas });
+    } catch (err) {
+      if (whiteRun.current !== thisRun) return;
+      console.error("[resize-kb] could not make the background white", err);
+      track({ name: "tool_failure", tool: toolName, device: deviceClass(), reason: "white-background" });
+      setWhiteError(true);
+    } finally {
+      if (whiteRun.current === thisRun) setWhitening(false);
+    }
+  };
+
+  const cancelWhite = () => {
+    whiteRun.current += 1;
+    setWhitening(false);
+    setWhiteStopped(true);
+  };
+
+  const handleDownload = () => {
+    if (!result) return;
+    downloadBlob(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, toolName);
+  };
+
+  const handleShare = async () => {
+    if (!result) return;
+    await shareFile(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, "Resized photo");
+  };
+
+  // The source is already at full quality + resolution yet still under the
+  // requested target — no portal band applies, so a bigger target can't
+  // produce a bigger file without enlarging the image. Surface this instead
+  // of silently returning a tiny file (the "50 KB and 500 KB look identical"
+  // confusion when the upload was already small).
+  const atFullFidelity =
+    !!result &&
+    result.underCap &&
+    !result.floorKb &&
+    result.scale >= 0.999 &&
+    result.quality >= 0.999 &&
+    result.bytes < kbCapBytes(result.target) * 0.95;
+
+  const croppedAlt = photoEdit ? "Your photo, ready to resize" : "Original, cropped closer";
+
+  if (cropping && editAspect) {
+    // The height is held from the tap, so a slow load doesn't move the page.
+    return (
+      <div ref={cropArea} className="min-h-[calc(min(420px,55vh)+10.5rem)] scroll-mt-20">
+        {CropPanel ? (
+          <CropPanel
+            src={uncroppedUrl}
+            photoSize={source.size}
+            aspect={editAspect}
+            crop={crop}
+            onCancel={closeCrop}
+            onApply={(rect) => {
+              setCropFor({ source, rect });
+              setResult(null);
+              closeCrop();
+            }}
+          />
+        ) : (
+          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening the crop box…
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* The preview keeps one footprint before and after compressing, so
+          the result doesn't move the page. When the single preview split
+          into Before / After halves on the result, the photo slid aside,
+          came out shorter and everything below jumped up (layout shift
+          0.259 at 390 x 844, 0.18 on laptops, 9 Dec 2026).
+          Phones: one full-width box, fixed height, big enough to check the
+          head, chin and ears; once there is a result it shows the result,
+          with Before / After on the label line to compare. Wider screens:
+          Before and After side by side, the After box empty until the
+          result fills it. */}
+      {!smUp ? (
+      <div>
+        <div className="mb-1 flex h-10 items-center justify-center gap-2">
+          {result ? (
+            (["before", "after"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={phoneView === v}
+                onClick={() => setPhoneView(v)}
+                className={`eyebrow h-9 rounded-full border px-4 text-xs ${
+                  phoneView === v
+                    ? "border-transparent bg-brand-soft text-foreground"
+                    : "border-hairline-strong text-muted-foreground"
+                }`}
+              >
+                {v === "before" ? "Before" : "After"}
+              </button>
+            ))
+          ) : (
+            <p className="eyebrow text-xs text-muted-foreground">Before</p>
+          )}
+        </div>
+        <PreviewFrame>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={result && phoneView === "after" ? result.url : (cropped?.url ?? source.url)}
+            alt={
+              result && phoneView === "after"
+                ? "Compressed result"
+                : cropped
+                  ? croppedAlt
+                  : "Original"
+            }
+            className={PHONE_PREVIEW_IMG}
+          />
+        </PreviewFrame>
+      </div>
+      ) : (
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <p className="eyebrow text-center text-xs text-muted-foreground">Before</p>
+          <PreviewFrame>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={cropped?.url ?? source.url}
+              alt={cropped ? croppedAlt : "Original"}
+              className={PREVIEW_IMG}
+            />
+          </PreviewFrame>
+        </div>
+        <div className="space-y-1">
+          <p className="eyebrow text-center text-xs text-muted-foreground">After</p>
+          <PreviewFrame>
+            {result ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={result.url} alt="Compressed result" className={PREVIEW_IMG} />
+            ) : (
+              <div className={`${PREVIEW_IMG} flex aspect-[3/4] items-center justify-center`} aria-hidden>
+                {busy && <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />}
+              </div>
+            )}
+          </PreviewFrame>
+        </div>
+      </div>
+      )}
+
+      {faceCoverage && FaceCheck && (
+        <FaceCheck
+          source={source}
+          min={faceCoverage.min}
+          authority={faceCoverage.authority}
+          crop={crop}
+          onFinding={setFaceLine}
+          onCropChange={(rect) => {
+            setCropFor(rect ? { source, rect } : null);
+            setResult(null);
+          }}
+        />
+      )}
+
+      {editAspect && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
+              <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
+            </Button>
+            {white ? (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setWhiteFor(null);
+                  setResult(null);
+                }}
+              >
+                Use original background
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={() => void makeWhite()} disabled={busy || whitening}>
+                Make background white
+              </Button>
+            )}
+          </div>
+          {cropError && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              The crop box couldn&apos;t open. Check your connection and try again.
+            </p>
+          )}
+          {headDoubt === "missing" ? (
+            <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
+              head shows.
+            </p>
+          ) : crop && !cropFor && (
+            <p className={`text-sm text-muted-foreground${frameHead ? " min-h-[3.75rem]" : ""}`}>
+              {headDoubt === "looking" && "Finding your face… "}
+              The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
+              showing, adjust the crop.
+            </p>
+          )}
+          {/* One height for all three, so neither the wait nor its end moves the page. */}
+          <div className="min-h-[8.5rem] sm:min-h-[3.75rem]">
+            {!white && !whitening && (
+              <p className="text-sm text-muted-foreground">
+                {whiteStopped && `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `}
+                Making the background white downloads about 100 MB the first time, sometimes more, so
+                use Wi-Fi if you can.
+              </p>
+            )}
+            {whitening && (
+              <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                <span>Making the background white… The first time can take a few minutes.</span>
+                <Button variant="ghost" size="sm" onClick={cancelWhite}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+            {white && (
+              <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+                Check that your hair, ears and shoulders are whole and none of the old background is
+                left. If it isn&apos;t right, go back to the original background. Then press
+                &ldquo;{actionLabel}&rdquo;.
+              </p>
+            )}
+          </div>
+          {whiteError && (
+            <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+              The background couldn&apos;t be changed, or it took too long. Check your connection and
+              try again, or press &ldquo;{actionLabel}&rdquo; to use the photo as it is.
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-end gap-3">
+        {minField && !minKb && (
+          <label className="text-sm">
+            <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="Minimum size in KB, optional"
+              value={minText}
+              onChange={(e) => setMinText(e.target.value)}
+              placeholder="none"
+              className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+            />
+          </label>
+        )}
+        <label className="text-sm">
+          <span className="eyebrow mb-1 block">Target size (KB)</span>
+          <input
+            type="text"
+            aria-label="Target size in KB"
+            {...kbField}
+            className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+          />
+        </label>
+        {/* The label stays (hidden) under the spinner, so the button keeps its
+            width and the row doesn't re-wrap while it runs. */}
+        <Button variant="cta" onClick={() => void run()} disabled={busy || whitening} className="relative">
+          <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
+          {busy && (
+            <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
+          )}
+        </Button>
+        {requiredWidth && requiredHeight ? (
+          <span className="text-xs text-muted-foreground">
+            Output: {requiredWidth}×{requiredHeight}px
+          </span>
+        ) : requiredAspectRatio ? (
+          <span className="text-xs text-muted-foreground">
+            Output width ÷ height: {requiredAspectRatio.toFixed(3)}
+          </span>
+        ) : null}
+      </div>
+
+      {sizeOptions && (
+        <div className="space-y-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-11"
+            aria-expanded={sizeOpen}
+            onClick={() => {
+              setSizeOpen((open) => !open);
+              setError(null);
+              if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
+            }}
+            disabled={busy}
+          >
+            <Ruler className="h-4 w-4" strokeWidth={1.75} />
+            {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
+          </Button>
+          {sizeOpen && (
+            <OutputSizeFields
+              value={outputSize}
+              onChange={(next) => {
+                setOutputSize(next);
+                setError(null);
+                // The file on screen is no longer the size asked for.
+                setResult(null);
+              }}
+              disabled={busy}
+            />
+          )}
+        </div>
+      )}
+
+      {quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />}
+
+      {error && (
+        <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+          {error}
+        </p>
+      )}
+
+      {/* The result's space is held from the tap on "Compress to size" (busy),
+          so the content below moves while the tap still counts as the cause,
+          not when the result lands up to a second later on a slow phone
+          (0.184 on /exam-requirements/upsc/ at 390 x 844, 9 Dec 2026). The
+          height is the shortest result block measured (resize-kb, UPSC). */}
+      {(busy || result) && (
+        <div className="min-h-[470px] sm:min-h-[384px]">
+      {busy && !result && (
+        <div role="status" className="flex h-40 items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
+        </div>
+      )}
+      {result && (
+        <div className="space-y-3">
+          {/* The compliance receipt — the verdict an applicant actually needs. */}
+          <ComplianceReceipt
+            requirement={requirementLabel ?? (result.floorKb ? `${result.floorKb}–${result.target} KB range` : `${result.target} KB target`)}
+            checks={[
+              {
+                label: "File size",
+                value: result.floorKb
+                  ? `${formatKb(result.bytes)} (needs ${result.floorKb}–${result.target} KB)`
+                  : `${formatKb(result.bytes)} (needs ≤ ${result.target} KB)`,
+                ok:
+                  result.underCap &&
+                  (!result.floorKb || result.bytes >= kbFloorBytes(result.floorKb)),
+              },
+              ...(requiredWidth && requiredHeight
+                ? [
+                    {
+                      label: "Dimensions",
+                      value: `${result.width}×${result.height}px (needs ${requiredWidth}×${requiredHeight})`,
+                      ok:
+                        result.width === requiredWidth && result.height === requiredHeight,
+                    },
+                  ]
+                : []),
+              ...(result.typedPx
+                ? [
+                    {
+                      label: "Dimensions",
+                      value: `${result.width}×${result.height}px (you asked for ${result.asked})`,
+                      ok: result.width === result.typedPx.width && result.height === result.typedPx.height,
+                    },
+                  ]
+                : []),
+              ...(result.typedDpi
+                ? [{ label: "DPI", value: `${result.typedDpi}${result.dpiAssumed ? " (our default)" : ""}`, ok: true }]
+                : []),
+              ...(!requiredWidth && !requiredHeight && requiredAspectRatio
+                ? [
+                    {
+                      label: "Aspect ratio",
+                      value: `${result.width}×${result.height}px (width ÷ height ${requiredAspectRatio.toFixed(3)})`,
+                      ok: matchesAspectRatio(
+                        result.width,
+                        result.height,
+                        requiredAspectRatio
+                      ),
+                    },
+                  ]
+                : []),
+              { label: "Format", value: "JPG", ok: true },
+              ...(wantsFaceCheck ? [faceLine] : []),
+              ...(headDoubt
+                ? [
+                    headDoubt === "missing"
+                      ? { label: "Face", value: "no single face found", ok: false }
+                      : { label: "Face", value: "not checked", ok: null },
+                  ]
+                : []),
+              ...(frameHead && !white
+                ? [{ label: "Background", value: "as in your photo, not checked", ok: null }]
+                : []),
+            ]}
+          />
+          {result.dpiAssumed && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              You left DPI empty, so we used {result.typedDpi}. If your form gives a DPI, type it and
+              compress again: the pixel size depends on it.
+            </p>
+          )}
+          {(result.reshaped || result.enlarged) && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              {result.reshaped === "cropped" &&
+                "The edges were cropped to make this shape. Check that nothing important is missing. "}
+              {result.reshaped === "padded" && "White edges were added to make this shape. "}
+              {result.enlarged && "The photo was enlarged, so it may look soft."}
+            </p>
+          )}
+          {result.qualityReduced && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              Quality was reduced to fit {result.target} KB at the required size.
+              Zoom in and check your face is still sharp — if it looks blurry,
+              crop closer or retake the photo in brighter light.
+            </p>
+          )}
+          {!result.underCap && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              {formatKb(result.bytes)} is the smallest this image can go without
+              turning blurry.{" "}
+              {result.typedPx
+                ? "Set a smaller width and height, or a higher target, if your form allows it."
+                : "Cropping closer to the subject usually fixes it — or use a slightly higher target if your form allows one."}
+            </p>
+          )}
+          {atFullFidelity && (
+            <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
+              This image is already {formatKb(result.bytes)} at full quality —
+              comfortably under your {result.target} KB target, so there&apos;s
+              nothing to compress. A larger target can&apos;t make it bigger
+              without enlarging the image; pick a smaller target if you need to
+              shrink it further.
+            </p>
+          )}
+          {requiredWidth && requiredHeight &&
+            (result.width !== requiredWidth || result.height !== requiredHeight) && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              The output could not be prepared at the required {requiredWidth}×
+              {requiredHeight}px. Try a clearer, less-cropped original.
+            </p>
+          )}
+          {!requiredWidth &&
+            !requiredHeight &&
+            requiredAspectRatio &&
+            !matchesAspectRatio(result.width, result.height, requiredAspectRatio) && (
+              <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+                The output could not retain the published width-to-height ratio.
+                Try a larger or clearer original.
+              </p>
+            )}
+          {frameHead && !white && !whitening && (
+            <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              <p>
+                The background is as it was in your photo. {backgroundNote}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  // Its progress and Cancel button are up by the crop button.
+                  cropButton.current?.scrollIntoView({ block: "center" });
+                  void makeWhite();
+                }}
+              >
+                Make it white
+              </Button>
+            </div>
+          )}
+          <div ref={downloadRow} className={DOWNLOAD_ROW}>
+            <Button variant="cta" size="sm" onClick={handleDownload}>
+              <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
+              {formatKb(result.bytes)}
+            </Button>
+            {"share" in navigator && (
+              <Button variant="outline" size="sm" onClick={handleShare}>
+                <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
+              </Button>
+            )}
+            <span className="spec normal-case tracking-[0.06em] text-ink-faint">
+              was {formatKb(source.file.size)} · quality {result.quality.toFixed(2)}
+            </span>
+          </div>
+
+          {afterDownload && result.full && afterDownload(result.full)}
+
+          <WorkflowNextSteps
+            getBlob={async () => result.blob}
+            filename="resized-photo.jpg"
+            assetKind={examWorkflow || photoEdit ? "photo" : "image"}
+            rememberForExamKit={!!examWorkflow}
+            examId={examWorkflow?.examId}
+            steps={examWorkflow
+              ? (() => {
+                  const next = examPhotoNextAction(examWorkflow);
+                  return [{
+                    ...next,
+                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+                  }];
+                })()
+              : nextSteps ?? [
+                  {
+                    slug: "compliance-checker",
+                    label: "Run a photo pre-check",
+                    hint: "Check measurable image issues before using the file",
+                    icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
+                  },
+                  {
+                    slug: "image-crop",
+                    label: "Adjust the crop",
+                    hint: "Trim the image, then return here to recheck its final KB size",
+                    icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
+                  },
+                ]}
+          />
+        </div>
+      )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A small JPEG of a large canvas, for showing on screen. */
+function previewUrl(canvas: HTMLCanvasElement): string {
+  const { width, height } = fitWithin(canvas, EDIT_PREVIEW_PX);
+  try {
+    return imageToCanvas(canvas, width, height, "#ffffff").toDataURL("image/jpeg", 0.9);
+  } catch (err) {
+    // Out of canvas memory: the tool still works without the small copy.
+    console.warn("[resize-kb] could not draw the preview", err);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  }
+}
+
+/** Same boxes before and after compressing, so the result doesn't move the page. */
+const PREVIEW_IMG = "h-80 w-auto max-w-full rounded-md object-contain";
+const PHONE_PREVIEW_IMG = "h-72 w-auto max-w-full rounded-md object-contain";

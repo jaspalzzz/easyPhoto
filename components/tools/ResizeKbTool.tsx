@@ -1,649 +1,19 @@
 "use client";
 
 import * as React from "react";
-import { useNumericField } from "@/components/tool/useNumericField";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
-import { Loader2, Download, Share2, Crop, FileStack, ScanSearch } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
-import { useMinWidth } from "@/lib/useMinWidth";
-import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { Loader2 } from "lucide-react";
+import type { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { ImageToolShell, type ToolSource } from "./ImageToolShell";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
-import {
-  cropAndResizeToExact,
-  cropToAspectRatio,
-  imageToCanvas,
-  matchesAspectRatio,
-  picaResizeTo,
-  sideRangeScale,
-} from "@/lib/imaging";
-import { compressToCap } from "@/lib/compress";
-import type { CropRect } from "@/lib/faceCoverage";
-import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
-import { downloadBlob, shareFile } from "@/lib/download";
-import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
-import { track, deviceClass } from "@/lib/analytics";
-import {
-  examPhotoNextAction,
-  type ExamPhotoWorkflowFlags,
-} from "@/lib/examWorkflow";
-
-type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
-
+import { LazyResizeKbBody, useIdleResizeKbBodyPreload } from "./LazyResizeKbBody";
+import { minCapKbForFloor } from "@/lib/utils";
+import { track } from "@/lib/analytics";
+import type { ExamPhotoWorkflowFlags } from "@/lib/examWorkflow";
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
-
-/**
- * One-tap targets on the standalone resizer: the limits forms print most
- * often, and the ones searchers type ("resize photo to 20 kb" … "200 kb").
- */
-export const QUICK_SIZES_KB = [20, 50, 100, 200] as const;
-
-/**
- * The optional "Minimum (KB)" box on the standalone resizer, for forms that
- * give a range ("20 KB to 50 KB"). Empty means no minimum. The target must
- * leave room for the minimum when 1 KB is counted as 1024 bytes (see
- * minCapKbForFloor), or no file could satisfy both.
- */
-export function parseMinKb(text: string, targetKb: number): { minKb: number | null; error: string | null } {
-  const raw = text.trim();
-  if (!raw) return { minKb: null, error: null };
-  if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1) {
-    return { minKb: null, error: "Type the minimum as a whole number of KB, or leave it empty." };
-  }
-  const minKb = Number(raw);
-  const lowestTarget = minCapKbForFloor(minKb);
-  if (targetKb < lowestTarget) {
-    return { minKb: null, error: `For a ${minKb} KB minimum, set the target to ${lowestTarget} KB or more.` };
-  }
-  return { minKb, error: null };
-}
-
-interface BodyProps {
-  source: ToolSource;
-  defaultKb: number;
-  toolName: string;
-  /** Published portal output dimensions. When present, the export is exact. */
-  requiredWidth?: number;
-  requiredHeight?: number;
-  /** Published width/height ratio when the portal does not publish fixed pixels. */
-  requiredAspectRatio?: number;
-  /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
-  sidePx?: { min: number; max: number };
-  /** Published minimum share of the photo the head must fill (UPSC: 75%). */
-  faceCoverage?: { min: number; authority: string };
-  /** File name the authority asks for, without ".jpg" (UPSC: "photo"). */
-  downloadName?: string;
-  /** Portal minimum file size (KB band floor) — output is padded up to it. */
-  minKb?: number;
-  /** Offer an optional "Minimum (KB)" box (the standalone resizer, where no portal sets one). */
-  minField?: boolean;
-  /** Offer one-tap buttons for QUICK_SIZES_KB that compress straight away (standalone resizer). */
-  quickSizes?: boolean;
-  /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
-  densityDpi?: number;
-  /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
-  requirementLabel?: string;
-  /** Registry-derived routing for an embedded exam photo result. */
-  examWorkflow?: ExamPhotoWorkflowFlags;
-  /** Reports the currently-loaded source up to a parent that embeds this tool
-   *  inline (e.g. a photo/signature tab switcher) so it can hand the same
-   *  file to a sibling tool instead of losing it on switch. */
-  onSourceChange?: (source: ToolSource | null) => void;
-}
-
-/** One-tap buttons that compress straight to a common limit. */
-export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: number) => void }) {
-  return (
-    <div role="group" aria-label="Compress to a common size" className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-muted-foreground">Common sizes:</span>
-      {QUICK_SIZES_KB.map((kb) => (
-        <Button
-          key={kb}
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-11 min-w-[4.5rem] font-mono"
-          disabled={busy}
-          onClick={() => onPick(kb)}
-        >
-          {kb} KB
-        </Button>
-      ))}
-    </div>
-  );
-}
-
-function Body({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, densityDpi, requirementLabel, examWorkflow, onSourceChange }: BodyProps) {
-  React.useEffect(() => {
-    onSourceChange?.(source);
-    return () => onSourceChange?.(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source]);
-  const [targetKb, setTargetKb] = React.useState(defaultKb);
-  // Shared numeric-field behaviour: the field holds what you type (including an
-  // empty string) and only clamps on blur, so a target whose first digit is
-  // below the floor stays typeable. See components/tool/useNumericField.
-  // Lowest target: above a portal floor far enough that the padded file still
-  // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
-  const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
-  const kbField = useNumericField(targetKb, setTargetKb, { min: minTarget });
-  // What the user typed in the optional Minimum box (standalone resizer only).
-  const [minText, setMinText] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  // A closer crop chosen in the face-coverage check, tied to the photo it was
-  // planned for so a new photo starts uncropped.
-  const [cropFor, setCropFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
-  const crop = cropFor?.source === source ? cropFor.rect : null;
-  // Loaded only for exams that publish a face-coverage rule (UPSC), so every
-  // other page using this tool keeps its first-load size.
-  const wantsFaceCheck = !!faceCoverage;
-  const [FaceCheck, setFaceCheck] = React.useState<FaceCheckComponent | null>(null);
-  React.useEffect(() => {
-    if (!wantsFaceCheck) return;
-    let active = true;
-    import("./FaceCoverageCheck")
-      .then(({ FaceCoverageCheck }) => {
-        if (active) setFaceCheck(() => FaceCoverageCheck);
-      })
-      .catch((err: unknown) => {
-        // Offline or a stale deploy: the check is optional, the resizer still works.
-        console.warn("[resize-kb] could not load the face-coverage check", err);
-      });
-    return () => {
-      active = false;
-    };
-  }, [wantsFaceCheck]);
-  const cropped = React.useMemo(() => {
-    if (!crop) return null;
-    const canvas = document.createElement("canvas");
-    canvas.width = crop.width;
-    canvas.height = crop.height;
-    canvas
-      .getContext("2d")
-      ?.drawImage(source.image, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
-    return { canvas, url: canvas.toDataURL("image/jpeg", 0.9) };
-  }, [crop, source]);
-  const [error, setError] = React.useState<string | null>(null);
-  const [result, setResult] = React.useState<{
-    url: string;
-    bytes: number;
-    width: number;
-    height: number;
-    quality: number;
-    scale: number;
-    underCap: boolean;
-    /** The cap was only met by lowering quality below the normal floor. */
-    qualityReduced: boolean;
-    blob: Blob;
-    /** The KB target this result was produced for (so the receipt/notes don't
-     *  go stale if the user edits the field without re-running). */
-    target: number;
-    /** The minimum this result was produced for: the portal's, or the one typed in. */
-    floorKb?: number;
-  } | null>(null);
-
-  React.useEffect(() => {
-    track({ name: "tool_start", tool: toolName, device: deviceClass() });
-  }, [toolName]);
-
-  // Phones show one preview: the result as soon as it exists, the original
-  // on request (Before / After on the label line).
-  const [phoneView, setPhoneView] = React.useState<"before" | "after">("after");
-  // Tailwind's sm: one layout is rendered at a time, so each image is in the
-  // page once (alt text stays unique for screen readers and tests).
-  const smUp = useMinWidth(640);
-  React.useEffect(() => {
-    if (result?.url) setPhoneView("after");
-  }, [result?.url]);
-
-  // Fix 3: re-apply defaultKb when SPA navigation reuses this component instance
-  React.useEffect(() => {
-    setTargetKb(defaultKb);
-  }, [defaultKb]);
-
-  // Revoke the result's object URL when it's replaced or the tool unmounts,
-  // so compressed-image blobs don't leak across runs / navigation.
-  React.useEffect(() => {
-    const url = result?.url;
-    return () => {
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [result?.url]);
-
-  /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
-  const run = async (kb?: number) => {
-    setBusy(true);
-    setError(null);
-    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
-    // Clamp once here so a half-typed or below-minimum value (tapping the button
-    // before the input blurs, common on mobile) still compresses to a sane
-    // target, and reflect the clamped value back into the field.
-    const wanted = kb ?? targetKb;
-    const effectiveKb =
-      Number.isFinite(wanted) && wanted >= minTarget
-        ? Math.floor(wanted)
-        : minTarget;
-    if (effectiveKb !== targetKb) setTargetKb(effectiveKb);
-    const typedMin = minField && !minKb ? parseMinKb(minText, effectiveKb) : { minKb: null, error: null };
-    if (typedMin.error) {
-      setError(typedMin.error);
-      setBusy(false);
-      return;
-    }
-    const floorKb = minKb ?? typedMin.minKb ?? undefined;
-    try {
-      const hasRequiredDimensions = !!(requiredWidth && requiredHeight);
-      const hasRequiredAspect =
-        !hasRequiredDimensions &&
-        !!requiredAspectRatio &&
-        Number.isFinite(requiredAspectRatio) &&
-        requiredAspectRatio > 0;
-      const image = cropped?.canvas ?? source.image;
-      const size = cropped ? { width: cropped.canvas.width, height: cropped.canvas.height } : source.size;
-      let canvas = hasRequiredDimensions
-        ? await cropAndResizeToExact(
-            image,
-            requiredWidth!,
-            requiredHeight!,
-            "#ffffff"
-          )
-        : hasRequiredAspect
-          ? cropToAspectRatio(image, requiredAspectRatio!, "#ffffff")
-        : imageToCanvas(
-            image,
-            size.width,
-            size.height,
-            "#ffffff" // JPEG output — fill white so transparent areas don't go black
-          );
-      // A published per-side range (OCI: 200–900 px) is enforced by the portal,
-      // so bring the image inside it before compressing.
-      const sides = hasRequiredDimensions ? undefined : sidePx;
-      if (sides) {
-        const scale = sideRangeScale(canvas.width, canvas.height, sides.min, sides.max);
-        if (scale !== 1) {
-          canvas = await picaResizeTo(canvas, canvas.width * scale, canvas.height * scale);
-        }
-      }
-      // A published width/height is the final output frame, not a lower bound.
-      // Start at that exact frame and prevent compression from shrinking it.
-      // Portals without published pixels can still scale down to hit a tight cap.
-      const minDimensions = hasRequiredDimensions
-        ? { width: requiredWidth!, height: requiredHeight! }
-        : undefined;
-      const res = await compressToCap(canvas, effectiveKb, {
-        // Compression may shrink a resizable photo to hit the cap, but never
-        // below a published per-side minimum.
-        minScale: hasRequiredDimensions
-          ? 1
-          : sides
-            ? Math.min(1, sides.min / Math.min(canvas.width, canvas.height))
-            : 0.1,
-        minDimensions,
-        minKb: floorKb,
-        densityDpi,
-        // A fixed pixel frame can't shrink to reach the cap, so let quality
-        // drop further there (e.g. Driving Licence 420×525 ≤ 20 KB). Resizable
-        // photos keep the normal floor and report "could not fit" instead.
-        allowLowQualityFallback: hasRequiredDimensions,
-        // "Resize TO a size" tool: let the target actually bind. The default
-        // 0.95 ceiling means an already-small image lands byte-identical for
-        // every target above its q0.95/full-res size (e.g. 50 KB and 500 KB
-        // produced the same file). Allowing full quality lets a larger target
-        // keep more fidelity, so distinct targets give distinct results.
-        maxQuality: 1,
-      });
-      // Previous result URL is revoked by the cleanup effect on result change.
-      setResult({
-        url: URL.createObjectURL(res.blob),
-        bytes: res.bytes,
-        width: res.width,
-        height: res.height,
-        quality: res.quality,
-        scale: res.scale,
-        underCap: res.underCap,
-        qualityReduced: res.qualityReduced,
-        blob: res.blob,
-        target: effectiveKb,
-        floorKb,
-      });
-
-      const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
-      track({
-        name: "tool_success",
-        tool: toolName,
-        device: deviceClass(),
-        ms: Math.round(duration),
-      });
-    } catch (e) {
-      console.error(e);
-      track({
-        name: "tool_failure",
-        tool: toolName,
-        device: deviceClass(),
-        reason: "compress-error",
-      });
-      setError("Couldn't compress this image — it may be corrupted. Re-exporting it as a plain JPG from your gallery usually fixes it.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDownload = () => {
-    if (!result) return;
-    downloadBlob(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, toolName);
-  };
-
-  const handleShare = async () => {
-    if (!result) return;
-    await shareFile(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, "Resized photo");
-  };
-
-  // The source is already at full quality + resolution yet still under the
-  // requested target — no portal band applies, so a bigger target can't
-  // produce a bigger file without enlarging the image. Surface this instead
-  // of silently returning a tiny file (the "50 KB and 500 KB look identical"
-  // confusion when the upload was already small).
-  const atFullFidelity =
-    !!result &&
-    result.underCap &&
-    !result.floorKb &&
-    result.scale >= 0.999 &&
-    result.quality >= 0.999 &&
-    result.bytes < kbCapBytes(result.target) * 0.95;
-
-  return (
-    <div className="space-y-4">
-      {/* The preview keeps one footprint before and after compressing, so
-          the result doesn't move the page. When the single preview split
-          into Before / After halves on the result, the photo slid aside,
-          came out shorter and everything below jumped up (layout shift
-          0.259 at 390 x 844, 0.18 on laptops, 9 Dec 2026).
-          Phones: one full-width box, fixed height, big enough to check the
-          head, chin and ears; once there is a result it shows the result,
-          with Before / After on the label line to compare. Wider screens:
-          Before and After side by side, the After box empty until the
-          result fills it. */}
-      {!smUp ? (
-      <div>
-        <div className="mb-1 flex h-10 items-center justify-center gap-2">
-          {result ? (
-            (["before", "after"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={phoneView === v}
-                onClick={() => setPhoneView(v)}
-                className={`eyebrow h-9 rounded-full border px-4 text-xs ${
-                  phoneView === v
-                    ? "border-transparent bg-brand-soft text-foreground"
-                    : "border-hairline-strong text-muted-foreground"
-                }`}
-              >
-                {v === "before" ? "Before" : "After"}
-              </button>
-            ))
-          ) : (
-            <p className="eyebrow text-xs text-muted-foreground">Before</p>
-          )}
-        </div>
-        <PreviewFrame>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={result && phoneView === "after" ? result.url : (cropped?.url ?? source.url)}
-            alt={
-              result && phoneView === "after"
-                ? "Compressed result"
-                : cropped
-                  ? "Original, cropped closer"
-                  : "Original"
-            }
-            className={PHONE_PREVIEW_IMG}
-          />
-        </PreviewFrame>
-      </div>
-      ) : (
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <p className="eyebrow text-center text-xs text-muted-foreground">Before</p>
-          <PreviewFrame>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={cropped?.url ?? source.url}
-              alt={cropped ? "Original, cropped closer" : "Original"}
-              className={PREVIEW_IMG}
-            />
-          </PreviewFrame>
-        </div>
-        <div className="space-y-1">
-          <p className="eyebrow text-center text-xs text-muted-foreground">After</p>
-          <PreviewFrame>
-            {result ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={result.url} alt="Compressed result" className={PREVIEW_IMG} />
-            ) : (
-              <div className={`${PREVIEW_IMG} flex aspect-[3/4] items-center justify-center`} aria-hidden>
-                {busy && <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />}
-              </div>
-            )}
-          </PreviewFrame>
-        </div>
-      </div>
-      )}
-
-      {faceCoverage && FaceCheck && (
-        <FaceCheck
-          source={source}
-          min={faceCoverage.min}
-          authority={faceCoverage.authority}
-          crop={crop}
-          onCropChange={(rect) => {
-            setCropFor(rect ? { source, rect } : null);
-            setResult(null);
-          }}
-        />
-      )}
-
-      <div className="flex flex-wrap items-end gap-3">
-        {minField && !minKb && (
-          <label className="text-sm">
-            <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              aria-label="Minimum size in KB, optional"
-              value={minText}
-              onChange={(e) => setMinText(e.target.value)}
-              placeholder="none"
-              className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
-            />
-          </label>
-        )}
-        <label className="text-sm">
-          <span className="eyebrow mb-1 block">Target size (KB)</span>
-          <input
-            type="text"
-            aria-label="Target size in KB"
-            {...kbField}
-            className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
-          />
-        </label>
-        {/* The label stays (hidden) under the spinner, so the button keeps its
-            width and the row doesn't re-wrap while it runs. */}
-        <Button variant="cta" onClick={() => void run()} disabled={busy} className="relative">
-          <span className={busy ? "invisible" : undefined}>Compress to size</span>
-          {busy && (
-            <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
-          )}
-        </Button>
-        {requiredWidth && requiredHeight ? (
-          <span className="text-xs text-muted-foreground">
-            Output: {requiredWidth}×{requiredHeight}px
-          </span>
-        ) : requiredAspectRatio ? (
-          <span className="text-xs text-muted-foreground">
-            Output width ÷ height: {requiredAspectRatio.toFixed(3)}
-          </span>
-        ) : null}
-      </div>
-
-      {quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />}
-
-      {error && (
-        <p className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-          {error}
-        </p>
-      )}
-
-      {/* The result's space is held from the tap on "Compress to size" (busy),
-          so the content below moves while the tap still counts as the cause,
-          not when the result lands up to a second later on a slow phone
-          (0.184 on /exam-requirements/upsc/ at 390 x 844, 9 Dec 2026). The
-          height is the shortest result block measured (resize-kb, UPSC). */}
-      {(busy || result) && (
-        <div className="min-h-[470px] sm:min-h-[384px]">
-      {busy && !result && (
-        <div role="status" className="flex h-40 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
-        </div>
-      )}
-      {result && (
-        <div className="space-y-3">
-          {/* The compliance receipt — the verdict an applicant actually needs. */}
-          <ComplianceReceipt
-            requirement={requirementLabel ?? (result.floorKb ? `${result.floorKb}–${result.target} KB range` : `${result.target} KB target`)}
-            checks={[
-              {
-                label: "File size",
-                value: result.floorKb
-                  ? `${formatKb(result.bytes)} (needs ${result.floorKb}–${result.target} KB)`
-                  : `${formatKb(result.bytes)} (needs ≤ ${result.target} KB)`,
-                ok:
-                  result.underCap &&
-                  (!result.floorKb || result.bytes >= kbFloorBytes(result.floorKb)),
-              },
-              ...(requiredWidth && requiredHeight
-                ? [
-                    {
-                      label: "Dimensions",
-                      value: `${result.width}×${result.height}px (needs ${requiredWidth}×${requiredHeight})`,
-                      ok:
-                        result.width === requiredWidth && result.height === requiredHeight,
-                    },
-                  ]
-                : []),
-              ...(!requiredWidth && !requiredHeight && requiredAspectRatio
-                ? [
-                    {
-                      label: "Aspect ratio",
-                      value: `${result.width}×${result.height}px (width ÷ height ${requiredAspectRatio.toFixed(3)})`,
-                      ok: matchesAspectRatio(
-                        result.width,
-                        result.height,
-                        requiredAspectRatio
-                      ),
-                    },
-                  ]
-                : []),
-              { label: "Format", value: "JPG", ok: true },
-            ]}
-          />
-          {result.qualityReduced && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              Quality was reduced to fit {result.target} KB at the required size.
-              Zoom in and check your face is still sharp — if it looks blurry,
-              crop closer or retake the photo in brighter light.
-            </p>
-          )}
-          {!result.underCap && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              {formatKb(result.bytes)} is the smallest this image can go without
-              turning blurry. Cropping closer to the subject usually fixes it —
-              or use a slightly higher target if your form allows one.
-            </p>
-          )}
-          {atFullFidelity && (
-            <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
-              This image is already {formatKb(result.bytes)} at full quality —
-              comfortably under your {result.target} KB target, so there&apos;s
-              nothing to compress. A larger target can&apos;t make it bigger
-              without enlarging the image; pick a smaller target if you need to
-              shrink it further.
-            </p>
-          )}
-          {requiredWidth && requiredHeight &&
-            (result.width !== requiredWidth || result.height !== requiredHeight) && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              The output could not be prepared at the required {requiredWidth}×
-              {requiredHeight}px. Try a clearer, less-cropped original.
-            </p>
-          )}
-          {!requiredWidth &&
-            !requiredHeight &&
-            requiredAspectRatio &&
-            !matchesAspectRatio(result.width, result.height, requiredAspectRatio) && (
-              <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                The output could not retain the published width-to-height ratio.
-                Try a larger or clearer original.
-              </p>
-            )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="cta" size="sm" onClick={handleDownload}>
-              <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
-              {formatKb(result.bytes)}
-            </Button>
-            {"share" in navigator && (
-              <Button variant="outline" size="sm" onClick={handleShare}>
-                <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
-              </Button>
-            )}
-            <span className="spec normal-case tracking-[0.06em] text-ink-faint">
-              was {formatKb(source.file.size)} · quality {result.quality.toFixed(2)}
-            </span>
-          </div>
-
-          <WorkflowNextSteps
-            getBlob={async () => result.blob}
-            filename="resized-photo.jpg"
-            assetKind={examWorkflow ? "photo" : "image"}
-            rememberForExamKit={!!examWorkflow}
-            examId={examWorkflow?.examId}
-            steps={examWorkflow
-              ? (() => {
-                  const next = examPhotoNextAction(examWorkflow);
-                  return [{
-                    ...next,
-                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                  }];
-                })()
-              : [
-                  {
-                    slug: "compliance-checker",
-                    label: "Run a photo pre-check",
-                    hint: "Check measurable image issues before using the file",
-                    icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                  {
-                    slug: "image-crop",
-                    label: "Adjust the crop",
-                    hint: "Trim the image, then return here to recheck its final KB size",
-                    icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                ]}
-          />
-        </div>
-      )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Same boxes before and after compressing, so the result doesn't move the page. */
-const PREVIEW_IMG = "h-80 w-auto max-w-full rounded-md object-contain";
-const PHONE_PREVIEW_IMG = "h-72 w-auto max-w-full rounded-md object-contain";
 
 export function ResizeKbTool({
   defaultKb = 200,
@@ -663,6 +33,13 @@ export function ResizeKbTool({
   allowCamera = false,
   minField = false,
   quickSizes = false,
+  sizeOptions = false,
+  photoEdit = false,
+  frameHead = false,
+  backgroundNote = "Many forms ask for plain white.",
+  actionLabel = "Compress to size",
+  afterDownload,
+  nextSteps,
   bulk = false,
 }: {
   defaultKb?: number;
@@ -670,10 +47,12 @@ export function ResizeKbTool({
   bulk?: boolean;
   /** Honour a `?target=<kb>` URL preset (the standalone /tools/resize-kb/ page). */
   targetFromUrl?: boolean;
-  /** See BodyProps.minField. */
+  /** See ResizeKbBodyProps.minField. */
   minField?: boolean;
-  /** See BodyProps.quickSizes. */
+  /** See ResizeKbBodyProps.quickSizes. */
   quickSizes?: boolean;
+  /** See ResizeKbBodyProps.sizeOptions. */
+  sizeOptions?: boolean;
   /** Offer "Take a photo" next to upload (exam and ID photo resizers). */
   allowCamera?: boolean;
   toolName?: string;
@@ -682,24 +61,40 @@ export function ResizeKbTool({
   requiredAspectRatio?: number;
   /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
   sidePx?: { min: number; max: number };
-  /** See BodyProps.faceCoverage. */
+  /** See ResizeKbBodyProps.faceCoverage. */
   faceCoverage?: { min: number; authority: string };
-  /** See BodyProps.downloadName. */
+  /** See ResizeKbBodyProps.downloadName. */
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
   minKb?: number;
+  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  photoEdit?: boolean;
+  /**
+   * With photoEdit: start from a head-and-shoulders crop when a face is found,
+   * and say on the result when it wasn't, or when the background is unchanged.
+   */
+  frameHead?: boolean;
+  /** See ResizeKbBodyProps.backgroundNote. */
+  backgroundNote?: string;
+  /** The main button's words. */
+  actionLabel?: string;
+  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
+  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /** Suggested next tools, instead of the standard ones. */
+  nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
   densityDpi?: number;
   /** Named requirement for the compliance receipt, e.g. "SSC (Staff Selection Commission)". */
   requirementLabel?: string;
   /** Registry-derived workflow routing for an embedded portal tool. */
   examWorkflow?: ExamPhotoWorkflowFlags;
-  /** See BodyProps.onSourceChange. */
+  /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
 }) {
   React.useEffect(() => {
     track({ name: "tool_view", tool: toolName });
   }, [toolName]);
+  useIdleResizeKbBodyPreload();
   // The bulk view's code is fetched on idle so it's ready when a multi-pick lands.
   useIdleBulkPreload(bulk);
   // Body mounts only after a file is loaded, by which point this has resolved,
@@ -728,7 +123,7 @@ export function ResizeKbTool({
       }
     >
       {(source) => (
-        <Body
+        <LazyResizeKbBody
           source={source}
           defaultKb={urlKb ?? defaultKb}
           toolName={toolName}
@@ -741,6 +136,13 @@ export function ResizeKbTool({
           minKb={minKb}
           minField={minField}
           quickSizes={quickSizes}
+          sizeOptions={sizeOptions}
+          photoEdit={photoEdit}
+          frameHead={frameHead}
+          backgroundNote={backgroundNote}
+          actionLabel={actionLabel}
+          afterDownload={afterDownload}
+          nextSteps={nextSteps}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}

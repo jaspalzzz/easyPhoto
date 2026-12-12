@@ -5,14 +5,15 @@ import { Loader2, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ToolSource } from "./ImageToolShell";
 import {
-  estimateHeadBox,
+  coveragePercent as pct,
+  faceReceiptCheck,
   headCoverage,
   headInCrop,
-  headIsCut,
   planCloserCrop,
-  type Box,
   type CropRect,
+  type FaceFinding,
 } from "@/lib/faceCoverage";
+import { measureFace, type MeasuredFace } from "@/lib/measureFace";
 
 /**
  * Measures how much of the photo the head fills against a published minimum
@@ -21,13 +22,7 @@ import {
  * it can't run, the photo tool keeps working without the check.
  */
 
-type Check =
-  | { state: "checking" }
-  | { state: "measured"; head: Box; coverage: number; cut: boolean; faces: number }
-  | { state: "noFace" }
-  | { state: "unavailable" };
-
-const pct = (x: number) => `${Math.round(x * 100)}%`;
+type Check = { state: "checking" } | MeasuredFace;
 
 export function FaceCoverageCheck({
   source,
@@ -35,6 +30,7 @@ export function FaceCoverageCheck({
   authority,
   crop,
   onCropChange,
+  onFinding,
 }: {
   source: ToolSource;
   /** Published minimum share of the photo the head must fill (0–1). */
@@ -43,45 +39,60 @@ export function FaceCoverageCheck({
   authority: string;
   crop: CropRect | null;
   onCropChange: (crop: CropRect | null) => void;
+  /** The finding as a receipt line, so the result can't contradict it. */
+  onFinding: (line: ReturnType<typeof faceReceiptCheck>) => void;
 }) {
   const [check, setCheck] = React.useState<Check>({ state: "checking" });
 
   React.useEffect(() => {
     let cancelled = false;
     setCheck({ state: "checking" });
-    (async () => {
-      try {
-        const { detectFace, NoFaceError } = await import("@/lib/faceDetection");
-        try {
-          const face = await detectFace(source.image, source.size);
-          if (cancelled) return;
-          const head = estimateHeadBox({ xSpan: face.faceXSpan, ySpan: face.faceYSpan });
-          setCheck({
-            state: "measured",
-            head,
-            coverage: headCoverage(head, source.size.width, source.size.height),
-            cut: headIsCut(head, source.size.width),
-            faces: face.faceCount,
-          });
-        } catch (err) {
-          if (!cancelled) setCheck(err instanceof NoFaceError ? { state: "noFace" } : { state: "unavailable" });
-        }
-      } catch {
-        if (!cancelled) setCheck({ state: "unavailable" });
-      }
-    })();
+    void measureFace(source.image, source.size).then((found) => {
+      if (!cancelled) setCheck(found);
+    });
     return () => {
       cancelled = true;
     };
   }, [source]);
 
+  React.useEffect(() => {
+    const finding: FaceFinding =
+      check.state === "measured"
+        ? {
+            state: "measured",
+            coverage: crop
+              ? headCoverage(headInCrop(check.head, crop), crop.width, crop.height)
+              : check.coverage,
+            cut: check.cut && !crop,
+            faces: check.faces,
+          }
+        : check;
+    onFinding(faceReceiptCheck(finding, min));
+  }, [check, crop, min, onFinding]);
+
   const box = "rounded-lg border border-hairline bg-card p-4 text-sm leading-relaxed";
+  // While it checks, the box holds the height of the usual finding (its
+  // sentence and a button row), so nothing below moves when it lands, about a
+  // second after the photo on a phone (0.04-0.07 layout shift on UPSC, 12 Dec 2026).
+  const buttonRow = <div aria-hidden className="h-8" />;
 
   if (check.state === "checking") {
     return (
-      <div className={`${box} flex items-center gap-2 text-muted-foreground`} role="status">
-        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-        Checking how much of the photo your face fills…
+      <div className={`${box} space-y-2`} role="status">
+        <div className="grid">
+          <p className="col-start-1 row-start-1 flex items-start gap-2 text-muted-foreground">
+            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" strokeWidth={1.75} />
+            <span>Checking how much of the photo your face fills…</span>
+          </p>
+          <p aria-hidden className="invisible col-start-1 row-start-1 flex items-start gap-2">
+            <span className="h-4 w-4 shrink-0" />
+            <span>
+              Your face fills about <strong className="font-semibold">00%</strong> of the photo. {authority} asks
+              for {pct(min)} or more.
+            </span>
+          </p>
+        </div>
+        {buttonRow}
       </div>
     );
   }
@@ -107,6 +118,7 @@ export function FaceCoverageCheck({
   const afterCrop = crop ? headCoverage(headInCrop(head, crop), crop.width, crop.height) : null;
   const shown = afterCrop ?? coverage;
   const meets = shown >= min;
+  const saysMore = faces > 1 || (cut && !crop) || (!meets && !cut) || !!crop;
 
   return (
     <div className={`${box} space-y-2`} role="status">
@@ -150,6 +162,7 @@ export function FaceCoverageCheck({
           </Button>
         </div>
       )}
+      {!saysMore && buttonRow}
     </div>
   );
 }
