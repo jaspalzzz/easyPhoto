@@ -105,6 +105,7 @@ export function ResizeKbTool({
     <ImageToolShell
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
+      uploaderTitle={bulk ? "Drop one photo or many, or click to browse" : undefined}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
       bulk={
         bulk

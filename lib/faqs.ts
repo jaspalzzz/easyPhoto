@@ -182,7 +182,7 @@ export const VISA_FAQ: FaqItem[] = [
 export const PHOTO_RESIZE_FAQ: FaqItem[] = [
   { q: "How do I resize a photo without losing quality?", a: "The tool lowers JPEG quality only as far as the limit needs and shrinks the pixel size only as a last step, so you keep the sharpest photo that fits. A small loss is unavoidable at tight limits such as 20 KB, so start from the original photo rather than a copy that was already compressed." },
   { q: "How do I resize a photo for UPSC or other government forms?", a: "Type the KB limit from the current notice, compress, then open the downloaded file and check its size before uploading. Some forms, such as SSC and RRB, take the photo live through the camera, so they need no photo file at all." },
-  { q: "What's the difference between resizing by KB and by pixels?", a: "KB is the file size that an upload limit counts; pixels are the width and height. This tool works to a KB limit. When a form also states a pixel size, use the Exam Application Kit or your exam's page, which set both." },
+  { q: "What's the difference between resizing by KB and by pixels?", a: "KB is the file size that an upload limit counts; pixels are the width and height. Changing one often changes the other, so set both here before you compress if your form gives both." },
   { q: "How do I resize a passport photo for online upload?", a: "Make the passport photo first so it is cropped to the right size, then compress it here to the portal's KB limit." },
   { q: "How small can I make an image?", a: "Down to around 10 KB while a face stays recognisable. Below that, detail starts to break up." },
 ];
