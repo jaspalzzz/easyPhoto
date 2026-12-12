@@ -4,6 +4,7 @@
  * button (12 Dec 2026). The tool brings it into view and focuses it.
  */
 import * as React from "react";
+import fs from "node:fs";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -72,6 +73,23 @@ describe("ResizeKbTool once the result is in", () => {
     expect(scrolled.map((s) => s.el)).toContain(download.parentElement);
     expect(scrolled.at(-1)!.opts).toMatchObject({ block: "nearest" });
     expect(document.activeElement).toBe(download);
+  });
+
+  it("keeps the button clear of the anchor ad and the header", () => {
+    const src = fs.readFileSync("components/tools/ResizeKbBody.tsx", "utf8");
+    expect(src).toMatch(/const DOWNLOAD_ROW = "[^"]*\bscroll-mb-40\b[^"]*\bscroll-mt-20\b/);
+    expect(src).toContain("<div ref={downloadRow} className={DOWNLOAD_ROW}>");
+  });
+
+  it("leaves focus where the visitor moved it while compressing", async () => {
+    let finish!: (v: typeof done) => void;
+    compress.mockReturnValue(new Promise((r) => (finish = r)));
+    await tap("Compress to size");
+    const other = box.appendChild(document.createElement("input"));
+    other.focus();
+    await act(async () => finish(done));
+    await tick();
+    expect(document.activeElement).toBe(other);
   });
 
   it("doesn't move the page for a result that was dropped", async () => {
