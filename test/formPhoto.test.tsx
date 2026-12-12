@@ -8,7 +8,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { headAndShouldersCrop } from "@/lib/photoEdit";
 import { consumeWorkflowPayload } from "@/lib/workflowHandoff";
 import { useToolStore } from "@/store/useToolStore";
@@ -52,6 +52,7 @@ vi.mock("@/components/tools/ImageToolShell", () => {
 });
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 import { PortalResizer } from "@/components/tools/PortalResizer";
 import { HeroStarter } from "@/components/site/HeroStarter";
 
@@ -64,6 +65,7 @@ const tap = async (name: string) => {
 };
 const pending = () => useToolStore.getState().pendingFile;
 
+beforeAll(preloadResizeKbBody);
 beforeEach(async () => {
   push.mockReset();
   useToolStore.setState({ pendingFile: null });

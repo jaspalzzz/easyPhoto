@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 // everything below jumped up (layout shift 0.259 at 390 x 844 and 0.18 on
 // laptops, /exam-requirements/driving-licence/, 9 Dec 2026), and the result
 // block landing under the button pushed the page again (0.184 on UPSC).
-const src = fs.readFileSync(path.join("components", "tools", "ResizeKbTool.tsx"), "utf8");
+const src = fs.readFileSync(path.join("components", "tools", "ResizeKbBody.tsx"), "utf8");
 const constant = (name: string) => src.match(new RegExp(`const ${name} = "([^"]+)"`))?.[1].split(" ") ?? [];
 
 describe("ResizeKbTool: the result doesn't move the page", () => {

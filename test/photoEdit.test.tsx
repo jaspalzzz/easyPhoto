@@ -6,7 +6,7 @@
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
@@ -34,6 +34,7 @@ function Panel({ crop, onApply }: { crop: object; onApply: (c: object) => void }
 }
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 
 const done = { blob: new Blob(["x"]), bytes: 50_000, width: 7, height: 9, quality: 0.9, scale: 1, underCap: true, qualityReduced: false };
 let box: HTMLDivElement;
@@ -47,6 +48,7 @@ const mount = async (photoEdit = true) => {
   await tick();
 };
 
+beforeAll(preloadResizeKbBody);
 beforeEach(() => {
   h.size = { width: 900, height: 1600 };
   h.white.mockReset();
