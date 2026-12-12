@@ -67,9 +67,28 @@ it("the receipt's face line holds the length of its usual result while it checks
   const html = renderToStaticMarkup(<ComplianceReceipt requirement="UPSC" checks={[line]} />);
   expect(html).toContain("still checking…");
   expect(html).toMatch(/<span aria-hidden="true" class="invisible[^"]*">✗ about 00% of the photo \(needs 75% or more\)<\/span>/);
-  // A finished line holds nothing.
-  const done = renderToStaticMarkup(
-    <ComplianceReceipt requirement="UPSC" checks={[faceReceiptCheck({ state: "unavailable" }, 0.75)]} />,
+});
+
+it.each([
+  ["no face", { state: "noFace" } as const],
+  ["cut off", { state: "measured", coverage: 0.5, cut: true, faces: 1 } as const],
+  ["couldn't check", { state: "unavailable" } as const],
+  ["measured", { state: "measured", coverage: 0.4, cut: false, faces: 1 } as const],
+])("the receipt's face line keeps the same held length once it ends as %s", (_n, finding) => {
+  // A short result dropped the line from two lines to one at 600 px: 0.09-0.10
+  // layout shift (review of f1332bb, 12 Dec 2026).
+  expect(faceReceiptCheck(finding, 0.75).holds).toBe(faceReceiptCheck({ state: "checking" }, 0.75).holds);
+});
+
+it("the receipt holds its heading's height while a check can still change it", () => {
+  const html = renderToStaticMarkup(
+    <ComplianceReceipt requirement="UPSC" checks={[faceReceiptCheck({ state: "checking" }, 0.75)]} />,
   );
-  expect(done).not.toContain("invisible");
+  for (const h of ["Review the marked UPSC measurements", "No measurable issues detected for UPSC"]) {
+    expect(html).toContain(`<span aria-hidden="true" class="invisible col-start-1 row-start-1">${h}</span>`);
+  }
+  const plain = renderToStaticMarkup(
+    <ComplianceReceipt requirement="SSC" checks={[{ label: "File size", value: "20 KB", ok: true }]} />,
+  );
+  expect(plain).not.toContain("invisible");
 });

@@ -12,7 +12,8 @@ export interface ReceiptCheck {
   pending?: boolean;
   /**
    * Never shown: a value as long as the one the check usually ends with, so
-   * the line keeps its height when the result replaces "still checking…".
+   * the line keeps one height from "still checking…" to its result. Give it
+   * with every result of that check, not only while it runs.
    */
   holds?: string;
 }
@@ -32,6 +33,21 @@ export function ComplianceReceipt({
 }) {
   const allOk = checks.every((c) => c.ok);
   const anyFailed = checks.some((c) => c.ok === false);
+  const headings = [
+    `No measurable issues detected for ${requirement}`,
+    `Review the marked ${requirement} measurements`,
+    `Still checking the photo for ${requirement}`,
+    `One check wasn't completed for ${requirement}`,
+  ];
+  const heading = allOk
+    ? headings[0]
+    : anyFailed
+      ? headings[1]
+      : checks.some((c) => c.pending)
+        ? headings[2]
+        : headings[3];
+  // Only a receipt with a check that may still change holds its heading.
+  const held = checks.some((c) => c.holds);
 
   return (
     <div
@@ -56,14 +72,15 @@ export function ComplianceReceipt({
             strokeWidth={2}
           />
         )}
-        <span>
-          {allOk
-            ? `No measurable issues detected for ${requirement}`
-            : anyFailed
-              ? `Review the marked ${requirement} measurements`
-              : checks.some((c) => c.pending)
-                ? `Still checking the photo for ${requirement}`
-                : `One check wasn't completed for ${requirement}`}
+        <span className={held ? "grid" : undefined}>
+          <span className={held ? "col-start-1 row-start-1" : undefined}>{heading}</span>
+          {/* A check that lands later changes the heading; hold the tallest. */}
+          {held &&
+            headings.map((h) => (
+              <span key={h} aria-hidden className="invisible col-start-1 row-start-1">
+                {h}
+              </span>
+            ))}
         </span>
       </p>
 
