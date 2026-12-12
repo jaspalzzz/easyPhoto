@@ -52,6 +52,8 @@ beforeEach(async () => {
   }));
   URL.createObjectURL = vi.fn(() => "blob:r");
   URL.revokeObjectURL = vi.fn();
+  // jsdom has no scrolling; the tool brings the download button into view.
+  Element.prototype.scrollIntoView = vi.fn();
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);

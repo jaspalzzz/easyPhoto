@@ -43,6 +43,13 @@ type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
 const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
 /** Longest wait for the face finder: it downloads about 15 MB the first time. */
 const FIND_HEAD_TIMEOUT_MS = 20_000;
+/**
+ * The download row. Its scroll margins hold it below the 62 px header and
+ * 160 px above the bottom of the screen: the anchor ad (about 110 px) plus
+ * the 48 px kept clear between an ad and a tool's controls.
+ */
+const DOWNLOAD_ROW = "flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3";
+
 /** Longest side of an edited photo's on-screen preview. */
 const EDIT_PREVIEW_PX = 1000;
 
@@ -378,9 +385,32 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     };
   }, [result?.url]);
 
+  // On a phone the result lands below the preview, out of sight: bring its
+  // download button into view, and give it focus, once a tap's result is in.
+  // The row's scroll margins (see DOWNLOAD_ROW) keep it clear of the header
+  // and of the anchor ad at the bottom of the screen.
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const revealResult = React.useRef(false);
+  // Where focus was when the run began; a result that lands after the
+  // visitor moved on to another field doesn't take focus from it.
+  const focusAtStart = React.useRef<Element | null>(null);
+  React.useEffect(() => {
+    if (!result || !revealResult.current) return;
+    revealResult.current = false;
+    const row = downloadRow.current;
+    if (!row) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    const now = document.activeElement;
+    if (!now || now === document.body || now === focusAtStart.current) {
+      row.querySelector("button")?.focus({ preventScroll: true });
+    }
+  }, [result]);
+
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number) => {
     untouched.current = false;
+    focusAtStart.current = document.activeElement;
     setBusy(true);
     setError(null);
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
@@ -478,6 +508,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         maxQuality: 1,
       });
       if (inputRef.current !== started) return;
+      revealResult.current = true;
       // Previous result URL is revoked by the cleanup effect on result change.
       setResult({
         url: URL.createObjectURL(res.blob),
@@ -1005,7 +1036,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-3">
+          <div ref={downloadRow} className={DOWNLOAD_ROW}>
             <Button variant="cta" size="sm" onClick={handleDownload}>
               <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
               {formatKb(result.bytes)}
