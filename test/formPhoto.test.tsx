@@ -331,70 +331,100 @@ describe("the India form photo makes itself", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
   });
 
-  it("frames the head, makes the background white, then the photo, with no tap", async () => {
+  it("makes the photo at once, then again on white, with no tap", async () => {
     await open();
+    expect(h.compress).toHaveBeenCalledTimes(2);
     expect(h.white).toHaveBeenCalledTimes(1);
-    expect(h.compress).toHaveBeenCalledTimes(1);
     expect(button("Download JPG")).toBeDefined();
     expect(receipt()).toContain("No measurable issues");
     expect(box.textContent).not.toContain("Many forms ask");
   });
 
-  it("finds the face before starting the background, one model at a time", async () => {
+  it("finds the face first, and runs one model at a time", async () => {
     let found!: (f: unknown) => void;
     h.find.mockReturnValue(new Promise((r) => { found = r; }));
+    let whiteDone!: (c: HTMLCanvasElement) => void;
+    h.white.mockReturnValue(new Promise((r) => { whiteDone = r; }));
     await open();
-    expect(h.white).not.toHaveBeenCalled();
     expect(h.compress).not.toHaveBeenCalled();
+    expect(h.white).not.toHaveBeenCalled();
     await act(async () => found(face));
     await settle();
-    expect(h.white).toHaveBeenCalledTimes(1);
     expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(h.white).toHaveBeenCalledTimes(1);
+    await act(async () => whiteDone(document.createElement("canvas")));
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(2);
   });
 
-  it("says the download size while the background is being made", async () => {
+  it("has a photo to download while the background is made, and says what it costs", async () => {
     h.white.mockReturnValue(new Promise(() => {}));
     await open();
-    expect(box.textContent).toContain("downloads about 100 MB");
-    expect(h.compress).not.toHaveBeenCalled();
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(button("Download JPG")).toBeDefined();
+    expect(button("Make my photo")!.disabled).toBe(false);
+    expect(box.textContent).toContain("downloads about 100 MB, so use Wi-Fi");
   });
 
-  it("still makes the photo, on its own background, when white fails", async () => {
+  it("leaves the white background to the button when the phone is saving data", async () => {
+    Object.defineProperty(navigator, "connection", { value: { saveData: true }, configurable: true });
+    try {
+      await open();
+      expect(h.white).not.toHaveBeenCalled();
+      expect(h.compress).toHaveBeenCalledTimes(1);
+      expect(box.textContent).toContain("use Wi-Fi if you can");
+      expect(button("Make background white")).toBeDefined();
+    } finally {
+      delete (navigator as { connection?: unknown }).connection;
+    }
+  });
+
+  it("doesn't scroll the page or take focus for a photo it made by itself", async () => {
+    await open();
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(document.activeElement?.tagName).not.toBe("BUTTON");
+    await tap("Make my photo");
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("still has the photo, on its own background, when white fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     h.white.mockRejectedValue(new Error("offline"));
     await open();
     expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(button("Download JPG")).toBeDefined();
     expect(box.textContent).toContain("Your photo keeps its own background");
     expect(box.textContent).not.toContain("press “Make my photo”");
     expect(receipt()).toContain("as in your photo");
   });
 
-  it("makes the photo with its own background when the white is cancelled", async () => {
+  it("keeps the photo on its own background when the white is cancelled", async () => {
     h.white.mockReturnValue(new Promise(() => {}));
     await open();
     await tap("Cancel");
     expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(button("Download JPG")).toBeDefined();
     expect(box.textContent).toContain("Stopped, so your photo keeps its own background");
   });
 
   it("makes it again after the background or the crop changes", async () => {
     await open();
     await tap("Use original background");
-    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(h.compress).toHaveBeenCalledTimes(3);
     expect(button("Download JPG")).toBeDefined();
     await tap("Adjust crop");
     await tap("use this crop");
-    expect(h.compress).toHaveBeenCalledTimes(3);
+    expect(h.compress).toHaveBeenCalledTimes(4);
     expect(h.white).toHaveBeenCalledTimes(1);
   });
 
-  it("doesn't make it twice for one photo", async () => {
+  it("doesn't make it twice for one change", async () => {
     await open();
     await settle();
-    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(h.compress).toHaveBeenCalledTimes(2);
     // A tap (a typed KB) makes it once more, and the tool doesn't follow it with its own.
     await tap("Make my photo");
-    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(h.compress).toHaveBeenCalledTimes(3);
     expect(h.white).toHaveBeenCalledTimes(1);
   });
 });

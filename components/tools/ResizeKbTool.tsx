@@ -77,9 +77,9 @@ export function ResizeKbTool({
   frameHead?: boolean;
   /** See ResizeKbBodyProps.backgroundNote. */
   backgroundNote?: string;
-  /** The main button's words. */
   /** See ResizeKbBodyProps.autoMake. */
   autoMake?: boolean;
+  /** The main button's words. */
   actionLabel?: string;
   /** Extra content under the download, given the photo before its KB limit (a print sheet). */
   afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
