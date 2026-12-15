@@ -16,29 +16,32 @@ snapshot.
 
 ## Next step
 
-The release planned for 24 Dec went out early: **#264 (`3ce8758`), live
-12 Dec 11:06 IST**, after the owner's phone test. It carried everything
-listed for it (#243, #244, #250–#252, #254–#257, #259, #260, #262) plus
-#265–#268.
-Logged in `docs/weekly-log.md` (#269). Production is `3ce8758`; dev is ahead
-only by that log row.
+Production is **`ea532d6` (#272, 15 Dec 13:49 IST)**: the India passport
+size photo is made without a tap (#271), plus `AGENTS.md` and this file
+(#270). Earlier the same week: #264 (12 Dec). Both are in
+`docs/weekly-log.md`.
 
-1. **Search Console checks:** #246 on 24 Dec, #264 on 26 Dec. With #264,
-   sign-image and driving-licence went tool-first; compare them with #246's
-   figures.
-2. **#258 (merge photo and signature) can go into dev now.** It was held
-   until the next release, which has happened. Ask the owner's yes; then
-   close #241, which it contains.
-3. **UPSC page with live ads:** the resizer moves up 126 px about 2.5 s after
+1. **#273 (in review): three fixes the owner found on #272**, India photo on
+   /passport-photo/: Before showed the same image as After; empty left column
+   on laptops while the photo is made (the example picture is now sticky);
+   no print-sheet preview (the makers' preview is now the shared
+   `components/tool/PrintSheetPreview.tsx`, used by both). MakeAdsenseTool
+   PASS. A second production release on 15 Dec needs the owner's yes;
+   otherwise it rides the next batch.
+2. **Search Console checks:** #246 on 24 Dec, #264 on 26 Dec, #272 on 29 Dec.
+   With #264, sign-image and driving-licence went tool-first; compare them
+   with #246's figures.
+3. **#258 (merge photo and signature) can go into dev now.** Ask the owner's
+   yes; then close #241, which it contains.
+4. **UPSC page with live ads:** the resizer moves up 126 px about 2.5 s after
    load, before any tap (CLS 0.03–0.055). Looks like an ad slot above it
-   changing height. Found after #264; not caused by it.
-4. Phone anchor ad: earnings review due about 16 Dec (weekly log, 8 Dec).
-5. **#271, India form photo without a tap** (owner: "show stopper", 15 Dec).
-   On /passport-photo/ with India, the photo is made as soon as the face is
-   found, then made again on white. Data Saver / 2G phones skip the automatic
-   white. Gate passed; MakeAdsenseTool re-review passes once the owner has
-   read the four new strings in the PR. Release to production straight after
-   (owner: "when it is fixed move to production").
+   changing height. Not caused by a release.
+5. Phone anchor ad: earnings review due about 16 Dec (weekly log, 8 Dec).
+6. **India photo flow vs the US maker.** India stays on /passport-photo/
+   with the KB resizer (a form photo for job, exam and bank forms); other
+   countries open their maker page. The owner asked why they differ
+   (15 Dec). The India tool now has the print preview; step-by-step progress
+   like the makers' is still open if the owner wants it.
 
 ## The next release (dev → master)
 
@@ -146,6 +149,12 @@ Useful to know:
   "current portal instructions" where no portal was chosen.
 - The voter ID resizer can grow a file (722 KB became 1.15 MB, under the 2 MB
   cap).
+- /passport-photo/ and /visa-photo/: the hero before/after picture
+  (sample8_*.webp, "Your selfie / Prepared") has no visible "Example" label
+  (CLAUDE.md §3, static demos). More visible since #273 keeps it beside the
+  tool. Adding the label is SEO-visible: after the quiet window.
+- One photoEdit unit test failed once under heavy load (a Chrome test running
+  alongside the full suite, 15 Dec); passes alone and on rerun. Watch it.
 - /passport-photo/ at 390 px: the before/after example slider is 32 px from
   the `passport-hero` ad (rule: 48 px). Live today, not caused by #271.
 - Safari and Firefox don't report Data Saver, so iPhones on mobile data get

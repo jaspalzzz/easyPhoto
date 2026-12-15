@@ -5,6 +5,7 @@ import { FileText, LayoutGrid, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/download";
 import { generatePrintSheet, maxCopiesPerSheet, type PaperSize } from "@/lib/printSheet";
+import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { ResizeKbTool } from "./ResizeKbTool";
 import { preloadResizeKbBody } from "./LazyResizeKbBody";
 
@@ -47,6 +48,12 @@ function PrintSheet({ photo }: { photo: HTMLCanvasElement }) {
   return (
     <div className="space-y-2 border-t border-hairline pt-3">
       <p className="text-sm font-semibold text-ink">Print copies</p>
+      <PrintSheetPreview
+        canvas={photo}
+        photoMm={PHOTO_MM}
+        paperSize={paper}
+        label={`Print sheet preview, ${PAPERS.find((p) => p.id === paper)?.label}`}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Paper size"

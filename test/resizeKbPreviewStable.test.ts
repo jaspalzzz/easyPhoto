@@ -16,7 +16,7 @@ describe("ResizeKbTool: the result doesn't move the page", () => {
     expect(constant("PHONE_PREVIEW_IMG")).toEqual(expect.arrayContaining(["h-72", "object-contain", "max-w-full"]));
     expect(src).toContain("const smUp = useMinWidth(640);");
     expect(src).toMatch(/\{!smUp \? \(/);
-    expect(src).toContain('src={result && phoneView === "after" ? result.url : (cropped?.url ?? source.url)}');
+    expect(src).toContain('src={result && phoneView === "after" ? result.url : before.url}');
     // Before / After switch sits on the label line, which has the same height either way.
     expect(src).toContain('<div className="mb-1 flex h-10 items-center justify-center gap-2">');
     expect(src).toContain("aria-pressed={phoneView === v}");
