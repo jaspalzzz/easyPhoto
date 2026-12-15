@@ -42,14 +42,13 @@ async function setUp(page: Page) {
     buffer: await pngFromCanvas(page, "doc"),
   });
   await expect(page.getByAltText("Document Base")).toBeVisible();
-  await page.getByRole("button", { name: /create signature/i }).click();
-  await page.locator("#sig-pad-tab-upload").click();
-  await page.setInputFiles("#sig-pad-upload-file-input", {
+  // The signature goes on the photo as soon as it is read.
+  await page.setInputFiles("#image-signer-sig-file-input", {
     name: "signature.png",
     mimeType: "image/png",
     buffer: await pngFromCanvas(page, "sig"),
   });
-  await expect(page.getByText(/current signature/i)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("group", { name: /signature overlay/i })).toBeVisible({ timeout: 15_000 });
 }
 
 async function save(page: Page): Promise<Buffer> {
@@ -96,7 +95,6 @@ test("sign across the edge: paper is added and a signature can cross the photo's
   // 800 × 600 photo + 8% of the width each side + 40% of the height below.
   await expect(page.getByText(/Dimensions: 928×840px/)).toBeVisible();
 
-  await page.getByRole("button", { name: /place on document/i }).click();
   const overlay = page.getByRole("group", { name: /signature overlay/i });
   await expect(overlay).toBeVisible();
   await page.waitForTimeout(400);
@@ -129,7 +127,6 @@ test("sign across the edge: turning it off returns the photo to its own size", a
 
 test("sign on photo: 'Keep the file under 50 KB' saves at most 50 KB", async ({ page }) => {
   await setUp(page);
-  await page.getByRole("button", { name: /place on document/i }).click();
   await page.getByLabel("Keep the file under").check();
   const bytes = await save(page);
   expect(bytes.length, `${bytes.length} B`).toBeLessThanOrEqual(50 * 1000);
