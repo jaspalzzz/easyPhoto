@@ -5,6 +5,7 @@ import { useNumericField } from "@/components/tool/useNumericField";
 import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { ScanOverlay } from "@/components/site/ScanProgress";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { OutputSizeFields } from "./OutputSizeFields";
@@ -658,6 +659,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // added; showing the crop on white there made Before and After look the
   // same (owner, 15 Dec 2026).
   const before = autoMake || !cropped ? { url: source.url, alt: "Original" } : { url: cropped.url, alt: croppedAlt };
+  const autoFindingHead = !!autoMake && !!frameHead && headDoneFor !== source && !result;
+  const afterProcessing = busy || whitening || autoFindingHead;
+  const scanningSrc = result?.url ?? cropped?.url ?? (source.thumbUrl || source.url);
 
   if (cropping && editAspect) {
     // The height is held from the tap, so a slow load doesn't move the page.
@@ -721,12 +725,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           )}
         </div>
         <PreviewFrame>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={result && phoneView === "after" ? result.url : before.url}
-            alt={result && phoneView === "after" ? "Compressed result" : before.alt}
-            className={PHONE_PREVIEW_IMG}
-          />
+          <div className={PHONE_PREVIEW_BOX} aria-busy={(afterProcessing && (!result || phoneView === "after")) || undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={result && phoneView === "after" ? result.url : before.url}
+              alt={result && phoneView === "after" ? "Compressed result" : before.alt}
+              className={PHONE_PREVIEW_IMG}
+            />
+            {afterProcessing && (!result || phoneView === "after") && <ScanOverlay />}
+          </div>
         </PreviewFrame>
       </div>
       ) : (
@@ -734,25 +741,29 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         <div className="space-y-1">
           <p className="eyebrow text-center text-xs text-muted-foreground">Before</p>
           <PreviewFrame>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={before.url}
-              alt={before.alt}
-              className={PREVIEW_IMG}
-            />
+            <div className={PREVIEW_BOX}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={before.url}
+                alt={before.alt}
+                className={PREVIEW_IMG}
+              />
+            </div>
           </PreviewFrame>
         </div>
         <div className="space-y-1">
           <p className="eyebrow text-center text-xs text-muted-foreground">After</p>
           <PreviewFrame>
-            {result ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={result.url} alt="Compressed result" className={PREVIEW_IMG} />
-            ) : (
-              <div className={`${PREVIEW_IMG} flex aspect-[3/4] items-center justify-center`} aria-hidden>
-                {(busy || (autoMake && whitening)) && <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />}
-              </div>
-            )}
+            <div className={PREVIEW_BOX} aria-busy={afterProcessing || undefined}>
+              {result ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={result.url} alt="Compressed result" className={PREVIEW_IMG} />
+              ) : afterProcessing ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={scanningSrc} alt="" aria-hidden className={`${PREVIEW_IMG} opacity-60`} />
+              ) : null}
+              {afterProcessing && <ScanOverlay />}
+            </div>
           </PreviewFrame>
         </div>
       </div>
@@ -1155,6 +1166,10 @@ function previewUrl(canvas: HTMLCanvasElement): string {
   }
 }
 
-/** Same boxes before and after compressing, so the result doesn't move the page. */
-const PREVIEW_IMG = "h-80 w-auto max-w-full rounded-md object-contain";
-const PHONE_PREVIEW_IMG = "h-72 w-auto max-w-full rounded-md object-contain";
+/** Same boxes before and after compressing, so the result doesn't move the page.
+ *  Aspect-ratio sizing keeps the frame proportionate to portrait photos in narrow
+ *  two-column cards while capping height on wide screens. */
+const PREVIEW_BOX = "relative flex aspect-[4/5] max-h-72 w-full items-center justify-center overflow-hidden rounded-md";
+const PHONE_PREVIEW_BOX = "relative flex aspect-[4/5] max-h-72 w-full items-center justify-center overflow-hidden rounded-md";
+const PREVIEW_IMG = "h-full w-full rounded-md object-contain";
+const PHONE_PREVIEW_IMG = "h-full w-full rounded-md object-contain";
