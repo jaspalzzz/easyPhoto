@@ -33,6 +33,12 @@ only by that log row.
    load, before any tap (CLS 0.03–0.055). Looks like an ad slot above it
    changing height. Found after #264; not caused by it.
 4. Phone anchor ad: earnings review due about 16 Dec (weekly log, 8 Dec).
+5. **#271, India form photo without a tap** (owner: "show stopper", 15 Dec).
+   On /passport-photo/ with India, the photo is made as soon as the face is
+   found, then made again on white. Data Saver / 2G phones skip the automatic
+   white. Gate passed; MakeAdsenseTool re-review passes once the owner has
+   read the four new strings in the PR. Release to production straight after
+   (owner: "when it is fixed move to production").
 
 ## The next release (dev → master)
 
@@ -104,6 +110,12 @@ Useful to know:
 - macOS has no `timeout`; in zsh quote `"origin/${b}:path"`.
 - Leave other checkouts alone (`EasyPhoto-seo`, `EasyPhoto-traffic`,
   `EasyPhoto-privacyfix`): they belong to other work.
+- The Mac's disk is tight (1.8 GB free on 15 Dec before a clean-up). In a new
+  worktree, link `node_modules` from the main checkout instead of `npm ci`
+  when `package-lock.json` matches.
+- Ad gaps and layout shift with ads: build with
+  `NEXT_PUBLIC_ADSENSE_PREVIEW=true` and measure with Playwright on the
+  installed Chrome (6× CPU and slow 4G through CDP for the phone run).
 
 ## Open questions for the owner
 
@@ -134,6 +146,10 @@ Useful to know:
   "current portal instructions" where no portal was chosen.
 - The voter ID resizer can grow a file (722 KB became 1.15 MB, under the 2 MB
   cap).
+- /passport-photo/ at 390 px: the before/after example slider is 32 px from
+  the `passport-hero` ad (rule: 48 px). Live today, not caused by #271.
+- Safari and Firefox don't report Data Saver, so iPhones on mobile data get
+  the automatic 100 MB background download on the India photo (#271).
 - The owner tested on an iPhone before #264 (found the Exam Kit step bug,
   fixed in #268). Try new work on a real phone before each release.
 
