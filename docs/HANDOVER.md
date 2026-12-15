@@ -16,16 +16,12 @@ snapshot.
 
 ## Next step
 
-Production is **`f819e96` (#275, 15 Dec 15:25 IST)**: three fixes the owner
-found on the India photo (#273). Earlier the same day, #272 (`ea532d6`): the
-India passport size photo made without a tap (#271). Before that, #264
-(12 Dec). All in `docs/weekly-log.md`.
+Production is **`baa514b` (#279, 15 Dec 18:38 IST)**: passport photo UI polish (#277: proportionate Before/After frames, scanning overlay while processing, full-width single-step Continue editing card) and seasonal Christmas header polish (#278: Santa cap on `LogoMark` + subtle dark-header snowfall, auto-active 15–26 Dec). Earlier the same day, #275 (`f819e96`) and #272 (`ea532d6`). Before that, #264 (12 Dec). All in `docs/weekly-log.md`.
 
 1. **Cloudflare India slowdown (15 Dec, from 15:30 IST):** Cloudflare listed
    its Delhi, Mumbai, Bangalore, Chennai and Hyderabad data centres as under
-   maintenance, and easyphoto.in was served from Paris: pages took 5–120 s and
-   the tool 9–58 s before a photo could be added. `easyphoto.pages.dev` was
-   fast (Delhi). Not caused by a release. Check
+   maintenance, and easyphoto.in was served from Paris (by 18:38 IST it had
+   moved closer to Singapore, `colo=SIN`). Not caused by a release. Check
    `curl -s https://easyphoto.in/cdn-cgi/trace | grep colo` and
    cloudflarestatus.com; if it lasts, look at it in GSC/ads for 15–16 Dec.
 2. **Search Console checks:** #246 on 24 Dec, #264 on 26 Dec, #272 on 29 Dec.
