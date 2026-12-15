@@ -1,6 +1,6 @@
 # Handover: where the growth work stands
 
-Last updated 11 Dec 2026. **Start here in a new session**, after `CLAUDE.md`.
+Last updated 15 Dec 2026. **Start here in a new session**, after `CLAUDE.md`.
 Then check the live state (PRs, Google status) before acting: this file is a
 snapshot.
 
@@ -16,50 +16,51 @@ snapshot.
 
 ## Next step
 
-All December pages now have their tool work done. The Sign Image (#259) and
-driving licence (#262) texts were approved on 11 Dec.
+The release planned for 24 Dec went out early: **#264 (`3ce8758`), live
+12 Dec 11:06 IST**, after the owner's phone test. It carried everything
+listed for it (#243, #244, #250–#252, #254–#257, #259, #260, #262) plus
+#265–#268.
+Logged in `docs/weekly-log.md` (#269). Production is `3ce8758`; dev is ahead
+only by that log row.
 
-1. **The owner tries the tools on a real phone.**
-2. **Next release, about 24 Dec** (section "The release").
+1. **Search Console checks:** #246 on 24 Dec, #264 on 26 Dec. With #264,
+   sign-image and driving-licence went tool-first; compare them with #246's
+   figures.
+2. **#258 (merge photo and signature) can go into dev now.** It was held
+   until the next release, which has happened. Ask the owner's yes; then
+   close #241, which it contains.
+3. **UPSC page with live ads:** the resizer moves up 126 px about 2.5 s after
+   load, before any tap (CLS 0.03–0.055). Looks like an ad slot above it
+   changing height. Found after #264; not caused by it.
+4. Phone anchor ad: earnings review due about 16 Dec (weekly log, 8 Dec).
+5. **#271, India form photo without a tap** (owner: "show stopper", 15 Dec).
+   On /passport-photo/ with India, the photo is made as soon as the face is
+   found, then made again on white. Data Saver / 2G phones skip the automatic
+   white. Gate passed; MakeAdsenseTool re-review passes once the owner has
+   read the four new strings in the PR. Release to production straight after
+   (owner: "when it is fixed move to production").
 
-## The release (about 24 Dec, dev → master)
+## The next release (dev → master)
 
-Production is `c3463cf` (#246, 10 Dec). In dev, not live:
-
-| PR | What |
-|---|---|
-| #250 | UPSC receipt and Exam Kit face check |
-| #251 | PDF compressor output (live through the Exam Kit) |
-| #252 | resize-kb: pixels, cm and DPI |
-| #254 | Name and date: whole photos, text on the photo, Exam Kit name fix (that bug is live today) |
-| #255 | Voter ID: crop and white background. Text approved |
-| #256, #257 | /passport-photo/: India form photo tool; blank-gap fix. Text approved |
-| #259, #260 | Sign on photo: no grey block, one-step placing, no jump. Text approved 11 Dec |
-| #262 | Driving licence: head-and-shoulders crop, white background; crop box opens on screen (also voter ID, passport). Text approved 11 Dec |
-| #243, #244 | Sign-image upload first; driving-licence laptop tool-first. Left out of #246 |
-
-Before opening it:
+Default two weeks after #264: about 26 Dec, on the owner's word. Nothing
+tool-side is queued yet beyond #258. Before opening it:
 - Recheck Google's status page and the quiet window (CLAUDE.md §2). Checked
-  11 Dec: spam update ended 9 Dec 04:45 PT; the December core update is listed
-  from 24 Nov with no end. If it is still open, only changes Google can't see
+  15 Dec: spam update 8–9 Dec, ended; December core update listed from
+  24 Nov 15:02 UTC with no end. If the window is open, only changes Google can't see
   may ship: prove it with the SEO diff against `master`.
-- Look at Search Console for #246 (14 days after 10 Dec).
-- #243 and #244 were reverted on #246's release branch (`16f08ca`, `8b7dcc1`).
-  On the new release branch, **revert those two reverts**, or they won't ship.
-- The PR must justify first-load JS: about +3.6 KB gzipped on the NDA page and
-  +1.8 KB on resize-kb, against the 2 KB guide.
+- Look at Search Console for the previous release (14 days after it).
 - Ask the owner's yes.
 
 ## Held: do not merge yet
 
 | PR | Branch | Why, and when |
 |---|---|---|
-| #258 | feat/merge-next | Merge photo and signature. Text approved. After the next release: one tool-first page per release. Contains #241, so close #241 then |
+| #258 | feat/merge-next | Merge photo and signature. Text approved. Unblocked by #264: merge into dev on the owner's yes, then close #241 |
 | #241 | feat/merge-auto-result | Superseded by #258 |
 | #248 | feat/rrb-post-table | RRB notices table. SEO-visible; text approved, links verified. After the quiet window, its own release |
 | #249 | feat/pan-utiitsl-route | PAN UTIITSL sizes, 3 pages. SEO-visible; text approved. Its own release. Conflicts with dev: merge dev in first |
 | #253 | feat/resize-kb-page-text | resize-kb text. SEO-visible; text approved. Its own release; that day move `TOOL_UPDATED["resize-kb"]` in `app/sitemap.ts` |
-| #219 | fix/privacy-ads-live-claims | Privacy and ads claims. Open |
+| #219 | fix/privacy-ads-live-claims | Privacy policy and ad claims (live ads since 2 Dec). Needs the owner's read-aloud; AdSense misrepresentation risk while open |
 
 ## December pages
 
@@ -68,11 +69,11 @@ Order from plan §2a. GSC 12 Nov – 9 Dec 2026.
 | Page | Impressions | Position | State |
 |---|---|---|---|
 | RRB, PAN, resize-kb | | | Tool work done; text held in #248, #249, #253 |
-| photo-with-name-date, voter-id | | | In dev |
-| passport-photo | | | In dev |
+| photo-with-name-date, voter-id | | | Live 12 Dec (#264) |
+| passport-photo | | | Live 12 Dec (#264) |
 | photo-signature-merge | 6,317 (129 clicks) | 7.1 | #258, held |
-| sign-image | 11,694 (491 clicks) | 6.4 | In dev |
-| driving-licence | 9,467 | 6.4 | In dev |
+| sign-image | 11,694 (491 clicks) | 6.4 | Live 12 Dec (#264) |
+| driving-licence | 9,467 | 6.4 | Live 12 Dec (#264) |
 
 ## How each change is made
 
@@ -109,6 +110,12 @@ Useful to know:
 - macOS has no `timeout`; in zsh quote `"origin/${b}:path"`.
 - Leave other checkouts alone (`EasyPhoto-seo`, `EasyPhoto-traffic`,
   `EasyPhoto-privacyfix`): they belong to other work.
+- The Mac's disk is tight (1.8 GB free on 15 Dec before a clean-up). In a new
+  worktree, link `node_modules` from the main checkout instead of `npm ci`
+  when `package-lock.json` matches.
+- Ad gaps and layout shift with ads: build with
+  `NEXT_PUBLIC_ADSENSE_PREVIEW=true` and measure with Playwright on the
+  installed Chrome (6× CPU and slow 4G through CDP for the phone run).
 
 ## Open questions for the owner
 
@@ -139,7 +146,12 @@ Useful to know:
   "current portal instructions" where no portal was chosen.
 - The voter ID resizer can grow a file (722 KB became 1.15 MB, under the 2 MB
   cap).
-- Nothing in dev has been tried on a real phone.
+- /passport-photo/ at 390 px: the before/after example slider is 32 px from
+  the `passport-hero` ad (rule: 48 px). Live today, not caused by #271.
+- Safari and Firefox don't report Data Saver, so iPhones on mobile data get
+  the automatic 100 MB background download on the India photo (#271).
+- The owner tested on an iPhone before #264 (found the Exam Kit step bug,
+  fixed in #268). Try new work on a real phone before each release.
 
 ## RRB 2026 notices (read for #248)
 
