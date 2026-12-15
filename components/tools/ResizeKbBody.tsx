@@ -41,6 +41,15 @@ type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
  * first time, so it has to be generous; there is a Cancel button meanwhile.
  */
 const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
+
+/**
+ * The phone asked to save data, or is on 2G: autoMake then leaves the white
+ * background (a download of about 100 MB) to the button and its Wi-Fi warning.
+ */
+function savingData(): boolean {
+  const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !!c && (c.saveData === true || c.effectiveType === "2g" || c.effectiveType === "slow-2g");
+}
 /** Longest wait for the face finder: it downloads about 15 MB the first time. */
 const FIND_HEAD_TIMEOUT_MS = 20_000;
 /**
@@ -112,6 +121,13 @@ export interface ResizeKbBodyProps {
   frameHead?: boolean;
   /** With frameHead: what the form says about the background. */
   backgroundNote?: string;
+  /**
+   * With frameHead: make the photo without a tap. Frame the head and make the
+   * photo at once; then make the background white (unless the phone is saving
+   * data) and the photo again, in place. Again after each crop or background
+   * change. A photo made this way doesn't scroll the page or take focus.
+   */
+  autoMake?: boolean;
   /** The main button's words. */
   actionLabel?: string;
   /** Extra content under the download, given the photo before its KB limit (a print sheet). */
@@ -153,7 +169,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, frameHead, backgroundNote, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -205,29 +221,35 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // "missing": looked, and found no single whole head. "unknown": couldn't look,
   // or the person had already started, so the crop was left alone.
   const [headSearch, setHeadSearch] = React.useState<"looking" | "framed" | "missing" | "unknown">("looking");
+  // The photo the search last finished for, so autoMake waits for this one's.
+  const [headDoneFor, setHeadDoneFor] = React.useState<ToolSource | null>(null);
   React.useEffect(() => {
     if (!frameHead || !editAspect) return;
     let cancelled = false;
     untouched.current = true;
     setHeadSearch("looking");
+    const finish = (state: "framed" | "missing" | "unknown") => {
+      setHeadSearch(state);
+      setHeadDoneFor(source);
+    };
     const look = import("@/lib/measureFace").then(({ measureFace }) => measureFace(source.image, source.size));
     withTimeout(look, FIND_HEAD_TIMEOUT_MS)
       .then((found) => {
         if (cancelled) return;
-        if (found.state === "unavailable") return setHeadSearch("unknown");
+        if (found.state === "unavailable") return finish("unknown");
         const rect =
           found.state === "measured" && found.faces === 1
             ? headAndShouldersCrop(found.head, source.size, editAspect)
             : null;
-        if (!rect) return setHeadSearch("missing");
-        if (!untouched.current) return setHeadSearch("unknown");
+        if (!rect) return finish("missing");
+        if (!untouched.current) return finish("unknown");
         setHeadFor({ source, rect });
-        setHeadSearch("framed");
+        finish("framed");
       })
       .catch((err: unknown) => {
         // Optional: the starting crop stays, and can be adjusted.
         console.warn("[resize-kb] could not find the head", err);
-        if (!cancelled) setHeadSearch("unknown");
+        if (!cancelled) finish("unknown");
       });
     return () => {
       cancelled = true;
@@ -408,7 +430,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   }, [result]);
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
-  const run = async (kb?: number) => {
+  const run = async (kb?: number, { auto = false } = {}) => {
     untouched.current = false;
     focusAtStart.current = document.activeElement;
     setBusy(true);
@@ -508,7 +530,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         maxQuality: 1,
       });
       if (inputRef.current !== started) return;
-      revealResult.current = true;
+      // Only after a tap: a page that moves by itself under a finger turns a
+      // scroll into a tap on whatever slides there, an ad included.
+      revealResult.current = !auto;
       // Previous result URL is revoked by the cleanup effect on result change.
       setResult({
         url: URL.createObjectURL(res.blob),
@@ -555,7 +579,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     }
   };
 
-  const makeWhite = async () => {
+  const makeWhite = async ({ keepResult = false } = {}) => {
     const thisRun = ++whiteRun.current;
     setWhitening(true);
     setWhiteError(false);
@@ -563,7 +587,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     // The old file goes on the tap, not when the new background lands: removed
     // later, its space closed up by itself and the page jumped (0.104 at
     // 390 x 844, driving licence page, 11 Dec 2026).
-    setResult(null);
+    // autoMake keeps the photo it already made on the page, to download meanwhile,
+    // and replaces it in the same place when the white one is made.
+    if (!keepResult) setResult(null);
     try {
       const canvas = await withTimeout(withWhiteBackground(source), WHITE_BACKGROUND_TIMEOUT_MS);
       if (whiteRun.current !== thisRun) return;
@@ -583,6 +609,26 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     setWhitening(false);
     setWhiteStopped(true);
   };
+
+  // autoMake: the face first, then the photo, so there is a file in seconds;
+  // then the background, then the photo again. One heavy step at a time, so a
+  // cheap phone isn't running two models at once. Again after each change to
+  // the crop or background. A typed KB still waits for the button.
+  const autoWhiteFor = React.useRef<ToolSource | null>(null);
+  const autoMadeFrom = React.useRef<unknown>(undefined);
+  React.useEffect(() => {
+    if (!autoMake || headDoneFor !== source || cropping || busy) return;
+    if (autoMadeFrom.current !== cropped) {
+      autoMadeFrom.current = cropped;
+      void run(undefined, { auto: true });
+      return;
+    }
+    if (whitening || autoWhiteFor.current === source) return;
+    autoWhiteFor.current = source;
+    if (!savingData()) void makeWhite({ keepResult: true });
+    // run and makeWhite are new each render; these are what they read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoMake, headDoneFor, source, cropping, whitening, busy, cropped]);
 
   const handleDownload = () => {
     if (!result) return;
@@ -706,7 +752,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
               <img src={result.url} alt="Compressed result" className={PREVIEW_IMG} />
             ) : (
               <div className={`${PREVIEW_IMG} flex aspect-[3/4] items-center justify-center`} aria-hidden>
-                {busy && <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />}
+                {(busy || (autoMake && whitening)) && <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} />}
               </div>
             )}
           </PreviewFrame>
@@ -746,7 +792,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                 Use original background
               </Button>
             ) : (
-              <Button variant="outline" onClick={() => void makeWhite()} disabled={busy || whitening}>
+              <Button variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
                 Make background white
               </Button>
             )}
@@ -772,7 +818,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           <div className="min-h-[8.5rem] sm:min-h-[3.75rem]">
             {!white && !whitening && (
               <p className="text-sm text-muted-foreground">
-                {whiteStopped && `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `}
+                {whiteStopped &&
+                  (autoMake
+                    ? "Stopped, so your photo keeps its own background. The download may carry on until you close this page. "
+                    : `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `)}
                 Making the background white downloads about 100 MB the first time, sometimes more, so
                 use Wi-Fi if you can.
               </p>
@@ -780,7 +829,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             {whitening && (
               <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-                <span>Making the background white… The first time can take a few minutes.</span>
+                <span>
+                  {autoMake
+                    ? "Making the background white… The first time downloads about 100 MB, so use Wi-Fi if you can, and can take a few minutes. The photo below is ready now, on its own background."
+                    : "Making the background white… The first time can take a few minutes."}
+                </span>
                 <Button variant="ghost" size="sm" onClick={cancelWhite}>
                   Cancel
                 </Button>
@@ -789,15 +842,17 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             {white && (
               <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 Check that your hair, ears and shoulders are whole and none of the old background is
-                left. If it isn&apos;t right, go back to the original background. Then press
-                &ldquo;{actionLabel}&rdquo;.
+                left. If it isn&apos;t right, go back to the original background.
+                {!autoMake && <> Then press &ldquo;{actionLabel}&rdquo;.</>}
               </p>
             )}
           </div>
           {whiteError && (
             <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-              The background couldn&apos;t be changed, or it took too long. Check your connection and
-              try again, or press &ldquo;{actionLabel}&rdquo; to use the photo as it is.
+              The background couldn&apos;t be changed, or it took too long.{" "}
+              {autoMake
+                ? "Your photo keeps its own background. Check your connection and try again."
+                : <>Check your connection and try again, or press &ldquo;{actionLabel}&rdquo; to use the photo as it is.</>}
             </p>
           )}
         </div>
@@ -829,7 +884,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         </label>
         {/* The label stays (hidden) under the spinner, so the button keeps its
             width and the row doesn't re-wrap while it runs. */}
-        <Button variant="cta" onClick={() => void run()} disabled={busy || whitening} className="relative">
+        <Button variant="cta" onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
           <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
           {busy && (
             <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
@@ -1029,7 +1084,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                 onClick={() => {
                   // Its progress and Cancel button are up by the crop button.
                   cropButton.current?.scrollIntoView({ block: "center" });
-                  void makeWhite();
+                  void makeWhite({ keepResult: autoMake });
                 }}
               >
                 Make it white
