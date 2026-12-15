@@ -74,7 +74,7 @@ export function WorkflowNextSteps({
         <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-ink-soft">
           Continue editing
         </p>
-        <div className={`grid gap-2 ${steps.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+        <div className={`grid gap-2 ${steps.length >= 3 ? "sm:grid-cols-3" : steps.length === 2 ? "sm:grid-cols-2" : ""}`}>
           {steps.map((step) => {
             const busy = loading === step.slug;
             return (
