@@ -16,18 +16,18 @@ snapshot.
 
 ## Next step
 
-Production is **`ea532d6` (#272, 15 Dec 13:49 IST)**: the India passport
-size photo is made without a tap (#271), plus `AGENTS.md` and this file
-(#270). Earlier the same week: #264 (12 Dec). Both are in
-`docs/weekly-log.md`.
+Production is **`f819e96` (#275, 15 Dec 15:25 IST)**: three fixes the owner
+found on the India photo (#273). Earlier the same day, #272 (`ea532d6`): the
+India passport size photo made without a tap (#271). Before that, #264
+(12 Dec). All in `docs/weekly-log.md`.
 
-1. **#273 (in review): three fixes the owner found on #272**, India photo on
-   /passport-photo/: Before showed the same image as After; empty left column
-   on laptops while the photo is made (the example picture is now sticky);
-   no print-sheet preview (the makers' preview is now the shared
-   `components/tool/PrintSheetPreview.tsx`, used by both). MakeAdsenseTool
-   PASS. A second production release on 15 Dec needs the owner's yes;
-   otherwise it rides the next batch.
+1. **Cloudflare India slowdown (15 Dec, from 15:30 IST):** Cloudflare listed
+   its Delhi, Mumbai, Bangalore, Chennai and Hyderabad data centres as under
+   maintenance, and easyphoto.in was served from Paris: pages took 5–120 s and
+   the tool 9–58 s before a photo could be added. `easyphoto.pages.dev` was
+   fast (Delhi). Not caused by a release. Check
+   `curl -s https://easyphoto.in/cdn-cgi/trace | grep colo` and
+   cloudflarestatus.com; if it lasts, look at it in GSC/ads for 15–16 Dec.
 2. **Search Console checks:** #246 on 24 Dec, #264 on 26 Dec, #272 on 29 Dec.
    With #264, sign-image and driving-licence went tool-first; compare them
    with #246's figures.

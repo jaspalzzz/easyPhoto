@@ -22,6 +22,40 @@ export interface ScanStep {
 }
 
 /**
+ * Sweeping brand scan-line overlay for a photo that is being processed.
+ * Place inside a `relative overflow-hidden` frame around the photo.
+ */
+export function ScanOverlay() {
+  return (
+    <>
+      {/* Faint dim so the scan-line reads on bright photos */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-ink/[0.06]"
+      />
+
+      {/* Sweeping scan band */}
+      <span aria-hidden className="ep-scan-sweep">
+        <span className="ep-scan-glow" />
+        <span className="ep-scan-line" />
+        {SPARKS.map((s, i) => (
+          <span
+            key={i}
+            className="ep-spark"
+            style={{
+              left:           s.left,
+              width:          s.size,
+              height:         s.size,
+              animationDelay: s.delay,
+            }}
+          />
+        ))}
+      </span>
+    </>
+  );
+}
+
+/**
  * Document-scanner-style progress. Shows a vertical numbered stepper on the
  * left and the user's photo with an animated scan line on the right — the wait
  * reads as a precise, on-brand process rather than a hang.
@@ -140,29 +174,7 @@ export function ScanProgress({
           <div className="h-[220px] w-[165px]" />
         )}
 
-        {/* Faint dim so the scan-line reads on bright photos */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-ink/[0.06]"
-        />
-
-        {/* Sweeping scan band */}
-        <span aria-hidden className="ep-scan-sweep">
-          <span className="ep-scan-glow" />
-          <span className="ep-scan-line" />
-          {SPARKS.map((s, i) => (
-            <span
-              key={i}
-              className="ep-spark"
-              style={{
-                left:           s.left,
-                width:          s.size,
-                height:         s.size,
-                animationDelay: s.delay,
-              }}
-            />
-          ))}
-        </span>
+        <ScanOverlay />
 
         <CropMarks size={16} inset={8} />
       </div>
