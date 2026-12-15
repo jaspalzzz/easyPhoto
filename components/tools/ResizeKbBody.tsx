@@ -654,6 +654,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     result.bytes < kbCapBytes(result.target) * 0.95;
 
   const croppedAlt = photoEdit ? "Your photo, ready to resize" : "Original, cropped closer";
+  // autoMake has a result almost at once, so "Before" is the photo as it was
+  // added; showing the crop on white there made Before and After look the
+  // same (owner, 15 Dec 2026).
+  const before = autoMake || !cropped ? { url: source.url, alt: "Original" } : { url: cropped.url, alt: croppedAlt };
 
   if (cropping && editAspect) {
     // The height is held from the tap, so a slow load doesn't move the page.
@@ -719,14 +723,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         <PreviewFrame>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={result && phoneView === "after" ? result.url : (cropped?.url ?? source.url)}
-            alt={
-              result && phoneView === "after"
-                ? "Compressed result"
-                : cropped
-                  ? croppedAlt
-                  : "Original"
-            }
+            src={result && phoneView === "after" ? result.url : before.url}
+            alt={result && phoneView === "after" ? "Compressed result" : before.alt}
             className={PHONE_PREVIEW_IMG}
           />
         </PreviewFrame>
@@ -738,8 +736,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           <PreviewFrame>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={cropped?.url ?? source.url}
-              alt={cropped ? croppedAlt : "Original"}
+              src={before.url}
+              alt={before.alt}
               className={PREVIEW_IMG}
             />
           </PreviewFrame>

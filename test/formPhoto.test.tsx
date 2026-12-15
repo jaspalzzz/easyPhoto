@@ -293,6 +293,14 @@ describe("what the result admits", () => {
     expect(h.compress).not.toHaveBeenCalled();
   });
 
+  it("still shows the crop under Before when the photo isn't made automatically", async () => {
+    await act(async () =>
+      root.render(<ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead />),
+    );
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(box.querySelector("img")!.getAttribute("alt")).toBe("Your photo, ready to resize");
+  });
+
   it("leaves a page alone that doesn't offer photo editing", async () => {
     await act(async () => root.render(<PortalResizer portalId="cuet" compact />));
     expect(button("Adjust crop")).toBeUndefined();
@@ -416,6 +424,15 @@ describe("the India form photo makes itself", () => {
     await tap("use this crop");
     expect(h.compress).toHaveBeenCalledTimes(4);
     expect(h.white).toHaveBeenCalledTimes(1);
+  });
+
+  // Before showed the crop on white, so it matched After (owner, 15 Dec 2026).
+  it("shows the photo as it was added under Before", async () => {
+    await open();
+    await tap("Before");
+    const img = box.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("blob:x");
+    expect(img.getAttribute("alt")).toBe("Original");
   });
 
   it("doesn't make it twice for one change", async () => {
