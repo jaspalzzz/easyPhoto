@@ -52,7 +52,7 @@ function PrintSheet({ photo }: { photo: HTMLCanvasElement }) {
         canvas={photo}
         photoMm={PHOTO_MM}
         paperSize={paper}
-        label={`${copies} photos on one sheet`}
+        label={`Print sheet preview, ${PAPERS.find((p) => p.id === paper)?.label}`}
       />
       <div className="flex flex-wrap items-center gap-2">
         <select

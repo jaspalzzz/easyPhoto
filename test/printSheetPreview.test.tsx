@@ -86,7 +86,7 @@ describe("the India form photo's print copies", () => {
     await act(async () => root.render(<FormPhotoTool />));
     await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
     const sheet = box.querySelector('[role="img"]');
-    expect(sheet?.getAttribute("aria-label")).toBe("6 photos on one sheet");
+    expect(sheet?.getAttribute("aria-label")).toBe("Print sheet preview, 4×6 inch photo paper");
     expect(filled()).toHaveLength(6);
     const paper = box.querySelector<HTMLSelectElement>('select[aria-label="Paper size"]')!;
     await act(async () => {
