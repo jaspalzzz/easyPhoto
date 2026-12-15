@@ -37,6 +37,7 @@ export function ResizeKbTool({
   photoEdit = false,
   frameHead = false,
   backgroundNote = "Many forms ask for plain white.",
+  autoMake = false,
   actionLabel = "Compress to size",
   afterDownload,
   nextSteps,
@@ -77,6 +78,8 @@ export function ResizeKbTool({
   /** See ResizeKbBodyProps.backgroundNote. */
   backgroundNote?: string;
   /** The main button's words. */
+  /** See ResizeKbBodyProps.autoMake. */
+  autoMake?: boolean;
   actionLabel?: string;
   /** Extra content under the download, given the photo before its KB limit (a print sheet). */
   afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
@@ -140,6 +143,7 @@ export function ResizeKbTool({
           photoEdit={photoEdit}
           frameHead={frameHead}
           backgroundNote={backgroundNote}
+          autoMake={autoMake}
           actionLabel={actionLabel}
           afterDownload={afterDownload}
           nextSteps={nextSteps}

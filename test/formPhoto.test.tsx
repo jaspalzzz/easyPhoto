@@ -284,8 +284,117 @@ describe("what the result admits", () => {
     expect(box.textContent).not.toContain("Many forms ask");
   });
 
+  it("waits for the tap when the photo isn't made automatically", async () => {
+    await act(async () =>
+      root.render(<ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead />),
+    );
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(h.white).not.toHaveBeenCalled();
+    expect(h.compress).not.toHaveBeenCalled();
+  });
+
   it("leaves a page alone that doesn't offer photo editing", async () => {
     await act(async () => root.render(<PortalResizer portalId="cuet" compact />));
     expect(button("Adjust crop")).toBeUndefined();
+  });
+});
+
+// Owner, 15 Dec 2026: picking India waited for "Make my photo" and a second tap
+// for a white background, while the US maker did it all on its own.
+describe("the India form photo makes itself", () => {
+  const head = { left: 400, right: 600, top: 300, bottom: 580 };
+  const face = { state: "measured", head, coverage: 0.04, cut: false, faces: 1 };
+  const receipt = () => [...box.querySelectorAll('[role="status"]')].map((e) => e.textContent).join(" ");
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  const open = async () => {
+    await act(async () =>
+      root.render(
+        <ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead autoMake actionLabel="Make my photo" />,
+      ),
+    );
+    await settle();
+  };
+  beforeEach(() => {
+    act(() => root.unmount());
+    root = createRoot(box);
+    h.find.mockReset().mockResolvedValue(face);
+    h.white.mockReset().mockResolvedValue(document.createElement("canvas"));
+    h.compress.mockReset().mockResolvedValue({
+      blob: new Blob(["x"]), bytes: 50_000, width: 413, height: 531, quality: 0.9, scale: 1, underCap: true, qualityReduced: false,
+    });
+    URL.createObjectURL = vi.fn(() => "blob:r");
+    URL.revokeObjectURL = vi.fn();
+    window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+    Element.prototype.scrollIntoView = vi.fn();
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage() {} })) as never;
+    HTMLCanvasElement.prototype.toDataURL = vi.fn(() => "data:,");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  it("frames the head, makes the background white, then the photo, with no tap", async () => {
+    await open();
+    expect(h.white).toHaveBeenCalledTimes(1);
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(button("Download JPG")).toBeDefined();
+    expect(receipt()).toContain("No measurable issues");
+    expect(box.textContent).not.toContain("Many forms ask");
+  });
+
+  it("finds the face before starting the background, one model at a time", async () => {
+    let found!: (f: unknown) => void;
+    h.find.mockReturnValue(new Promise((r) => { found = r; }));
+    await open();
+    expect(h.white).not.toHaveBeenCalled();
+    expect(h.compress).not.toHaveBeenCalled();
+    await act(async () => found(face));
+    await settle();
+    expect(h.white).toHaveBeenCalledTimes(1);
+    expect(h.compress).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the download size while the background is being made", async () => {
+    h.white.mockReturnValue(new Promise(() => {}));
+    await open();
+    expect(box.textContent).toContain("downloads about 100 MB");
+    expect(h.compress).not.toHaveBeenCalled();
+  });
+
+  it("still makes the photo, on its own background, when white fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.white.mockRejectedValue(new Error("offline"));
+    await open();
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(box.textContent).toContain("Your photo keeps its own background");
+    expect(box.textContent).not.toContain("press “Make my photo”");
+    expect(receipt()).toContain("as in your photo");
+  });
+
+  it("makes the photo with its own background when the white is cancelled", async () => {
+    h.white.mockReturnValue(new Promise(() => {}));
+    await open();
+    await tap("Cancel");
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(box.textContent).toContain("Stopped, so your photo keeps its own background");
+  });
+
+  it("makes it again after the background or the crop changes", async () => {
+    await open();
+    await tap("Use original background");
+    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(button("Download JPG")).toBeDefined();
+    await tap("Adjust crop");
+    await tap("use this crop");
+    expect(h.compress).toHaveBeenCalledTimes(3);
+    expect(h.white).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't make it twice for one photo", async () => {
+    await open();
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    // A tap (a typed KB) makes it once more, and the tool doesn't follow it with its own.
+    await tap("Make my photo");
+    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(h.white).toHaveBeenCalledTimes(1);
   });
 });
