@@ -56,9 +56,9 @@ tool-side is queued yet beyond #258. Before opening it:
 |---|---|---|
 | #258 | feat/merge-next | Merge photo and signature. Text approved. Unblocked by #264: merge into dev on the owner's yes, then close #241 |
 | #241 | feat/merge-auto-result | Superseded by #258 |
-| #248 | feat/rrb-post-table | RRB notices table. SEO-visible; text approved, links verified. After the quiet window, its own release |
+| #248 | feat/rrb-post-table | RRB notices table. SEO-visible; text approved, links verified. After #253, its own release (RRB demand is low until the next notice) |
 | #249 | feat/pan-utiitsl-route | PAN UTIITSL sizes, 3 pages. SEO-visible; text approved. Its own release. Conflicts with dev: merge dev in first |
-| #253 | feat/resize-kb-page-text | resize-kb text. SEO-visible; text approved. Its own release; that day move `TOOL_UPDATED["resize-kb"]` in `app/sitemap.ts` |
+| #253 | feat/resize-kb-page-text | resize-kb text. SEO-visible; text approved. **First SEO-visible release after the quiet window** (owner, 16 Dec), its own release; that day move `TOOL_UPDATED["resize-kb"]` in `app/sitemap.ts` |
 | #219 | fix/privacy-ads-live-claims | Privacy policy and ad claims (live ads since 2 Dec). Needs the owner's read-aloud; AdSense misrepresentation risk while open |
 
 ## December pages
