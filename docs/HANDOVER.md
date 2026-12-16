@@ -59,8 +59,7 @@ tool-side is queued yet beyond #258. Before opening it:
 | #248 | feat/rrb-post-table | RRB notices table. SEO-visible; text approved, links verified. After #253, its own release (RRB demand is low until the next notice) |
 | #249 | feat/pan-utiitsl-route | PAN UTIITSL sizes, 3 pages. SEO-visible; text approved. Its own release. Conflicts with dev: merge dev in first |
 | #253 | feat/resize-kb-page-text | resize-kb text. SEO-visible; text approved. **First SEO-visible release after the quiet window** (owner, 16 Dec), its own release; that day move `TOOL_UPDATED["resize-kb"]` in `app/sitemap.ts` |
-| #282 | seo/resize-kb-title | resize-kb title and description experiment. SEO-visible; needs the owner's read-aloud. Earliest: #253 live 14 days and #219 shipped 14 days before, after the quiet window. Plan: `docs/experiment-resize-kb-title-2026-12.md` |
-| #219 | fix/privacy-ads-live-claims | Privacy policy and ad claims (live ads since 2 Dec). Needs the owner's read-aloud; AdSense misrepresentation risk while open |
+| #282 | seo/resize-kb-title | resize-kb title and description experiment. SEO-visible; wording approved 16 Dec. Earliest: after the quiet window, #253 live 14 days, and 30 Dec (#219 released 16 Dec as #283). Plan: `docs/experiment-resize-kb-title-2026-12.md` |
 
 ## December pages
 
