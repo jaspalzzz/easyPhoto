@@ -12,8 +12,8 @@ const tool = getTool("resize-kb")!;
 export const metadata = pageMetadata({
   title: "Image & Photo Resizer in KB — 20, 50, 100 KB",
   description:
-    "Resize a photo or image to 20, 50, 100 or 200 KB for a form. Set pixels, cm or DPI " +
-    "too, or resize many at once. Works on your phone; nothing is uploaded.",
+    "Resize a photo or image to 20, 50, 100 or 200 KB for a form. Set pixels, cm or DPI, " +
+    "or resize many at once. Works on your phone; your files are never uploaded.",
   path: `/tools/${tool.slug}/`,
 });
 

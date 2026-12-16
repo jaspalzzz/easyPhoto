@@ -35,7 +35,9 @@ describe("resize by KB how-to", () => {
     // The meta description offers pixels/cm/DPI and many photos at once.
     expect(page).toMatch(/Set pixels, cm or DPI/);
     expect(page).toMatch(/resize many at once/);
-    expect(page).toMatch(/<ResizeKbTool[^>]*\bsizeOptions\b[^>]*\bbulk\b/);
+    const tool = page.match(/<ResizeKbTool[^>]*>/)?.[0] ?? "";
+    expect(tool).toMatch(/\bsizeOptions\b/);
+    expect(tool).toMatch(/\bbulk\b/);
   });
 
   it("answers the common KB sizes in one how-to section", () => {

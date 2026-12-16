@@ -8,6 +8,9 @@ after #253 is live**, in a release with nothing else SEO-visible.
 **Status:** drafted, held. Before merge it needs:
 - #253 live for 14 days, with its own 14-day read logged;
 - the owner's read-aloud of the new title and description (CLAUDE.md §3);
+- #219 (privacy policy and site-wide claims) released first, in its own
+  release, at least 14 days before this one, so the two don't share a CTR
+  window;
 - a recheck of status.search.google.com on release day.
 
 ## The page today (live 16 Dec 2026)
@@ -61,7 +64,7 @@ after #253 is live**, in a release with nothing else SEO-visible.
 | | Description | Characters |
 |---|---|---|
 | Now | Resize a photo or image in KB online: type 20, 50, 100 or 200 KB and download a JPG just under that limit. Works on your phone; nothing is uploaded. | 147 |
-| Test | Resize a photo or image to 20, 50, 100 or 200 KB for a form. Set pixels, cm or DPI too, or resize many at once. Works on your phone; nothing is uploaded. | 153 |
+| Test | Resize a photo or image to 20, 50, 100 or 200 KB for a form. Set pixels, cm or DPI, or resize many at once. Works on your phone; your files are never uploaded. | 159 |
 
 - **"Image" leads, and "Photo Resizer in KB" stays together.** The top query,
   and the Bing term the old test was named for, still matches word for word.
@@ -70,7 +73,9 @@ after #253 is live**, in a release with nothing else SEO-visible.
 - **The description names only what the tool on the page does:**
   - pixels, cm and DPI (`sizeOptions`, #252, live 12 Dec);
   - many photos at once (`bulk`, #221, live 8 Dec);
-  - in the browser, nothing uploaded.
+  - in the browser, files never uploaded. "Nothing is uploaded" was dropped
+    (MakeAdsenseTool, 16 Dec): the page sends analytics and ad requests, so
+    only the files stay on the device. PR #219 uses the same wording site-wide.
 
   `test/answerSnippets.test.ts` ties the wording to those two props.
 - **"for a form"** states the site's job (§1a, 4a) without naming an exam.
