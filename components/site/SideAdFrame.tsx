@@ -41,16 +41,24 @@ import { AdSlot, slotState, type AdPlacement } from "./AdSlot";
  */
 
 /**
- * The frame: a row from 1024 px. The column is 920 px or the room left once
- * both margins have 192 px (a 160 px ad and 16 px either side) beside the
- * 16 px gaps: 2 × (16 + 192) = 416 px. Its page loses
- * its own max width and takes a 20 px side padding, so every page is the same.
+ * The frame: from 1024 px, a grid of three tracks: left margin, column, right
+ * margin. The column is 920 px or the room left once both margins have 192 px
+ * (a 160 px ad and 16 px either side) beside the 16 px gaps:
+ * 2 × (16 + 192) = 416 px. Its page loses its own max width and takes a 20 px
+ * side padding, so every page is the same.
+ *
+ * A grid, not a flex row: the right margin comes after the whole page in the
+ * HTML. On a slow connection the browser paints the page before that part has
+ * arrived, and in a flex row the left margin then took all the free space;
+ * when the right margin arrived the column jumped left (1280 px, 6× CPU,
+ * 400 kbps: x 416 → 208, layout shift 0.115–0.122 in 3 of 6 loads, 9 Dec
+ * 2026). In the grid the column's track is fixed whether or not the right
+ * margin is there yet.
  */
-const FRAME = "min-[1024px]:flex min-[1024px]:justify-center min-[1024px]:gap-4";
-const COLUMN =
-  "min-w-0 min-[1024px]:w-[min(920px,calc(100%-416px))] min-[1024px]:shrink-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
-/** A margin: takes the room left beside the column and centres its ad there. */
-const SIDE = "hidden flex-1 items-start justify-center min-[1024px]:flex";
+const FRAME = "min-[1024px]:grid min-[1024px]:grid-cols-[1fr_min(920px,calc(100%-416px))_1fr] min-[1024px]:gap-4";
+const COLUMN = "min-w-0 min-[1024px]:*:!max-w-none min-[1024px]:*:!px-5";
+/** A margin: fills its track and centres its ad there. */
+const SIDE = "hidden items-start justify-center min-[1024px]:flex";
 /** The ad itself: exactly 160 px wide, 300 px from 1640 px. */
 const AD_WIDTH = "w-[160px] shrink-0 min-[1640px]:w-[300px]";
 

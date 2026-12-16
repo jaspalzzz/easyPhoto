@@ -104,6 +104,19 @@ const EXAM_REQUIREMENTS_TITLE_OVERRIDES: Record<string, string> = {
  * voter-id (owner, 15 Oct 2026): "voter photo resize", "voter card photo resize"
  * and "voter id photo resizer" had ~1,850 impressions in 90 days at 7.7–8.3.
  */
+/**
+ * Exam pages whose resizer also comes first on laptops and tablets (md and
+ * up), before the banner and the spec table. One page at a time, so each
+ * page's effect can be measured (docs/plan-500k-2027.md §2a, action 1).
+ * voter-id (9 Dec 2026): at 1366 × 768 the upload box started at 1035 px,
+ * below the first screen, and desktop brings two thirds of the page's
+ * impressions (GSC, 11 Nov – 6 Dec 2026: 3,286 of 4,953). Only the visual
+ * order changes; the HTML order stays the same.
+ */
+// driving-licence: 30% of its impressions are on desktop, where the resizer
+// started at 915 px, below a 768 px screen (9 Dec 2026).
+const LAPTOP_TOOL_FIRST = new Set(["voter-id", "driving-licence"]);
+
 const EXAM_REQUIREMENTS_H1_OVERRIDES: Record<string, string> = {
   "voter-id": "Voter ID Photo Resizer & Size (ECI Form 6)",
 };
@@ -205,6 +218,7 @@ export default async function Page({
   const path = `/exam-requirements/${exam}/`;
   // A rewritten exam page brings its own body and FAQ; the rest use the template.
   const guide = EXAM_GUIDES[exam];
+  const laptopToolFirst = LAPTOP_TOOL_FIRST.has(exam);
   // Only rewritten pages carry a FAQ: the template's five questions were the
   // same on every exam page with the name swapped, and restated the spec table.
   const faqItems = guide?.faq ?? spec.faq ?? [];
@@ -246,7 +260,15 @@ export default async function Page({
 
         <Breadcrumbs crumbs={crumbs} />
 
-        <header className="space-y-3 border-b border-hairline pb-7">
+        {/* Phones, pages with the resizer: the heading and the intro (which
+            states the figures), then the resizer, then the byline and source
+            line. The upload box started at 824 px on /exam-requirements/pan/ at
+            390 × 844, below the first screen (9 Dec 2026). The header's children
+            join this column (display: contents) so CSS order can place them; the
+            HTML order — what Google reads — is unchanged. Desktop and guide pages
+            are untouched. */}
+        <div className={`space-y-8${guide ? "" : " max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0"}`}>
+        <header className={`space-y-3 border-b border-hairline pb-7${guide ? "" : " max-md:contents"}`}>
           <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
             {EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? (
               <>
@@ -262,7 +284,7 @@ export default async function Page({
           {/* Reviewer byline — named-person E-E-A-T signal ("Who"), matching the
               blog post treatment. Compact (no full author card) since this
               template covers 50+ pages. */}
-          <div className="flex items-center gap-2">
+          <div className={`flex items-center gap-2${guide ? "" : " max-md:order-2"}`}>
             <AuthorAvatar src={AUTHOR.photo} name={AUTHOR.name} className="h-6 w-6" />
             <p className="text-xs text-ink-soft">
               Reviewed by{" "}
@@ -276,16 +298,19 @@ export default async function Page({
             </p>
           </div>
           {/* Provenance / trust signal */}
-          <SpecificationProvenance
-            verified={prov.verified}
-            verifiedOn={prov.verifiedOn}
-            sourceUrl={prov.url}
-            sourceLabel={prov.sourceLabel}
-          />
+          <div className={guide ? undefined : "max-md:order-2 max-md:border-b max-md:border-hairline max-md:pb-7"}>
+            <SpecificationProvenance
+              verified={prov.verified}
+              verifiedOn={prov.verifiedOn}
+              sourceUrl={prov.url}
+              sourceLabel={prov.sourceLabel}
+            />
+          </div>
         </header>
 
-        {/* Fixed-size banner, so the resizer stays on the first screen. */}
-        <AdSlot placement="exam-top" className="!my-0" />
+        {/* Guide pages keep the banner between the intro and the guide. Other
+            exam pages place it inside the column below, next to the resizer. */}
+        {guide && <AdSlot placement="exam-top" className="!my-0" />}
 
         {guide && <guide.Body />}
 
@@ -295,7 +320,7 @@ export default async function Page({
           // 13 Oct 2026), and the intro above already states the figures. Only
           // the visual order changes (CSS order below md); the HTML order — what
           // Google reads — stays the same.
-          <div className="flex flex-col gap-8">
+          <div className="flex flex-col gap-8 max-md:order-1">
             {/* Above-the-fold jump link to the embedded resizer further down this
                 same page. On mobile the tool section can sit several screens below
                 the spec table; this gives a visitor who already knows the numbers
@@ -303,7 +328,7 @@ export default async function Page({
                 anchor — no new route, no change to the H1 or section order. */}
             <a
               href="#resizer"
-              className={buttonVariants({ variant: "cta", className: "min-h-11 w-full max-md:hidden sm:w-auto" })}
+              className={buttonVariants({ variant: "cta", className: `min-h-11 w-full max-md:hidden sm:w-auto${laptopToolFirst ? " md:hidden" : ""}` })}
             >
               {spec.noPhotoUpload
                 ? <>Prepare your {spec.name.split(" (")[0]} signature now</>
@@ -311,8 +336,21 @@ export default async function Page({
               <ArrowDown className="h-4 w-4" />
             </a>
 
+            {/* The banner. Desktop: first in this column, where it always was.
+                Phones: after the resizer, so the upload box is on the first
+                screen of a 390 × 844 phone (it started at 879 px with the
+                banner above it, 8 Dec 2026). Only the visual order changes. The
+                margin keeps it ≥ 48 px from the resizer's buttons. Pages in
+                LAPTOP_TOOL_FIRST get the phone order on laptops too, and their
+                jump button (which would point at the box right below it) is
+                not shown. */}
+            <AdSlot
+              placement="exam-top"
+              className={`!my-0 max-md:order-1 max-md:!mt-4 ${laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first"}`}
+            />
+
             {/* The spec table — the authoritative, citable data */}
-            <section className="grid gap-8 md:grid-cols-2">
+            <section className={`grid gap-8 md:grid-cols-2 max-md:order-2${laptopToolFirst ? " md:order-2" : ""}`}>
               <div className="space-y-3">
                 <h2 className="eyebrow">Photo requirement</h2>
                 {spec.noPhotoUpload ? (
@@ -447,6 +485,7 @@ export default async function Page({
             </div>
           </div>
         )}
+        </div>
 
         {/* Below the resizer and its result, never inside it. */}
         <AdSlot placement="exam-mid" className="!my-0" />

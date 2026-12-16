@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // compressPdfToTarget renders pages with pdfjs, which jsdom can't run. Only its
 // "already under the target" short-circuit is under test here, so rendering is
 // stubbed to "no pages" — reaching it means the file was NOT passed through.
-vi.mock("@/lib/pdfToImages", () => ({ pdfToCanvases: async () => [] }));
+vi.mock("@/lib/pdfToImages", () => ({
+  pdfToCanvases: async () => [],
+  countPdfPages: async () => 1,
+  loadPdfForEditing: async () => {
+    throw new Error("not a real PDF");
+  },
+}));
 
 import { compressToCap } from "@/lib/compress";
 import { pngUnderKb } from "@/lib/imaging";

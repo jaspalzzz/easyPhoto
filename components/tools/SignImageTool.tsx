@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, PenLine, Minimize2, Maximize2 } from "lucide-react";
+import { Download, FileUp, Loader2, PenLine, Minimize2, Maximize2 } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { formatKb } from "@/lib/utils";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { SignaturePad } from "./SignaturePad";
 import { SignatureOverlay, type Placement } from "./SignatureOverlay";
+import { signatureErrorMessage } from "@/lib/signatureErrors";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "sign-image";
@@ -33,6 +34,9 @@ export function savesAsPng(file: Pick<File, "type" | "name"> | null, limitKb: bo
  */
 const EDGE_SIDE = 0.08;
 const EDGE_BOTTOM = 0.4;
+
+/** Room kept at the bottom of the screen for the anchor ad. */
+const ANCHOR_AD_PX = 110;
 
 /** The photo on white paper: EDGE_SIDE of its width each side, EDGE_BOTTOM of its height below. */
 async function photoOnPaper(photo: HTMLImageElement): Promise<{ image: HTMLImageElement; url: string }> {
@@ -81,6 +85,43 @@ function movePlacement(
   };
 }
 
+/**
+ * Where a new signature goes: low on the photo and centred, so it lands below
+ * the face. Across the edge, it straddles the photo's bottom. Percent of the
+ * frame, which is the photo or the photo on its white paper.
+ */
+export function startingPlacement(
+  signature: { width: number; height: number },
+  photo: { width: number; height: number },
+  acrossEdge: boolean,
+  /** How many signatures sit in the same place already; each new one goes above. */
+  already = 0,
+): Placement {
+  const k = Math.min((photo.width * 0.4) / signature.width, (photo.height * 0.18) / signature.height);
+  const w = signature.width * k;
+  const h = signature.height * k;
+  const side = acrossEdge ? Math.round(photo.width * EDGE_SIDE) : 0;
+  const frameW = photo.width + side * 2;
+  const frameH = photo.height + (acrossEdge ? Math.round(photo.height * EDGE_BOTTOM) : 0);
+  const bottom = acrossEdge ? photo.height + h / 2 : photo.height * 0.97;
+  return {
+    x: ((frameW - w) / 2 / frameW) * 100,
+    y: (Math.max(0, bottom - h - already * h * 1.1) / frameH) * 100,
+    width: (w / frameW) * 100,
+    height: (h / frameH) * 100,
+    rotation: 0,
+  };
+}
+
+function measure(url: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.width, height: img.height });
+    img.onerror = reject;
+    img.src = url;
+  });
+}
+
 function KbInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   const field = useNumericField(value, onChange, { min: 5, max: 5000 });
   return (
@@ -96,7 +137,10 @@ function KbInput({ value, onChange }: { value: number; onChange: (n: number) => 
 interface PlacedSignature {
   id: string;
   signatureUrl: string;
+  size: { width: number; height: number };
   placement: Placement;
+  /** Still where the tool put it: the visitor hasn't moved or resized it. */
+  auto: boolean;
 }
 
 export function SignImageTool() {
@@ -105,6 +149,9 @@ export function SignImageTool() {
   // The uploaded photo; baseImage is this, or this on white paper when signing across the edge.
   const [photoImage, setPhotoImage] = React.useState<HTMLImageElement | null>(null);
   const [acrossEdge, setAcrossEdge] = React.useState(false);
+  // True while the white paper is being made; a late one for another photo is dropped.
+  const [edgeBusy, setEdgeBusy] = React.useState(false);
+  const edgeRunRef = React.useRef(0);
   const edgeUrlRef = React.useRef<string | null>(null);
   const [limitKb, setLimitKb] = React.useState(false);
   const [maxKb, setMaxKb] = React.useState(50);
@@ -114,6 +161,13 @@ export function SignImageTool() {
   // Active signature configuration (drawn or uploaded)
   const [activeSignature, setActiveSignature] = React.useState<string | null>(null);
   const [showPad, setShowPad] = React.useState(false);
+  // What the next signature does once one is on the photo; null when not choosing one.
+  const [choosing, setChoosing] = React.useState<"change" | "add" | null>(null);
+  const [signatureBusy, setSignatureBusy] = React.useState(false);
+  const [signatureFaint, setSignatureFaint] = React.useState(false);
+  // The signature last placed, moved or resized: the one "Change" swaps.
+  const lastTouchedRef = React.useRef<string | null>(null);
+  const [signatureError, setSignatureError] = React.useState<string | null>(null);
 
   // App UI states
   const [busy, setBusy] = React.useState(false);
@@ -124,6 +178,43 @@ export function SignImageTool() {
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   // Tracks the current base-image object URL so it can be revoked at the right time
   const baseObjectUrlRef = React.useRef<string | null>(null);
+
+  const frameRef = React.useRef<HTMLDivElement>(null);
+  const workRef = React.useRef<HTMLDivElement>(null);
+  // Set when a signature has just been put on the photo, so it is shown.
+  const showPhotoRef = React.useRef(false);
+  // Changes with every photo; a signature read for an earlier one is dropped.
+  const photoRunRef = React.useRef(0);
+  // The photo in use, for a signature that is still being read when it changes.
+  const latestRef = React.useRef({ photoImage, acrossEdge, choosing });
+  React.useLayoutEffect(() => {
+    latestRef.current = { photoImage, acrossEdge, choosing };
+  });
+
+  // On a phone the next step (the signature, then Save) sits below the photo,
+  // under the fold or the ad there, and the signature is made out of the
+  // photo's sight. Bring the photo to the top when either is off screen.
+  const showWork = () => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const next = document.getElementById("image-signer-create-sig-btn") ?? document.getElementById("image-signer-save-btn");
+    const nextBottom = next?.getBoundingClientRect().bottom ?? 0;
+    const { top, bottom } = frame.getBoundingClientRect();
+    const hidden = top < 64 || Math.max(bottom, nextBottom) > window.innerHeight - ANCHOR_AD_PX;
+    // Beside the photo on laptops, the buttons start above it: show both.
+    const sideBySide = window.matchMedia("(min-width: 768px)").matches;
+    if (hidden) (sideBySide ? workRef.current : frame)?.scrollIntoView({ block: "start" });
+  };
+  React.useEffect(() => {
+    if (photoImage) showWork();
+  }, [photoImage]);
+  React.useEffect(() => {
+    if (!showPhotoRef.current || placements.length === 0) return;
+    showPhotoRef.current = false;
+    showWork();
+    const groups = frameRef.current?.querySelectorAll<HTMLElement>('[role="group"]');
+    groups?.[groups.length - 1]?.focus({ preventScroll: true });
+  }, [placements]);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: TOOL });
@@ -145,26 +236,50 @@ export function SignImageTool() {
     if (!photoImage) return;
     const side = Math.round(photoImage.width * EDGE_SIDE);
     const plain = { width: photoImage.width, height: photoImage.height, offsetX: 0 };
+    const run = ++edgeRunRef.current;
     // Tick the box at once; building the paper image is async.
     setAcrossEdge(on);
     try {
       if (on) {
+        setEdgeBusy(true);
         const { image, url } = await photoOnPaper(photoImage);
+        if (run !== edgeRunRef.current) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         if (edgeUrlRef.current) URL.revokeObjectURL(edgeUrlRef.current);
         edgeUrlRef.current = url;
         const paper = { width: image.width, height: image.height, offsetX: side };
-        setPlacements((prev) => prev.map((sig) => ({ ...sig, placement: movePlacement(sig.placement, plain, paper) })));
+        setPlacements((prev) =>
+          prev.map((sig, i) => ({
+            ...sig,
+            placement: sig.auto
+              ? startingPlacement(sig.size, photoImage, true, i)
+              : movePlacement(sig.placement, plain, paper),
+          })),
+        );
         setBaseImage(image);
       } else {
         const paper = { width: photoImage.width + side * 2, height: baseImage?.height ?? photoImage.height, offsetX: side };
-        setPlacements((prev) => prev.map((sig) => ({ ...sig, placement: movePlacement(sig.placement, paper, plain) })));
+        setPlacements((prev) =>
+          prev.map((sig, i) => ({
+            ...sig,
+            placement: sig.auto
+              ? startingPlacement(sig.size, photoImage, false, i)
+              : movePlacement(sig.placement, paper, plain),
+          })),
+        );
         setBaseImage(photoImage);
       }
       setExportedBlob(null);
+      setSavedInfo(null);
     } catch (err) {
+      if (run !== edgeRunRef.current) return;
       setAcrossEdge(!on);
       console.error("[sign-image] could not add the paper margin", err);
       setError("Couldn't add the paper around this photo. Try again, or use a smaller image.");
+    } finally {
+      if (run === edgeRunRef.current) setEdgeBusy(false);
     }
   };
 
@@ -183,6 +298,11 @@ export function SignImageTool() {
     setError(null);
     setBusy(true);
     setPlacements([]);
+    photoRunRef.current += 1;
+    edgeRunRef.current += 1;
+    setEdgeBusy(false);
+    setExportedBlob(null);
+    setSavedInfo(null);
     setBaseFile(file);
     track({ name: "tool_start", tool: TOOL, device: deviceClass() });
     try {
@@ -222,30 +342,104 @@ export function SignImageTool() {
     }
   };
 
-  const addSignatureToImage = () => {
-    if (!activeSignature) return;
-    const newSig: PlacedSignature = {
-      id: Math.random().toString(36).substring(2, 9),
-      signatureUrl: activeSignature,
-      placement: {
-        x: 35, // centered placement
-        y: 40,
-        width: 30, // 30% width
-        height: 12, // automatically matches aspect on mount
-        rotation: 0, // upright; user can rotate via the handle
-      },
-    };
-    setPlacements((prev) => [...prev, newSig]);
+  const newSignature = (
+    signatureUrl: string,
+    size: { width: number; height: number },
+    photo: { width: number; height: number },
+    across: boolean,
+    already: number,
+  ): PlacedSignature => ({
+    id: Math.random().toString(36).substring(2, 9),
+    signatureUrl,
+    size,
+    placement: startingPlacement(size, photo, across, already),
+    auto: true,
+  });
+
+  /** Puts a signature on the photo: the first one, another, or in place of the current one. */
+  const placeSignature = async (url: string, faint = false) => {
+    const run = photoRunRef.current;
+    try {
+      const size = await measure(url);
+      const { photoImage: photo, acrossEdge: across, choosing: mode } = latestRef.current;
+      if (!photo || run !== photoRunRef.current) return;
+      setPlacements((prev) => {
+        const touched = prev.findIndex((sig) => sig.id === lastTouchedRef.current);
+        const at = touched >= 0 ? touched : prev.length - 1;
+        const old = mode === "change" ? prev[at] : undefined;
+        if (!old) return [...prev, newSignature(url, size, photo, across, prev.length)];
+        // Same centre and height; a different signature has a different width.
+        const next = newSignature(url, size, photo, across, at);
+        if (!old.auto) {
+          const { x, y, width, height, rotation } = old.placement;
+          const p = next.placement;
+          const k = Math.min(height / p.height, 100 / p.width);
+          const w = p.width * k;
+          const h = p.height * k;
+          next.auto = false;
+          next.placement = {
+            x: Math.min(100 - w, Math.max(0, x + (width - w) / 2)),
+            y: Math.min(100 - h, Math.max(0, y + (height - h) / 2)),
+            width: w,
+            height: h,
+            rotation,
+          };
+        }
+        return prev.map((sig, i) => (i === at ? next : sig));
+      });
+      setSignatureFaint(faint);
+      setActiveSignature(url);
+      setShowPad(false);
+      setChoosing(null);
+      setExportedBlob(null);
+      setSavedInfo(null);
+      showPhotoRef.current = true;
+    } catch (err) {
+      console.error("[sign-image] could not place the signature", err);
+      setSignatureError("This signature couldn't be placed. Try again.");
+    }
   };
 
-  const updatePlacement = (sigId: string, newPlacement: Placement) => {
+  const onSignatureFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    const run = photoRunRef.current;
+    setSignatureBusy(true);
+    setSignatureError(null);
+    try {
+      const { signatureFromPhoto } = await import("@/lib/signatureUpload");
+      const { url, faint } = await signatureFromPhoto(file);
+      if (run === photoRunRef.current) await placeSignature(url, faint);
+    } catch (err) {
+      console.error("[sign-image] could not read the signature", err);
+      setSignatureError(signatureErrorMessage(err));
+    } finally {
+      // So the same file can be picked again.
+      input.value = "";
+      setSignatureBusy(false);
+    }
+  };
+
+  const updatePlacement = (sigId: string, next: Placement) => {
+    lastTouchedRef.current = sigId;
     setPlacements((prev) =>
-      prev.map((sig) => (sig.id === sigId ? { ...sig, placement: newPlacement } : sig))
+      prev.map((sig) => {
+        if (sig.id !== sigId) return sig;
+        const { x, y, width } = sig.placement;
+        // The overlay sets the height when it first draws; that isn't a move.
+        const moved = next.x !== x || next.y !== y || next.width !== width;
+        return { ...sig, placement: next, auto: sig.auto && !moved };
+      }),
     );
+    setExportedBlob(null);
+    setSavedInfo(null);
   };
 
   const deleteSignature = (sigId: string) => {
     setPlacements((prev) => prev.filter((sig) => sig.id !== sigId));
+    setExportedBlob(null);
+    setSavedInfo(null);
   };
 
   const runExport = async () => {
@@ -309,7 +503,8 @@ export function SignImageTool() {
         blob = res.blob;
         setSavedInfo(
           res.underCap
-            ? `Saved at ${res.width} × ${res.height} px, ${formatKb(res.bytes)}.`
+            ? `Saved at ${res.width} × ${res.height} px, ${formatKb(res.bytes)}.` +
+                (res.qualityReduced ? ` Quality was reduced to fit ${maxKb} KB. Check that it is still sharp.` : "")
             : `This couldn't be brought under ${maxKb} KB (it's ${formatKb(res.bytes)}). Try a higher KB limit.`
         );
       } else {
@@ -330,6 +525,13 @@ export function SignImageTool() {
   };
 
   const reset = () => {
+    photoRunRef.current += 1;
+    edgeRunRef.current += 1;
+    setEdgeBusy(false);
+    setSignatureFaint(false);
+    setShowPad(false);
+    setChoosing(null);
+    setSignatureError(null);
     if (baseObjectUrlRef.current) {
       URL.revokeObjectURL(baseObjectUrlRef.current);
       baseObjectUrlRef.current = null;
@@ -347,6 +549,90 @@ export function SignImageTool() {
     setError(null);
     setExportedBlob(null);
   };
+
+  const choosingNow = placements.length === 0 || choosing !== null;
+  // Save keeps one place above this box, and the box is as tall with a signature
+  // as without one, so nothing jumps when the signature lands.
+  const signaturePanel = (
+    <div className="min-h-[13.5rem] space-y-3 rounded-md border border-hairline bg-paper p-4">
+      <span className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
+        {placements.length === 0 ? "Add your signature" : "Your signature"}
+      </span>
+      {signatureError && (
+        <p role="alert" className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-xs text-destructive">
+          {signatureError}
+        </p>
+      )}
+      {showPad ? (
+        <SignaturePad
+          onSignatureReady={(url, faint) => void placeSignature(url, faint)}
+          onCancel={() => {
+            setShowPad(false);
+            setChoosing(null);
+          }}
+        />
+      ) : choosingNow ? (
+        <div className="space-y-2">
+          <label className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-cta px-3 text-sm font-semibold text-cta-foreground hover:bg-cta/90 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand">
+            <input
+              id="image-signer-sig-file-input"
+              type="file"
+              accept="image/*,.heic,.heif"
+              className="sr-only"
+              onChange={onSignatureFile}
+              disabled={signatureBusy}
+            />
+            {signatureBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+            {signatureBusy ? "Cleaning up your signature…" : "Upload signature photo"}
+          </label>
+          <Button
+            id="image-signer-create-sig-btn"
+            variant="outline"
+            className="h-11 w-full"
+            disabled={signatureBusy}
+            onClick={() => {
+              setSignatureError(null);
+              setShowPad(true);
+            }}
+          >
+            <PenLine className="h-4 w-4" /> Draw signature
+          </Button>
+          {placements.length === 0 && activeSignature && (
+            <Button variant="outline" className="h-11 w-full" disabled={signatureBusy} onClick={() => void placeSignature(activeSignature)}>
+              Use my last signature
+            </Button>
+          )}
+          {placements.length > 0 && (
+            <Button variant="ghost" className="h-11 w-full" onClick={() => setChoosing(null)}>
+              Cancel
+            </Button>
+          )}
+          {placements.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              Sign on plain white paper and photograph just the paper. We&apos;ll cut out the signature.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Drag the signature to move it. Drag the dot at its corner to resize it.</p>
+          {signatureFaint && (
+            <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+              Your signature looks faint. For a clearer one, sign with a dark pen.
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" className="h-10 flex-1" onClick={() => setChoosing("change")}>
+              {placements.length > 1 ? "Change last one" : "Change"}
+            </Button>
+            <Button variant="outline" size="sm" className="h-10 flex-1" onClick={() => setChoosing("add")}>
+              Add another
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <ToolCard>
@@ -398,7 +684,7 @@ export function SignImageTool() {
         )}
 
         {baseFile && baseImage && (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_280px]">
+          <div ref={workRef} className="grid scroll-mt-20 grid-cols-1 gap-6 md:grid-cols-[1fr_280px]">
             {/* Left Column: Interactive Image Frame */}
             <div className="space-y-4">
               <div className="border-b border-hairline pb-2.5">
@@ -406,21 +692,20 @@ export function SignImageTool() {
                   {baseFile.name}
                 </h4>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Dimensions: {baseImage.width}×{baseImage.height}px · {placements.length} signatures placed
+                  Dimensions: {baseImage.width}×{baseImage.height}px
                 </p>
               </div>
 
               {/* Viewport Frame */}
-              <div className="flex justify-center bg-accent/5 p-4 border border-hairline rounded-md">
+              <div ref={frameRef} className="flex scroll-mt-20 justify-center rounded-md border border-hairline bg-accent/5 p-2 sm:p-4">
                 <div
                   ref={containerRef}
                   className="relative inline-block border border-hairline shadow bg-white select-none"
-                  style={{ touchAction: "none" }}
                 >
                   <img
                     src={baseImage.src}
                     alt="Document Base"
-                    className="block max-h-[400px] w-auto object-contain pointer-events-none"
+                    className="block max-h-[min(400px,45svh)] w-auto md:max-h-[400px] object-contain pointer-events-none"
                     draggable={false}
                   />
 
@@ -444,19 +729,14 @@ export function SignImageTool() {
             <div className="space-y-4">
               {/* Reset or Save Actions */}
               <div className="flex gap-2">
-                <Button id="image-signer-reset-btn" variant="outline" size="sm" className="flex-1" onClick={reset} disabled={busy}>
+                <Button id="image-signer-reset-btn" variant="outline" className="h-11 flex-1" onClick={reset} disabled={busy}>
                   Reset
                 </Button>
-                <Button id="image-signer-save-btn" variant="cta" size="sm" className="flex-1" onClick={runExport} disabled={busy || placements.length === 0}>
+                <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1" onClick={runExport} disabled={busy || edgeBusy || placements.length === 0}>
                   <Download className="h-4 w-4" /> Save Image
                 </Button>
               </div>
-              {placements.length === 0 && (
-                <p className="text-xs text-muted-foreground text-center">
-                  Place at least one signature before saving.
-                </p>
-              )}
-
+              {signaturePanel}
               <div className="space-y-2 rounded-md border border-hairline bg-paper p-3 text-xs">
                 <label className="flex items-start gap-2">
                   <input
@@ -464,7 +744,7 @@ export function SignImageTool() {
                     type="checkbox"
                     checked={acrossEdge}
                     onChange={(e) => toggleAcrossEdge(e.target.checked)}
-                    disabled={busy}
+                    disabled={busy || edgeBusy}
                     className="mt-0.5 h-4 w-4"
                   />
                   <span>
@@ -480,7 +760,10 @@ export function SignImageTool() {
                     <input
                       type="checkbox"
                       checked={limitKb}
-                      onChange={(e) => setLimitKb(e.target.checked)}
+                      onChange={(e) => {
+                        setLimitKb(e.target.checked);
+                        setSavedInfo(null);
+                      }}
                       className="h-4 w-4"
                     />
                     Keep the file under
@@ -524,66 +807,6 @@ export function SignImageTool() {
                 />
               )}
 
-              {/* Signature Creator Panel */}
-              <div className="bg-paper border border-hairline rounded-md p-4 space-y-4">
-                <span className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
-                  Signature Options
-                </span>
-
-                {showPad ? (
-                  <SignaturePad
-                    onSignatureReady={(dataUrl) => {
-                      setActiveSignature(dataUrl);
-                      setShowPad(false);
-                    }}
-                    onCancel={() => setShowPad(false)}
-                  />
-                ) : activeSignature ? (
-                  <div className="space-y-3 animate-fadeIn">
-                    <span className="text-xs font-semibold text-muted-foreground block">Current Signature</span>
-                    <div className="border border-hairline rounded p-2 bg-accent/5 flex items-center justify-center h-20 overflow-hidden">
-                      <img src={activeSignature} alt="Ready Signature" className="max-h-full max-w-full object-contain" />
-                    </div>
-                    
-                    <Button
-                      id="image-signer-add-sig-btn"
-                      variant="cta"
-                      size="sm"
-                      className="w-full text-xs font-bold"
-                      onClick={addSignatureToImage}
-                    >
-                      Place on Document
-                    </Button>
-
-                    <Button
-                      id="image-signer-new-sig-btn"
-                      variant="outline"
-                      size="sm"
-                      className="w-full text-xs"
-                      onClick={() => setShowPad(true)}
-                    >
-                      Create Different Signature
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="py-6 text-center space-y-3">
-                    <PenLine className="h-8 w-8 text-brand mx-auto opacity-70" />
-                    <div>
-                      <p className="text-xs font-semibold">No signature created yet</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Draw or upload your signature to place on the image.</p>
-                    </div>
-                    <Button
-                      id="image-signer-create-sig-btn"
-                      variant="cta"
-                      size="sm"
-                      className="w-full text-xs"
-                      onClick={() => setShowPad(true)}
-                    >
-                      Create Signature
-                    </Button>
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         )}

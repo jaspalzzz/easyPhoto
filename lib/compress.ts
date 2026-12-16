@@ -280,8 +280,17 @@ export async function compressToCap(
      * "could not fit" instead of silently returning a blurry file.
      */
     allowLowQualityFallback?: boolean;
+    /**
+     * Lossy format to encode (default JPEG). WebP has a quality knob too, so
+     * the same search works; DPI and min-KB padding are JPEG-only and are
+     * skipped for WebP. A browser that can't encode WebP returns a PNG from
+     * toBlob, so callers must check the returned blob's type.
+     */
+    mimeType?: "image/jpeg" | "image/webp";
   } = {}
 ): Promise<CompressResult> {
+  const mimeType = opts.mimeType ?? "image/jpeg";
+  const isJpeg = mimeType === "image/jpeg";
   // Scale floor: the most restrictive of an explicit minScale and the pixel
   // minimum. Default 1 = never downscale unless a caller opts in.
   const floors: number[] = [];
@@ -298,7 +307,7 @@ export async function compressToCap(
 
   const encode: Encoder<CanvasPayload> = async (scale, quality) => {
     const target = scaleCanvas(canvas, scale);
-    const blob = await toBlob(target, "image/jpeg", quality);
+    const blob = await toBlob(target, mimeType, quality);
     return {
       bytes: blob.size,
       payload: { blob, width: target.width, height: target.height },
@@ -319,11 +328,11 @@ export async function compressToCap(
 
   let blob = res.payload.blob;
   // Declared-DPI metadata first (so padding lands after the APP0 header)…
-  if (opts.densityDpi) {
+  if (isJpeg && opts.densityDpi) {
     blob = await setBlobDensityDpi(blob, opts.densityDpi);
   }
   // …then the portal minimum-KB floor: pad up when below the band.
-  if (opts.minKb && res.underCap && blob.size < kbFloorBytes(opts.minKb)) {
+  if (isJpeg && opts.minKb && res.underCap && blob.size < kbFloorBytes(opts.minKb)) {
     blob = await padBlobToMin(blob, kbFloorBytes(opts.minKb));
   }
 

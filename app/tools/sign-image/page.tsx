@@ -23,15 +23,22 @@ export default function Page() {
   return (
     <ToolPage
       inlineResultAd
+      // Phones: the top banner follows the tool (77% of this page's
+      // impressions are on phones, GSC 28 days to 8 Dec 2026).
+      phoneToolFirst
       title="Sign on Photo or Image Online"
       slug={tool.slug}
       blurb="Draw your signature, or upload a photo of it signed on plain paper, then place it on any photo or image you choose."
       faqItems={SIGN_IMAGE_FAQ}
     >
-      {/* One slim row above the tool: the workflow link and a small before →
-          after illustration. The tool is the star of the page, so these stay
-          compact (text and order unchanged) and the upload card sits high. */}
-      <div className="support mb-5 flex items-center gap-4 rounded-xl border px-4 py-3">
+      {/* The upload box comes first on screen; the slim row with the guide
+          link and the before → after illustration follows it. Only the
+          visual order changes (CSS order), the HTML keeps the row first. With
+          the row above the tool, the upload box sat at 793 px on a 390 × 844
+          phone, under the anchor ad, and its label at 659 px on a 1366 × 640
+          laptop, below the fold (9 Dec 2026). */}
+      <div className="flex flex-col">
+      <div className="support order-2 mt-5 flex items-center gap-4 rounded-xl border px-4 py-3">
         <div className="min-w-0 flex-1 text-sm text-ink">
           Want the steps first? Read{" "}
           <Link
@@ -113,9 +120,13 @@ export default function Page() {
         </figure>
       </div>
 
-      <SignImageTool />
+      <div className="order-1">
+        <SignImageTool />
+      </div>
+      </div>
 
-      <AdSlot placement="tool-result" />
+      {/* 48 px clear of the guide links above it. */}
+      <AdSlot placement="tool-result" className="!mt-12" />
 
       {/* Distinct job sections. This page already ranks for several separate
           phrasings ("overlap signature on photo", "add signature to photo",

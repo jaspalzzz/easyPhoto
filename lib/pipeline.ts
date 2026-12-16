@@ -30,6 +30,8 @@ export interface LoadedImage {
   size: { width: number; height: number };
   /** Object URL — caller must revokeObjectURL when discarding. */
   url: string;
+  /** The file's own pixel size, when it was larger than `size` and scaled down on load. */
+  originalSize?: { width: number; height: number };
 }
 
 /**
@@ -118,6 +120,7 @@ export function loadImageFromFile(file: File): Promise<LoadedImage> {
               image: scaled,
               size: { width: dw, height: dh },
               url: scaledUrl,
+              originalSize: { width: w, height: h },
             });
           scaled.onerror = () => {
             URL.revokeObjectURL(scaledUrl);

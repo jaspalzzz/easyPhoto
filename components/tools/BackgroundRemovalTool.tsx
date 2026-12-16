@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
-import { Download, Palette, Crop, Minimize2 } from "lucide-react";
+import { Download, Palette, Crop, Minimize2, Loader2 } from "lucide-react";
 import { ScanProgress } from "@/components/site/ScanProgress";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 import { removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
@@ -15,6 +16,7 @@ import { withTimeout } from "@/lib/withTimeout";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "background-removal";
+const BULK_TOOL = "background-removal-bulk";
 
 function Body({ source }: { source: ToolSource }) {
   const [busy, setBusy] = React.useState(false);
@@ -148,10 +150,29 @@ export function BackgroundRemovalTool() {
   React.useEffect(() => {
     track({ name: "tool_view", tool: TOOL });
   }, []);
+  // Ready when a multi-pick lands (see bulkToolLoader).
+  useIdleBulkPreload();
   return (
     <ImageToolShell
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       uploaderHint="Works best when the person or object stands out clearly from what is behind it"
+      bulk={(files, exit) => (
+        <React.Suspense
+          fallback={
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening {files.length} images…
+            </p>
+          }
+        >
+          <LazyBulkTool
+            files={files}
+            onExit={exit}
+            tool={BULK_TOOL}
+            removeBackground
+            initialSettings={{ format: "png" }}
+          />
+        </React.Suspense>
+      )}
     >
       {(source) => <Body source={source} />}
     </ImageToolShell>

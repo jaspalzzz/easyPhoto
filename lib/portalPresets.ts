@@ -93,6 +93,19 @@ export interface PortalSpec {
   photoFormat?: string;
   /** Background published for the prepared photograph upload. */
   photoBackground?: string;
+  /**
+   * Offer cropping and a white background in the photo tool. Only for an
+   * authority that asks for or prefers white and doesn't forbid edited photos (the US
+   * does, so never DS-160).
+   */
+  photoEdit?: boolean;
+  /**
+   * With photoEdit: start from a head-and-shoulders crop when one face is
+   * found. For an authority that takes a passport-style photo.
+   */
+  photoFrameHead?: boolean;
+  /** With photoFrameHead: shown on a result whose background wasn't changed. */
+  photoBackgroundNote?: string;
   /** File format published for the signature upload. */
   sigFormat?: string;
   description: string;
@@ -1319,6 +1332,11 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     photoDimsQualifier: "preferred",
     sigDimsQualifier: "preferred",
     sigAspectRatio: 256 / 64,
+    // Sarathi takes a passport-style photo, "preferably white" behind, and tells
+    // applicants to crop and resize it themselves.
+    photoEdit: true,
+    photoFrameHead: true,
+    photoBackgroundNote: "Sarathi asks for a light background, preferably white.",
     // "The image file should be JPG format" — both files (Sarathi PhotoSign.pdf, re-checked 2026-10-06).
     photoFormat: "JPG",
     sigFormat: "JPG",
@@ -1361,6 +1379,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     photoDimsNote: "4.5 × 3.5 cm; no pixel size published",
     noSignatureUpload: true,
     photoBackground: "White",
+    photoEdit: true,
     description: "ECI Form 6 asks for a recent, unsigned colour passport-size photograph, 4.5 × 3.5 cm, showing the front of the full face on a white background, eyes open and both edges of the face visible. On the Voters' Service Portal, the Form 6 photo field accepts JPG or JPEG files up to 2 MB.",
     photoFormat: "JPG / JPEG",
     verifiedOn: "2026-10-13",
