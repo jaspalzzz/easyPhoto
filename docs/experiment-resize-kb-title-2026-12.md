@@ -7,7 +7,9 @@ after #253 is live**, in a release with nothing else SEO-visible.
 
 **Status:** drafted, held. Before merge it needs:
 - #253 live for 14 days, with its own 14-day read logged;
-- the owner's read-aloud of the new title and description (CLAUDE.md §3);
+- ~~the owner's read-aloud of the new title and description (CLAUDE.md §3)~~
+  done 16 Dec 2026: "Approve as written" (commit with the final wording,
+  after the MakeAdsenseTool fix);
 - #219 (privacy policy and site-wide claims) released first, in its own
   release, at least 14 days before this one, so the two don't share a CTR
   window;
