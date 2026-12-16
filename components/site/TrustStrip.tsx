@@ -10,7 +10,7 @@ const SIGNALS = [
   {
     icon: ShieldCheck,
     title: "Your photo never leaves your device",
-    body: "All processing runs in your browser. Nothing is uploaded or stored.",
+    body: "All processing runs in your browser. Your photo is never uploaded or stored.",
     tile: "bg-[hsl(150_70%_36%/0.14)] text-[hsl(150_62%_30%)]",
   },
   {
@@ -64,7 +64,8 @@ export function TrustStrip() {
 /** Trust signals as compact bordered chips. `className` controls alignment. */
 export function TrustPills({ className }: { className?: string }) {
   const pills = [
-    { icon: ShieldCheck, label: "100% Private" },
+    // About files only: pages with ads run Google's ad cookies.
+    { icon: ShieldCheck, label: "Files stay on your device" },
     { icon: Gift,        label: "Free to use"  },
     { icon: ImageOff,    label: "No watermark" },
     // Not "No measurable issues detected": shown before anything is uploaded,
