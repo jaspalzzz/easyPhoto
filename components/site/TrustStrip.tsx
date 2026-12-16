@@ -10,7 +10,7 @@ const SIGNALS = [
   {
     icon: ShieldCheck,
     title: "Your photo never leaves your device",
-    body: "All processing runs in your browser. Nothing is uploaded or stored.",
+    body: "All processing runs in your browser. Your photo is never uploaded or stored.",
     tile: "bg-[hsl(150_70%_36%/0.14)] text-[hsl(150_62%_30%)]",
   },
   {

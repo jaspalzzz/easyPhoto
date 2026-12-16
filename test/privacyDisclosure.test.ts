@@ -126,6 +126,7 @@ describe("site-wide privacy claims match the ads-on policy", () => {
       expect(source).not.toMatch(/label:\s*"No Data Stored"/);
       expect(source).not.toMatch(/nothing\s+leaves\s+your\s+(browser|device)/i);
       expect(source).not.toMatch(/100% private/i);
+      expect(source).not.toMatch(/nothing\s+is\s+uploaded\s+or\s+stored/i);
     }
   });
 
