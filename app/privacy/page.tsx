@@ -30,7 +30,7 @@ export default function PrivacyPage() {
             description:
               "How easyPhoto handles your data. Photos and PDFs are processed in your browser and never uploaded; pages with ads use Google's advertising cookies.",
             url: "/privacy/",
-            dateModified: "2026-12-07",
+            dateModified: "2026-12-16",
           }),
         ]}
       />
@@ -41,7 +41,7 @@ export default function PrivacyPage() {
         <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-ink sm:text-[36px]">
           Privacy Policy
         </h1>
-        <p className="text-sm text-muted-foreground">Last updated: December 7, 2026</p>
+        <p className="text-sm text-muted-foreground">Last updated: December 16, 2026</p>
       </header>
 
       {/* The short version — highlighted so it's the first thing read */}
