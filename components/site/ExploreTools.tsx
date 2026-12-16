@@ -11,7 +11,7 @@ import { ToolCard } from "@/components/site/ToolCard";
  */
 export function ExploreTools({
   heading = "Popular free tools",
-  subtitle = "No sign-up, no watermark, nothing leaves your device.",
+  subtitle = "No sign-up, no watermark, and your files never leave your device.",
   limit = 6,
   className,
   excludeSlug,

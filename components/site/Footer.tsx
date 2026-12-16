@@ -86,11 +86,13 @@ const LINK_GROUPS: LinkGroup[] = [
   }),
 ];
 
-/* Trust signals — echo the header mega-menu's footer strip, dark-styled. */
+/* Trust signals — echo the header mega-menu's footer strip, dark-styled.
+   Claims are about files only: pages with ads run Google's ad cookies
+   (app/privacy/page.tsx), so no blanket privacy or no-data-stored claim. */
 const TRUST_SIGNALS = [
-  { Icon: ShieldCheck, label: "100% Private",         sub: "Files never leave your device" },
+  { Icon: ShieldCheck, label: "Your files stay with you", sub: "Files never leave your device" },
   { Icon: Zap,         label: "Browser Processing",   sub: "No uploads, no waiting"        },
-  { Icon: Lock,        label: "No Data Stored",        sub: "We don't keep your files"      },
+  { Icon: Lock,        label: "No sign-up",            sub: "No account to create"          },
   { Icon: BadgeCheck,  label: "Checked for measurable requirements", sub: "Against published requirements" },
 ] as const;
 
@@ -112,8 +114,8 @@ export function Footer() {
             <Wordmark className="text-[20px]" tone="light" />
           </Link>
           <p className="max-w-xs text-sm leading-relaxed text-white/70">
-            Free, private passport &amp; visa photos and everyday photo, signature
-            &amp; document tools, made entirely in your browser.
+            Free passport &amp; visa photos and everyday photo, signature
+            &amp; document tools, made in your browser.
           </p>
         </div>
 

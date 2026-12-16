@@ -198,7 +198,21 @@ export function ExamPackageTool() {
     clearExamWorkflowDraft();
   };
 
+  // The exam list is several phone screens long. Choosing one far down it
+  // swaps the list for the much shorter photo step, and the page was left at
+  // its new bottom, showing the footer (owner on an iPhone, Driving Licence
+  // and Voter ID, 12 Dec 2026). Bring the step's top into view instead.
+  const stepsTop = React.useRef<HTMLElement>(null);
+  const revealStep = React.useRef(false);
+  React.useEffect(() => {
+    if (!revealStep.current || step === "exam") return;
+    revealStep.current = false;
+    const top = stepsTop.current;
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
+  }, [step, examId]);
+
   const chooseExam = (id: string) => {
+    revealStep.current = true;
     track({ name: "exam_select", exam: id });
     // Switching to a DIFFERENT exam invalidates already-processed assets — they
     // were sized/compressed to the previous spec's limits — so clear them.
@@ -494,7 +508,7 @@ export function ExamPackageTool() {
     <ToolCard className="min-w-0">
       <CardContent className="min-w-0 space-y-6 p-4 sm:p-6">
         {/* Stepper — premium progress bar with connecting fill */}
-        <nav aria-label="Progress">
+        <nav ref={stepsTop} aria-label="Progress" className="scroll-mt-20">
           <ol role="list" className="flex min-w-0 items-center">
             {STEPS.map((s, i) => (
               <React.Fragment key={s.id}>

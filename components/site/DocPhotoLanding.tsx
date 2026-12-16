@@ -23,7 +23,7 @@ import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 const HERO_TRUST = [
   { Icon: ShieldCheck, text: "Country-specific requirements with linked sources" },
-  { Icon: Lock,        text: "100% private — nothing is uploaded" },
+  { Icon: Lock,        text: "Your photo is never uploaded" },
   { Icon: Gift,        text: "Free — no sign-up required" },
 ];
 
@@ -152,8 +152,10 @@ export function DocPhotoLanding({
           {withAds && <AdSlot placement="passport-hero" className="!my-0" />}
         </div>
 
-        {/* Transformer image — lower-left on desktop */}
-        <div className="lg:col-start-1 lg:row-start-2">
+        {/* Transformer image — lower-left on desktop. It stays in view beside
+            the tool, which grows long once a photo is made, so the left column
+            isn't left empty (owner, 15 Dec 2026). */}
+        <div className="lg:sticky lg:top-24 lg:col-start-1 lg:row-start-2 lg:self-start">
           <BeforeAfterSlider
             beforeSrc="/images/sample8_before_1782053095391.webp"
             afterSrc="/images/sample8_after_1782053120267.webp"

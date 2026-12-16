@@ -95,10 +95,17 @@ export interface PortalSpec {
   photoBackground?: string;
   /**
    * Offer cropping and a white background in the photo tool. Only for an
-   * authority that asks for white and doesn't forbid edited photos (the US
+   * authority that asks for or prefers white and doesn't forbid edited photos (the US
    * does, so never DS-160).
    */
   photoEdit?: boolean;
+  /**
+   * With photoEdit: start from a head-and-shoulders crop when one face is
+   * found. For an authority that takes a passport-style photo.
+   */
+  photoFrameHead?: boolean;
+  /** With photoFrameHead: shown on a result whose background wasn't changed. */
+  photoBackgroundNote?: string;
   /** File format published for the signature upload. */
   sigFormat?: string;
   description: string;
@@ -1325,6 +1332,11 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     photoDimsQualifier: "preferred",
     sigDimsQualifier: "preferred",
     sigAspectRatio: 256 / 64,
+    // Sarathi takes a passport-style photo, "preferably white" behind, and tells
+    // applicants to crop and resize it themselves.
+    photoEdit: true,
+    photoFrameHead: true,
+    photoBackgroundNote: "Sarathi asks for a light background, preferably white.",
     // "The image file should be JPG format" — both files (Sarathi PhotoSign.pdf, re-checked 2026-10-06).
     photoFormat: "JPG",
     sigFormat: "JPG",

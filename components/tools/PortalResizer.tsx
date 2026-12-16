@@ -206,6 +206,8 @@ export function PortalResizer({
               downloadName={spec.photoFileName}
               minKb={spec.photoMinKb}
               photoEdit={spec.photoEdit}
+              frameHead={spec.photoFrameHead}
+              backgroundNote={spec.photoBackgroundNote}
               densityDpi={spec.dpi}
               requirementLabel={shownName}
               toolName={`form-resizer-${portalId}`}

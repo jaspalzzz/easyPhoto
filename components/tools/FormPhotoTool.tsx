@@ -5,7 +5,9 @@ import { FileText, LayoutGrid, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/download";
 import { generatePrintSheet, maxCopiesPerSheet, type PaperSize } from "@/lib/printSheet";
+import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { ResizeKbTool } from "./ResizeKbTool";
+import { preloadResizeKbBody } from "./LazyResizeKbBody";
 
 /**
  * The passport size photo Indian job, exam and college forms ask for: head and
@@ -46,6 +48,12 @@ function PrintSheet({ photo }: { photo: HTMLCanvasElement }) {
   return (
     <div className="space-y-2 border-t border-hairline pt-3">
       <p className="text-sm font-semibold text-ink">Print copies</p>
+      <PrintSheetPreview
+        canvas={photo}
+        photoMm={PHOTO_MM}
+        paperSize={paper}
+        label={`Print sheet preview, ${PAPERS.find((p) => p.id === paper)?.label}`}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <select
           aria-label="Paper size"
@@ -78,6 +86,9 @@ function PrintSheet({ photo }: { photo: HTMLCanvasElement }) {
   );
 }
 
+// This tool is only opened with a photo in hand, so don't wait for idle.
+void preloadResizeKbBody();
+
 /**
  * Takes the photo handed over with setWorkflowPayload, or asks for one.
  * `onPhoto` hears about each photo chosen, so the page can reuse it.
@@ -97,6 +108,7 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
       densityDpi={DPI}
       photoEdit
       frameHead
+      autoMake
       actionLabel="Make my photo"
       allowCamera
       onSourceChange={(source) => {

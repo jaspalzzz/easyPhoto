@@ -6,7 +6,7 @@
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
@@ -34,6 +34,7 @@ function Panel({ crop, onApply }: { crop: object; onApply: (c: object) => void }
 }
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 
 const done = { blob: new Blob(["x"]), bytes: 50_000, width: 7, height: 9, quality: 0.9, scale: 1, underCap: true, qualityReduced: false };
 let box: HTMLDivElement;
@@ -47,9 +48,11 @@ const mount = async (photoEdit = true) => {
   await tick();
 };
 
+beforeAll(preloadResizeKbBody);
 beforeEach(() => {
   h.size = { width: 900, height: 1600 };
   h.white.mockReset();
+  Element.prototype.scrollIntoView = vi.fn();
   h.compress.mockReset().mockResolvedValue(done);
   drawImage = vi.fn();
   URL.createObjectURL = vi.fn(() => "blob:r");
@@ -70,7 +73,7 @@ afterEach(() => {
 describe("which pages offer it", () => {
   it("voter ID does, and never an authority that forbids edited photos", () => {
     const ids = Object.values(PORTAL_PRESETS).filter((p) => p.photoEdit).map((p) => p.id);
-    expect(ids).toEqual(["voter-id"]);
+    expect(ids.sort()).toEqual(["driving-licence", "voter-id"]);
   });
   it("is off elsewhere", async () => {
     await mount(false);
@@ -112,6 +115,19 @@ describe("the crop", () => {
     expect(button("panel")).toBeDefined();
   });
 
+  it("brings the crop box, then its button, onto the screen", async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element, o) {
+      seen.push(`${this.tagName} ${(o as ScrollIntoViewOptions).block}`);
+    });
+    await mount();
+    await tap("Adjust crop");
+    expect(seen).toEqual(["DIV start"]);
+    await tap("panel");
+    await tick();
+    expect(seen).toEqual(["DIV start", "BUTTON center"]);
+  });
+
   it("leaves a photo of the right shape alone", async () => {
     h.size = { width: 700, height: 900 };
     await mount();
@@ -148,6 +164,14 @@ describe("the white background", () => {
     expect(w).toBe(450);
     await tap("Use original background");
     expect(drawImage.mock.calls.at(-1)![3]).toBe(900);
+  });
+
+  it("drops the old file on the tap, so the page doesn't jump when the wait ends", async () => {
+    h.white.mockReturnValue(new Promise(() => {}));
+    await mount();
+    await tap("Compress to size");
+    await tap("Make background white");
+    expect(button("Download JPG")).toBeUndefined();
   });
 
   it("says so when it can't, and still resizes", async () => {
