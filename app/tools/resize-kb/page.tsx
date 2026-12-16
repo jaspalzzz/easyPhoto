@@ -10,10 +10,10 @@ import { AdSlot } from "@/components/site/AdSlot";
 const tool = getTool("resize-kb")!;
 
 export const metadata = pageMetadata({
-  title: "Photo Resizer in KB — Resize Image to 20, 50, 100 KB",
+  title: "Image & Photo Resizer in KB — 20, 50, 100 KB",
   description:
-    "Resize a photo or image in KB online: type 20, 50, 100 or 200 KB and download a JPG " +
-    "just under that limit. Works on your phone; nothing is uploaded.",
+    "Resize a photo or image to 20, 50, 100 or 200 KB for a form. Set pixels, cm or DPI " +
+    "too, or resize many at once. Works on your phone; nothing is uploaded.",
   path: `/tools/${tool.slug}/`,
 });
 
