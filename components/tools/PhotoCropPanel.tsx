@@ -7,8 +7,10 @@ import { ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CropRect } from "@/lib/faceCoverage";
 
+const PHOTO_HINT = "Keep your whole head inside, with a little space above it.";
+
 /**
- * A crop box locked to the form's photo shape. Loaded once a photo is in, so
+ * A crop box, locked to a shape when `aspect` is given. Loaded once a photo is in, so
  * the cropping library stays out of the page's first load.
  * Crops are in the original photo's pixels, whatever size `src` is.
  */
@@ -17,14 +19,18 @@ export function PhotoCropPanel({
   photoSize,
   aspect,
   crop,
+  hint = PHOTO_HINT,
   onApply,
   onCancel,
 }: {
   src: string;
   photoSize: { width: number; height: number };
-  aspect: number;
+  /** Width ÷ height to keep; any shape without it. */
+  aspect?: number;
   /** The crop in use, so the box opens where it was left. */
   crop: CropRect | null;
+  /** What to keep inside the box. */
+  hint?: string;
   onApply: (crop: CropRect) => void;
   onCancel: () => void;
 }) {
@@ -95,19 +101,23 @@ export function PhotoCropPanel({
     if (!ready || !box || (!dx && !dy)) return;
     e.preventDefault();
     const step = box.width * 0.02;
+    if (e.shiftKey && !aspect) {
+      cropper()?.setData({ ...box, width: box.width + dx * step, height: box.height + dy * step });
+      return;
+    }
     cropper()?.setData({ ...box, x: box.x + dx * step, y: box.y + dy * step });
   };
 
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">
-        Move the box or drag its corners. Keep your whole head inside, with a little space above it.
+        Move the box or drag its corners. {hint}
       </p>
       <div
         ref={frame}
         tabIndex={0}
         role="group"
-        aria-label="Crop box. Use the arrow keys to move it."
+        aria-label={`Crop box. Use the arrow keys to move it${aspect ? "" : ", with Shift to resize it"}.`}
         onKeyDown={nudge}
         className="overflow-hidden rounded-md border border-hairline bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         style={{ height: "min(420px, 55vh)" }}
@@ -117,7 +127,7 @@ export function PhotoCropPanel({
           ref={ref}
           src={src}
           style={{ height: "100%", width: "100%" }}
-          aspectRatio={aspect}
+          aspectRatio={aspect ?? NaN}
           viewMode={1}
           dragMode="move"
           autoCropArea={1}
