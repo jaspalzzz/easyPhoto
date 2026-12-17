@@ -27,8 +27,8 @@ Production is **`baa514b` (#279, 15 Dec 18:38 IST)**: passport photo UI polish (
 2. **Search Console checks:** #246 on 24 Dec, #264 on 26 Dec, #272 on 29 Dec.
    With #264, sign-image and driving-licence went tool-first; compare them
    with #246's figures.
-3. **#258 (merge photo and signature) can go into dev now.** Ask the owner's
-   yes; then close #241, which it contains.
+3. **#258 (merge photo and signature) is in dev** (`ceb23fa`, 17 Dec, owner:
+   "Merge #258"); #241 came with it. It ships in the next release.
 4. **UPSC page with live ads:** the resizer moves up 126 px about 2.5 s after
    load, before any tap (CLS 0.03–0.055). Looks like an ad slot above it
    changing height. Not caused by a release.
@@ -41,8 +41,8 @@ Production is **`baa514b` (#279, 15 Dec 18:38 IST)**: passport photo UI polish (
 
 ## The next release (dev → master)
 
-Default two weeks after #264: about 26 Dec, on the owner's word. Nothing
-tool-side is queued yet beyond #258. Before opening it:
+Default two weeks after #264: about 26 Dec, on the owner's word. Queued in dev:
+#258 (merge photo and signature). Before opening it:
 - Recheck Google's status page and the quiet window (CLAUDE.md §2). Checked
   15 Dec: spam update 8–9 Dec, ended; December core update listed from
   24 Nov 15:02 UTC with no end. If the window is open, only changes Google can't see
@@ -54,8 +54,6 @@ tool-side is queued yet beyond #258. Before opening it:
 
 | PR | Branch | Why, and when |
 |---|---|---|
-| #258 | feat/merge-next | Merge photo and signature. Text approved. Unblocked by #264: merge into dev on the owner's yes, then close #241 |
-| #241 | feat/merge-auto-result | Superseded by #258 |
 | #248 | feat/rrb-post-table | RRB notices table. SEO-visible; text approved, links verified. After #253, its own release (RRB demand is low until the next notice) |
 | #249 | feat/pan-utiitsl-route | PAN UTIITSL sizes, 3 pages. SEO-visible; text approved. Its own release. Conflicts with dev: merge dev in first |
 | #253 | feat/resize-kb-page-text | resize-kb text. SEO-visible; text approved. **First SEO-visible release after the quiet window** (owner, 16 Dec), its own release; that day move `TOOL_UPDATED["resize-kb"]` in `app/sitemap.ts` |
@@ -70,7 +68,7 @@ Order from plan §2a. GSC 12 Nov – 9 Dec 2026.
 | RRB, PAN, resize-kb | | | Tool work done; text held in #248, #249, #253 |
 | photo-with-name-date, voter-id | | | Live 12 Dec (#264) |
 | passport-photo | | | Live 12 Dec (#264) |
-| photo-signature-merge | 6,317 (129 clicks) | 7.1 | #258, held |
+| photo-signature-merge | 6,317 (129 clicks) | 7.1 | #258 in dev, next release |
 | sign-image | 11,694 (491 clicks) | 6.4 | Live 12 Dec (#264) |
 | driving-licence | 9,467 | 6.4 | Live 12 Dec (#264) |
 
