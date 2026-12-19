@@ -423,6 +423,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // The row's scroll margins (see DOWNLOAD_ROW) keep it clear of the header
   // and of the anchor ad at the bottom of the screen.
   const downloadRow = React.useRef<HTMLDivElement>(null);
+  // A repeated failure remounts its message, so revealNote brings it back into view.
+  const [attempt, setAttempt] = React.useState(0);
   const revealResult = React.useRef(false);
   // Where focus was when the run began; a result that lands after the
   // visitor moved on to another field doesn't take focus from it.
@@ -442,6 +444,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number, { auto = false } = {}) => {
+    setAttempt((n) => n + 1);
     untouched.current = false;
     focusAtStart.current = document.activeElement;
     setBusy(true);
@@ -784,7 +787,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const quickSizeButtons = quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />;
 
   const errorNote = error && (
-    <p ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+    <p key={attempt} ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
       {error}
     </p>
   );

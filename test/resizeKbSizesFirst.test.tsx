@@ -83,6 +83,9 @@ describe("ResizeKbTool: sizesFirst", () => {
     expect(scrolled.includes(parts[1][1])).toBe(sizesFirst);
     parts.sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     expect(parts.map(([name]) => name)).toEqual(expected);
+    // The same mistake again: the message comes back into view again.
+    await act(async () => { [...box.querySelectorAll("button")].find((b) => b.textContent === "50 KB")!.click(); });
+    expect(scrolled.filter((el) => el.getAttribute("role") === "alert")).toHaveLength(sizesFirst ? 2 : 0);
   });
 
   it("is on for the resize-kb page", () => {
