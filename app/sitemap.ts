@@ -51,6 +51,9 @@ const TOOL_UPDATED: Record<string, string> = {
   "resize-kb": "2026-11-02",
   // 1–2 Nov 2026: AdSense remediation (plain-language copy, contradictions and templated copy removed, links to indexed pages only).
   "compliance-checker": "2026-11-02",
+  // Back as indexed pages with a size limit (written 19 Dec 2026). Set to the release day.
+  "jpg-to-pdf": "2026-12-19",
+  "pdf-compress": "2026-12-19",
 };
 /**
  * Landing pages whose own copy changed after LAST_UPDATED. The page's

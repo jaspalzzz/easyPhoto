@@ -66,7 +66,8 @@ describe("retired ID-reader pages", () => {
     // /tools/ renders one section per listed group; the menus must not point
     // at a section that no longer exists.
     const groups = new Set(LISTED_CATALOG.map((group) => group.slug));
-    expect(groups.has("document")).toBe(false);
+    // JPG to PDF came back in January 2027 (owner, 19 Dec 2026); nothing else in this group did.
+    expect(LISTED_CATALOG.find((group) => group.slug === "document")?.tools.map((tool) => tool.slug)).toEqual(["jpg-to-pdf"]);
     expect(groups.has("ocr")).toBe(false);
     for (const file of ["lib/toolMenu.ts", "components/site/FeaturedTools.tsx", "app/tools/page.tsx"]) {
       expect(read(file), file).not.toMatch(/#(document|ocr)\b/);
@@ -114,7 +115,7 @@ describe("hidden pages on the same topic", () => {
     "unlock-pdf", "mask-aadhaar",
     "auto-crop", "camera-capture", "compress-document", "extract-pages",
     "form-fill", "format-converter", "image-crop", "image-to-text",
-    "jpg-to-pdf", "linkedin-photo", "pdf-compress", "pdf-merge",
+    "linkedin-photo", "pdf-merge",
     "pdf-page-numbers", "pdf-reorder", "pdf-split", "pdf-to-jpg",
     "pdf-to-text", "print-sheet", "red-eye-removal", "resize-dimensions",
     "sign-pdf", "straighten-photo", "transparent-signature", "watermark-pdf",
