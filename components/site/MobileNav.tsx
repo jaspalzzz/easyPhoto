@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Menu, X, ArrowRight, Search,
   SquarePlus, Share,
@@ -29,6 +29,38 @@ const FOCUSABLE =
 
 const MAX_RESULTS = 8;
 
+/** Space between the drawer's last link and Google's bottom ad. */
+const AD_GAP_PX = 48;
+
+/** Height of Google's bottom (anchor) ad while it is shown, else 0. */
+function anchorAdHeight(): number {
+  const ad = document.querySelector('[data-anchor-status="displayed"]')?.getBoundingClientRect();
+  if (!ad || ad.height === 0 || ad.bottom < window.innerHeight - 1) return 0;
+  return Math.max(0, window.innerHeight - ad.top);
+}
+
+/**
+ * Keeps the drawer's links above the anchor ad, which Google draws over
+ * everything: without it the last links sat under the ad, and a tap there hit
+ * the ad. Watches only while the drawer is open, as the ad can come and go.
+ */
+function useAnchorAdHeight(active: boolean): number {
+  const [height, setHeight] = React.useState(0);
+  React.useEffect(() => {
+    if (!active) return;
+    const measure = () => setHeight(anchorAdHeight());
+    measure();
+    const changes = new MutationObserver(measure);
+    changes.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-anchor-status", "style"] });
+    window.addEventListener("resize", measure);
+    return () => {
+      changes.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [active]);
+  return height;
+}
+
 function ToolRows({ tools, onPick }: { tools: ColTool[]; onPick: () => void }) {
   return (
     <ul className="space-y-0.5">
@@ -52,6 +84,7 @@ function ToolRows({ tools, onPick }: { tools: ColTool[]; onPick: () => void }) {
 
 /** Search box at the top of the drawer; while there's a query, its matches replace the menu. */
 function DrawerSearch({ onPick, children }: { onPick: () => void; children: React.ReactNode }) {
+  const router = useRouter();
   const pathname = usePathname();
   const surface = pathname === "/" ? "homepage" : "tools";
   const [query, setQuery] = React.useState("");
@@ -68,6 +101,13 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
           onChange={(e) => setQuery(e.target.value)}
           onBlur={() => {
             if (searching && results.length === 0) track({ name: "search_use", surface, result: "no_result" });
+          }}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !searching) return;
+            // Closing focuses the Tools button; the same key press would click it.
+            e.preventDefault();
+            onPick();
+            router.push(`/tools/?q=${encodeURIComponent(query.trim())}`);
           }}
           aria-label="Search tools"
           placeholder="Search tools"
@@ -108,6 +148,7 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
 
 export function MobileNav({ onDark = false }: { onDark?: boolean }) {
   const [open, setOpen] = React.useState(false);
+  const adHeight = useAnchorAdHeight(open);
   const pathname = usePathname();
 
   // PWA install — independent of the one-time popup dismiss flag
@@ -176,6 +217,7 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
+        openerRef.current?.focus();
         return;
       }
 
@@ -268,7 +310,10 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto px-4 py-4">
+            <nav
+              className="flex-1 overflow-y-auto px-4 py-4"
+              style={adHeight > 0 ? { marginBottom: adHeight + AD_GAP_PX } : undefined}
+            >
               <DrawerSearch onPick={close}>
                 {/* Same tools as the desktop mega-menu, from lib/toolMenu. */}
                 <div className="mt-4 space-y-5">
@@ -302,7 +347,7 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
                       <Link
                         href={col.viewAllHref}
                         onClick={close}
-                        className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-brand"
+                        className="flex min-h-11 items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-brand"
                       >
                         <col.Icon className="h-3.5 w-3.5" strokeWidth={2} />
                         {col.label}

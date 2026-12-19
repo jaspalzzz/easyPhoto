@@ -21,7 +21,8 @@ const FOOTER_SIGNALS = [
 ] as const;
 
 /** Tailwind's md: below it the Tools button opens the phone drawer (MobileNav). */
-const isWide = () => window.matchMedia("(min-width: 768px)").matches;
+const WIDE = "(min-width: 768px)";
+const isWide = () => window.matchMedia(WIDE).matches;
 
 /* ═══════════════════════════════════════════════════════════════════════
    MainNav
@@ -29,6 +30,8 @@ const isWide = () => window.matchMedia("(min-width: 768px)").matches;
 export function MainNav({ onDark = false }: { onDark?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [searchVal, setSearchVal] = React.useState("");
+  // Below md the button opens the drawer, a dialog, instead of this menu.
+  const [phone, setPhone] = React.useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const wrapRef = React.useRef<HTMLDivElement>(null);
@@ -61,11 +64,24 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
     setSearchVal("");
   }, [pathname]);
 
+  /* The five columns don't fit a phone or a narrowed window: close there. */
+  React.useEffect(() => {
+    const wide = window.matchMedia(WIDE);
+    const onChange = () => {
+      setPhone(!wide.matches);
+      if (!wide.matches) setOpen(false);
+    };
+    onChange();
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
+
   /* ⌘K / Ctrl+K → open and focus search */
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
+        if (!isWide()) return; // the command palette opens on its own
         setOpen(true);
         setTimeout(() => searchRef.current?.focus(), 50);
       }
@@ -168,11 +184,11 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
         <button
           type="button"
           onClick={onToolsClick}
-          aria-expanded={open}
-          aria-haspopup="menu"
-          aria-controls="tools-mega-menu"
+          aria-expanded={phone ? undefined : open}
+          aria-haspopup={phone ? "dialog" : "menu"}
+          aria-controls={open ? "tools-mega-menu" : undefined}
           className={cn(
-            "inline-flex items-center gap-1 rounded-md px-3 py-2 transition-colors max-md:min-h-11 max-md:bg-white/10 max-md:text-white max-[359px]:px-2",
+            "inline-flex items-center gap-1 rounded-md px-3 py-2 transition-colors max-md:min-h-11 max-md:bg-white/10 max-md:text-white max-[359px]:px-1.5",
             onDark
               ? cn("hover:bg-white/10 hover:text-white", open ? "bg-white/10 text-white" : "text-white/70")
               : cn("hover:bg-accent hover:text-foreground", open ? "bg-accent text-foreground" : "text-muted-foreground")

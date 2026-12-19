@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push() {} }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push }) }));
+const push = vi.hoisted(() => vi.fn());
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics", () => ({ track }));
 
@@ -22,6 +23,7 @@ import { POPULAR_TOOLS } from "@/lib/toolMenu";
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let wide = true;
+let narrowed = () => {};
 
 const tools = () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Tools")!;
 const expanded = () => tools().getAttribute("aria-expanded");
@@ -38,7 +40,11 @@ const point = (el: HTMLElement, pointerType: string) =>
 beforeEach(async () => {
   track.mockClear();
   wide = true;
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("min-width") && wide }));
+  vi.stubGlobal("matchMedia", (q: string) => ({
+    get matches() { return q.includes("min-width") && wide; },
+    addEventListener: (_: string, fn: () => void) => { narrowed = fn; },
+    removeEventListener() {},
+  }));
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
   await act(async () => root.render(<><MainNav /><MobileNav /></>));
@@ -65,6 +71,17 @@ describe("Tools menu on a laptop", () => {
     expect(expanded()).toBe("true");
   });
 
+  it("closes when the window gets too narrow for its columns, and Ctrl+K doesn't bring it back", async () => {
+    await click(tools());
+    expect(document.getElementById("tools-mega-menu")).not.toBeNull();
+    wide = false;
+    await act(async () => narrowed());
+    expect(document.getElementById("tools-mega-menu")).toBeNull();
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
+    expect(document.getElementById("tools-mega-menu")).toBeNull();
+    expect(tools().getAttribute("aria-haspopup")).toBe("dialog");
+  });
+
   it("claims no trend: the list is fixed", () => {
     expect(fs.readFileSync("components/site/MainNav.tsx", "utf8")).not.toMatch(/trending|this week/i);
   });
@@ -73,11 +90,11 @@ describe("Tools menu on a laptop", () => {
 describe("Tools menu on a phone", () => {
   beforeEach(async () => {
     wide = false;
+    await act(async () => narrowed());
     await click(tools());
   });
 
   it("opens the drawer with search first, then the photo resizer", () => {
-    expect(expanded()).toBe("false");
     const [first, second] = [...drawer()!.querySelectorAll("input, nav a")];
     expect(first.getAttribute("aria-label")).toBe("Search tools");
     expect(second.getAttribute("href")).toMatch(/^\/tools\/resize-kb\/?$/);
@@ -90,6 +107,24 @@ describe("Tools menu on a phone", () => {
     expect(document.activeElement).toBe(tools());
   });
 
+  it("gives focus back on Escape too", async () => {
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(drawer()).toBeNull();
+    expect(document.activeElement).toBe(tools());
+  });
+
+  it("ends above Google's bottom ad, and uses the space again once it's closed", async () => {
+    const nav = drawer()!.querySelector("nav")!;
+    const ad = document.createElement("ins");
+    ad.dataset.anchorStatus = "displayed";
+    ad.getBoundingClientRect = () => ({ top: window.innerHeight - 330, bottom: window.innerHeight, height: 330 }) as DOMRect;
+    await act(async () => { document.body.append(ad); await Promise.resolve(); });
+    expect(nav.style.marginBottom).toBe("378px");
+    await act(async () => { ad.dataset.anchorStatus = "dismissed"; await Promise.resolve(); });
+    expect(nav.style.marginBottom).toBe("");
+    ad.remove();
+  });
+
   it("searches, and says so when nothing matches", async () => {
     const input = drawer()!.querySelector("input")!;
     const type = (text: string) =>
@@ -100,8 +135,17 @@ describe("Tools menu on a phone", () => {
     await type("ssc");
     expect([...drawer()!.querySelectorAll("nav a")].map((a) => a.getAttribute("href")).join(" ")).toContain("/exam-requirements/ssc");
     expect(drawer()!.textContent).not.toContain("Popular tools");
+    await type("photo resizer in kb");
+    expect(drawer()!.querySelector("nav a")?.textContent).toContain("Photo Resizer in KB");
     await type("zzzz");
     expect(drawer()!.querySelector('[role="status"]')?.textContent).toContain("No tools found");
+    await type("pan card");
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    await act(async () => { input.dispatchEvent(enter); });
+    // Or the key press would go on to click the newly focused Tools button.
+    expect(enter.defaultPrevented).toBe(true);
+    expect(push).toHaveBeenCalledWith("/tools/?q=pan%20card");
+    expect(drawer()).toBeNull();
   });
 });
 
