@@ -31,6 +31,11 @@ export interface SearchResult {
 export const PHOTO_KB_PRESETS = [10, 20, 30, 50, 100, 200] as const;
 export const SIGNATURE_KB_PRESETS = [10, 20, 50, 100] as const;
 
+/** Names people search for, where the catalog's visible title differs. */
+const SEARCH_TITLES: Readonly<Record<string, string>> = {
+  "resize-kb": "Photo Resizer in KB",
+};
+
 export function buildSearchIndex(): SearchItem[] {
   const items: SearchItem[] = [];
 
@@ -54,10 +59,10 @@ export function buildSearchIndex(): SearchItem[] {
     group.tools.forEach((tool) => {
       if (!tool.ready) return;
       items.push({
-        title: tool.title,
+        title: SEARCH_TITLES[tool.slug] ?? tool.title,
         category: group.group,
         path: `/tools/${tool.slug}/`,
-        keywords: [tool.blurb, tool.slug],
+        keywords: [tool.title, tool.blurb, tool.slug],
       });
     });
   });
