@@ -1,5 +1,11 @@
 # Snippet experiment: `/tools/resize-kb/` title and description (plan, 16 Dec 2026)
 
+> **Changed 19 Dec 2026 (owner: "one task must go in the one shot").** The new
+> title ships together with the page text (#253), the "Choose photos" button and
+> the crop text on 4 January 2027, not 14 days later. We give up knowing which
+> one moved the clicks; read the page as a whole against its baseline. The
+> "no earlier than 14 days after #253" conditions below no longer apply.
+
 Owner, 16 Dec: "Lead with resize-kb", then "Draft it". This is the second
 resize-kb change after the quiet window. The first is #253, the page text.
 One change per page per release, so this one ships **no earlier than 14 days
