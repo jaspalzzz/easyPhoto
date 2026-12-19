@@ -155,6 +155,8 @@ export interface ResizeKbBodyProps {
   requirementLabel?: string;
   /** Registry-derived routing for an embedded exam photo result. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** No next-step card: it would lead to a tool set to other sizes. */
+  hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -184,7 +186,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizesFirst, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizesFirst, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -1159,38 +1161,40 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
           {afterDownload && result.full && afterDownload(result.full)}
 
-          <WorkflowNextSteps
-            getBlob={async () => result.blob}
-            filename="resized-photo.jpg"
-            assetKind={examWorkflow || (photoEdit && !freeCrop) ? "photo" : "image"}
-            rememberForExamKit={!!examWorkflow}
-            examId={examWorkflow?.examId}
-            steps={examWorkflow
-              ? (() => {
-                  const next = examPhotoNextAction(examWorkflow);
-                  return [{
-                    ...next,
-                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                  }];
-                })()
-              : nextSteps ?? [
-                  {
-                    slug: "compliance-checker",
-                    label: "Run a photo pre-check",
-                    hint: "Check measurable image issues before using the file",
-                    icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                  // Not where the crop is already offered above.
-                  ...(freeCrop
-                    ? []
-                    : [{
-                        slug: "image-crop",
-                        label: "Adjust the crop",
-                        hint: "Trim the image, then return here to recheck its final KB size",
-                        icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
-                      }]),
-                ]}
-          />
+          {!hideNextSteps && (
+            <WorkflowNextSteps
+              getBlob={async () => result.blob}
+              filename="resized-photo.jpg"
+              assetKind={examWorkflow || (photoEdit && !freeCrop) ? "photo" : "image"}
+              rememberForExamKit={!!examWorkflow}
+              examId={examWorkflow?.examId}
+              steps={examWorkflow
+                ? (() => {
+                    const next = examPhotoNextAction(examWorkflow);
+                    return [{
+                      ...next,
+                      icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+                    }];
+                  })()
+                : nextSteps ?? [
+                    {
+                      slug: "compliance-checker",
+                      label: "Run a photo pre-check",
+                      hint: "Check measurable image issues before using the file",
+                      icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
+                    },
+                    // Not where the crop is already offered above.
+                    ...(freeCrop
+                      ? []
+                      : [{
+                          slug: "image-crop",
+                          label: "Adjust the crop",
+                          hint: "Trim the image, then return here to recheck its final KB size",
+                          icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
+                        }]),
+                  ]}
+            />
+          )}
         </div>
       )}
         </div>
