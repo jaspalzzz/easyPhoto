@@ -119,7 +119,7 @@ export function PhotoCropPanel({
         role="group"
         aria-label={`Crop box. Use the arrow keys to move it${aspect ? "" : ", with Shift to resize it"}.`}
         onKeyDown={nudge}
-        className="overflow-hidden rounded-md border border-hairline bg-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
+        className="overflow-hidden rounded-md border border-hairline bg-paper [&_img]:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
         style={{ height: "min(420px, 55vh)" }}
       >
         <Cropper
