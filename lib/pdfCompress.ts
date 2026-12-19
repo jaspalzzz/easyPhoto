@@ -1,15 +1,15 @@
 /**
  * PDF size compressor — client-side, to hit an upload KB limit (marksheets,
- * certificates, income proofs for forms).
- *
- * UNLIKE merge/split/reorder/sign (which are LOSSLESS via pdf-lib), a size
- * compressor MUST resample: a scanned PDF can't be shrunk losslessly. We render
- * each page (pdfjs) and re-encode to JPEG at an adaptive scale × quality until
- * the total fits the target, then rebuild with jsPDF. Output becomes image-based
- * (text no longer selectable) — that's the inherent trade-off of compression and
- * should be stated in the UI. Nothing is uploaded; all in-browser.
+ * certificates, income proofs for forms). Two steps, best first:
+ *   1. Re-encode only the photos inside the PDF (lib/pdfImageShrink.ts). Text
+ *      stays text.
+ *   2. If that can't fit, render each page (pdfjs) and rebuild the PDF from
+ *      page images, at the sharpest level that fits. Text is no longer
+ *      selectable, and the UI says so.
+ * Nothing is uploaded; all in-browser.
  */
-import { pdfToCanvases } from "./pdfToImages";
+import { firstFitting, isDigitallySigned, shrinkPdfImages, type ImageLevel, type ReencodedImage } from "./pdfImageShrink";
+import { countPdfPages, loadPdfForEditing, pdfToCanvases } from "./pdfToImages";
 import { kbCapBytes } from "./utils";
 
 export interface PdfCompressResult {
@@ -24,29 +24,56 @@ export interface PdfCompressResult {
    * the original file, unchanged.
    */
   alreadyUnder?: boolean;
+  /** Set when pages became images: the resolution they were kept at. */
+  imageDpi?: number;
+  /** The original was digitally signed; compressing it breaks that signature. */
+  signed?: boolean;
 }
 
-/**
- * pdfjs renders at scale 1 = 72 DPI (1 CSS px per PDF point). We render the base
- * at RENDER_SCALE, so the effective DPI of the base canvas is 72 × RENDER_SCALE.
- * Physical page size (mm) must be derived from THIS, not a hardcoded guess, or
- * the rebuilt PDF comes out the wrong physical size (e.g. A4 → ~151mm wide).
- */
-const RENDER_SCALE = 1.5;
-const BASE_DPI = 72 * RENDER_SCALE; // = 108
+/** Below this, small print on a page image gets hard to read. */
+export const READABLE_DPI = 100;
 
-/** Quality ladder from best → smallest. First level under target wins. */
-const LEVELS: Array<{ scale: number; quality: number }> = [
-  { scale: 1.0, quality: 0.82 },
-  { scale: 1.0, quality: 0.62 },
-  { scale: 0.85, quality: 0.6 },
-  { scale: 0.7, quality: 0.55 },
-  { scale: 0.7, quality: 0.42 },
-  { scale: 0.55, quality: 0.45 },
-  { scale: 0.45, quality: 0.4 },
-  { scale: 0.36, quality: 0.34 },
-  { scale: 0.3, quality: 0.28 },
+/** Sharpest first. Every step down is a smaller file. */
+export const LEVELS: ReadonlyArray<ImageLevel> = [
+  { dpi: 200, quality: 0.85 },
+  { dpi: 200, quality: 0.72 },
+  { dpi: 200, quality: 0.58 },
+  { dpi: 170, quality: 0.6 },
+  { dpi: 150, quality: 0.6 },
+  { dpi: 150, quality: 0.5 },
+  { dpi: 130, quality: 0.5 },
+  { dpi: 120, quality: 0.5 },
+  { dpi: 110, quality: 0.48 },
+  { dpi: 100, quality: 0.48 },
+  { dpi: 90, quality: 0.48 },
+  { dpi: 84, quality: 0.45 },
+  { dpi: 78, quality: 0.45 },
+  { dpi: 72, quality: 0.45 },
+  { dpi: 66, quality: 0.44 },
+  { dpi: 60, quality: 0.42 },
+  { dpi: 54, quality: 0.4 },
+  { dpi: 48, quality: 0.4 },
+  { dpi: 40, quality: 0.36 },
+  { dpi: 32, quality: 0.28 },
 ];
+
+const MAX_IMAGE_PAGES = 30;
+
+/** Room for every rendered page at once, in bytes: a low-end phone has to survive it. */
+const PAGE_MEMORY = 145e6;
+const A4_SQUARE_INCHES = 8.27 * 11.7;
+
+/** Rendering resolution. All pages are held in memory, so long documents render smaller. */
+export function renderDpi(pages: number): number {
+  const most = Math.sqrt(PAGE_MEMORY / (4 * A4_SQUARE_INCHES * Math.max(1, pages)));
+  return [200, 170, 150, 130].find((dpi) => dpi <= most) ?? 110;
+}
+
+/** The ladder for pages rendered at `baseDpi`, starting at its best quality. */
+export function pageLevels(baseDpi: number): ImageLevel[] {
+  const top = [0.85, 0.72, 0.6].map((quality) => ({ dpi: baseDpi, quality }));
+  return [...top, ...LEVELS.filter((l) => l.dpi < baseDpi || (l.dpi === baseDpi && l.quality < 0.6))];
+}
 
 /** Binary byte size of a base64 data URL (no re-encode needed). */
 function dataUrlBytes(dataUrl: string): number {
@@ -69,16 +96,17 @@ const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
 /** Encode every page at one level; returns the pages + total estimated bytes. */
 async function encodeLevel(
   base: HTMLCanvasElement[],
-  scale: number,
-  quality: number
+  baseDpi: number,
+  { dpi, quality }: ImageLevel
 ): Promise<{ pages: EncodedPage[]; total: number }> {
+  const scale = dpi / baseDpi;
   const pages: EncodedPage[] = [];
   let total = 0;
   for (const b of base) {
     await yieldToUi(); // keep the UI responsive across many pages × levels
     // Physical size from the base render DPI (constant across levels).
-    const mmW = (b.width / BASE_DPI) * 25.4;
-    const mmH = (b.height / BASE_DPI) * 25.4;
+    const mmW = (b.width / baseDpi) * 25.4;
+    const mmH = (b.height / baseDpi) * 25.4;
     const w = Math.max(1, Math.round(b.width * scale));
     const h = Math.max(1, Math.round(b.height * scale));
     const c = document.createElement("canvas");
@@ -111,11 +139,57 @@ async function buildPdf(pages: EncodedPage[]): Promise<Blob> {
   return doc.output("blob");
 }
 
-/**
- * Compress `file` to at most `targetKb`. Walks the quality ladder and stops at
- * the first level that fits (best quality under the cap); if none fit, returns
- * the smallest achievable with underTarget=false.
- */
+/** Decode a JPEG and re-encode it, smaller if its long side is over `maxSide`. */
+async function reencodeJpeg(
+  jpeg: Uint8Array,
+  maxSide: number,
+  quality: number
+): Promise<ReencodedImage | null> {
+  await yieldToUi();
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(new Blob([jpeg as BlobPart], { type: "image/jpeg" }));
+  } catch (err) {
+    console.warn("[pdf-compress] left a picture as it was: could not decode it", err);
+    return null;
+  }
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bitmap.width * scale));
+  c.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", quality));
+  if (!blob) return null;
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), width: c.width, height: c.height };
+}
+
+/** Step 1. Returns the page count either way, when the PDF could be opened. */
+async function keepText(
+  file: File,
+  targetBytes: number,
+  onProgress?: (msg: string) => void
+): Promise<{ pages?: number; bytes?: Uint8Array; signed?: boolean }> {
+  let pages: number | undefined;
+  let signed: boolean | undefined;
+  try {
+    const doc = await loadPdfForEditing(file);
+    pages = doc.getPageCount();
+    signed = await isDigitallySigned(doc);
+    const levels = LEVELS.filter((l) => l.dpi >= READABLE_DPI);
+    const bytes = await shrinkPdfImages(doc, targetBytes, levels, reencodeJpeg, onProgress);
+    return bytes ? { pages, signed, bytes } : { pages, signed };
+  } catch (err) {
+    // Restricted or unusual PDFs: pdfjs can still render them in step 2.
+    console.warn("[pdf-compress] could not keep the text, using page images", err);
+    return { pages, signed };
+  }
+}
+
+/** Compress `file` to at most `targetKb`. See the top of this file. */
 export async function compressPdfToTarget(
   file: File,
   targetKb: number,
@@ -127,59 +201,45 @@ export async function compressPdfToTarget(
   // text/vector PDF to fit a cap it ALREADY meets only inflates it (e.g. an
   // 82 KB report balloons to 132 KB of JPEGs), which then reads as a failure.
   if (file.size <= targetBytes) {
-    return {
-      blob: file,
-      bytes: file.size,
-      underTarget: true,
-      alreadyUnder: true,
-      pages: 0,
-    };
+    return { blob: file, bytes: file.size, underTarget: true, alreadyUnder: true, pages: 0 };
   }
 
-  // ~8% headroom for the PDF container/overhead so we land safely under the cap.
-  const budget = targetBytes * 0.92;
+  const kept = await keepText(file, targetBytes, onProgress);
+  if (kept.bytes && kept.pages) {
+    const blob = new Blob([kept.bytes as BlobPart], { type: "application/pdf" });
+    return { blob, bytes: blob.size, underTarget: true, pages: kept.pages, signed: kept.signed };
+  }
 
   onProgress?.("Rendering PDF pages…");
-  let base = await pdfToCanvases(file, { scale: RENDER_SCALE, maxPages: 30 });
+  const baseDpi = renderDpi(kept.pages ?? (await countPdfPages(file)));
+  const base = await pdfToCanvases(file, {
+    scale: baseDpi / 72,
+    maxPages: MAX_IMAGE_PAGES,
+    // A phone scan's page can be its pixel size (3000 pt). A3 paper is 16.5 in.
+    maxSide: 17 * baseDpi,
+  });
   if (base.length === 0)
     throw new Error(
       "This PDF has no readable pages — it may be empty, corrupted, or password-protected. If it has a password, use a copy without one."
     );
 
-  // Track only the best total (bytes) and which ladder index produced it.
-  // Holding only a number — not a full EncodedPage[] — means we never keep two
-  // full sets of base64 data URL strings alive simultaneously.
-  let bestTotal = Infinity;
-  let bestLevelIndex = 0;
-  const pageCount = base.length;
-
-  for (let i = 0; i < LEVELS.length; i++) {
-    onProgress?.(`Optimising… (pass ${i + 1})`);
-    const { scale, quality } = LEVELS[i];
-    const enc = await encodeLevel(base, scale, quality);
-    if (enc.total < bestTotal) {
-      bestTotal = enc.total;
-      bestLevelIndex = i;
-    }
-    if (enc.total <= budget) {
-      // First level that fits — build the PDF immediately and return.
-      // enc.pages is discarded after buildPdf; base[] will be GC'd by the caller.
-      const blob = await buildPdf(enc.pages);
-      return { blob, bytes: blob.size, underTarget: blob.size <= targetBytes, pages: pageCount };
-    }
-    // enc.pages is not stored — let GC reclaim the data URL strings now.
-  }
-
-  // Nothing fit — re-encode at the best level found and build once.
-  // Release source canvases first so the GC can reclaim them before buildPdf
-  // allocates the output blob.
-  const { scale: bs, quality: bq } = LEVELS[bestLevelIndex];
-  base = [];
-  const bestEnc = await encodeLevel(
-    await pdfToCanvases(file, { scale: RENDER_SCALE, maxPages: 30 }),
-    bs,
-    bq
-  );
-  const blob = await buildPdf(bestEnc.pages);
-  return { blob, bytes: blob.size, underTarget: blob.size <= targetBytes, pages: pageCount };
+  const levels = pageLevels(baseDpi);
+  // The PDF around the page images: about 3 KB plus 600 bytes a page.
+  const budget = targetBytes - 3_000 - 600 * base.length;
+  let pass = 0;
+  const found = await firstFitting(levels.length, async (i) => {
+    pass += 1;
+    onProgress?.(`Optimising… (pass ${pass})`);
+    return (await encodeLevel(base, baseDpi, levels[i])).total <= budget;
+  });
+  const level = levels[found === -1 ? levels.length - 1 : found];
+  const blob = await buildPdf((await encodeLevel(base, baseDpi, level)).pages);
+  return {
+    blob,
+    bytes: blob.size,
+    underTarget: blob.size <= targetBytes,
+    pages: base.length,
+    imageDpi: level.dpi,
+    signed: kept.signed,
+  };
 }

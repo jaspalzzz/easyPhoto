@@ -23,6 +23,8 @@ interface UploaderProps {
    * inputs like signature scans or documents.
    */
   allowCamera?: boolean;
+  /** The camera was closed without taking a photo. */
+  onCameraCancel?: () => void;
   /**
    * Take several images at once (bulk). When set, the picker allows many files
    * and a choice of two or more goes here; a single file still goes to onFile.
@@ -51,6 +53,7 @@ export function Uploader({
   hint = "A clear, front-facing photo works best",
   inputLabel = "Upload image file",
   allowCamera = false,
+  onCameraCancel,
   onFiles,
 }: UploaderProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -77,7 +80,10 @@ export function Uploader({
           setCamera(false);
           onFile(file);
         }}
-        onCancel={() => setCamera(false)}
+        onCancel={() => {
+          setCamera(false);
+          onCameraCancel?.();
+        }}
       />
     );
   }

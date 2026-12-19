@@ -6,8 +6,16 @@ export interface ReceiptCheck {
   label: string;
   /** The achieved value, e.g. "24.3 KB (within 20–50 KB)". */
   value: string;
-  /** Pass/fail for this line. */
-  ok: boolean;
+  /** Pass/fail for this line; null when it couldn't be checked. */
+  ok: boolean | null;
+  /** The check is still running. */
+  pending?: boolean;
+  /**
+   * Never shown: a value as long as the one the check usually ends with, so
+   * the line keeps one height from "still checking…" to its result. Give it
+   * with every result of that check, not only while it runs.
+   */
+  holds?: string;
 }
 
 /**
@@ -24,6 +32,22 @@ export function ComplianceReceipt({
   className?: string;
 }) {
   const allOk = checks.every((c) => c.ok);
+  const anyFailed = checks.some((c) => c.ok === false);
+  const headings = [
+    `No measurable issues detected for ${requirement}`,
+    `Review the marked ${requirement} measurements`,
+    `Still checking the photo for ${requirement}`,
+    `One check wasn't completed for ${requirement}`,
+  ];
+  const heading = allOk
+    ? headings[0]
+    : anyFailed
+      ? headings[1]
+      : checks.some((c) => c.pending)
+        ? headings[2]
+        : headings[3];
+  // Only a receipt with a check that may still change holds its heading.
+  const held = checks.some((c) => c.holds);
 
   return (
     <div
@@ -48,10 +72,15 @@ export function ComplianceReceipt({
             strokeWidth={2}
           />
         )}
-        <span>
-          {allOk
-            ? `No measurable issues detected for ${requirement}`
-            : `Review the marked ${requirement} measurements`}
+        <span className={held ? "grid" : undefined}>
+          <span className={held ? "col-start-1 row-start-1" : undefined}>{heading}</span>
+          {/* A check that lands later changes the heading; hold the tallest. */}
+          {held &&
+            headings.map((h) => (
+              <span key={h} aria-hidden className="invisible col-start-1 row-start-1">
+                {h}
+              </span>
+            ))}
         </span>
       </p>
 
@@ -62,11 +91,19 @@ export function ComplianceReceipt({
             <dd
               className={cn(
                 "text-right font-mono font-medium tabular-nums",
+                c.holds && "grid justify-items-end",
                 c.ok ? "text-ink" : "text-[hsl(32_80%_38%)]"
               )}
             >
-              {c.ok ? "✓ " : "✗ "}
-              {c.value}
+              <span className={c.holds ? "col-start-1 row-start-1" : undefined}>
+                {c.ok ? "✓ " : c.ok === null ? "– " : "✗ "}
+                {c.value}
+              </span>
+              {c.holds && (
+                <span aria-hidden className="invisible col-start-1 row-start-1">
+                  ✗ {c.holds}
+                </span>
+              )}
             </dd>
           </div>
         ))}

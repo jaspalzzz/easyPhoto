@@ -23,7 +23,7 @@ import { SideAdFrame } from "@/components/site/SideAdFrame";
 
 const HERO_TRUST = [
   { Icon: ShieldCheck, text: "Country-specific requirements with linked sources" },
-  { Icon: Lock,        text: "100% private — nothing is uploaded" },
+  { Icon: Lock,        text: "Your photo is never uploaded" },
   { Icon: Gift,        text: "Free — no sign-up required" },
 ];
 
@@ -148,12 +148,17 @@ export function DocPhotoLanding({
           {/* Under the maker and its trust points, never inside the maker. On
               a desktop it fills the gap beside the before/after picture; on a
               phone it sits between the trust points and the picture
-              (4 Dec 2026: phones had no ad for the first 3.3 screens). */}
-          {withAds && <AdSlot placement="passport-hero" className="!my-0" />}
+              (4 Dec 2026: phones had no ad for the first 3.3 screens).
+              Below lg the before/after slider (a drag control) follows it
+              after the 32 px grid gap; the extra 16 px keeps 48 px of clear
+              space between the ad and the slider (house rule, 17 Dec 2026). */}
+          {withAds && <AdSlot placement="passport-hero" className="!my-0 max-lg:!mb-4" />}
         </div>
 
-        {/* Transformer image — lower-left on desktop */}
-        <div className="lg:col-start-1 lg:row-start-2">
+        {/* Transformer image — lower-left on desktop. It stays in view beside
+            the tool, which grows long once a photo is made, so the left column
+            isn't left empty (owner, 15 Dec 2026). */}
+        <div className="lg:sticky lg:top-24 lg:col-start-1 lg:row-start-2 lg:self-start">
           <BeforeAfterSlider
             beforeSrc="/images/sample8_before_1782053095391.webp"
             afterSrc="/images/sample8_after_1782053120267.webp"

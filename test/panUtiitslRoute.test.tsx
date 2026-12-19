@@ -25,7 +25,7 @@ describe("PAN: UTIITSL sizes", () => {
     const portal = fs.readFileSync("components/tools/PortalResizer.tsx", "utf8");
     expect(portal).toContain("hideNextSteps={!!route}");
     expect(portal).toContain("lockLimits={!!route}");
-    expect(fs.readFileSync("components/tools/ResizeKbTool.tsx", "utf8")).toMatch(
+    expect(fs.readFileSync("components/tools/ResizeKbBody.tsx", "utf8")).toMatch(
       /\{!hideNextSteps && \(\s*<WorkflowNextSteps/,
     );
     const sig = fs.readFileSync("components/tools/SignatureWorkflowTool.tsx", "utf8");

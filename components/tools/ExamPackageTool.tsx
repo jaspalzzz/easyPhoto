@@ -40,6 +40,7 @@ import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { faceReceiptCheck, type FaceFinding } from "@/lib/faceCoverage";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { useExamSearch } from "@/components/tools/ExamSearch";
 import { whiteToTransparent, trimToContent, signatureExportFormat } from "@/lib/signature";
@@ -126,6 +127,8 @@ export function ExamPackageTool() {
   // not photo.blob: that JPEG is already cropped and compressed to the band,
   // and stamping it would re-crop and re-encode an encoded file.
   const [photoSource, setPhotoSource] = React.useState<File | null>(null);
+  // The prepared photo's face size, for exams that publish a rule (UPSC).
+  const [faceFinding, setFaceFinding] = React.useState<FaceFinding>({ state: "checking" });
   const [signature, setSignature] = React.useState<AssetResult | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -135,6 +138,27 @@ export function ExamPackageTool() {
   const spec = examId ? PORTAL_PRESETS[examId] : undefined;
   const needsSignature = !!spec?.sigLimitKb;
   const livePhoto = !!spec && usesLivePhotoCapture(spec);
+  const photoBlob = photo?.blob;
+  const wantsFaceCheck = !!spec?.faceCoverage;
+  React.useEffect(() => {
+    if (!photoBlob || !wantsFaceCheck) return;
+    let active = true;
+    setFaceFinding({ state: "checking" });
+    (async () => {
+      try {
+        const { measureFace } = await import("@/lib/measureFace");
+        const canvas = await fileToCanvas(new File([photoBlob], "photo.jpg", { type: "image/jpeg" }));
+        const found = await measureFace(canvas, canvas);
+        if (active) setFaceFinding(found);
+      } catch (err) {
+        console.warn("[exam-package] could not check the face size", err);
+        if (active) setFaceFinding({ state: "unavailable" });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [photoBlob, wantsFaceCheck]);
   // TNPSC, Kerala PSC, APPSC…: the photo must carry the candidate's name and
   // the photo date. A physical slate is photographed in-shot, so it's excluded.
   const needsNameDate = !!spec?.requiresNameDate && !spec.requiresSlateNameDate;
@@ -174,7 +198,21 @@ export function ExamPackageTool() {
     clearExamWorkflowDraft();
   };
 
+  // The exam list is several phone screens long. Choosing one far down it
+  // swaps the list for the much shorter photo step, and the page was left at
+  // its new bottom, showing the footer (owner on an iPhone, Driving Licence
+  // and Voter ID, 12 Dec 2026). Bring the step's top into view instead.
+  const stepsTop = React.useRef<HTMLElement>(null);
+  const revealStep = React.useRef(false);
+  React.useEffect(() => {
+    if (!revealStep.current || step === "exam") return;
+    revealStep.current = false;
+    const top = stepsTop.current;
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
+  }, [step, examId]);
+
   const chooseExam = (id: string) => {
+    revealStep.current = true;
     track({ name: "exam_select", exam: id });
     // Switching to a DIFFERENT exam invalidates already-processed assets — they
     // were sized/compressed to the previous spec's limits — so clear them.
@@ -470,7 +508,7 @@ export function ExamPackageTool() {
     <ToolCard className="min-w-0">
       <CardContent className="min-w-0 space-y-6 p-4 sm:p-6">
         {/* Stepper — premium progress bar with connecting fill */}
-        <nav aria-label="Progress">
+        <nav ref={stepsTop} aria-label="Progress" className="scroll-mt-20">
           <ol role="list" className="flex min-w-0 items-center">
             {STEPS.map((s, i) => (
               <React.Fragment key={s.id}>
@@ -753,6 +791,9 @@ export function ExamPackageTool() {
                               },
                             ]
                           : []),
+                      ...(spec.faceCoverage
+                        ? [faceReceiptCheck(faceFinding, spec.faceCoverage.min)]
+                        : []),
                       ...(signature && spec.sigLimitKb
                         ? [
                             {
@@ -1037,7 +1078,7 @@ function AssetCard({ asset, onDownload }: { asset: AssetResult; onDownload?: () 
         {asset.kind} · {formatKb(asset.bytes)} · {asset.width}×{asset.height}px{" "}
         {asset.compliant ? (
           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-            <Check className="h-3 w-3" strokeWidth={2.25} /> no measurable issue detected
+            <Check className="h-3 w-3" strokeWidth={2.25} /> size OK
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 text-amber-600">
