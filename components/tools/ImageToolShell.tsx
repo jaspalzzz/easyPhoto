@@ -128,7 +128,7 @@ export function ImageToolShell({
     <div className="panel">
       <div className="space-y-6 p-6">
         {error && (
-          <div className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+          <div data-upload-error className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
             <span>{error}</span>
           </div>

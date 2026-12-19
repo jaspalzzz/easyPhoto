@@ -172,6 +172,31 @@ export async function cropAndResizeToExact(
   return picaResizeTo(cropped, targetWidth, targetHeight);
 }
 
+/** The whole picture inside exactly `width` × `height`, centred on `background`. Nothing is cut. */
+export async function padToExact(
+  source: HTMLImageElement | HTMLCanvasElement,
+  width: number,
+  height: number,
+  background = "#ffffff"
+): Promise<HTMLCanvasElement> {
+  const sourceWidth = source instanceof HTMLCanvasElement ? source.width : source.naturalWidth;
+  const sourceHeight = source instanceof HTMLCanvasElement ? source.height : source.naturalHeight;
+  // Shrink first, then frame: framing the full-size photo could need a canvas
+  // too big for the browser when the target is long and thin.
+  const scale = Math.min(width / sourceWidth, height / sourceHeight);
+  const fitted = await picaResizeTo(source, sourceWidth * scale, sourceHeight * scale);
+
+  const framed = document.createElement("canvas");
+  framed.width = width;
+  framed.height = height;
+  const ctx = framed.getContext("2d");
+  if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(fitted, Math.round((width - fitted.width) / 2), Math.round((height - fitted.height) / 2));
+  return framed;
+}
+
 /**
  * Fit a signature inside an exact portal-sized frame without stretching the
  * handwriting. Empty space is centred and filled with the requested background.

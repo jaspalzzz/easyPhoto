@@ -49,11 +49,14 @@ async function upload(page: Page) {
   const inputs = page.locator('input[type="file"]');
   await inputs.nth(0).setInputFiles({ name: "photo.jpg", mimeType: "image/jpeg", buffer: photo });
   await inputs.nth(1).setInputFiles({ name: "signature.jpg", mimeType: "image/jpeg", buffer: signature });
-  await expect(page.getByRole("button", { name: /merge into one image/i })).toBeVisible({ timeout: 15_000 });
+  // The tool merges on its own once both images are in.
+  await expect(page.getByRole("button", { name: /download jpg/i })).toBeVisible({ timeout: 15_000 });
 }
 
+/** Merges again if a typed setting is waiting for the button, then downloads. */
 async function mergeAndDownload(page: Page): Promise<Buffer> {
-  await page.getByRole("button", { name: /merge into one image/i }).click();
+  const merge = page.getByRole("button", { name: /merge into one image/i });
+  if (await merge.isVisible()) await merge.click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /download jpg/i }).click({ timeout: 15_000 }),
@@ -97,7 +100,7 @@ test("merge: 35 × 45 mm at 200 DPI under 50 KB gives exact pixels, the DPI and 
   await page.goto("/tools/photo-signature-merge/");
   await upload(page);
   await page.getByRole("button", { name: "Size in mm" }).click();
-  await page.getByLabel("Keep the file under").check();
+  await page.getByRole("button", { name: "50 KB", exact: true }).click();
   const bytes = await mergeAndDownload(page);
   const { w, h } = await greyShare(page, bytes);
   expect([w, h]).toEqual([276, 354]); // 35 mm and 45 mm at 200 DPI

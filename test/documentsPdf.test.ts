@@ -74,10 +74,16 @@ describe("documentsToPdf", () => {
 
   it("re-renders smaller when over the limit and says the text is now pictures", async () => {
     loadPdfForEditing.mockResolvedValue(await pdfWithPages(2, 4000));
-    compressPdfToTarget.mockResolvedValue({ blob: new Blob(["small"]), bytes: 5, underTarget: true, pages: 2 });
+    compressPdfToTarget.mockResolvedValue({ blob: new Blob(["small"]), bytes: 5, underTarget: true, pages: 2, imageDpi: 150 });
     const made = await documentsToPdf([pdf("big.pdf")], 1);
     expect(compressPdfToTarget).toHaveBeenCalledWith(expect.any(File), 1);
     expect(made).toMatchObject({ underCap: true, flattened: true, problem: null });
+  });
+
+  it("doesn't say the text became pictures when it was kept", async () => {
+    loadPdfForEditing.mockResolvedValue(await pdfWithPages(2, 4000));
+    compressPdfToTarget.mockResolvedValue({ blob: new Blob(["small"]), bytes: 5, underTarget: true, pages: 2 });
+    expect((await documentsToPdf([pdf("big.pdf")], 1)).flattened).toBe(false);
   });
 
   it("never hands back an over-limit PDF without saying so", async () => {

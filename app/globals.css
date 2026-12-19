@@ -638,3 +638,28 @@ input[type="range"] {
 body:has([data-anchor-status="displayed"]) [data-sticky-cta] {
   display: none;
 }
+
+/* Seasonal header snowfall (15–26 Dec, components/site/ChristmasHeaderPolish.tsx).
+   Pure GPU-composited transform/opacity inside the dark navbar only. */
+@keyframes ep-snow-fall {
+  0% {
+    transform: translate3d(0, -8px, 0);
+  }
+  100% {
+    transform: translate3d(var(--snow-drift, 8px), 72px, 0);
+  }
+}
+.ep-snowflake {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background: #ffffff;
+  will-change: transform;
+  animation: ep-snow-fall 6.5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ep-snowflake {
+    animation: none;
+    transform: translate3d(0, 22px, 0);
+  }
+}

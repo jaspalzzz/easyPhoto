@@ -145,9 +145,9 @@ export default function Page() {
             upload a photo of it and put it on top. Drag it to position, resize
             it, and download the combined image — the signature sits over the
             photo, not beside it. Use only your own signature: a form that asks
-            for it expects your real handwriting. Signing a PDF instead? Most PDF
-            readers, including the free Adobe Acrobat Reader, have a Fill &amp; Sign
-            option that places the same signature image on the page.
+            for it expects your real handwriting. Signing a PDF instead? If your
+            PDF reader has a Fill &amp; Sign option, it places the same signature
+            image on the page; check what your form accepts.
           </p>
         </div>
         <div className="space-y-2">

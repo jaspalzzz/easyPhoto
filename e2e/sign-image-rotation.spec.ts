@@ -63,16 +63,12 @@ async function placeTestSignature(page: Page) {
   });
   await expect(page.getByAltText("Document Base")).toBeVisible();
 
-  await page.getByRole("button", { name: /create signature/i }).click();
-  await page.locator("#sig-pad-tab-upload").click();
-  await page.setInputFiles("#sig-pad-upload-file-input", {
+  // The signature goes on the photo as soon as it is read.
+  await page.setInputFiles("#image-signer-sig-file-input", {
     name: "signature.png",
     mimeType: "image/png",
     buffer: await makeSplitSignaturePhoto(page),
   });
-  await expect(page.getByText(/current signature/i)).toBeVisible({ timeout: 15_000 });
-
-  await page.getByRole("button", { name: /place on document/i }).click();
 
   const overlay = page.getByRole("group", { name: /signature overlay/i });
   await expect(overlay).toBeVisible();
@@ -121,6 +117,9 @@ test.describe("sign-image: signature rotation", () => {
     page,
   }) => {
     const overlay = await placeTestSignature(page);
+    // It starts low on the photo; up to the middle, so its turned ends stay inside.
+    await overlay.focus();
+    for (let i = 0; i < 35; i += 1) await page.keyboard.press("ArrowUp");
 
     const baseImgBox = (await page.getByAltText("Document Base").boundingBox())!;
     // Read placement geometry BEFORE rotating — rotation changes the visual
@@ -201,4 +200,67 @@ test.describe("sign-image: signature rotation", () => {
     ).toBeGreaterThan(150);
     expect(blueRGB[0]).toBeLessThan(100);
   });
+});
+
+test("a signature photographed on grey paper leaves no grey block on the photo", async ({ page }) => {
+  await page.goto("/tools/sign-image/");
+  const [photo, signature] = await page.evaluate(() => {
+    const make = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      draw(c.getContext("2d")!);
+      return c.toDataURL("image/png").split(",")[1];
+    };
+    return [
+      make(800, 800, (g) => {
+        g.fillStyle = "#ffcc00";
+        g.fillRect(0, 0, 800, 800);
+      }),
+      // Grey paper with a shadow to the right, as in a phone photo.
+      make(1200, 900, (g) => {
+        const paper = g.createLinearGradient(0, 0, 1200, 0);
+        paper.addColorStop(0, "rgb(200,200,195)");
+        paper.addColorStop(1, "rgb(150,150,145)");
+        g.fillStyle = paper;
+        g.fillRect(0, 0, 1200, 900);
+        g.strokeStyle = "rgb(20,30,90)";
+        g.lineWidth = 8;
+        g.beginPath();
+        g.moveTo(400, 480);
+        g.bezierCurveTo(480, 380, 560, 560, 820, 450);
+        g.stroke();
+      }),
+    ];
+  });
+  const png = (name: string, b64: string) => ({ name, mimeType: "image/png", buffer: Buffer.from(b64, "base64") });
+  await page.setInputFiles("#image-signer-file-input", png("photo.png", photo));
+  await page.setInputFiles("#image-signer-sig-file-input", png("signature.png", signature));
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /save image/i }).click(),
+  ]);
+  const b64 = fs.readFileSync((await download.path())!).toString("base64");
+  const { grey, ink } = await page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let grey = 0;
+    let ink = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] < 80) ink += 1;
+      // The photo is yellow (blue 0): light and not yellow is leftover paper.
+      else if (d[i] > 110 && d[i + 2] > 100) grey += 1;
+    }
+    return { grey, ink };
+  }, b64);
+  expect(ink).toBeGreaterThan(200);
+  // A few soft stroke edges are fine; a grey block is tens of thousands.
+  expect(grey).toBeLessThan(1000);
 });

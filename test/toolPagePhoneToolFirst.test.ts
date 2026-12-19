@@ -38,14 +38,28 @@ describe("ToolPage: phoneToolFirst", () => {
     expect(banner).toBeLessThan(children);
   });
 
+  it("keeps page content between the moved banner and the content ad", () => {
+    // resize-kb has no ToolDepth text, so on phones the two ads sat 32 px apart.
+    expect(toolPage).toContain("phoneToolFirst && !hasToolDepth(slug) && related.length > 0");
+    const related = toolPage.indexOf(">Related tools<");
+    const after = toolPage.indexOf("{!inlineContentAd && contentAdAfterRelated && (");
+    expect(related).toBeGreaterThan(0);
+    expect(after).toBeGreaterThan(related);
+    expect(after).toBeLessThan(toolPage.indexOf("<Faq items"));
+  });
+
   // Opt-in one page at a time, each measured on its own (docs/plan-500k-2027.md
-  // §2a): photo-with-name-date (#237); sign-image (9 Dec 2026, with its
-  // upload-first change; ships in its own later release).
+  // §2a), one release each: photo-with-name-date (#237), then
+  // photo-signature-merge (#241, with the merge tool's result-first change),
+  // then sign-image (#243, with its upload-first change), then resize-kb
+  // (with its sizes-first change).
   it("is on only for the pages being measured", () => {
     const optedIn = toolPages("app").filter((p) => /<ToolPage[^>]*\bphoneToolFirst\b/s.test(read(p)));
     expect(optedIn.sort()).toEqual(
       [
+        path.join("app", "tools", "photo-signature-merge", "page.tsx"),
         path.join("app", "tools", "photo-with-name-date", "page.tsx"),
+        path.join("app", "tools", "resize-kb", "page.tsx"),
         path.join("app", "tools", "sign-image", "page.tsx"),
       ].sort(),
     );
