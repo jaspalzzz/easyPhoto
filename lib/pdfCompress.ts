@@ -6,8 +6,11 @@
  *   2. If that can't fit, render each page (pdfjs) and rebuild the PDF from
  *      page images, at the sharpest level that fits. Text is no longer
  *      selectable, and the UI says so.
+ * Small print can still blur at step 2, so the visitor can ask for black and
+ * white pages instead (lib/pdfBlackWhite.ts).
  * Nothing is uploaded; all in-browser.
  */
+import { blackWhitePdf, toGray, type GrayPage } from "./pdfBlackWhite";
 import { firstFitting, isDigitallySigned, shrinkPdfImages, type ImageLevel, type ReencodedImage } from "./pdfImageShrink";
 import { countPdfPages, loadPdfForEditing, pdfToCanvases } from "./pdfToImages";
 import { kbCapBytes } from "./utils";
@@ -26,6 +29,8 @@ export interface PdfCompressResult {
   alreadyUnder?: boolean;
   /** Set when pages became images: the resolution they were kept at. */
   imageDpi?: number;
+  /** The pages were made black and white, as asked. */
+  blackWhite?: boolean;
   /** The original was digitally signed; compressing it breaks that signature. */
   signed?: boolean;
 }
@@ -167,12 +172,29 @@ async function reencodeJpeg(
   return { bytes: new Uint8Array(await blob.arrayBuffer()), width: c.width, height: c.height };
 }
 
+interface KeptText {
+  pages?: number;
+  bytes?: Uint8Array;
+  signed?: boolean;
+}
+
+/** Page count and signature only, for pages that will become pictures anyway. */
+async function pageInfo(file: File): Promise<KeptText> {
+  try {
+    const doc = await loadPdfForEditing(file);
+    return { pages: doc.getPageCount(), signed: await isDigitallySigned(doc) };
+  } catch (err) {
+    console.warn("[pdf-compress] could not read the page count, rendering anyway", err);
+    return {};
+  }
+}
+
 /** Step 1. Returns the page count either way, when the PDF could be opened. */
 async function keepText(
   file: File,
   targetBytes: number,
   onProgress?: (msg: string) => void
-): Promise<{ pages?: number; bytes?: Uint8Array; signed?: boolean }> {
+): Promise<KeptText> {
   let pages: number | undefined;
   let signed: boolean | undefined;
   try {
@@ -189,11 +211,51 @@ async function keepText(
   }
 }
 
+const QUALITY_TRIES = 3;
+
+/** Spend what the level left of the limit: raise its quality while it still fits. */
+async function spendTheRest(
+  base: HTMLCanvasElement[],
+  baseDpi: number,
+  level: ImageLevel,
+  budget: number
+): Promise<EncodedPage[]> {
+  let best = (await encodeLevel(base, baseDpi, level)).pages;
+  let low = level.quality;
+  let high = Math.min(0.92, low + 0.25);
+  for (let i = 0; i < QUALITY_TRIES; i++) {
+    const quality = (low + high) / 2;
+    const tried = await encodeLevel(base, baseDpi, { dpi: level.dpi, quality });
+    if (tried.total <= budget) {
+      best = tried.pages;
+      low = quality;
+    } else {
+      high = quality;
+    }
+  }
+  return best;
+}
+
+/** Rendered pages as grey pixels, freeing each canvas as it goes. */
+function grayPages(base: HTMLCanvasElement[], baseDpi: number): GrayPage[] {
+  return base.map((canvas) => {
+    const { width, height } = canvas;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+    const gray = toGray(ctx.getImageData(0, 0, width, height).data);
+    canvas.width = 0;
+    const drawWidth = (width / baseDpi) * 72;
+    const drawHeight = (height / baseDpi) * 72;
+    return { gray, width, height, pageWidth: drawWidth, pageHeight: drawHeight, x: 0, y: 0, drawWidth, drawHeight };
+  });
+}
+
 /** Compress `file` to at most `targetKb`. See the top of this file. */
 export async function compressPdfToTarget(
   file: File,
   targetKb: number,
-  onProgress?: (msg: string) => void
+  onProgress?: (msg: string) => void,
+  { blackWhite = false }: { blackWhite?: boolean } = {}
 ): Promise<PdfCompressResult> {
   const targetBytes = kbCapBytes(targetKb);
 
@@ -204,7 +266,7 @@ export async function compressPdfToTarget(
     return { blob: file, bytes: file.size, underTarget: true, alreadyUnder: true, pages: 0 };
   }
 
-  const kept = await keepText(file, targetBytes, onProgress);
+  const kept = blackWhite ? await pageInfo(file) : await keepText(file, targetBytes, onProgress);
   if (kept.bytes && kept.pages) {
     const blob = new Blob([kept.bytes as BlobPart], { type: "application/pdf" });
     return { blob, bytes: blob.size, underTarget: true, pages: kept.pages, signed: kept.signed };
@@ -223,6 +285,20 @@ export async function compressPdfToTarget(
       "This PDF has no readable pages — it may be empty, corrupted, or password-protected. If it has a password, use a copy without one."
     );
 
+  if (blackWhite) {
+    const made = await blackWhitePdf(grayPages(base, baseDpi), targetBytes, onProgress);
+    if (!made) throw new Error("Could not make the pages black and white.");
+    return {
+      blob: made.blob,
+      bytes: made.blob.size,
+      underTarget: made.underTarget,
+      pages: base.length,
+      imageDpi: Math.min(made.dpi, baseDpi),
+      blackWhite: true,
+      signed: kept.signed,
+    };
+  }
+
   const levels = pageLevels(baseDpi);
   // The PDF around the page images: about 3 KB plus 600 bytes a page.
   const budget = targetBytes - 3_000 - 600 * base.length;
@@ -233,7 +309,10 @@ export async function compressPdfToTarget(
     return (await encodeLevel(base, baseDpi, levels[i])).total <= budget;
   });
   const level = levels[found === -1 ? levels.length - 1 : found];
-  const blob = await buildPdf((await encodeLevel(base, baseDpi, level)).pages);
+  const pages = found === -1
+    ? (await encodeLevel(base, baseDpi, level)).pages
+    : await spendTheRest(base, baseDpi, level, budget);
+  const blob = await buildPdf(pages);
   return {
     blob,
     bytes: blob.size,
