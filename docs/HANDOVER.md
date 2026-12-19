@@ -44,8 +44,10 @@ Production is **`baa514b` (#279, 15 Dec 18:38 IST)**: passport photo UI polish (
 Default two weeks after #264: about 26 Dec, on the owner's word. Queued in dev:
 #258 (merge photo and signature). Before opening it:
 - Recheck Google's status page and the quiet window (CLAUDE.md §2). Checked
-  15 Dec: spam update 8–9 Dec, ended; December core update listed from
-  24 Nov 15:02 UTC with no end. If the window is open, only changes Google can't see
+  19 Dec: December core update ended 18 Dec 10:10 UTC, so the quiet window runs to
+  1 Jan 2027. Google has pre-announced a **January 2027 core update** (no start
+  day given); once it starts, SEO-visible releases stop again until 14 days after it ends.
+  While we are inside the quiet window, only changes Google can't see
   may ship: prove it with the SEO diff against `master`.
 - Look at Search Console for the previous release (14 days after it).
 - Ask the owner's yes.
