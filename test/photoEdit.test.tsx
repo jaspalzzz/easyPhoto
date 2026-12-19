@@ -13,7 +13,7 @@ import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const h = vi.hoisted(() => ({ size: { width: 900, height: 1600 }, white: vi.fn(), compress: vi.fn() }));
+const h = vi.hoisted(() => ({ size: { width: 900, height: 1600 }, white: vi.fn(), compress: vi.fn(), crop: { x: 0, y: 0, width: 700, height: 900 } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/photoEdit", async (orig) => ({ ...(await orig<object>()), withWhiteBackground: h.white }));
 vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap: h.compress }));
@@ -31,7 +31,7 @@ vi.mock("@/components/tools/ImageToolShell", () => {
 });
 vi.mock("@/components/tools/PhotoCropPanel", () => ({ PhotoCropPanel: Panel }));
 function Panel({ crop, onApply }: { crop: object; onApply: (c: object) => void }) {
-  return <button onClick={() => onApply({ x: 0, y: 0, width: 700, height: 900 })}>panel {JSON.stringify(crop)}</button>;
+  return <button onClick={() => onApply(h.crop)}>panel {JSON.stringify(crop)}</button>;
 }
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
@@ -52,6 +52,7 @@ const mount = async (photoEdit = true) => {
 beforeAll(preloadResizeKbBody);
 beforeEach(() => {
   h.size = { width: 900, height: 1600 };
+  h.crop = { x: 0, y: 0, width: 700, height: 900 };
   h.white.mockReset();
   Element.prototype.scrollIntoView = vi.fn();
   h.compress.mockReset().mockResolvedValue(done);
@@ -230,7 +231,8 @@ describe("on the standalone resizer, with no shape set", () => {
     await tap("Adjust crop");
     await tap("panel");
     expect(drawImage).not.toHaveBeenCalled();
-    expect(coversPhoto({ x: 0, y: 0, width: 690, height: 900 }, h.size)).toBe(false);
+    // 9 px off a 300 px high signature strip is a real trim, however wide it is.
+    expect(coversPhoto({ x: 0, y: 0, width: 3000, height: 291 }, { width: 3000, height: 300 })).toBe(false);
   });
 
   it("won't make a file from the old background while the white one is on its way", async () => {
@@ -240,5 +242,30 @@ describe("on the standalone resizer, with no shape set", () => {
     expect(button("20 KB")!.disabled).toBe(true);
     await tap("Cancel");
     expect(button("20 KB")!.disabled).toBe(false);
+    expect(document.activeElement).toBe(button("Make background white"));
+    expect(box.textContent).toContain("Stopped.");
+    await tap("20 KB");
+    expect(box.textContent).not.toContain("Stopped.");
+  });
+
+  it("keeps every pixel of a crop from a large photo", async () => {
+    h.size = { width: 3000, height: 4000 };
+    h.crop = { x: 0, y: 0, width: 2900, height: 3900 };
+    await free();
+    await tap("Adjust crop");
+    await tap("panel");
+    expect(drawImage.mock.calls[0].slice(-2)).toEqual([2900, 3900]);
+  });
+
+  it("says when changing the background made the photo smaller, and warns about signatures", async () => {
+    h.size = { width: 3000, height: 4000 };
+    h.white.mockResolvedValue(Object.assign(document.createElement("canvas"), { width: 1800, height: 2400 }));
+    h.compress.mockResolvedValue({ ...done, bytes: 10_000, quality: 1 });
+    await free();
+    await tap("Make background white");
+    expect(box.textContent).toContain("part of a signature");
+    await tap("50 KB");
+    expect(box.textContent).toContain("limited this photo to 2,400 pixels");
+    expect(box.textContent).not.toContain("at full quality");
   });
 });
