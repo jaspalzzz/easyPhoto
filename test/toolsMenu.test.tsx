@@ -11,8 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push }) }));
-const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => ({ push() {} }) }));
 const track = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/analytics", () => ({ track }));
 
@@ -117,8 +116,13 @@ describe("Tools menu on a phone", () => {
     const nav = drawer()!.querySelector("nav")!;
     const ad = document.createElement("ins");
     ad.dataset.anchorStatus = "displayed";
-    ad.getBoundingClientRect = () => ({ top: window.innerHeight - 330, bottom: window.innerHeight, height: 330 }) as DOMRect;
+    // Starts below the screen, then slides up.
+    let shown = 0;
+    ad.getBoundingClientRect = () => ({ top: window.innerHeight - shown, bottom: window.innerHeight + 330 - shown, height: 330 }) as DOMRect;
     await act(async () => { document.body.append(ad); await Promise.resolve(); });
+    expect(nav.style.marginBottom).toBe("");
+    shown = 330;
+    await act(async () => { ad.dispatchEvent(new Event("transitionend", { bubbles: true })); });
     expect(nav.style.marginBottom).toBe("378px");
     await act(async () => { ad.dataset.anchorStatus = "dismissed"; await Promise.resolve(); });
     expect(nav.style.marginBottom).toBe("");
@@ -139,13 +143,12 @@ describe("Tools menu on a phone", () => {
     expect(drawer()!.querySelector("nav a")?.textContent).toContain("Photo Resizer in KB");
     await type("zzzz");
     expect(drawer()!.querySelector('[role="status"]')?.textContent).toContain("No tools found");
+    // Enter puts the keyboard away and keeps the matches.
     await type("pan card");
-    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-    await act(async () => { input.dispatchEvent(enter); });
-    // Or the key press would go on to click the newly focused Tools button.
-    expect(enter.defaultPrevented).toBe(true);
-    expect(push).toHaveBeenCalledWith("/tools/?q=pan%20card");
-    expect(drawer()).toBeNull();
+    input.focus();
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(document.activeElement).not.toBe(input);
+    expect(drawer()!.querySelector("nav a")?.getAttribute("href")).toContain("/exam-requirements/pan");
   });
 });
 

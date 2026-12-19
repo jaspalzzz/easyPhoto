@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Menu, X, ArrowRight, Search,
   SquarePlus, Share,
@@ -52,9 +52,13 @@ function useAnchorAdHeight(active: boolean): number {
     measure();
     const changes = new MutationObserver(measure);
     changes.observe(document.body, { childList: true, subtree: true, attributeFilter: ["data-anchor-status", "style"] });
+    // An ad that slides in is measured again once it stops.
+    const settled = ["transitionend", "animationend"] as const;
+    settled.forEach((name) => document.addEventListener(name, measure));
     window.addEventListener("resize", measure);
     return () => {
       changes.disconnect();
+      settled.forEach((name) => document.removeEventListener(name, measure));
       window.removeEventListener("resize", measure);
     };
   }, [active]);
@@ -84,7 +88,6 @@ function ToolRows({ tools, onPick }: { tools: ColTool[]; onPick: () => void }) {
 
 /** Search box at the top of the drawer; while there's a query, its matches replace the menu. */
 function DrawerSearch({ onPick, children }: { onPick: () => void; children: React.ReactNode }) {
-  const router = useRouter();
   const pathname = usePathname();
   const surface = pathname === "/" ? "homepage" : "tools";
   const [query, setQuery] = React.useState("");
@@ -102,13 +105,8 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
           onBlur={() => {
             if (searching && results.length === 0) track({ name: "search_use", surface, result: "no_result" });
           }}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || !searching) return;
-            // Closing focuses the Tools button; the same key press would click it.
-            e.preventDefault();
-            onPick();
-            router.push(`/tools/?q=${encodeURIComponent(query.trim())}`);
-          }}
+          // The matches are already on screen: Enter puts the keyboard away.
+          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           aria-label="Search tools"
           placeholder="Search tools"
           // 16px: iOS zooms the page into any smaller field.
