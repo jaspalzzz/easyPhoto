@@ -5,10 +5,12 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Menu, X, ArrowRight,
+  Menu, X, ArrowRight, Search,
   SquarePlus, Share,
 } from "lucide-react";
-import { MENU_COLUMNS } from "@/lib/toolMenu";
+import { track } from "@/lib/analytics";
+import { MENU_COLUMNS, OPEN_TOOLS_DRAWER, POPULAR_TOOLS, type ColTool } from "@/lib/toolMenu";
+import { buildSearchIndex, searchTools } from "@/lib/toolSearch";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -24,6 +26,85 @@ const PRIMARY_LINKS: { href: string; label: string }[] = [
 /** Selectors for all naturally focusable elements (used by focus trap). */
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const MAX_RESULTS = 8;
+
+function ToolRows({ tools, onPick }: { tools: ColTool[]; onPick: () => void }) {
+  return (
+    <ul className="space-y-0.5">
+      {tools.map((t) => (
+        <li key={t.href}>
+          <Link
+            href={t.href}
+            onClick={onPick}
+            className="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 text-sm text-foreground transition-colors hover:bg-accent/60"
+          >
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-hairline bg-card text-ink-soft">
+              <t.Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </span>
+            {t.title}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Search box at the top of the drawer; while there's a query, its matches replace the menu. */
+function DrawerSearch({ onPick, children }: { onPick: () => void; children: React.ReactNode }) {
+  const pathname = usePathname();
+  const surface = pathname === "/" ? "homepage" : "tools";
+  const [query, setQuery] = React.useState("");
+  const index = React.useMemo(buildSearchIndex, []);
+  const results = React.useMemo(() => searchTools(index, query, MAX_RESULTS).results, [index, query]);
+  const searching = query.trim().length > 0;
+  return (
+    <>
+      <div className="flex h-12 items-center gap-2.5 rounded-xl border border-hairline bg-surface px-3 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30">
+        <Search className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={2} aria-hidden />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onBlur={() => {
+            if (searching && results.length === 0) track({ name: "search_use", surface, result: "no_result" });
+          }}
+          aria-label="Search tools"
+          placeholder="Search tools"
+          // 16px: iOS zooms the page into any smaller field.
+          className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
+        />
+      </div>
+      {searching ? (
+        <div className="mt-3">
+          {results.length > 0 ? (
+            <ul aria-label="Search results" className="space-y-0.5">
+              {results.map((item) => (
+                <li key={item.path}>
+                  <Link
+                    href={item.path}
+                    onClick={() => {
+                      track({ name: "search_use", surface, result: "selected" });
+                      onPick();
+                    }}
+                    className="block min-h-11 rounded-md px-2 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/60"
+                  >
+                    {item.title}
+                    <span className="block text-xs font-normal text-muted-foreground">{item.category}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p role="status" className="px-2 py-3 text-sm text-muted-foreground">
+              No tools found. Try a shorter word, such as signature or SSC.
+            </p>
+          )}
+        </div>
+      ) : children}
+    </>
+  );
+}
 
 export function MobileNav({ onDark = false }: { onDark?: boolean }) {
   const [open, setOpen] = React.useState(false);
@@ -62,8 +143,20 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
     close();
   };
 
-  /** Ref for the hamburger trigger so focus can return to it on close. */
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  /** The button that opened the drawer (Tools or ☰), so focus can return to it on close. */
+  const openerRef = React.useRef<HTMLElement | null>(null);
+
+  // The button comes from the event: Safari doesn't focus a button on tap.
+  const openDrawer = React.useCallback((e: Event | React.MouseEvent) => {
+    openerRef.current = ("nativeEvent" in e ? e.currentTarget : e.target) as HTMLElement;
+    setOpen(true);
+  }, []);
+
+  React.useEffect(() => {
+    document.addEventListener(OPEN_TOOLS_DRAWER, openDrawer);
+    return () => document.removeEventListener(OPEN_TOOLS_DRAWER, openDrawer);
+  }, [openDrawer]);
+
   /** Ref for the close button inside the panel — receives focus on open. */
   const closeButtonRef = React.useRef<HTMLButtonElement>(null);
   /** Ref for the panel div used to scope the focus trap. */
@@ -123,16 +216,14 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
 
   const close = () => {
     setOpen(false);
-    // Return focus to the hamburger button that opened the drawer.
-    triggerRef.current?.focus();
+    openerRef.current?.focus();
   };
 
   return (
     <div className="md:hidden">
       <button
-        ref={triggerRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={openDrawer}
         aria-label="Open menu"
         aria-expanded={open}
         aria-haspopup="dialog"
@@ -178,98 +269,58 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
             </div>
 
             <nav className="flex-1 overflow-y-auto px-4 py-4">
-
-              {/* ── Category quick-links — same 5 categories as the desktop
-                     mega-menu (both render from lib/toolMenu MENU_COLUMNS). ── */}
-              <p className="mb-2.5 text-[12px] font-bold uppercase tracking-[0.08em] text-muted-foreground">
-                Browse by category
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {MENU_COLUMNS.map((col) => (
-                  <Link
-                    key={col.label}
-                    href={col.href}
-                    onClick={close}
-                    className="group flex items-center gap-2.5 rounded-xl border border-hairline bg-surface p-3 transition-colors hover:border-hairline-strong hover:bg-accent/40 active:scale-[.98]"
-                  >
-                    <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${col.tileBg} ${col.tileText}`}>
-                      <col.Icon className="h-4.5 w-4.5" strokeWidth={1.75} />
-                    </span>
-                    <p className="min-w-0 text-[12px] font-bold leading-tight text-ink">{col.label}</p>
-                  </Link>
-                ))}
-
-                {/* "All tools" spans the full width */}
-                <Link
-                  href="/tools/"
-                  onClick={close}
-                  className="col-span-2 flex items-center justify-between rounded-xl border border-brand/30 bg-brand-soft/20 px-3 py-2.5 transition-colors hover:bg-brand-soft/40"
-                >
-                  <span className="text-[12px] font-bold text-brand">View all tools</span>
-                  <ArrowRight className="h-4 w-4 text-brand" />
-                </Link>
-              </div>
-
-              {/* ── Primary links ── */}
-              <div className="mt-4 border-t border-hairline pt-4">
-                <ul className="space-y-0.5">
-                  {PRIMARY_LINKS.map((l) => {
-                    const isActive =
-                      l.href === "/"
-                        ? pathname === "/"
-                        : pathname === l.href || pathname.startsWith(l.href);
-                    return (
-                      <li key={l.href}>
-                        <Link
-                          href={l.href}
-                          onClick={close}
-                          aria-current={isActive ? "page" : undefined}
-                          className={`block rounded-md px-2 py-2.5 text-base font-medium transition-colors hover:bg-accent ${
-                            isActive
-                              ? "bg-accent text-brand font-semibold"
-                              : "text-foreground"
-                          }`}
-                        >
-                          {l.label}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-
-              {/* Detailed tool list — identical categories + tools to the
-                  desktop mega-menu, driven by the shared MENU_COLUMNS. */}
-              <div className="mt-5 space-y-5 border-t border-hairline pt-5">
-                {MENU_COLUMNS.map((col) => (
-                  <div key={col.label}>
-                    <Link
-                      href={col.viewAllHref}
-                      onClick={close}
-                      className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-brand"
-                    >
-                      <col.Icon className="h-3.5 w-3.5" strokeWidth={2} />
-                      {col.label}
-                    </Link>
-                    <ul className="space-y-0.5">
-                      {col.tools.map((t) => (
-                        <li key={t.href}>
+              <DrawerSearch onPick={close}>
+                {/* Same tools as the desktop mega-menu, from lib/toolMenu. */}
+                <div className="mt-4 space-y-5">
+                  <div>
+                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Popular tools
+                    </p>
+                    <ToolRows tools={POPULAR_TOOLS} onPick={close} />
+                  </div>
+                  <ul className="flex gap-2">
+                    {PRIMARY_LINKS.map((l) => {
+                      const isActive = pathname.startsWith(l.href);
+                      return (
+                        <li key={l.href} className="flex-1">
                           <Link
-                            href={t.href}
+                            href={l.href}
                             onClick={close}
-                            className="flex items-center gap-2.5 rounded-md px-2 py-2 text-sm text-foreground transition-colors hover:bg-accent/60"
+                            aria-current={isActive ? "page" : undefined}
+                            className={`flex min-h-11 items-center justify-center rounded-lg border border-hairline text-sm font-semibold transition-colors hover:bg-accent ${
+                              isActive ? "bg-accent text-brand" : "bg-surface text-foreground"
+                            }`}
                           >
-                            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-hairline bg-card text-ink-soft">
-                              <t.Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                            </span>
-                            {t.title}
+                            {l.label}
                           </Link>
                         </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
+                      );
+                    })}
+                  </ul>
+                  {MENU_COLUMNS.map((col) => (
+                    <div key={col.label}>
+                      <Link
+                        href={col.viewAllHref}
+                        onClick={close}
+                        className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:text-brand"
+                      >
+                        <col.Icon className="h-3.5 w-3.5" strokeWidth={2} />
+                        {col.label}
+                      </Link>
+                      <ToolRows tools={col.tools} onPick={close} />
+                    </div>
+                  ))}
+                  <Link
+                    href="/tools/"
+                    onClick={close}
+                    className="flex min-h-11 items-center justify-between rounded-xl border border-brand/30 bg-brand-soft/20 px-3 transition-colors hover:bg-brand-soft/40"
+                  >
+                    <span className="text-sm font-bold text-brand">View all tools</span>
+                    <ArrowRight className="h-4 w-4 text-brand" />
+                  </Link>
+                </div>
+              </DrawerSearch>
+
               {/* ── Install app ── */}
               {installMode !== "hidden" && (
                 <div className="mt-4 border-t border-hairline pt-4">
