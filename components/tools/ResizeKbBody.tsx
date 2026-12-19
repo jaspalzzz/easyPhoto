@@ -60,6 +60,9 @@ const FIND_HEAD_TIMEOUT_MS = 20_000;
  */
 const DOWNLOAD_ROW = "flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3";
 
+/** Brings a new error clear of the header and the anchor ad (same margins as DOWNLOAD_ROW). */
+const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
+
 /** Longest side of an edited photo's on-screen preview. */
 const EDIT_PREVIEW_PX = 1000;
 
@@ -780,9 +783,19 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   const quickSizeButtons = quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />;
 
+  const errorNote = error && (
+    <p ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+      {error}
+    </p>
+  );
+
   const sizeControls = (
     <>
       {sizesFirst && quickSizeButtons}
+
+      {/* Beside the buttons just tapped: after the typed fields it landed off
+          screen, so the tap seemed to do nothing. */}
+      {sizesFirst && errorNote}
 
       <div className="flex flex-wrap items-end gap-3">
         {minField && !minKb && (
@@ -862,11 +875,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
       {!sizesFirst && quickSizeButtons}
 
-      {error && (
-        <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      {!sizesFirst && errorNote}
     </>
   );
 

@@ -25,7 +25,10 @@ let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeAll(preloadResizeKbBody);
+const scrolled: Element[] = [];
 beforeEach(() => {
+  scrolled.length = 0;
+  Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); };
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
@@ -56,6 +59,30 @@ describe("ResizeKbTool: sizesFirst", () => {
 
   it("keeps the photo first everywhere else", async () => {
     expect(await order(false)).toEqual(["photo", "typed", "quick"]);
+  });
+
+  it.each([
+    [true, ["quick", "error", "typed"]],
+    [false, ["typed", "quick", "error"]],
+  ])("shows an error next to the buttons just tapped (sizesFirst %s)", async (sizesFirst, expected) => {
+    await act(async () => root.render(<ResizeKbTool defaultKb={200} minField quickSizes sizesFirst={sizesFirst} />));
+    await vi.waitFor(() => expect(box.querySelector('img[alt="Original"]')).not.toBeNull());
+    const min = box.querySelector<HTMLInputElement>('[aria-label="Minimum size in KB, optional"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(min, "60");
+      min.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { [...box.querySelectorAll("button")].find((b) => b.textContent === "50 KB")!.click(); });
+    const parts: [string, Element][] = [
+      ["quick", box.querySelector('[aria-label="Compress to a common size"]')!],
+      ["error", box.querySelector('[role="alert"]')!],
+      ["typed", box.querySelector('[aria-label="Target size in KB"]')!],
+    ];
+    expect(parts[1][1].textContent).toContain("60 KB minimum");
+    // Clear of the anchor ad on a small phone.
+    expect(scrolled.includes(parts[1][1])).toBe(sizesFirst);
+    parts.sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    expect(parts.map(([name]) => name)).toEqual(expected);
   });
 
   it("is on for the resize-kb page", () => {

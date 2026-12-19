@@ -54,7 +54,7 @@ describe("ads out of the dead zones", () => {
     // The page does not add a second one after its guide.
     expect(read("app/tools/exam-package/page.tsx")).toMatch(/\binlineContentAd\b/);
     expect(read("components/tools/ToolPage.tsx")).toContain(
-      '{!inlineContentAd && <AdSlot placement="tool-content" />}',
+      '{!inlineContentAd && !contentAdAfterRelated && <AdSlot placement="tool-content" />}',
     );
   });
 });
