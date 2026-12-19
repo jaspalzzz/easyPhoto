@@ -179,6 +179,27 @@ export interface PortalSpec {
    * resizer pages. Verifiable facts only — no marketing fluff, no guessed numbers.
    */
   context?: string;
+  /**
+   * The authority's current notices, one row per post, when it publishes a
+   * separate notice for each (RRB). Each row is read from that notice; the
+   * figures every notice shares stay in the fields above, and a row only
+   * carries what differs (the signature box). Rendered as one table on the
+   * exam page, never as a page or heading per post.
+   */
+  notices?: readonly ExamNotice[];
+  /** One or two sentences above the notices table: what it covers and what the rows share. */
+  noticesIntro?: string;
+}
+
+export interface ExamNotice {
+  /** What the notice recruits for, in its own words, e.g. "Station Master". */
+  post: string;
+  /** Notice number as printed, e.g. "CEN 08/2026". */
+  number: string;
+  /** Size of the scan box the signature is centred in, as printed. */
+  signatureBox: string;
+  /** The notice's listing on the official site. */
+  url: string;
 }
 
 const pixelsAtDpi = (centimetres: number, dpi: number) =>
@@ -357,10 +378,12 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     signatureInk: "Black ink on white paper",
     description: "RRB applications capture your photograph live inside the form, by webcam or the phone's front camera, so you never upload a photo file. The signature is the one image you prepare: JPG/JPEG, 30–49 KB, at least 140 × 60 pixels, scanned at 100 DPI or more.",
     dpi: 100,
-    verifiedOn: "2026-10-13",
+    // CEN 07/2026, 08/2026 and 09/2026 read 10 Dec 2026 (live photo §14.4 / §16.5,
+    // signature §14.5.1 / §16.6); CEN 06/2026 read 13 Oct 2026.
+    verifiedOn: "2026-12-10",
     source: {
       url: "https://rrb.indianrailways.gov.in/getdata?cennum=06/2026&loc=chennai&category=Notification",
-      label: "RRB CEN 06/2026 (NTPC Graduate) notice of 7 Oct 2026, live photo and signature sections",
+      label: "RRB CEN 06/2026 and the notices listed below, live photo and signature sections (CEN 06/2026 read on 13 Oct 2026)",
     },
     verification: "official",
     isLiveCapture: true,
@@ -373,15 +396,42 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
         a: "Sign on plain white paper, take a clear photo or scan, and open it in the resizer on this page. It crops to 140 × 60 pixels and keeps the JPG between 30 and 49 KB, the size RRB's notice sets.",
       },
     ],
-    context: "RRB recruits through Centralised Employment Notices (CENs), published on every regional RRB website. These rules are from CEN 06/2026 for the NTPC graduate posts (7 October 2026); CEN 05/2026 for paramedical posts gives the same signature rules.",
+    context: "RRB recruits through Centralised Employment Notices (CENs), published on every regional RRB website. One notice covers a group of posts, and the notice for your post is the one to follow.",
+    noticesIntro: "RRB's notices from October and November 2026 all set the signature file rules shown above; only the scan box differs. For an earlier notice, such as ALP (CEN 01/2026), check the scan box printed in that notice.",
+    notices: [
+      {
+        post: "NTPC graduate posts",
+        number: "CEN 06/2026",
+        signatureBox: "35 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=06/2026&loc=chennai&category=Notification",
+      },
+      {
+        post: "NTPC undergraduate posts",
+        number: "CEN 07/2026",
+        signatureBox: "35 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=07/2026&loc=chennai&category=Notification",
+      },
+      {
+        post: "Station Master",
+        number: "CEN 08/2026",
+        signatureBox: "50 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=08/2026&loc=chennai&category=Notification",
+      },
+      {
+        post: "Isolated categories",
+        number: "CEN 09/2026",
+        signatureBox: "35 × 20 mm",
+        url: "https://rrb.indianrailways.gov.in/getdata?cennum=09/2026&loc=chennai&category=Notification",
+      },
+    ],
     applicationNotes: [
       "Follow the capture screen's own instructions for lighting and framing; nothing prepared in advance substitutes for the live photo. RRB asks for a pure plain white background with no scenery or pictures behind you, and dark, non-white clothes that cover your shoulders and chest, so you stand out from the wall.",
       "Taking the live photo of a printed or digital copy of an old photo is not allowed; RRB summarily rejects such applications.",
       "The 30 KB minimum is high for a small signature image, so don't squeeze the file as far as it will go: a file under 30 KB is outside RRB's band just as one over 49 KB is.",
-      "Sign in running handwriting (joined letters) with a black ink pen on white paper — not in block, capital or separated letters — and keep the signature centred in a 35 × 20 mm box, then scan just that box.",
+      "Sign in running handwriting (joined letters) with a black ink pen on white paper — not in block, capital or separated letters — and keep the signature centred in your notice's scan box, then scan just that box.",
       "RRB lists the signature faults that get an application rejected at any stage: someone else's signature, a non-white background, non-black ink, block or capital letters, a blurred or partly hidden signature, an image that isn't a signature, a blank, or a thumb impression in place of a signature.",
       "Because the photograph is captured live and only the signature is uploaded, the usual advice to prepare both files in advance does not apply here. Spend the preparation time on the signature — it is the only file you control and the only one that can be rejected for a size fault.",
-      "The 35 × 20 mm box is a taller shape than the 140 × 60 pixel file, so sign across the middle of the box and keep clear of its top and bottom edges. Then no stroke is lost when the scan is fitted to 140 × 60.",
+      "The 35 × 20 mm scan box of the NTPC and isolated-categories notices is a taller shape than the 140 × 60 pixel file, so sign across the middle of the box and keep clear of its top and bottom edges. The Station Master box is a little wider than the file, so leave about 2 mm free at each end instead. Then no stroke is lost when the scan is fitted to 140 × 60.",
     ],
   },
   ibps: {
