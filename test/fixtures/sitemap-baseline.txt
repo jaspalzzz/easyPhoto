@@ -72,6 +72,8 @@
 /tools/dpi-converter/
 /tools/exam-package/
 /tools/face-centering/
+/tools/jpg-to-pdf/
+/tools/pdf-compress/
 /tools/photo-signature-merge/
 /tools/photo-with-name-date/
 /tools/resize-kb/
