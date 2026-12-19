@@ -205,8 +205,8 @@ export const BACKGROUND_REMOVER_FAQ: FaqItem[] = [
 ];
 
 export const JPG_TO_PDF_FAQ: FaqItem[] = [
-  { q: "Can I put the front and back of a card on one page?", a: "Not with this tool: each photo gets its own page. If your form wants both sides on a single page, place them together in one image first, then add that image." },
   { q: "Why are there white edges around my photo in the PDF?", a: "Every page is A4 with a 1 cm margin, so it prints without cutting anything off. The photo is scaled to fit and never stretched." },
+  { q: "Can I put the front and back of a card on one page?", a: "Not with this tool: each photo gets its own page. If your form wants both sides on a single page, place them together in one image first, then add that image." },
   { q: "My iPhone photos are HEIC. Do I need to convert them first?", a: "No. Add them as they are. They take a little longer to open than JPG photos." },
   { q: "Can I add a PDF to my photos?", a: "No, this page takes photos only. The Exam Application Kit can join photos and PDFs into one file under a limit." },
 ];

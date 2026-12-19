@@ -19,7 +19,7 @@ export const metadata = pageMetadata({
 export default function Page() {
   return (
     <ToolPage
-      title="Compress a PDF to your form's limit"
+      title="Compress a PDF to your form's KB limit"
       slug={tool.slug}
       blurb="For a marksheet, certificate or ID that a form refuses because the PDF is too big. Type the limit and get a PDF under it."
       faqItems={PDF_COMPRESS_FAQ}
@@ -40,11 +40,12 @@ export default function Page() {
 
         <h3 className="pt-2 font-semibold text-ink">When the print looks blurry, try black and white</h3>
         <p>
-          Colour uses most of the space in a scan. When a result is hard to read, the tool offers a
-          black-and-white copy under the same limit. We tried both on 19 December 2026:
+          A black-and-white page stores much less for each dot, so print can stay sharper in the same
+          KB. When a result is hard to read, the tool offers to make this copy. We tried both on
+          19 December 2026, with pages made on a computer for testing:
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[420px] border-collapse text-left">
+          <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-hairline text-ink">
                 <th scope="col" className="py-2 pr-3 font-semibold">Our test file</th>
@@ -54,20 +55,20 @@ export default function Page() {
             </thead>
             <tbody>
               <tr className="border-b border-hairline">
-                <th scope="row" className="py-2 pr-3 font-normal">3 phone photos of a marksheet, 3.55 MB, under 100 KB</th>
-                <td className="py-2 pr-3">60 DPI, small print blurred</td>
-                <td className="py-2">170 DPI, small print clear</td>
+                <th scope="row" className="py-2 pr-3 font-normal">3 test marksheets with camera-like grain, 3.55 MB, under 100 KB</th>
+                <td className="py-2 pr-3">Small print blurred</td>
+                <td className="py-2">Small print clear</td>
               </tr>
               <tr className="border-b border-hairline">
                 <th scope="row" className="py-2 pr-3 font-normal">6 typed pages, 377 KB, under 300 KB</th>
-                <td className="py-2 pr-3">54 DPI, small print blurred</td>
-                <td className="py-2">150 DPI, small print clear</td>
+                <td className="py-2 pr-3">Small print blurred</td>
+                <td className="py-2">Small print clear</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p>
-          Don&apos;t use it when the form asks for a colour scan, or when the page has a photo or a pale
+          Don&apos;t use it if the form wants a colour scan, or if the page has a photo or a pale
           stamp on it. Those can turn into dark patches or disappear.
         </p>
 
@@ -78,8 +79,10 @@ export default function Page() {
           <a href={JEE_MAIN_2027_BULLETIN.url} target="_blank" rel="noopener noreferrer" className="underline">
             NTA bulletin
           </a>
-          , page 8, checked {JEE_MAIN_2027_BULLETIN.checked}). Type the higher number here. If the result
-          is below the lower one, use a larger limit and compress the original again.
+          , page 8, checked {JEE_MAIN_2027_BULLETIN.checked}). Type the higher number here, then compare the
+          new size with the lower one. If your original is already too small, compressing won&apos;t help:
+          scan or photograph the page again at a higher quality. If a black-and-white copy came out too
+          small, use the colour one.
         </p>
 
         <h3 className="pt-2 font-semibold text-ink">If the PDF still won&apos;t fit</h3>
@@ -93,7 +96,7 @@ export default function Page() {
           <Link href="/blog/how-to-prepare-documents-for-exam-applications-india/" className="underline">
             exam documents checklist
           </Link>{" "}
-          covers the photo and signature files that go with the PDF.
+          covers the photo and signature files that go with it.
         </p>
       </section>
     </ToolPage>

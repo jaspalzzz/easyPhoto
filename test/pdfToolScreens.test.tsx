@@ -64,7 +64,7 @@ describe("JPG to PDF", () => {
   };
 
   it("makes the pages in the order shown, under the limit chosen", async () => {
-    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false });
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
     await addPhotos();
     await click(/Move page 3 earlier/);
     await click(/Under 100 KB/);
@@ -76,7 +76,7 @@ describe("JPG to PDF", () => {
   });
 
   it("drops the result when the limit changes, so it can't claim the wrong one", async () => {
-    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false });
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
     await addPhotos();
     await click(/Under 200 KB/);
     await click(/Make the PDF/);
@@ -86,12 +86,21 @@ describe("JPG to PDF", () => {
   });
 
   it("says when the PDF is over the limit and offers black and white", async () => {
-    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: false, skipped: [], qualityReduced: true });
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: false, skipped: [], qualityReduced: true, blackWhite: false });
     await addPhotos();
     await click(/Under 100 KB/);
     await click(/Make the PDF/);
     expect(box.textContent).toMatch(/over your 100 KB limit/);
     await click(/Try black and white/);
     expect(photosToPdf.mock.calls[1][1]).toEqual({ maxKb: 100, blackWhite: true });
+  });
+
+  it("warns when colour pages are too small to read, even at good JPEG quality", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, dpi: 21, blackWhite: false });
+    await addPhotos();
+    await click(/Under 100 KB/);
+    await click(/Make the PDF/);
+    expect(box.textContent).toMatch(/hard to read/);
+    expect(button(/Try black and white/)).toBeTruthy();
   });
 });

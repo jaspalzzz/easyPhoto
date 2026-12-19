@@ -21,12 +21,13 @@ interface Item {
 }
 
 const TOOL = "jpg-to-pdf";
-const FILENAME = "images.pdf";
 const LIMITS = [100, 200, 300, 500] as const;
 const MIN_LIMIT_KB = 20;
 const MAX_LIMIT_KB = 100_000;
 const NOTICE = "border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200";
 const PAGE_BUTTON = "flex h-9 w-9 items-center justify-center rounded-md text-ink hover:bg-accent disabled:opacity-30";
+
+const pdfName = (items: readonly Item[]) => `${items[0]?.file.name.replace(/\.[^/.]+$/, "") || "photos"}.pdf`;
 
 const isPhoto = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 
@@ -186,7 +187,7 @@ export function JpgToPdfTool() {
         >
           <Button ref={addRef} variant={items.length ? "outline" : "cta"} onClick={() => inputRef.current?.click()} disabled={running || adding}>
             {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" strokeWidth={1.75} />}
-            {adding ? "Opening photos…" : items.length ? "Add more photos" : "Choose photos"}
+            {adding ? "Opening photos…" : items.length ? "Add more photos" : "Add your photos"}
           </Button>
           <p className="text-sm text-ink-soft">JPG, PNG or HEIC. Each photo becomes one A4 page.</p>
           <input
@@ -293,7 +294,7 @@ export function JpgToPdfTool() {
                 <span>
                   Black and white
                   <span className="block text-muted-foreground">
-                    Print stays sharp in far fewer KB. Colour is lost, and faint stamps or pencil can disappear.
+                    Print stays sharp in far fewer KB. Not for pages with a face photo, a pale stamp or a watermark: these can turn black or disappear.
                   </span>
                 </span>
               </label>
@@ -328,20 +329,27 @@ export function JpgToPdfTool() {
               {over && (
                 <p className={NOTICE}>
                   This is the smallest the tool can make it.{" "}
-                  {result.dpi === undefined ? "Try black and white, or use fewer pages." : "Use fewer pages, or a larger limit if your form has one."}
+                  {!result.blackWhite ? "Try black and white, or use fewer pages." : "Use fewer pages, or a larger limit if your form has one."}
                 </p>
               )}
               {!over && hardToRead && (
-                <p className={NOTICE}>Small print may be hard to read. Open the PDF and zoom in before you upload it.</p>
+                <p className={NOTICE}>Small print may be hard to read. Open the PDF and zoom in before you upload it.
+                  {!result.blackWhite && " A larger limit, fewer pages or black and white can help."}
+                </p>
               )}
-              {!over && result.dpi !== undefined && !hardToRead && (
-                <p className="text-muted-foreground">Check that every stamp, seal and signature is still there before you upload it.</p>
+              {result.blackWhite && (
+                <p className="text-muted-foreground">
+                  Open the PDF and check for black patches, and that every stamp, seal and signature is still there.
+                </p>
+              )}
+              {!over && limited && (
+                <p className="text-muted-foreground">If your form also sets a minimum size, check that this file is above it.</p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button variant={over ? "outline" : "cta"} onClick={() => downloadBlob(blob, FILENAME, TOOL)}>
+                <Button variant={over ? "outline" : "cta"} onClick={() => downloadBlob(blob, pdfName(items), TOOL)}>
                   <Download className="h-4 w-4" strokeWidth={1.75} /> {over ? "Download anyway" : "Download PDF"}
                 </Button>
-                {result.dpi === undefined && (over || hardToRead) && (
+                {!result.blackWhite && (over || hardToRead) && (
                   <Button variant="outline" onClick={() => make(true)}>Try black and white</Button>
                 )}
               </div>
@@ -350,7 +358,7 @@ export function JpgToPdfTool() {
         </div>
 
         {blob && !over && (
-          <WorkflowNextSteps getBlob={async () => blob} filename={FILENAME} assetKind="pdf" steps={pdfNextSteps(TOOL)} />
+          <WorkflowNextSteps getBlob={async () => blob} filename={pdfName(items)} assetKind="pdf" steps={pdfNextSteps(TOOL)} />
         )}
       </CardContent>
     </ToolCard>

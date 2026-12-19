@@ -33,6 +33,8 @@ export const BLACK_WHITE_DPI = [200, 170, 150, 130, 115, 100, 85, 72] as const;
 const INK_RATIO = 0.75;
 /** The paper's brightness is read on a grid about this many cells wide. */
 const GRID = 200;
+/** Dark shapes up to about twice this many cells across are ink, wider ones shade. */
+const INK_REACH = 4;
 
 /** Rec. 601 luma of RGBA pixels, over white where transparent. */
 export function toGray(rgba: Uint8ClampedArray | Uint8Array): Uint8Array {
@@ -74,8 +76,10 @@ function scaleAxis(
   }
 }
 
-/** Spread each cell to its neighbours along one axis: the largest value, or the mean. */
-function sweep(src: Float32Array, cols: number, rows: number, radius: number, vertical: boolean, mean: boolean): Float32Array {
+type Spread = "max" | "min" | "mean";
+
+/** Replace each cell by the largest, smallest or mean value near it along one axis. */
+function sweep(src: Float32Array, cols: number, rows: number, radius: number, vertical: boolean, how: Spread): Float32Array {
   const out = new Float32Array(src.length);
   const limit = vertical ? rows : cols;
   for (let y = 0; y < rows; y++) {
@@ -83,12 +87,12 @@ function sweep(src: Float32Array, cols: number, rows: number, radius: number, ve
       const at = vertical ? y : x;
       const from = Math.max(0, at - radius);
       const to = Math.min(limit - 1, at + radius);
-      let value = 0;
+      let value = how === "min" ? Infinity : 0;
       for (let k = from; k <= to; k++) {
         const v = vertical ? src[k * cols + x] : src[y * cols + k];
-        value = mean ? value + v : Math.max(value, v);
+        value = how === "mean" ? value + v : how === "max" ? Math.max(value, v) : Math.min(value, v);
       }
-      out[y * cols + x] = mean ? value / (to - from + 1) : value;
+      out[y * cols + x] = how === "mean" ? value / (to - from + 1) : value;
     }
   }
   return out;
@@ -113,9 +117,13 @@ export function inkMask(gray: Uint8Array, width: number, height: number): Uint8A
     }
   }
   let paper: Float32Array = sums.map((s, i) => s / counts[i]);
-  // Brightest nearby cell is paper, even inside bold print; then smooth it.
-  for (const vertical of [false, true]) paper = sweep(paper, cols, rows, 7, vertical, false);
-  for (const vertical of [false, true, false, true]) paper = sweep(paper, cols, rows, 4, vertical, true);
+  // Brightest then darkest nearby cell: print and lines, being narrow, take the
+  // paper's level, while a shadow wider than about 1.3 cm on A4 keeps its own,
+  // so its edge doesn't become a black band.
+  for (const how of ["max", "min"] as const) {
+    for (const vertical of [false, true]) paper = sweep(paper, cols, rows, INK_REACH, vertical, how);
+  }
+  for (const vertical of [false, true]) paper = sweep(paper, cols, rows, 1, vertical, "mean");
 
   const out = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {

@@ -27,8 +27,9 @@ export interface PhotosPdfResult {
   skipped: string[];
   /** Colour pages whose quality had to drop a lot. */
   qualityReduced: boolean;
-  /** Black-and-white pages: how sharp they were kept. */
+  /** Sharpness of the least sharp page. */
   dpi?: number;
+  blackWhite: boolean;
 }
 
 /** Where a photo sits on an A4 page turned to match it. */
@@ -72,12 +73,12 @@ export async function photosToPdf(
       ({ done, total }) => onProgress(`Page ${Math.min(done + 1, total)} of ${total}…`),
       signal,
     );
-    return { blob: made.blob, pages: made.pages, underCap: made.ok, skipped: made.skipped, qualityReduced: made.qualityReduced };
+    return { blob: made.blob, pages: made.pages, underCap: made.ok, skipped: made.skipped, qualityReduced: made.qualityReduced, dpi: made.lowestDpi, blackWhite: false };
   }
 
   const pages: GrayPage[] = [];
   const skipped: string[] = [];
-  const nothing = { blob: null, pages: 0, underCap: false, skipped, qualityReduced: false };
+  const nothing = { blob: null, pages: 0, underCap: false, skipped, qualityReduced: false, blackWhite: true };
   for (const [index, file] of files.entries()) {
     if (signal?.aborted) return nothing;
     onProgress(`Page ${index + 1} of ${files.length}…`);
@@ -91,5 +92,7 @@ export async function photosToPdf(
   if (pages.length === 0) return nothing;
   const made = await blackWhitePdf(pages, maxKb === null ? null : kbCapBytes(maxKb), onProgress, signal);
   if (!made) return nothing;
-  return { blob: made.blob, pages: pages.length, underCap: made.underTarget, skipped, qualityReduced: false, dpi: made.dpi };
+  // A small photo can't be sharper than its own pixels.
+  const dpi = Math.min(made.dpi, ...pages.map((p) => p.width / (p.drawWidth / 72)));
+  return { blob: made.blob, pages: pages.length, underCap: made.underTarget, skipped, qualityReduced: false, dpi, blackWhite: true };
 }

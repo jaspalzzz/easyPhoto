@@ -31,7 +31,7 @@ export function PdfCompressResultPanel({
     return (
       <div className="space-y-3 rounded-md border border-hairline bg-paper p-4 text-sm">
         <p className="font-semibold text-ink">Your PDF is {formatKb(originalBytes)}, already under {targetKb} KB</p>
-        <p className="text-muted-foreground">You can upload the file as it is.</p>
+        <p className="text-muted-foreground">Upload the file as it is. If your form also sets a minimum size, check that the file is above it.</p>
       </div>
     );
   }
@@ -50,7 +50,7 @@ export function PdfCompressResultPanel({
       {hardToRead && (
         <p className={NOTICE}>
           Small print may be hard to read at this size. Open the PDF and zoom in before you upload it.
-          {canTryBlackWhite && " Black and white keeps print much sharper at the same size."}
+          {canTryBlackWhite && " Black and white usually keeps print sharper at the same size."}
         </p>
       )}
       {!hardToRead && canTryBlackWhite && (
@@ -58,7 +58,8 @@ export function PdfCompressResultPanel({
       )}
       {blackWhite && (
         <p className="text-muted-foreground">
-          Colour is gone, and faint stamps or pencil can disappear. Check every page against the original.
+          Colour is gone. Check every page against the original for black patches, and for stamps,
+          seals or pencil that have disappeared.
         </p>
       )}
       {!underTarget && blackWhite && (
@@ -70,6 +71,12 @@ export function PdfCompressResultPanel({
           If your form needs the signed original, upload that one.
         </p>
       )}
+      {canTryBlackWhite && (
+        <p className="text-muted-foreground">
+          Don&apos;t use black and white on pages with a face photo, a pale stamp or a watermark: these can
+          turn black or disappear.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {smaller && (
           <Button variant={underTarget && !hardToRead ? "cta" : "outline"} onClick={onDownload}>
@@ -77,7 +84,7 @@ export function PdfCompressResultPanel({
           </Button>
         )}
         {canTryBlackWhite && (
-          <Button variant="cta" onClick={onBlackWhite}>Make it black and white</Button>
+          <Button variant="outline" onClick={onBlackWhite}>Make it black and white</Button>
         )}
       </div>
     </div>

@@ -36,6 +36,16 @@ describe("inkMask", () => {
     expect(ink.reduce((n, v) => n + v, 0)).toBe(2 * W);
   });
 
+  it("doesn't turn the edge of a hard shadow into a black band", () => {
+    const gray = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) gray[y * W + x] = (x < 200 ? 240 : 130) * (y % 40 < 2 ? 0.35 : 1);
+    const ink = inkMask(gray, W, H);
+    // A clean row between lines of print: at most a hairline where the shadow starts.
+    const row = ink.subarray(20 * W, 21 * W).reduce((n, v) => n + v, 0);
+    expect(row).toBeLessThanOrEqual(6);
+    for (const x of [50, 350]) expect(ink[40 * W + x]).toBe(1);
+  });
+
   it("keeps white print on a dark band", () => {
     const gray = new Uint8Array(W * H).fill(245);
     for (let y = 100; y < 130; y++) for (let x = 0; x < W; x++) gray[y * W + x] = x % 20 < 3 ? 245 : 40;
