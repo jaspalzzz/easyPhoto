@@ -143,6 +143,15 @@ describe("Tools menu on a phone", () => {
     expect(drawer()!.querySelector("nav a")?.textContent).toContain("Photo Resizer in KB");
     await type("zzzz");
     expect(drawer()!.querySelector('[role="status"]')?.textContent).toContain("No tools found");
+    // Tab stays in the drawer even when nothing in it has focus. jsdom has no
+    // layout, so offsetParent, which the trap uses to skip hidden items, is stubbed.
+    const visible = vi.spyOn(HTMLElement.prototype, "offsetParent", "get").mockReturnValue(document.body);
+    input.focus();
+    input.blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" })); });
+    expect(drawer()!.contains(document.activeElement)).toBe(true);
+    visible.mockRestore();
     // Enter puts the keyboard away and keeps the matches.
     await type("pan card");
     input.focus();

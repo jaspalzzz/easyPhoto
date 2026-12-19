@@ -233,7 +233,11 @@ export function MobileNav({ onDark = false }: { onDark?: boolean }) {
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
 
-        if (e.shiftKey) {
+        if (!panelRef.current.contains(document.activeElement)) {
+          // Nothing in the drawer has focus, as after Enter in its search.
+          e.preventDefault();
+          first.focus();
+        } else if (e.shiftKey) {
           if (document.activeElement === first) {
             e.preventDefault();
             last.focus();
