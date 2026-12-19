@@ -28,6 +28,7 @@ export function ResizeKbTool({
   densityDpi,
   requirementLabel,
   examWorkflow,
+  hideNextSteps,
   onSourceChange,
   targetFromUrl = false,
   allowCamera = false,
@@ -94,6 +95,8 @@ export function ResizeKbTool({
   requirementLabel?: string;
   /** Registry-derived workflow routing for an embedded portal tool. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** See ResizeKbBodyProps.hideNextSteps. */
+  hideNextSteps?: boolean;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
 }) {
@@ -154,6 +157,7 @@ export function ResizeKbTool({
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
+          hideNextSteps={hideNextSteps}
           onSourceChange={onSourceChange}
         />
       )}
