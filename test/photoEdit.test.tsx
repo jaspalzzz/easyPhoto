@@ -264,8 +264,11 @@ describe("on the standalone resizer, with no shape set", () => {
     await free();
     await tap("Make background white");
     expect(box.textContent).toContain("part of a signature");
+    expect(box.querySelector('img[alt="Original"]')).toBeNull();
     await tap("50 KB");
     expect(box.textContent).toContain("limited this photo to 2,400 pixels");
+    if (button("Before")) await tap("Before");
+    expect(box.querySelector('img[alt="Original"]')!.getAttribute("src")).toBe("blob:x");
     expect(box.textContent).not.toContain("at full quality");
   });
 });

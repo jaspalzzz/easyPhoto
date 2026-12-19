@@ -698,7 +698,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // autoMake has a result almost at once, so "Before" is the photo as it was
   // added; showing the crop on white there made Before and After look the
   // same (owner, 15 Dec 2026).
-  const before = autoMake || !cropped ? { url: source.url, alt: "Original" } : { url: cropped.url, alt: croppedAlt };
+  // With a free crop on white too: anything the cut-out dropped was missing from
+  // both pictures. Until there is a result, the one picture shows the edit.
+  const showOriginal = autoMake || !cropped || (freeCrop && !!white && !!result);
+  const before = showOriginal ? { url: source.url, alt: "Original" } : { url: cropped.url, alt: croppedAlt };
   const autoFindingHead = !!autoMake && !!frameHead && headDoneFor !== source && !result;
   const afterProcessing = busy || whitening || autoFindingHead;
   const scanningSrc = result?.url ?? cropped?.url ?? (source.thumbUrl || source.url);
