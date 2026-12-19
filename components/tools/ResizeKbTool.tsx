@@ -71,7 +71,7 @@ export function ResizeKbTool({
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
   minKb?: number;
-  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  /** See ResizeKbBodyProps.photoEdit. */
   photoEdit?: boolean;
   /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,

@@ -22,7 +22,7 @@ import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
-import { fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
@@ -123,7 +123,11 @@ export interface ResizeKbBodyProps {
   sizesFirst?: boolean;
   /** Offer an optional width, height and DPI (standalone resizer). */
   sizeOptions?: boolean;
-  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  /**
+   * Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit).
+   * The crop keeps the form's shape; with no shape set, it is any shape and
+   * the photo starts whole.
+   */
   photoEdit?: boolean;
   /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
@@ -205,6 +209,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const editAspect = photoEdit
     ? requiredAspectRatio ?? (requiredWidth && requiredHeight ? requiredWidth / requiredHeight : undefined)
     : undefined;
+  const freeCrop = !!photoEdit && !editAspect;
   // Shown before compressing, so a photo is never trimmed out of sight.
   const firstCrop = React.useMemo(
     () => (editAspect ? startingCrop(source.size, editAspect) : null),
@@ -222,11 +227,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   );
   // Fetched as soon as there is a photo, so the crop box opens on the tap.
   React.useEffect(() => {
-    if (!editAspect) return;
+    if (!photoEdit) return;
     loadCropPanel().catch((err: unknown) => {
       console.warn("[resize-kb] could not preload the crop box", err);
     });
-  }, [editAspect, loadCropPanel]);
+  }, [photoEdit, loadCropPanel]);
   // Move to the head only until the person does something with the photo.
   const untouched = React.useRef(true);
   // "missing": looked, and found no single whole head. "unknown": couldn't look,
@@ -343,12 +348,17 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const cropped = React.useMemo(() => {
     if (!crop && !white) return null;
     const area = crop ?? { x: 0, y: 0, ...source.size };
-    const out = photoEdit ? fitWithin(area) : area;
+    // A form's shape comes with a small limit, so its crop is kept phone-sized.
+    // A free crop may be for a large target: it keeps every pixel there is.
+    const kept = white ? white.width / source.size.width : 1;
+    const out = freeCrop
+      ? { width: Math.max(1, Math.round(area.width * kept)), height: Math.max(1, Math.round(area.height * kept)) }
+      : photoEdit ? fitWithin(area) : area;
     const canvas = document.createElement("canvas");
     canvas.width = out.width;
     canvas.height = out.height;
     // Crops are in the photo's own pixels; a white-background copy may be smaller.
-    const k = white ? white.width / source.size.width : 1;
+    const k = kept;
     const ctx = canvas.getContext("2d");
     if (ctx) {
       ctx.imageSmoothingQuality = "high";
@@ -359,7 +369,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       );
     }
     return { canvas, url: photoEdit ? previewUrl(canvas) : canvas.toDataURL("image/jpeg", 0.9) };
-  }, [crop, white, source, photoEdit]);
+  }, [crop, white, source, photoEdit, freeCrop]);
   // What the crop box shows: the whole photo, on white if that was asked for.
   const uncroppedUrl = React.useMemo(() => (white ? previewUrl(white) : source.url), [white, source]);
   const [error, setError] = React.useState<string | null>(null);
@@ -446,6 +456,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const run = async (kb?: number, { auto = false } = {}) => {
     setAttempt((n) => n + 1);
     untouched.current = false;
+    if (!autoMake) setWhiteStopped(false);
     focusAtStart.current = document.activeElement;
     setBusy(true);
     setError(null);
@@ -593,6 +604,16 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     }
   };
 
+  const backgroundButton = React.useRef<HTMLButtonElement>(null);
+  // The button was disabled, and Cancel goes away, so the keyboard lost its place.
+  const wasWhitening = React.useRef(false);
+  React.useEffect(() => {
+    if (wasWhitening.current && !whitening && !autoMake && document.activeElement === document.body) {
+      backgroundButton.current?.focus({ preventScroll: true });
+    }
+    wasWhitening.current = whitening;
+  }, [whitening, autoMake]);
+
   const makeWhite = async ({ keepResult = false } = {}) => {
     const thisRun = ++whiteRun.current;
     setWhitening(true);
@@ -659,8 +680,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // produce a bigger file without enlarging the image. Surface this instead
   // of silently returning a tiny file (the "50 KB and 500 KB look identical"
   // confusion when the upload was already small).
+  // Changing the background draws the photo at most MAX_EDIT_SIDE_PX long, so a
+  // phone doesn't run out of memory. Said only when that is what limits the file.
+  const whiteShrank = freeCrop && !!white && white.width < source.size.width;
   const atFullFidelity =
     !!result &&
+    !whiteShrank &&
     result.underCap &&
     !result.floorKb &&
     result.scale >= 0.999 &&
@@ -671,12 +696,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // autoMake has a result almost at once, so "Before" is the photo as it was
   // added; showing the crop on white there made Before and After look the
   // same (owner, 15 Dec 2026).
-  const before = autoMake || !cropped ? { url: source.url, alt: "Original" } : { url: cropped.url, alt: croppedAlt };
+  // With a free crop on white too: anything the cut-out dropped was missing from
+  // both pictures. Until there is a result, the one picture shows the edit.
+  const showOriginal = autoMake || !cropped || (freeCrop && !!white && !!result);
+  const before = showOriginal ? { url: source.url, alt: "Original" } : { url: cropped.url, alt: croppedAlt };
   const autoFindingHead = !!autoMake && !!frameHead && headDoneFor !== source && !result;
   const afterProcessing = busy || whitening || autoFindingHead;
   const scanningSrc = result?.url ?? cropped?.url ?? (source.thumbUrl || source.url);
 
-  if (cropping && editAspect) {
+  if (cropping && photoEdit) {
     // The height is held from the tap, so a slow load doesn't move the page.
     return (
       <div ref={cropArea} className="min-h-[calc(min(420px,55vh)+10.5rem)] scroll-mt-20">
@@ -687,8 +715,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             aspect={editAspect}
             crop={crop}
             onCancel={closeCrop}
+            hint={freeCrop ? "" : undefined /* its usual hint is about heads; this may be a signature */}
             onApply={(rect) => {
-              setCropFor({ source, rect });
+              setCropFor(freeCrop && coversPhoto(rect, source.size) ? null : { source, rect });
               setResult(null);
               closeCrop();
             }}
@@ -784,7 +813,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     </>
   );
 
-  const quickSizeButtons = quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />;
+  const quickSizeButtons = quickSizes && <QuickSizes busy={busy || (whitening && !autoMake)} onPick={(kb) => void run(kb)} />;
 
   const errorNote = error && (
     <p key={attempt} ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
@@ -900,7 +929,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         />
       )}
 
-      {editAspect && (
+      {photoEdit && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
@@ -908,6 +937,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             </Button>
             {white ? (
               <Button
+                ref={backgroundButton}
                 variant="outline"
                 disabled={busy}
                 onClick={() => {
@@ -918,7 +948,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                 Use original background
               </Button>
             ) : (
-              <Button variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
+              <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
                 Make background white
               </Button>
             )}
@@ -940,8 +970,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
               showing, adjust the crop.
             </p>
           )}
-          {/* One height for all three, so neither the wait nor its end moves the page. */}
-          <div className="min-h-[8.5rem] sm:min-h-[3.75rem]">
+          {/* One height for all three, so neither the wait nor its end moves the page.
+              With a free crop it is held only from the tap, to keep the photo close. */}
+          <div className={freeCrop && !whitening && !white && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
             {!white && !whitening && (
               <p className="text-sm text-muted-foreground">
                 {whiteStopped &&
@@ -967,8 +998,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             )}
             {white && (
               <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                Check that your hair, ears and shoulders are whole and none of the old background is
-                left. If it isn&apos;t right, go back to the original background.
+                {/* The cut-out looks for a person or an object, and can drop a thin pen line. */}
+                {freeCrop
+                  ? "Check that nothing is missing, such as hair, ears or part of a signature, and none of the old background is left."
+                  : "Check that your hair, ears and shoulders are whole and none of the old background is left."}{" "}
+                If it isn&apos;t right, go back to the original background.
                 {!autoMake && <> Then press &ldquo;{actionLabel}&rdquo;.</>}
               </p>
             )}
@@ -1092,6 +1126,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                 : "Cropping closer to the subject usually fixes it — or use a slightly higher target if your form allows one."}
             </p>
           )}
+          {whiteShrank && result.scale >= 0.999 && !result.typedPx && (
+            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+              Changing the background limited this photo to {MAX_EDIT_SIDE_PX.toLocaleString("en-IN")} pixels
+              on its longest side.
+            </p>
+          )}
           {atFullFidelity && (
             <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
               This image is already {formatKb(result.bytes)} at full quality —
@@ -1155,7 +1195,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           <WorkflowNextSteps
             getBlob={async () => result.blob}
             filename="resized-photo.jpg"
-            assetKind={examWorkflow || photoEdit ? "photo" : "image"}
+            assetKind={examWorkflow || (photoEdit && !freeCrop) ? "photo" : "image"}
             rememberForExamKit={!!examWorkflow}
             examId={examWorkflow?.examId}
             steps={examWorkflow
@@ -1173,12 +1213,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                     hint: "Check measurable image issues before using the file",
                     icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
                   },
-                  {
-                    slug: "image-crop",
-                    label: "Adjust the crop",
-                    hint: "Trim the image, then return here to recheck its final KB size",
-                    icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
-                  },
+                  // Not where the crop is already offered above.
+                  ...(freeCrop
+                    ? []
+                    : [{
+                        slug: "image-crop",
+                        label: "Adjust the crop",
+                        hint: "Trim the image, then return here to recheck its final KB size",
+                        icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
+                      }]),
                 ]}
           />
         </div>
