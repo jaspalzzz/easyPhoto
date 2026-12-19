@@ -21,6 +21,10 @@ export default function Page() {
   return (
     <ToolPage
       inlineResultAd
+      // Phones: the top banner follows the tool, so with an ad filled the
+      // merged file's Download button stays on the first screen (it fell to
+      // 869 px at 390 × 844 with the banner above the tool, 9 Dec 2026).
+      phoneToolFirst
       title="Merge Photo and Signature"
       slug={tool.slug}
       blurb={tool.blurb}
@@ -44,7 +48,9 @@ export default function Page() {
       ]}
     >
       <PhotoSignatureMergeTool />
-      <AdSlot placement="tool-result" />
+      {/* 48 px clear of the tool's last control (its default 32 px margin
+          left it 32 px under the settings and result links). */}
+      <AdSlot placement="tool-result" className="!mt-12" />
       <p className="mt-6 max-w-2xl text-sm leading-relaxed text-muted-foreground">
         Need your signature written on the photo itself, not beside it? Use{" "}
         <Link href="/tools/sign-image/" className="font-medium text-brand hover:underline">

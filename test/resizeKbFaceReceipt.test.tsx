@@ -6,7 +6,7 @@
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,6 +29,7 @@ vi.mock("@/components/tools/FaceCoverageCheck", () => ({
 }));
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 
 const done = {
   blob: new Blob(["x"]), bytes: 50_000, width: 9, height: 9, quality: 0.9, scale: 1, underCap: true, qualityReduced: false,
@@ -39,10 +40,13 @@ const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20))
 const tap = (name: string) =>
   act(async () => { [...box.querySelectorAll("button")].find((b) => b.textContent?.includes(name))!.click(); });
 
+beforeAll(preloadResizeKbBody);
 beforeEach(async () => {
   compress.mockReset();
   URL.createObjectURL = vi.fn(() => "blob:r");
   URL.revokeObjectURL = vi.fn();
+  // jsdom has no scrolling; the tool brings the download button into view.
+  Element.prototype.scrollIntoView = vi.fn();
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
   HTMLCanvasElement.prototype.toDataURL = vi.fn(() => "data:,");

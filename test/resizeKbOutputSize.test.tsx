@@ -5,7 +5,7 @@
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,6 +24,7 @@ vi.mock("@/components/tools/ImageToolShell", () => {
 });
 
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
+import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -39,6 +40,7 @@ const type = (label: string, value: string) =>
   });
 const compressNow = async () => { await tap("Compress to size"); await tick(); };
 
+beforeAll(preloadResizeKbBody);
 beforeEach(async () => {
   vi.clearAllMocks();
   underCap = true;
@@ -50,6 +52,8 @@ beforeEach(async () => {
   }));
   URL.createObjectURL = vi.fn(() => "blob:r");
   URL.revokeObjectURL = vi.fn();
+  // jsdom has no scrolling; the tool brings the download button into view.
+  Element.prototype.scrollIntoView = vi.fn();
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);

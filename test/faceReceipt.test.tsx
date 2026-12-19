@@ -9,8 +9,13 @@ import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
 
 const size = { label: "File size", value: "100 KB", ok: true as const };
+// What the visitor sees: the receipt also holds invisible, aria-hidden copies
+// of its other headings so its height doesn't change when a check lands.
 const html = (face: ReturnType<typeof faceReceiptCheck>) =>
-  renderToStaticMarkup(<ComplianceReceipt requirement="UPSC" checks={[size, face]} />);
+  renderToStaticMarkup(<ComplianceReceipt requirement="UPSC" checks={[size, face]} />).replace(
+    /<span aria-hidden="true" class="invisible[^"]*">[^<]*<\/span>/g,
+    "",
+  );
 const measured = { state: "measured", coverage: 0.84, cut: false, faces: 1 } as const;
 
 describe("face check on the receipt", () => {

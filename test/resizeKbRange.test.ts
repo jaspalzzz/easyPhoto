@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseMinKb } from "@/components/tools/ResizeKbTool";
+import { parseMinKb } from "@/components/tools/ResizeKbBody";
 import { PHOTO_RESIZE_FAQ } from "@/lib/faqs";
 import { kbCapBytes, kbFloorBytes } from "@/lib/utils";
 

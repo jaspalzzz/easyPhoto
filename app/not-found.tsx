@@ -52,7 +52,7 @@ export default function NotFound() {
       <ExploreTools
         className="mt-16"
         heading="Or grab a popular tool"
-        subtitle="Free, private, and ready in seconds — nothing leaves your device."
+        subtitle="Free and ready in seconds. Your files never leave your device."
       />
     </div>
   );
