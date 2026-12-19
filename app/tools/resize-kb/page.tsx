@@ -21,12 +21,13 @@ export default function Page() {
   return (
     <ToolPage
       inlineResultAd
+      phoneToolFirst
       title="Photo Resizer in KB"
       slug={tool.slug}
       blurb={tool.blurb}
       faqItems={PHOTO_RESIZE_FAQ}
     >
-      <ResizeKbTool targetFromUrl minField quickSizes sizeOptions bulk />
+      <ResizeKbTool targetFromUrl minField quickSizes sizesFirst sizeOptions bulk />
       <AdSlot placement="tool-result" />
 
       <section className="mt-10 space-y-3 border-t border-hairline pt-8">
