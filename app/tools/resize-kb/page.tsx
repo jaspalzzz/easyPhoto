@@ -80,6 +80,14 @@ export default function Page() {
           DPI, but 413&nbsp;×&nbsp;531 at 300 DPI. If your form gives no DPI, leave it empty and the
           tool uses 200, our default.
         </p>
+        <h3 className="pt-2 text-sm font-semibold text-ink">
+          Crop the photo or make its background white
+        </h3>
+        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          Tap Adjust crop to cut off edges you don&apos;t need. If your form asks for a plain white
+          background, tap Make background white. The first time, this downloads about 100&nbsp;MB, so
+          use Wi-Fi if you can. Check that the hair, ears and shoulders are whole before you download.
+        </p>
         <h3 className="pt-2 text-sm font-semibold text-ink">Resize many photos at once</h3>
         <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
           Choose all the photos together in the box above, then type the limit in Each under. The
