@@ -8,7 +8,7 @@ import { EMPTY_OUTPUT_SIZE, parseOutputSize } from "@/lib/outputSize";
 
 const read = (file: string) => fs.readFileSync(file, "utf8").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
 const page = read("app/tools/resize-kb/page.tsx");
-const tool = read("components/tools/ResizeKbTool.tsx");
+const tool = read("components/tools/ResizeKbBody.tsx");
 const bulk = read("components/tools/BulkTool.tsx");
 
 describe("resize-kb page text", () => {
