@@ -25,12 +25,15 @@ const PAGE_UPDATED: Record<string, string> = {
   // 15 Oct 2026: searchers' words in the SSC and UPSC descriptions, the Air Force
   // title and description, and the Voter ID H1.
   ssc: "2026-11-02",
-  rrb: "2026-11-02",
+  // 10 Dec 2026: one table of the 2026 RRB notices (NTPC Graduate, NTPC Under
+  // Graduate, Station Master, Isolated Categories) and their signature boxes.
+  rrb: "2026-12-10",
   upsc: "2026-11-02",
   "driving-licence": "2026-11-02",
   "voter-id": "2026-11-02",
   "airforce-agniveer": "2026-10-15",
-  pan: "2026-11-02",
+  // 10 Dec 2026: current form numbers, and UTIITSL's sizes beside Protean's.
+  pan: "2026-12-10",
   oci: "2026-11-02",
   "passport-seva": "2026-11-01",
   ds160: "2026-10-14",

@@ -59,6 +59,7 @@ export function ImageToolShell({
   acceptedWorkflowKinds,
   uploaderTitle,
   uploaderHint,
+  uploaderButton,
   allowCamera = false,
   bulk,
 }: {
@@ -68,6 +69,8 @@ export function ImageToolShell({
   /** Override the dropzone copy (e.g. for signature scans, not photos). */
   uploaderTitle?: string;
   uploaderHint?: string;
+  /** See UploaderProps.buttonLabel. */
+  uploaderButton?: string;
   /** Offer "Take a photo" next to upload — for photo inputs, not signature scans. */
   allowCamera?: boolean;
   /**
@@ -142,6 +145,7 @@ export function ImageToolShell({
             onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
             title={uploaderTitle}
             hint={uploaderHint}
+            buttonLabel={uploaderButton}
             allowCamera={allowCamera && mounted}
           />
         )}

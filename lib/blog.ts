@@ -332,7 +332,7 @@ export const BLOG_POSTS: BlogPost[] = [
       "PAN card photo is 25×35 mm, JPEG, max 20 KB for Protean (NSDL) or under 30 KB for UTIITSL. Signature specs differ too. Official figures and a free resizer.",
     date: "June 23, 2026",
     dateISO: "2026-06-23",
-    updatedISO: "2026-11-24",
+    updatedISO: "2026-12-10",
     excerpt:
       "Protean (NSDL) and UTIITSL publish different PAN photo and signature sizes. Here are both side by side, and which one your route needs.",
     readMins: 7,
