@@ -60,6 +60,9 @@ const FIND_HEAD_TIMEOUT_MS = 20_000;
  */
 const DOWNLOAD_ROW = "flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3";
 
+/** Brings a new error clear of the header and the anchor ad (same margins as DOWNLOAD_ROW). */
+const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
+
 /** Longest side of an edited photo's on-screen preview. */
 const EDIT_PREVIEW_PX = 1000;
 
@@ -111,6 +114,13 @@ export interface ResizeKbBodyProps {
   minField?: boolean;
   /** Offer one-tap buttons for QUICK_SIZES_KB that compress straight away (standalone resizer). */
   quickSizes?: boolean;
+  /**
+   * Put the size controls before the photo, one-tap sizes first. For a page
+   * whose one question is "how many KB?": with the photo first, the sizes sat
+   * 990–1,240 px down a 390 × 844 phone, out of sight (19 Dec 2026). The photo
+   * then comes right above its result and the download button.
+   */
+  sizesFirst?: boolean;
   /** Offer an optional width, height and DPI (standalone resizer). */
   sizeOptions?: boolean;
   /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
@@ -170,7 +180,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizesFirst, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -413,6 +423,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // The row's scroll margins (see DOWNLOAD_ROW) keep it clear of the header
   // and of the anchor ad at the bottom of the screen.
   const downloadRow = React.useRef<HTMLDivElement>(null);
+  // A repeated failure remounts its message, so revealNote brings it back into view.
+  const [attempt, setAttempt] = React.useState(0);
   const revealResult = React.useRef(false);
   // Where focus was when the run began; a result that lands after the
   // visitor moved on to another field doesn't take focus from it.
@@ -432,6 +444,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number, { auto = false } = {}) => {
+    setAttempt((n) => n + 1);
     untouched.current = false;
     focusAtStart.current = document.activeElement;
     setBusy(true);
@@ -689,8 +702,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     );
   }
 
-  return (
-    <div className="space-y-4">
+  const preview = (
+    <>
       {/* The preview keeps one footprint before and after compressing, so
           the result doesn't move the page. When the single preview split
           into Before / After halves on the result, the photo slid aside,
@@ -768,6 +781,110 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         </div>
       </div>
       )}
+    </>
+  );
+
+  const quickSizeButtons = quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />;
+
+  const errorNote = error && (
+    <p key={attempt} ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+      {error}
+    </p>
+  );
+
+  const sizeControls = (
+    <>
+      {sizesFirst && quickSizeButtons}
+
+      {/* Beside the buttons just tapped: after the typed fields it landed off
+          screen, so the tap seemed to do nothing. */}
+      {sizesFirst && errorNote}
+
+      <div className="flex flex-wrap items-end gap-3">
+        {minField && !minKb && (
+          <label className="text-sm">
+            <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="Minimum size in KB, optional"
+              value={minText}
+              onChange={(e) => setMinText(e.target.value)}
+              placeholder="none"
+              className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+            />
+          </label>
+        )}
+        <label className="text-sm">
+          <span className="eyebrow mb-1 block">Target size (KB)</span>
+          <input
+            type="text"
+            aria-label="Target size in KB"
+            {...kbField}
+            className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+          />
+        </label>
+        {/* The label stays (hidden) under the spinner, so the button keeps its
+            width and the row doesn't re-wrap while it runs. */}
+        <Button variant="cta" onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
+          <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
+          {busy && (
+            <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
+          )}
+        </Button>
+        {requiredWidth && requiredHeight ? (
+          <span className="text-xs text-muted-foreground">
+            Output: {requiredWidth}×{requiredHeight}px
+          </span>
+        ) : requiredAspectRatio ? (
+          <span className="text-xs text-muted-foreground">
+            Output width ÷ height: {requiredAspectRatio.toFixed(3)}
+          </span>
+        ) : null}
+      </div>
+
+      {sizeOptions && (
+        <div className="space-y-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-11"
+            aria-expanded={sizeOpen}
+            onClick={() => {
+              setSizeOpen((open) => !open);
+              setError(null);
+              if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
+            }}
+            disabled={busy}
+          >
+            <Ruler className="h-4 w-4" strokeWidth={1.75} />
+            {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
+          </Button>
+          {sizeOpen && (
+            <OutputSizeFields
+              value={outputSize}
+              onChange={(next) => {
+                setOutputSize(next);
+                setError(null);
+                // The file on screen is no longer the size asked for.
+                setResult(null);
+              }}
+              disabled={busy}
+            />
+          )}
+        </div>
+      )}
+
+      {!sizesFirst && quickSizeButtons}
+
+      {!sizesFirst && errorNote}
+    </>
+  );
+
+  return (
+    <div className="space-y-4">
+      {sizesFirst ? sizeControls : preview}
 
       {faceCoverage && FaceCheck && (
         <FaceCheck
@@ -867,89 +984,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         </div>
       )}
 
-      <div className="flex flex-wrap items-end gap-3">
-        {minField && !minKb && (
-          <label className="text-sm">
-            <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              aria-label="Minimum size in KB, optional"
-              value={minText}
-              onChange={(e) => setMinText(e.target.value)}
-              placeholder="none"
-              className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
-            />
-          </label>
-        )}
-        <label className="text-sm">
-          <span className="eyebrow mb-1 block">Target size (KB)</span>
-          <input
-            type="text"
-            aria-label="Target size in KB"
-            {...kbField}
-            className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
-          />
-        </label>
-        {/* The label stays (hidden) under the spinner, so the button keeps its
-            width and the row doesn't re-wrap while it runs. */}
-        <Button variant="cta" onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
-          <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
-          {busy && (
-            <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
-          )}
-        </Button>
-        {requiredWidth && requiredHeight ? (
-          <span className="text-xs text-muted-foreground">
-            Output: {requiredWidth}×{requiredHeight}px
-          </span>
-        ) : requiredAspectRatio ? (
-          <span className="text-xs text-muted-foreground">
-            Output width ÷ height: {requiredAspectRatio.toFixed(3)}
-          </span>
-        ) : null}
-      </div>
-
-      {sizeOptions && (
-        <div className="space-y-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-11"
-            aria-expanded={sizeOpen}
-            onClick={() => {
-              setSizeOpen((open) => !open);
-              setError(null);
-              if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
-            }}
-            disabled={busy}
-          >
-            <Ruler className="h-4 w-4" strokeWidth={1.75} />
-            {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
-          </Button>
-          {sizeOpen && (
-            <OutputSizeFields
-              value={outputSize}
-              onChange={(next) => {
-                setOutputSize(next);
-                setError(null);
-                // The file on screen is no longer the size asked for.
-                setResult(null);
-              }}
-              disabled={busy}
-            />
-          )}
-        </div>
-      )}
-
-      {quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />}
-
-      {error && (
-        <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-          {error}
-        </p>
-      )}
+      {sizesFirst ? preview : sizeControls}
 
       {/* The result's space is held from the tap on "Compress to size" (busy),
           so the content below moves while the tap still counts as the cause,

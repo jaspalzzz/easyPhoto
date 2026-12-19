@@ -7,7 +7,7 @@ import { Faq, type FaqItem } from "@/components/site/Faq";
 import { breadcrumbSchema, faqSchema, softwareApplicationSchema, type Crumb } from "@/lib/schema";
 import { isDeindexed } from "@/lib/deindexed";
 import { TrackedLink } from "@/components/site/TrackedLink";
-import { ToolDepth } from "@/components/tools/ToolDepth";
+import { hasToolDepth, ToolDepth } from "@/components/tools/ToolDepth";
 import { SupportCard } from "@/components/site/SupportCard";
 import { AdSlot } from "@/components/site/AdSlot";
 import { SideAdFrame } from "@/components/site/SideAdFrame";
@@ -74,6 +74,10 @@ export function ToolPage({
   phoneToolFirst?: boolean;
 }) {
   const related = slug ? relatedTools(slug) : [];
+  // With phoneToolFirst the top banner lands right above ToolDepth on phones.
+  // A tool with no ToolDepth text would then show two ads with nothing between
+  // them (32 px apart on resize-kb), so its content ad follows Related tools.
+  const contentAdAfterRelated = phoneToolFirst && !hasToolDepth(slug) && related.length > 0;
   const entry = slug ? getTool(slug) : undefined;
   const category = slug ? categoryOf(slug) : undefined;
 
@@ -207,7 +211,7 @@ export function ToolPage({
 
         <ToolDepth slug={slug} />
 
-        {!inlineContentAd && <AdSlot placement="tool-content" />}
+        {!inlineContentAd && !contentAdAfterRelated && <AdSlot placement="tool-content" />}
 
         {/* The privacy promise is made once, in the header. A footnote is only
             for a page-specific note (e.g. a first-run download). */}
@@ -235,6 +239,10 @@ export function ToolPage({
               ))}
             </div>
           </section>
+        )}
+
+        {!inlineContentAd && contentAdAfterRelated && (
+          <AdSlot placement="tool-content" className="mb-0 !mt-12" />
         )}
 
         {faqItems && faqItems.length > 0 && (
