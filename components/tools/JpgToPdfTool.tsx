@@ -296,7 +296,7 @@ export function JpgToPdfTool() {
                 <span>
                   Black and white
                   <span className="block text-muted-foreground">
-                    Print stays sharp in far fewer KB. Not for pages with a face photo, a pale stamp or a watermark: these can turn black or disappear.
+                    Print stays sharp in far fewer KB. Not for pages with a face photo, a pale stamp, a watermark or white print on a coloured band: these can turn black or disappear.
                   </span>
                 </span>
               </label>
@@ -341,7 +341,8 @@ export function JpgToPdfTool() {
               )}
               {result.blackWhite && (
                 <p className="text-muted-foreground">
-                  Open the PDF and check for black patches, and that every stamp, signature and pencil mark is still there.
+                  Open the PDF and check for black patches, that every stamp, signature and pencil mark is still there,
+                  and that print on coloured bands is complete.
                 </p>
               )}
               {!over && limited && (

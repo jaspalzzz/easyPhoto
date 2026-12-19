@@ -52,7 +52,8 @@ export default function Page() {
 
         <h3 className="pt-2 font-semibold text-ink">Colour or black and white?</h3>
         <p>
-          Keep colour for anything with a photo, a coloured seal or a pale watermark, and whenever the
+          Keep colour for anything with a photo, a coloured seal, a pale watermark or white print on a
+          coloured band, and whenever the
           form says &ldquo;colour scan&rdquo;. Black and white suits typed letters, marks tables and
           affidavits. It also lightens a soft shadow across the paper. A dark, sharp-edged shadow can still leave
           black marks, so take that photo again.

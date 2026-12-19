@@ -41,6 +41,7 @@ describe("compressor result", () => {
 
   it("warns about blurry print and offers black and white", () => {
     expect(show({ imageDpi: 60 })).toMatch(/hard to read/);
+    expect(box.textContent).toMatch(/white print on a coloured band/);
     expect(button(/Make it black and white/)).toBeTruthy();
   });
   it("says colour is gone, and stops offering it", () => {

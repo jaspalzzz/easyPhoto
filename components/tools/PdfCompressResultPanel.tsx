@@ -58,8 +58,8 @@ export function PdfCompressResultPanel({
       )}
       {blackWhite && (
         <p className="text-muted-foreground">
-          Colour is gone. Check every page against the original for black patches, and for stamps,
-          seals or pencil that have disappeared.
+          Colour is gone. Check every page against the original for black patches, for stamps, seals or
+          pencil that have disappeared, and that print on coloured bands is complete.
         </p>
       )}
       {underTarget && (
@@ -76,8 +76,8 @@ export function PdfCompressResultPanel({
       )}
       {canTryBlackWhite && (
         <p className="text-muted-foreground">
-          Don&apos;t use black and white on pages with a face photo, a pale stamp or a watermark: these can
-          turn black or disappear.
+          Don&apos;t use black and white on pages with a face photo, a pale stamp, a watermark or white
+          print on a coloured band: these can turn black or disappear.
         </p>
       )}
       <div className="flex flex-wrap gap-2">

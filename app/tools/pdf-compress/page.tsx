@@ -68,8 +68,8 @@ export default function Page() {
           </table>
         </div>
         <p>
-          Don&apos;t use it if the form wants a colour scan, or if the page has a photo or a pale
-          stamp on it. Those can turn into dark patches or disappear.
+          Don&apos;t use it if the form wants a colour scan, or if the page has a photo, a pale
+          stamp or white print on a coloured band. Those can turn into dark patches or disappear.
         </p>
 
         <h3 className="pt-2 font-semibold text-ink">Check for a lower limit too</h3>
