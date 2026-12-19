@@ -62,6 +62,9 @@ export function PdfCompressResultPanel({
           seals or pencil that have disappeared.
         </p>
       )}
+      {underTarget && (
+        <p className="text-muted-foreground">If your form also sets a minimum size, check that this file is above it.</p>
+      )}
       {!underTarget && blackWhite && (
         <p className={NOTICE}>Remove pages the form doesn&apos;t ask for, or use a larger limit if it has one.</p>
       )}

@@ -42,8 +42,8 @@ export default function Page() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Colour, under 200 KB: 194 KB, and the small print was readable.</li>
           <li>Colour, under 100 KB: 98 KB, but the small print was blurred.</li>
-          <li>Black and white, under 100 KB: 94 KB, and the small print was sharp.</li>
-          <li>Black and white, under 50 KB: 44 KB, still readable.</li>
+          <li>Black and white, under 100 KB: 80 KB, and the small print was sharp.</li>
+          <li>Black and white, under 50 KB: 45 KB, still readable.</li>
         </ul>
         <p>
           Real photos vary. When pages come out too small to read comfortably, the tool warns you before
@@ -71,7 +71,7 @@ export default function Page() {
         <h3 className="pt-2 font-semibold text-ink">Photos that make a clear PDF</h3>
         <ul className="list-disc space-y-1 pl-5">
           <li>Lay the paper flat near a window and hold the phone directly above it.</li>
-          <li>Fill the frame with the page, so little of the table shows. The table uses up KB as well.</li>
+          <li>Fill the frame with the page, so little of the table shows. The table uses up KB, and can print as a black border in black and white.</li>
           <li>Turn off the flash if the document is laminated.</li>
           <li>Use the original photo. A copy that came through a chat app has already lost detail.</li>
         </ul>

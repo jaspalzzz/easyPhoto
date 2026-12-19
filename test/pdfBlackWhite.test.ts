@@ -46,6 +46,15 @@ describe("inkMask", () => {
     for (const x of [50, 350]) expect(ink[40 * W + x]).toBe(1);
   });
 
+  it("keeps a wide dark block solid, so light print keeps its last character", () => {
+    const gray = new Uint8Array(W * H).fill(240);
+    for (let y = 100; y < 300; y++) for (let x = 40; x < 340; x++) gray[y * W + x] = 50;
+    for (let y = 190; y < 200; y++) for (let x = 180; x < 183; x++) gray[y * W + x] = 240;
+    const ink = inkMask(gray, W, H);
+    for (const x of [60, 178, 184, 320]) expect(ink[195 * W + x], `block at ${x}`).toBe(1);
+    expect(ink[195 * W + 181]).toBe(0);
+  });
+
   it("keeps white print on a dark band", () => {
     const gray = new Uint8Array(W * H).fill(245);
     for (let y = 100; y < 130; y++) for (let x = 0; x < W; x++) gray[y * W + x] = x % 20 < 3 ? 245 : 40;

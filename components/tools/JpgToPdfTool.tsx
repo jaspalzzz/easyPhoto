@@ -27,7 +27,9 @@ const MAX_LIMIT_KB = 100_000;
 const NOTICE = "border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200";
 const PAGE_BUTTON = "flex h-9 w-9 items-center justify-center rounded-md text-ink hover:bg-accent disabled:opacity-30";
 
-const pdfName = (items: readonly Item[]) => `${items[0]?.file.name.replace(/\.[^/.]+$/, "") || "photos"}.pdf`;
+/** Named after the first photo that made it into the PDF. */
+const pdfName = (items: readonly Item[], skipped: readonly string[] = []) =>
+  `${items.find((i) => !skipped.includes(i.file.name))?.file.name.replace(/\.[^/.]+$/, "") || "photos"}.pdf`;
 
 const isPhoto = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 
@@ -339,14 +341,14 @@ export function JpgToPdfTool() {
               )}
               {result.blackWhite && (
                 <p className="text-muted-foreground">
-                  Open the PDF and check for black patches, and that every stamp, seal and signature is still there.
+                  Open the PDF and check for black patches, and that every stamp, signature and pencil mark is still there.
                 </p>
               )}
               {!over && limited && (
                 <p className="text-muted-foreground">If your form also sets a minimum size, check that this file is above it.</p>
               )}
               <div className="flex flex-wrap gap-2">
-                <Button variant={over ? "outline" : "cta"} onClick={() => downloadBlob(blob, pdfName(items), TOOL)}>
+                <Button variant={over ? "outline" : "cta"} onClick={() => downloadBlob(blob, pdfName(items, result?.skipped), TOOL)}>
                   <Download className="h-4 w-4" strokeWidth={1.75} /> {over ? "Download anyway" : "Download PDF"}
                 </Button>
                 {!result.blackWhite && (over || hardToRead) && (
@@ -358,7 +360,7 @@ export function JpgToPdfTool() {
         </div>
 
         {blob && !over && (
-          <WorkflowNextSteps getBlob={async () => blob} filename={pdfName(items)} assetKind="pdf" steps={pdfNextSteps(TOOL)} />
+          <WorkflowNextSteps getBlob={async () => blob} filename={pdfName(items, result?.skipped)} assetKind="pdf" steps={pdfNextSteps(TOOL)} />
         )}
       </CardContent>
     </ToolCard>

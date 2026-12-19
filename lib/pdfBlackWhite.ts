@@ -35,6 +35,8 @@ const INK_RATIO = 0.75;
 const GRID = 200;
 /** Dark shapes up to about twice this many cells across are ink, wider ones shade. */
 const INK_REACH = 4;
+/** A shadow leaves paper at least this bright next to the page's lit paper; a printed dark block is darker. */
+const DARKEST_SHADE = 0.45;
 
 /** Rec. 601 luma of RGBA pixels, over white where transparent. */
 export function toGray(rgba: Uint8ClampedArray | Uint8Array): Uint8Array {
@@ -124,6 +126,9 @@ export function inkMask(gray: Uint8Array, width: number, height: number): Uint8A
     for (const vertical of [false, true]) paper = sweep(paper, cols, rows, INK_REACH, vertical, how);
   }
   for (const vertical of [false, true]) paper = sweep(paper, cols, rows, 1, vertical, "mean");
+  // A printed dark block is ink however wide it is, so light print on it keeps its edges.
+  const lit = Float32Array.from(paper).sort()[Math.floor(paper.length * 0.9)];
+  paper = paper.map((v) => Math.max(v, lit * DARKEST_SHADE));
 
   const out = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
