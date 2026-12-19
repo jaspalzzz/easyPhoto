@@ -22,7 +22,7 @@ import { compressToCap } from "@/lib/compress";
 import type { CropRect } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
-import { fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
@@ -123,7 +123,11 @@ export interface ResizeKbBodyProps {
   sizesFirst?: boolean;
   /** Offer an optional width, height and DPI (standalone resizer). */
   sizeOptions?: boolean;
-  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  /**
+   * Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit).
+   * The crop keeps the form's shape; with no shape set, it is any shape and
+   * the photo starts whole.
+   */
   photoEdit?: boolean;
   /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
@@ -205,6 +209,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const editAspect = photoEdit
     ? requiredAspectRatio ?? (requiredWidth && requiredHeight ? requiredWidth / requiredHeight : undefined)
     : undefined;
+  const freeCrop = !!photoEdit && !editAspect;
   // Shown before compressing, so a photo is never trimmed out of sight.
   const firstCrop = React.useMemo(
     () => (editAspect ? startingCrop(source.size, editAspect) : null),
@@ -222,11 +227,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   );
   // Fetched as soon as there is a photo, so the crop box opens on the tap.
   React.useEffect(() => {
-    if (!editAspect) return;
+    if (!photoEdit) return;
     loadCropPanel().catch((err: unknown) => {
       console.warn("[resize-kb] could not preload the crop box", err);
     });
-  }, [editAspect, loadCropPanel]);
+  }, [photoEdit, loadCropPanel]);
   // Move to the head only until the person does something with the photo.
   const untouched = React.useRef(true);
   // "missing": looked, and found no single whole head. "unknown": couldn't look,
@@ -676,7 +681,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const afterProcessing = busy || whitening || autoFindingHead;
   const scanningSrc = result?.url ?? cropped?.url ?? (source.thumbUrl || source.url);
 
-  if (cropping && editAspect) {
+  if (cropping && photoEdit) {
     // The height is held from the tap, so a slow load doesn't move the page.
     return (
       <div ref={cropArea} className="min-h-[calc(min(420px,55vh)+10.5rem)] scroll-mt-20">
@@ -687,8 +692,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             aspect={editAspect}
             crop={crop}
             onCancel={closeCrop}
+            hint={freeCrop ? "" : undefined /* its usual hint is about heads; this may be a signature */}
             onApply={(rect) => {
-              setCropFor({ source, rect });
+              setCropFor(freeCrop && coversPhoto(rect, source.size) ? null : { source, rect });
               setResult(null);
               closeCrop();
             }}
@@ -784,7 +790,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     </>
   );
 
-  const quickSizeButtons = quickSizes && <QuickSizes busy={busy} onPick={(kb) => void run(kb)} />;
+  const quickSizeButtons = quickSizes && <QuickSizes busy={busy || (whitening && !autoMake)} onPick={(kb) => void run(kb)} />;
 
   const errorNote = error && (
     <p key={attempt} ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
@@ -900,7 +906,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         />
       )}
 
-      {editAspect && (
+      {photoEdit && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
@@ -940,8 +946,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
               showing, adjust the crop.
             </p>
           )}
-          {/* One height for all three, so neither the wait nor its end moves the page. */}
-          <div className="min-h-[8.5rem] sm:min-h-[3.75rem]">
+          {/* One height for all three, so neither the wait nor its end moves the page.
+              With a free crop it is held only from the tap, to keep the photo close. */}
+          <div className={freeCrop && !whitening && !white && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
             {!white && !whitening && (
               <p className="text-sm text-muted-foreground">
                 {whiteStopped &&
@@ -1155,7 +1162,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           <WorkflowNextSteps
             getBlob={async () => result.blob}
             filename="resized-photo.jpg"
-            assetKind={examWorkflow || photoEdit ? "photo" : "image"}
+            assetKind={examWorkflow || (photoEdit && !freeCrop) ? "photo" : "image"}
             rememberForExamKit={!!examWorkflow}
             examId={examWorkflow?.examId}
             steps={examWorkflow
@@ -1173,12 +1180,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                     hint: "Check measurable image issues before using the file",
                     icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
                   },
-                  {
-                    slug: "image-crop",
-                    label: "Adjust the crop",
-                    hint: "Trim the image, then return here to recheck its final KB size",
-                    icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
-                  },
+                  // Not where the crop is already offered above.
+                  ...(freeCrop
+                    ? []
+                    : [{
+                        slug: "image-crop",
+                        label: "Adjust the crop",
+                        hint: "Trim the image, then return here to recheck its final KB size",
+                        icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
+                      }]),
                 ]}
           />
         </div>

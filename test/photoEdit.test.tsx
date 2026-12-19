@@ -3,11 +3,12 @@
  * had a KB box: it trimmed photos from the middle without showing it, and left
  * the background to the applicant (10 Dec 2026).
  */
+import { readFileSync } from "node:fs";
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { fitWithin, startingCrop } from "@/lib/photoEdit";
+import { coversPhoto, fitWithin, startingCrop } from "@/lib/photoEdit";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -195,5 +196,49 @@ describe("the white background", () => {
     await tick();
     expect(button("Make background white")).toBeDefined();
     expect(button("Compress to size")!.disabled).toBe(false);
+  });
+});
+
+/** /tools/resize-kb/: no form sets a shape, and the file may be a signature (19 Dec 2026). */
+describe("on the standalone resizer, with no shape set", () => {
+  const free = async () => {
+    await act(async () => root.render(<ResizeKbTool defaultKb={50} quickSizes sizesFirst photoEdit />));
+    await tick();
+  };
+
+  it("is offered there", () => {
+    const page = readFileSync("app/tools/resize-kb/page.tsx", "utf8");
+    expect(page).toMatch(/<ResizeKbTool[^>]*\bphotoEdit\b/);
+  });
+
+  it("leaves the photo whole until the person crops it, then uses their crop", async () => {
+    await free();
+    expect(drawImage).not.toHaveBeenCalled();
+    expect(box.textContent).not.toContain("edges are trimmed");
+    await tap("Adjust crop");
+    expect(box.textContent).toContain("panel null");
+    await tap("panel");
+    expect(drawImage.mock.calls[0].slice(1, 5)).toEqual([0, 0, 700, 900]);
+    await tap("20 KB");
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(button("Download JPG")).toBeDefined();
+  });
+
+  it("doesn't redraw a photo whose whole area was kept", async () => {
+    h.size = { width: 700, height: 900 };
+    await free();
+    await tap("Adjust crop");
+    await tap("panel");
+    expect(drawImage).not.toHaveBeenCalled();
+    expect(coversPhoto({ x: 0, y: 0, width: 690, height: 900 }, h.size)).toBe(false);
+  });
+
+  it("won't make a file from the old background while the white one is on its way", async () => {
+    h.white.mockReturnValue(new Promise(() => {}));
+    await free();
+    await tap("Make background white");
+    expect(button("20 KB")!.disabled).toBe(true);
+    await tap("Cancel");
+    expect(button("20 KB")!.disabled).toBe(false);
   });
 });
