@@ -1,21 +1,22 @@
+import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import {
-  ArrowRight, Sparkles, CheckCircle2, ShieldCheck,
-  AlertTriangle, User, ImageOff, Sun, Focus, Maximize2, EyeOff,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+  FaultBackgroundArt, FaultDimensionsArt, FaultEyesArt,
+  FaultHeadSizeArt, FaultLightingArt, FaultOffCentreArt,
+} from "@/components/site/art/homeArt";
 
 /* ── data ─────────────────────────────────────────────────────────────── */
 
-interface Reason { Icon: LucideIcon; label: string; detail: string; }
+interface Reason { art: React.ReactNode; label: string; detail: string; }
 const REASONS: Reason[] = [
-  { Icon: User,      label: "Wrong head size",      detail: "Head too small or too large for the required frame"  },
-  { Icon: ImageOff,  label: "Incorrect background",  detail: "Non-white, patterned or busy background"             },
-  { Icon: Sun,       label: "Poor lighting",          detail: "Shadows on face or uneven illumination"              },
-  { Icon: Focus,     label: "Face not centered",      detail: "Face not properly aligned in the frame"             },
-  { Icon: Maximize2, label: "Wrong dimensions",       detail: "Photo size or aspect ratio doesn't match"           },
-  { Icon: EyeOff,    label: "Eyes not visible",       detail: "Eyes covered, closed or hair/glare blocking eyes"   },
+  { art: <FaultHeadSizeArt />,    label: "Wrong head size",      detail: "Head too small or too large for the required frame"  },
+  { art: <FaultBackgroundArt />,  label: "Incorrect background",  detail: "Non-white, patterned or busy background"             },
+  { art: <FaultLightingArt />,    label: "Poor lighting",          detail: "Shadows on face or uneven illumination"              },
+  { art: <FaultOffCentreArt />,   label: "Face not centered",      detail: "Face not properly aligned in the frame"             },
+  { art: <FaultDimensionsArt />,  label: "Wrong dimensions",       detail: "Photo size or aspect ratio doesn't match"           },
+  { art: <FaultEyesArt />,        label: "Eyes not visible",       detail: "Eyes covered, closed or hair/glare blocking eyes"   },
 ];
 
 /*
@@ -45,211 +46,105 @@ const RESULTS = [
   { attr: "Lighting",      val: "No warning"   },
 ];
 
-const NAVY = { background: "hsl(222 60% 8%)" } as const;
-/* gold = hsl(45 88% 60%) ≈ rgb(243,198,63) */
-const GOLD = "#F3C63F";
-
-/* ── arrow SVGs ───────────────────────────────────────────────────────── */
-
-function RedArrow() {
-  return (
-    <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
-      <line x1="4" y1="22" x2="32" y2="22" stroke="#ef4444" strokeWidth="1.5" strokeDasharray="4 3" />
-      <path d="M29 17L40 22L29 27" stroke="#ef4444" strokeWidth="1.5"
-        strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </svg>
-  );
-}
-
-function GoldArrow() {
-  return (
-    <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
-      <line x1="4" y1="22" x2="32" y2="22" stroke={GOLD} strokeWidth="1.5" strokeDasharray="4 3" />
-      <path d="M29 17L40 22L29 27" stroke={GOLD} strokeWidth="1.5"
-        strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </svg>
-  );
-}
-
 /* ── component ────────────────────────────────────────────────────────── */
 
 export function WhyRejected() {
   return (
-    <section className="border-t border-hairline bg-paper">
-      <div className="container reveal py-14 sm:py-20">
-
-        {/* ── heading ── */}
-        <div className="mb-10 text-center">
-          <p className="mb-3 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-            Common Mistakes
-          </p>
-          <h2 className="text-[30px] font-bold tracking-tight text-ink sm:text-[36px]">
-            Why photos get{" "}
-            <span className="text-cta-text">rejected</span>
-          </h2>
-          <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
-            Most returned photos fail on something you can see or measure. easyPhoto
-            measures the file exactly and estimates the face, background and lighting,
-            so you can fix a problem before you submit.
-          </p>
-        </div>
-
-        {/* ── 5-col layout: panel | arrow | panel | arrow | panel ── */}
-        {/*
-            On mobile  → grid-cols-1, arrows hidden → 3 panels stack.
-            On desktop → 5 explicit columns; arrows occupy their own 44 px slot.
-        */}
-        <div className="grid gap-y-4 lg:grid-cols-[1fr_44px_1.3fr_44px_1fr]">
-
-          {/* ── LEFT — rejection reasons ── */}
-          <div className="flex h-full flex-col rounded-2xl border border-hairline bg-card p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <AlertTriangle className="h-[15px] w-[15px] text-red-700 dark:text-red-400" strokeWidth={2} />
-              <h3 className="text-[14px] font-bold text-red-700 dark:text-red-400">Common reasons for rejection</h3>
+    <section>
+      <div className="rf-band rf-on-warm">
+        <div className="container">
+          <div className="rf-heading">
+            <div>
+              <p className="rf-kicker">Common Mistakes</p>
+              <h2>
+                Why photos get{" "}
+                <span className="rf-marked">rejected</span>
+              </h2>
             </div>
-            <div className="flex flex-1 flex-col divide-y divide-hairline">
-              {REASONS.map(({ Icon, label, detail }) => (
-                <div key={label} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
-                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-red-100 dark:border-red-800/30 bg-red-50 dark:bg-red-900/20">
-                    <Icon className="h-[18px] w-[18px] text-red-700 dark:text-red-400" strokeWidth={1.75} />
-                  </span>
-                  <div>
-                    <p className="text-[14px] font-semibold text-ink">{label}</p>
-                    <p className="mt-0.5 hidden text-[12px] leading-snug text-muted-foreground sm:block">{detail}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <p>
+              Most returned photos fail on something you can see or measure. easyPhoto
+              measures the file exactly and estimates the face, background and lighting,
+              so you can fix a problem before you submit.
+            </p>
           </div>
 
-          {/* ── ARROW 1: problems → automated checks (red dashed) ── */}
-          <div className="hidden items-center justify-center lg:flex">
-            <RedArrow />
-          </div>
-
-          {/* ── MIDDLE — automated photo analysis ── */}
-          <div className="flex h-full flex-col rounded-2xl border border-hairline bg-card p-5">
-            <div className="mb-4 flex items-center gap-2">
-              <Sparkles className="h-[15px] w-[15px] text-cta-text" strokeWidth={2} />
-              <h3 className="text-[14px] font-bold text-brand">Automated photo checks</h3>
-            </div>
-
-            {/* Automated-check chip — dark navy + gold */}
-            <div className="relative mx-auto flex h-[200px] w-[200px] flex-shrink-0 items-center justify-center">
-              <div className="absolute h-full w-full rounded-full border border-brand/10" />
-              <div className="absolute h-[155px] w-[155px] rounded-full border border-brand/15" />
-              <div className="absolute h-[115px] w-[115px] rounded-full border border-brand/20" />
-              <div
-                className="relative z-10 flex h-[90px] w-[90px] flex-col items-center justify-center gap-1.5 rounded-[20px] shadow-xl"
-                style={NAVY}
-              >
-                <span className="text-[30px] font-black leading-none tracking-tight text-cta">✓</span>
-                <div className="flex gap-1">
-                  {[0, 1, 2].map((i) => (
-                    <span key={i} className="h-1 w-1 rounded-full bg-white/30" />
-                  ))}
+          <h3 className="rf-reasons-title">Common reasons for rejection</h3>
+          <div className="rf-reasons">
+            {REASONS.map(({ art, label, detail }) => (
+              <div key={label} className="rf-reason">
+                <span className="rf-reason-photo">{art}</span>
+                <div>
+                  <p>{label}</p>
+                  <p className="rf-from-sm">{detail}</p>
                 </div>
               </div>
-            </div>
+            ))}
+          </div>
+        </div>
+      </div>
 
-            {/* Check items — what each check is, not a fixed result */}
-            <div className="mt-4 flex flex-1 flex-col justify-between">
-              {CHECKS.map(({ label, kind }) => (
-                <div key={label} className="flex items-center gap-2.5 py-1">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-cta-text" strokeWidth={2} />
-                  <span className="flex-1 text-[12px] text-ink">{label}</span>
-                  <span
-                    className={
-                      kind === "Measured"
-                        ? "rounded-full bg-brand-soft px-2 py-0.5 text-[12px] font-bold text-brand"
-                        : "rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-800 dark:bg-amber-900/20 dark:text-amber-300"
-                    }
-                  >
-                    {kind}
-                  </span>
-                </div>
-              ))}
-              <p className="mt-3 text-xs leading-snug text-muted-foreground">
+      <div className="rf-band rf-on-navy rf-checks">
+        <div className="container">
+          <div className="rf-checks-grid">
+            {/* What each check is, not a fixed result */}
+            <div className="rf-checks-list">
+              <div className="rf-checks-head">
+                <h3>Automated photo checks</h3>
+                <span className="rf-check-mark">✓</span>
+              </div>
+              <div className="rf-rows">
+                {CHECKS.map(({ label, kind }) => (
+                  <div key={label}>
+                    <span>{label}</span>
+                    <span className={kind === "Measured" ? "rf-how rf-measured" : "rf-how"}>{kind}</span>
+                  </div>
+                ))}
+              </div>
+              <p className="rf-checks-note">
                 An estimate can only warn. Eyes, glare and expression are for you to check.
               </p>
             </div>
-          </div>
 
-          {/* ── ARROW 2: checks → prepared result (gold dashed) ── */}
-          <div className="hidden items-center justify-center lg:flex">
-            <GoldArrow />
-          </div>
-
-          {/* ── RIGHT — prepared photo + check results ── */}
-          <div className="flex h-full flex-col gap-4">
-
-            {/* Photo card */}
-            <div className="rounded-2xl border border-hairline bg-card p-4">
-              <div className="mb-3 flex items-center gap-1.5">
-                <CheckCircle2 className="h-[15px] w-[15px] text-cta-text" strokeWidth={2} />
-                <h3 className="text-[14px] font-semibold text-brand">
-                  Example: the sample photo
-                </h3>
-              </div>
-              <div className="flex justify-center">
-                <div className="w-[140px] overflow-hidden rounded-xl border border-hairline">
-                  <Image
-                    src="/images/sample6_after_280.webp"
-                    alt="Example passport photo used for the sample check"
-                    width={140}
-                    height={187}
-                    loading="lazy"
-                    className="h-[187px] w-[140px] object-cover object-top"
-                  />
-                </div>
+            <div className="rf-checks-photo">
+              <h3>Example: the sample photo</h3>
+              <div className="rf-framed">
+                <Image
+                  src="/images/sample6_after_280.webp"
+                  alt="Example passport photo used for the sample check"
+                  width={280}
+                  height={360}
+                  loading="lazy"
+                />
               </div>
             </div>
 
-            {/* Check-results card — grows to fill remaining height */}
-            <div className="flex flex-1 flex-col rounded-2xl border border-hairline bg-card p-5">
-              <div className="mb-4 flex items-center gap-3">
-                <div
-                  className="flex h-[56px] w-[56px] shrink-0 items-center justify-center rounded-2xl"
-                  style={NAVY}
-                >
-                  <ShieldCheck className="h-7 w-7 text-cta" strokeWidth={1.75} />
-                </div>
-                <div>
-                  <p className="text-[18px] font-black leading-tight tracking-tight text-ink">No issues found</p>
-                  <p className="text-xs text-muted-foreground">Example result for the sample photo above</p>
-                </div>
+            <div className="rf-checks-result">
+              <div className="rf-checks-head">
+                <p className="rf-verdict">No issues found</p>
+                <p>Example result for the sample photo above</p>
               </div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+              <div className="rf-rows">
                 {RESULTS.map(({ attr, val }) => (
-                  <div key={attr} className="flex items-center justify-between gap-1">
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs font-black text-cta-text">✓</span>
-                      <span className="text-[12px] text-muted-foreground">{attr}</span>
-                    </div>
-                    <span className="text-[12px] font-bold text-brand">{val}</span>
+                  <div key={attr}>
+                    <span className="rf-check-mark">✓</span>
+                    <span>{attr}</span>{" "}
+                    <span className="rf-value">{val}</span>
                   </div>
                 ))}
               </div>
             </div>
           </div>
 
+          <div className="rf-checks-cta">
+            <p>
+              Check your own photo against the size your form lists. The result shows
+              which parts were measured and which are estimates.
+            </p>
+            <Link href="/tools/compliance-checker/" className="rf-btn-gold">
+              Check a photo <ArrowRight className="rf-ic rf-arrow" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
-
-        {/* ── CTA ── */}
-        <div className="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-amber-100 dark:border-amber-800/30 bg-amber-50/40 dark:bg-amber-900/10 p-6 sm:flex-row sm:justify-between sm:gap-8">
-          <p className="max-w-xl text-[14px] leading-relaxed text-ink">
-            Check your own photo against the size your form lists. The result shows
-            which parts were measured and which are estimates.
-          </p>
-          <Link
-            href="/tools/compliance-checker/"
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl px-7 py-3.5 text-[15px] font-bold transition-opacity hover:opacity-90"
-            style={{ background: "hsl(var(--cta))", color: "hsl(222 60% 8%)" }}
-          >
-            Check a photo <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-
       </div>
     </section>
   );

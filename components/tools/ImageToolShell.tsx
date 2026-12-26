@@ -61,6 +61,8 @@ export function ImageToolShell({
   uploaderHint,
   allowCamera = false,
   bulk,
+  uploaderVariant,
+  uploaderArt,
 }: {
   children: (source: ToolSource, reset: () => void) => React.ReactNode;
   /** Asset kinds this workspace can safely interpret. */
@@ -76,6 +78,14 @@ export function ImageToolShell({
    * after hydration, so the static HTML is unchanged.
    */
   bulk?: (files: File[], exit: () => void) => React.ReactNode;
+  /**
+   * Style only: put the upload box on the redesigned navy card until a photo is
+   * loaded. The working tool keeps its own light panel. Needs
+   * app/refined/base.css and resizer.css. Left out, nothing changes.
+   */
+  uploaderVariant?: "solo";
+  /** Drawing for that card. Rendered on the server and passed in by the page. */
+  uploaderArt?: React.ReactNode;
 }) {
   const [source, setSource] = React.useState<ToolSource | null>(null);
   // The camera option appears after hydration: whether a camera exists is only
@@ -124,29 +134,47 @@ export function ImageToolShell({
     setError(null);
   };
 
+  const errorNote = error && (
+    <div data-upload-error className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+      <span>{error}</span>
+    </div>
+  );
+  const uploader = !source && !loading && !bulkFiles && (
+    <Uploader
+      onFile={onFile}
+      onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
+      title={uploaderTitle}
+      hint={uploaderHint}
+      allowCamera={allowCamera && mounted}
+      variant={uploaderVariant}
+      art={uploaderArt}
+    />
+  );
+  const progress = loading && <ProcessingState label="Reading your image…" bare={!!uploaderVariant} />;
+
+  if (uploaderVariant && !source && !bulkFiles) {
+    return (
+      <div className="rf-tray rf-tray-solo">
+        <div className="rf-tray-drop">
+          {errorNote && <div className="rf-tray-sheet">{errorNote}</div>}
+          {uploader}
+          {progress && <div className="rf-tray-sheet">{progress}</div>}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="panel">
+    <div className={uploaderVariant ? "panel rf-work" : "panel"}>
       <div className="space-y-6 p-6">
-        {error && (
-          <div data-upload-error className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span>{error}</span>
-          </div>
-        )}
+        {errorNote}
 
         {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null))}
 
-        {!source && !loading && !bulkFiles && (
-          <Uploader
-            onFile={onFile}
-            onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
-            title={uploaderTitle}
-            hint={uploaderHint}
-            allowCamera={allowCamera && mounted}
-          />
-        )}
+        {uploader}
 
-        {loading && <ProcessingState label="Reading your image…" />}
+        {progress}
 
         {source && (
           <div className="space-y-6">

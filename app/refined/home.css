@@ -1,0 +1,2553 @@
+/*
+ * The home page, next to base.css.
+ *
+ * Every rule is inside .rf-home, the page's wrapper. After a client-side visit to
+ * the resizer both pages' styles are loaded, in either order, and this keeps
+ * them from overriding each other.
+ */
+
+/* ---------- recent tools, for returning visitors (components/site/RecentTools.tsx) ---------- */
+/* One slim row in the hero's top colour, so the upload card stays high on the screen. */
+.rf-home .rf-recent {
+  padding-top: 10px;
+  background: var(--warm-top);
+}
+.rf-home .rf-recent-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--soft);
+}
+.rf-home .rf-recent-label .rf-ic {
+  width: 16px;
+  height: 16px;
+  color: var(--link);
+}
+/* Phones scroll the row sideways. The padding keeps focus rings from being cut off. */
+.rf-home .rf-recent-list {
+  display: flex;
+  gap: 6px;
+  margin: 0 -1.25rem;
+  padding: 6px 1.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.rf-home .rf-recent-list::-webkit-scrollbar {
+  display: none;
+}
+.rf-home .rf-recent-list a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-s);
+  font-size: 0.90625rem;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+  color: var(--link);
+  background: var(--key);
+  box-shadow: inset 0 0 0 1px var(--key-line);
+}
+.rf-home .rf-recent-list a:hover {
+  box-shadow: inset 0 0 0 1.5px var(--link-soft);
+}
+.rf-home .rf-recent-list .rf-ic {
+  width: 16px;
+  height: 16px;
+  color: var(--link-soft);
+}
+
+/* ---------- hero ---------- */
+.rf-home .rf-hero {
+  padding: 12px 0 25px;
+  background: var(--warm-ground);
+}
+/* --card is the height of the upload card. On a slow connection the heading is on screen before the
+   card has arrived, so the card's place is kept for it and nothing is pushed down. In px: with larger
+   text the card is taller, never shorter. */
+.rf-home .rf-hero-grid {
+  --card: 633px;
+  display: grid;
+  grid-template-rows: minmax(var(--card), auto) auto;
+  gap: 24px;
+}
+/* Phones show the upload card first. The HTML keeps the heading first. */
+.rf-home .rf-hero-text {
+  grid-row: 2;
+}
+.rf-home .rf-hero-grid > .rf-tray {
+  grid-row: 1;
+  align-self: start;
+}
+.rf-home .rf-hero h1 {
+  margin-top: 6px;
+  font-size: min(9.6vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+.rf-home .rf-marked {
+  text-decoration: underline var(--gold);
+  text-decoration-thickness: 0.1em;
+  text-underline-offset: 0.11em;
+  text-decoration-skip-ink: none;
+}
+.rf-home .rf-lead {
+  margin-top: 16px;
+  font-size: 1rem;
+  color: var(--soft);
+}
+
+/* The two halves of the upload card. Gold in the hero means "upload here", so the numbers stay quiet. */
+.rf-home .rf-tray-head {
+  margin-bottom: 10px;
+  padding: 0 8px;
+}
+.rf-home .rf-tray-head p + p {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-wrap: balance;
+  color: var(--navy-text);
+}
+.rf-home .rf-step-title {
+  font-family: var(--display);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+.rf-home .rf-step-no {
+  margin-right: 4px;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  letter-spacing: 0;
+  color: hsl(212 38% 80%);
+}
+.rf-home .rf-tray-pick {
+  padding: 10px 10px 12px;
+}
+.rf-home .rf-tray-pick .rf-step-title {
+  padding: 0 8px;
+  font-size: 1.0625rem;
+}
+.rf-home .rf-tray-pick .rf-step-no {
+  color: var(--soft);
+}
+/* Exam choices are flat, so nothing competes with the one raised button. */
+.rf-home .rf-picks {
+  margin-top: 6px;
+}
+.rf-home .rf-picks a {
+  flex-basis: 28%;
+  padding: 0 4px;
+  font-weight: 550;
+}
+.rf-home .rf-picks a:nth-child(4),
+.rf-home .rf-picks a:nth-child(5) {
+  flex-basis: 44%;
+}
+.rf-home .rf-picks a:nth-child(6) {
+  flex-basis: 22%;
+}
+.rf-home .rf-chips.rf-picks a {
+  box-shadow: inset 0 0 0 1px var(--key-line);
+}
+.rf-home .rf-chips.rf-picks a:hover {
+  box-shadow: inset 0 0 0 1.5px var(--link-soft);
+}
+
+/* ---------- search (components/site/ToolSearch.tsx) ---------- */
+/* Above the upload card, so the open list is never behind it. */
+.rf-home .rf-search {
+  position: relative;
+  z-index: 50;
+  margin-top: 18px;
+  color: var(--soft);
+}
+.rf-home .rf-search-box {
+  position: relative;
+  z-index: 1;
+}
+.rf-home .rf-search-box > .rf-ic {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.rf-home .rf-search-field {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 10px 0 40px;
+  border: 0;
+  border-radius: var(--r-m);
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  color: hsl(var(--ink));
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 1px var(--field-line), 0 8px 14px -12px hsl(222 47% 11% / 0.4);
+}
+.rf-home .rf-search-field::placeholder {
+  font-size: 0.90625rem;
+  letter-spacing: -0.01em;
+  color: var(--soft);
+  opacity: 1;
+}
+.rf-home .rf-search-key {
+  display: none;
+}
+.rf-home .rf-search-dim {
+  position: fixed;
+  inset: 0;
+  background: hsl(var(--paper) / 0.7);
+}
+.rf-home .rf-search-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  margin-top: 8px;
+  padding: 6px;
+  overflow: hidden;
+  border-radius: var(--r-m);
+  font-size: 0.9375rem;
+  color: hsl(var(--ink));
+  background: var(--sheet);
+  box-shadow: var(--shadow-high);
+}
+.rf-home .rf-search-pop li a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border-radius: var(--r-s);
+}
+.rf-home .rf-search-pop li a:hover {
+  background: var(--row-hover);
+}
+.rf-home .rf-search-pop li a > span {
+  min-width: 0;
+}
+.rf-home .rf-search-pop li a > span > span {
+  display: block;
+  line-height: 1.35;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+.rf-home .rf-search-pop li a > span > span:first-child {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--ink));
+}
+.rf-home .rf-search-pop li .rf-arrow {
+  margin-left: auto;
+  color: var(--link-soft);
+}
+.rf-home .rf-search-more {
+  margin-top: 6px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--rule);
+  font-size: 0.875rem;
+  text-align: center;
+  color: var(--soft);
+}
+.rf-home .rf-search-none {
+  padding: 14px;
+}
+.rf-home .rf-search-none .rf-chips {
+  margin-top: 10px;
+}
+/* The list clips its corners, so a focused result carries its ring inside. */
+.rf-home .rf-hero .rf-search-pop li a:focus-visible {
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 7px var(--navy-900);
+}
+
+.rf-home .rf-assure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-top: 16px;
+  font-size: 0.90625rem;
+  font-weight: 500;
+  color: var(--soft);
+}
+.rf-home .rf-assure span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.rf-home .rf-assure .rf-ic {
+  color: var(--link);
+}
+
+/* The site in four numbers, on a ruler */
+.rf-home .rf-cover {
+  margin-top: 22px;
+}
+.rf-home .rf-cover > p {
+  font-weight: 600;
+  color: var(--soft);
+}
+.rf-home .rf-cover-row {
+  --major: 25%;
+  --minor: 2.5%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 10px;
+  margin-top: 10px;
+  padding-top: 22px;
+  border-top: 1.5px solid var(--link);
+  background: 
+    linear-gradient(90deg, var(--link) 2px, transparent 0) 0 0 / var(--major) 13px repeat-x,
+    linear-gradient(90deg, var(--tick) 1px, transparent 0) 0 0 / var(--minor) 7px repeat-x;
+}
+.rf-home .rf-cover-row > div {
+  display: grid;
+  align-content: start;
+}
+.rf-home .rf-cover-no {
+  font-family: var(--display);
+  font-size: 2.375rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  color: var(--link);
+}
+.rf-home .rf-cover-name {
+  margin-top: 5px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.rf-home .rf-cover-sub {
+  font-size: 0.875rem;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+  text-wrap: balance;
+  color: var(--soft);
+}
+
+/* ---------- sections and their headings ---------- */
+.rf-home .rf-band {
+  padding: var(--band) 0;
+}
+.rf-home .rf-on-white {
+  background: var(--band-white);
+}
+.rf-home .rf-on-paper {
+  background: hsl(var(--paper));
+}
+.rf-home .rf-on-warm {
+  background: var(--warm-ground);
+}
+.rf-home .rf-on-navy {
+  background: var(--navy-surface);
+  color: #fff;
+}
+.rf-home .rf-on-navy .rf-kicker {
+  color: var(--gold);
+}
+.rf-home .rf-own-line {
+  display: block;
+}
+
+.rf-home .rf-heading {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 15px;
+}
+.rf-home .rf-heading h2 {
+  font-size: 1.6875rem;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+.rf-home .rf-heading .rf-kicker {
+  margin-bottom: 2px;
+}
+.rf-home .rf-heading p:not(.rf-kicker) {
+  font-size: 0.9375rem;
+  color: var(--soft);
+}
+.rf-home .rf-with-link h2 + p {
+  margin-top: 8px;
+}
+.rf-home .rf-guides-head {
+  grid-template-columns: 1fr auto;
+  gap: 0;
+  align-items: center;
+}
+.rf-home .rf-guides-head > div {
+  display: contents;
+}
+.rf-home .rf-guides-head p {
+  grid-area: 2 / 1 / 3 / -1;
+}
+.rf-home .rf-heading.rf-guides-head h2 {
+  font-size: 1.625rem;
+}
+.rf-home .rf-heading.rf-plain {
+  margin-bottom: 14px;
+}
+
+/* ---------- choose a path ---------- */
+.rf-home .rf-paths {
+  display: grid;
+  gap: var(--gap);
+  margin: 0 -10px;
+}
+.rf-home .rf-paths .rf-card {
+  overflow: hidden;
+}
+.rf-home .rf-path-body {
+  padding: var(--card-pad);
+}
+.rf-home .rf-path-body h3 {
+  margin-top: 2px;
+  font-size: 1.3125rem;
+}
+.rf-home .rf-path-body p:not(.rf-kicker) {
+  margin-top: 6px;
+  color: var(--soft);
+}
+.rf-home .rf-path-main .rf-path-art {
+  position: relative;
+  height: 108px;
+  overflow: hidden;
+  background: var(--navy-surface);
+}
+.rf-home .rf-path-main .rf-art {
+  height: 100%;
+}
+.rf-home .rf-path-main .rf-btn-gold {
+  width: 100%;
+}
+.rf-home .rf-path-main .rf-chips {
+  margin: 14px 0 16px;
+}
+.rf-home .rf-path-main .rf-chips a {
+  padding: 0 5px;
+}
+.rf-home .rf-flag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 7px var(--card-pad) 8px;
+  border-bottom-right-radius: var(--r-m);
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.3;
+  color: hsl(222 60% 8%);
+  background: var(--gold);
+}
+.rf-home .rf-path-side {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  column-gap: 14px;
+}
+.rf-home .rf-path-side .rf-path-art {
+  grid-row: 1 / 4;
+  background: var(--panel);
+}
+.rf-home .rf-path-side .rf-art {
+  height: 100%;
+}
+.rf-home .rf-path-side .rf-path-body {
+  display: contents;
+}
+.rf-home .rf-path-side .rf-path-body > * {
+  margin-right: 12px;
+}
+.rf-home .rf-path-side .rf-kicker {
+  margin-top: 12px;
+}
+.rf-home .rf-path-side p:not(.rf-kicker) {
+  padding-bottom: 12px;
+  line-height: 1.45;
+}
+.rf-home .rf-path-side .rf-chips {
+  grid-column: 1 / -1;
+  margin: 12px 14px 0;
+}
+.rf-home .rf-path-side .rf-path-body > .rf-link {
+  grid-column: 1 / -1;
+  margin: 2px 14px 4px;
+}
+.rf-home .rf-path-side .rf-chips a {
+  padding: 0 5px;
+}
+
+/* ---------- popular tasks ---------- */
+.rf-home .rf-feature {
+  display: grid;
+  margin: 0 -10px;
+  border-radius: var(--r-l);
+  overflow: hidden;
+  color: #fff;
+  background: var(--navy-surface);
+  box-shadow: inset 0 1px 0 var(--edge-light), var(--shadow-high);
+}
+.rf-home .rf-feature-body {
+  padding: 18px 18px 6px;
+}
+.rf-home .rf-popular {
+  display: block;
+  font-weight: 600;
+  color: var(--gold);
+}
+.rf-home .rf-feature h3 {
+  margin-top: 4px;
+  font-size: 1.6875rem;
+  letter-spacing: -0.03em;
+}
+.rf-home .rf-feature p {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  letter-spacing: -0.008em;
+  color: var(--navy-text);
+}
+.rf-home .rf-feature .rf-btn-gold {
+  width: 100%;
+}
+.rf-home .rf-feature-art {
+  height: 132px;
+  overflow: hidden;
+}
+.rf-home .rf-feature-art .rf-art {
+  overflow: visible;
+}
+/* Plain facts, split by a short rule. The clip hides the rule that would start a line. */
+.rf-home .rf-facts {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin-left: -11px;
+  clip-path: inset(0 0 0 2px);
+  font-size: 0.90625rem;
+  font-weight: 500;
+}
+.rf-home .rf-facts span {
+  padding: 0 10px 0 11px;
+  white-space: nowrap;
+  background: linear-gradient(currentColor, currentColor) 0 50% / 1px 13px no-repeat;
+}
+.rf-home .rf-feature .rf-facts {
+  margin: 12px 0 16px -11px;
+}
+.rf-home .rf-tasks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+  margin-top: 20px;
+}
+.rf-home .rf-task,
+.rf-home .rf-task-body {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  gap: 0;
+}
+.rf-home .rf-task-body {
+  grid-row: span 4;
+}
+.rf-home .rf-task h3 {
+  margin-top: 10px;
+  font-size: 1.0625rem;
+  letter-spacing: -0.035em;
+}
+.rf-home .rf-task p {
+  margin-top: 3px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+.rf-home .rf-task .rf-facts {
+  display: block;
+  margin: 7px 0 0;
+  clip-path: none;
+  line-height: 1.45;
+}
+.rf-home .rf-task .rf-facts span {
+  display: block;
+  padding: 0;
+  white-space: normal;
+  text-wrap: balance;
+  background: none;
+}
+.rf-home .rf-task .rf-link {
+  min-height: 34px;
+  gap: 5px;
+  font-size: 0.90625rem;
+  letter-spacing: -0.01em;
+}
+.rf-home .rf-below-sm .rf-link {
+  margin: 2px 0 -10px;
+}
+
+/* ---------- why photos get rejected ---------- */
+.rf-home .rf-reasons-title {
+  font-size: 1.1875rem;
+  color: var(--fail);
+}
+.rf-home .rf-reasons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+.rf-home .rf-reason {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 12px;
+  align-items: center;
+}
+.rf-home .rf-reason-photo {
+  padding: 4px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: var(--shadow-print);
+}
+.rf-home .rf-fault {
+  width: 100%;
+  height: auto;
+}
+.rf-home .rf-fault-line {
+  fill: none;
+  stroke: var(--red);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3.6 3.2;
+}
+.rf-home .rf-reason p {
+  text-wrap: balance;
+}
+.rf-home .rf-reason p:first-child {
+  font-weight: 650;
+  line-height: 1.3;
+}
+.rf-home .rf-reason p + p {
+  margin-top: 3px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--soft);
+}
+
+.rf-home .rf-check-mark {
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pass-on-navy);
+}
+.rf-home .rf-rows {
+  margin-top: 8px;
+  border-top: 1px solid var(--navy-line);
+}
+.rf-home .rf-rows > div {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  border-bottom: 1px solid var(--navy-line);
+}
+.rf-home .rf-rows .rf-check-mark {
+  width: 20px;
+}
+.rf-home .rf-rows .rf-value {
+  margin-left: auto;
+  font-weight: 650;
+}
+.rf-home .rf-how {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 0.90625rem;
+  font-weight: 500;
+  color: var(--soft);
+}
+.rf-home .rf-how::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.rf-home .rf-how.rf-measured {
+  font-weight: 650;
+  color: var(--link);
+}
+.rf-home .rf-how.rf-measured::before {
+  background: currentColor;
+}
+.rf-home .rf-framed {
+  padding: 6px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 24px 36px -20px hsl(222 70% 3% / 0.9);
+}
+.rf-home .rf-framed img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 7 / 9;
+  object-fit: cover;
+}
+
+.rf-home .rf-checks-grid {
+  --photo: 136px;
+  display: grid;
+  grid-template-columns: var(--photo) minmax(0, 1fr);
+  gap: 0 16px;
+}
+.rf-home .rf-checks-list {
+  grid-column: 1 / -1;
+  margin-bottom: 20px;
+}
+.rf-home .rf-checks-photo,
+.rf-home .rf-checks-result {
+  display: contents;
+}
+.rf-home .rf-checks-photo h3 {
+  grid-area: 2 / 1 / 4;
+  margin-top: calc((var(--photo) - 12px) * 9 / 7 + 25px);
+}
+.rf-home .rf-checks-photo .rf-framed {
+  grid-area: 2 / 1 / 4;
+  align-self: start;
+  margin-top: 3px;
+}
+.rf-home .rf-checks-result .rf-checks-head {
+  grid-area: 2 / 2;
+}
+.rf-home .rf-checks-result .rf-rows {
+  grid-area: 3 / 2;
+  font-size: 0.90625rem;
+  letter-spacing: -0.01em;
+}
+.rf-home .rf-checks h3,
+.rf-home .rf-checks .rf-verdict {
+  font-family: var(--display);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.rf-home .rf-checks .rf-checks-photo h3,
+.rf-home .rf-checks .rf-verdict {
+  font-size: 1.09375rem;
+}
+.rf-home .rf-checks-list .rf-checks-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.rf-home .rf-checks .rf-how {
+  color: var(--navy-text);
+}
+.rf-home .rf-checks .rf-how.rf-measured {
+  color: #fff;
+}
+.rf-home .rf-checks-note,
+.rf-home .rf-checks-head p + p {
+  font-size: 0.90625rem;
+  line-height: 1.4;
+  color: var(--navy-text);
+}
+.rf-home .rf-checks-note {
+  margin-top: 10px;
+}
+.rf-home .rf-checks-cta {
+  margin-top: 16px;
+}
+.rf-home .rf-checks-cta p {
+  font-size: 1rem;
+}
+.rf-home .rf-checks-cta .rf-btn-gold {
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* ---------- walkthrough: one frame, the photo gets better from left to right ---------- */
+.rf-home .rf-walk {
+  margin: 0 -10px;
+  overflow: hidden;
+  border-radius: var(--r-l);
+  color: #fff;
+  background: linear-gradient(hsl(212 60% 25%), var(--navy-900));
+  box-shadow: var(--shadow-high);
+}
+.rf-home .rf-walk-cap {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 28px;
+}
+.rf-home .rf-walk-cap h3 {
+  order: -1;
+  font-size: 1.1875rem;
+  white-space: nowrap;
+}
+.rf-home .rf-walk-cap .rf-check-mark {
+  color: var(--gold);
+}
+.rf-home .rf-tag {
+  margin-left: auto;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--navy-text);
+}
+.rf-home .rf-tag.rf-is-bad {
+  color: var(--fail-on-navy);
+}
+.rf-home .rf-tag.rf-is-good {
+  font-family: var(--mono);
+  color: var(--pass-on-navy);
+}
+.rf-home .rf-walk-before,
+.rf-home .rf-walk-after {
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 10px 24px;
+  padding: 14px 16px;
+}
+.rf-home .rf-walk-before .rf-walk-top,
+.rf-home .rf-walk-after .rf-walk-top {
+  display: contents;
+}
+.rf-home .rf-walk-original {
+  position: relative;
+  align-self: start;
+  width: 116px;
+  padding: 5px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 24px 36px -20px hsl(222 70% 3% / 0.9);
+}
+.rf-home .rf-walk-original img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 7 / 9;
+  object-fit: cover;
+}
+.rf-home .rf-pin,
+.rf-home .rf-flaws li > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--red);
+  background: #fff;
+  border: 1.5px solid var(--red);
+}
+/* Each marker sits on its fault: the cafe, the shaded cheek, the space beside the face, the edge of the frame. */
+.rf-home .rf-pin {
+  position: absolute;
+  left: var(--x, 84%);
+  top: var(--y, 15%);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 6px hsl(222 60% 8% / 0.5);
+}
+.rf-home .rf-pin:nth-of-type(2) {
+  --x: 69%;
+  --y: 42%;
+}
+.rf-home .rf-pin:nth-of-type(3) {
+  --x: 24%;
+  --y: 33%;
+}
+.rf-home .rf-pin:nth-of-type(4) {
+  --x: 30%;
+  --y: 97%;
+}
+.rf-home .rf-flaws {
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+}
+.rf-home .rf-flaws li {
+  display: flex;
+  gap: 10px;
+}
+.rf-home .rf-flaws li > span {
+  flex: none;
+}
+.rf-home .rf-flaws p {
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--navy-text);
+}
+.rf-home .rf-flaws p:first-child {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: #fff;
+}
+/* The step pictures come before the table here. The HTML has them after it. */
+.rf-home .rf-walk-checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.rf-home .rf-walk-checks .rf-walk-cap {
+  margin: 4px 16px 0;
+}
+.rf-home .rf-walk-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 19px 18px;
+}
+/* Chrome skips what is inside a step, its photo's download included, until the step is near the screen.
+   Safari and Firefox skip only the drawing. */
+.rf-home .rf-step {
+  position: relative;
+  content-visibility: auto;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 18px 24px -12px hsl(222 70% 3% / 0.9);
+}
+.rf-home .rf-step > * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.rf-home .rf-step-before {
+  aspect-ratio: 218 / 280;
+}
+.rf-home .rf-step-before > div {
+  background: url("/images/sample2_before_280.webp") center / auto 100%;
+}
+.rf-home .rf-step-after {
+  aspect-ratio: 70 / 90;
+}
+.rf-home .rf-step-after > div {
+  inset: 6.667% auto auto 10%;
+  width: 68.571%;
+  height: 68.556%;
+  background: url("/images/sample2_after_256.webp") 49% / cover;
+}
+/* Left half the original, right half the prepared photo: the white shape clears the original behind the person. */
+.rf-home .rf-step-split {
+  aspect-ratio: 199 / 256;
+}
+.rf-home .rf-step-split > div {
+  background:
+    url("/images/sample2_after_256.webp") 49.12% 0 / auto 100%,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='28 0 199 256' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M128 12C101 12 82 32 78 62 74 98 68 132 61 176 36 186 16 200 8 224L0 256H227V0H128z'/%3E%3C/svg%3E") 0 0 / 100% 100%,
+    url("/images/sample2_before_280.webp") 27.46% 0 / auto 200%;
+  background-blend-mode: multiply, normal, normal;
+}
+.rf-home .rf-walk-checks .rf-walk-text {
+  order: 1;
+  padding: 14px 16px;
+  color: hsl(var(--ink));
+  background: var(--sheet);
+}
+.rf-home .rf-tally {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 18px;
+}
+.rf-home .rf-zero {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--pass);
+}
+.rf-home .rf-zero span:first-child {
+  font-family: var(--display);
+  font-size: 4.25rem;
+  line-height: 0.86;
+  letter-spacing: -0.05em;
+}
+.rf-home .rf-tally-head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  font-size: 0.875rem;
+  color: var(--soft);
+  border-bottom: 1px solid var(--rule);
+}
+.rf-home .rf-tally-table li {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+.rf-home .rf-aside-note {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.rf-home .rf-walk-text p {
+  font-size: 0.90625rem;
+  line-height: 1.45;
+  letter-spacing: -0.008em;
+}
+.rf-home .rf-walk-text p:first-child {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.rf-home .rf-walk-text p + p {
+  margin-top: 3px;
+}
+.rf-home .rf-walk-checks .rf-walk-text p + p {
+  color: var(--soft);
+}
+.rf-home .rf-walk-after .rf-walk-text p + p {
+  color: var(--navy-text);
+}
+.rf-home .rf-walk-prepared {
+  position: relative;
+  width: 116px;
+  padding: 0 0 20px;
+}
+.rf-home .rf-walk-prepared .rf-framed {
+  padding: 5px;
+}
+.rf-home .rf-size-w,
+.rf-home .rf-size-h {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--gold);
+  border: 0 solid var(--gold);
+}
+.rf-home .rf-size-w::before,
+.rf-home .rf-size-w::after,
+.rf-home .rf-size-h::before,
+.rf-home .rf-size-h::after {
+  content: "";
+  flex: 1;
+  background: var(--gold);
+}
+.rf-home .rf-size-w {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 12px;
+  border-width: 0 1.5px;
+}
+.rf-home .rf-size-w::before,
+.rf-home .rf-size-w::after {
+  height: 1.5px;
+}
+.rf-home .rf-size-h {
+  top: 0;
+  bottom: 20px;
+  right: -18px;
+  width: 12px;
+  flex-direction: column;
+  border-width: 1.5px 0;
+}
+.rf-home .rf-size-h::before,
+.rf-home .rf-size-h::after {
+  width: 1.5px;
+}
+.rf-home .rf-flow-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 20px;
+}
+.rf-home .rf-flow-steps > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+}
+.rf-home .rf-flow-no {
+  min-width: 20px;
+  font-family: var(--display);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  color: var(--link);
+}
+.rf-home .rf-flow-steps h4 {
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+.rf-home .rf-flow-steps p {
+  margin-top: 3px;
+  text-wrap: balance;
+  font-size: 0.90625rem;
+  line-height: 1.45;
+  color: var(--soft);
+}
+
+/* ---------- countries, documents, exams ---------- */
+.rf-home .rf-lists {
+  display: grid;
+  gap: 20px;
+}
+.rf-home .rf-list-col {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  align-items: end;
+}
+.rf-home .rf-list-head {
+  padding-bottom: 10px;
+}
+.rf-home .rf-list-head h2 {
+  font-size: 1.5rem;
+  letter-spacing: -0.025em;
+}
+.rf-home .rf-list-head p {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.rf-home .rf-list-col > .rf-link {
+  grid-area: 1 / 2 / 3;
+}
+.rf-home .rf-list-col:nth-child(2) .rf-list-head {
+  display: contents;
+}
+.rf-home .rf-list-col:nth-child(2) h2 {
+  grid-column: 1 / -1;
+}
+.rf-home .rf-list-col:nth-child(2) > .rf-link {
+  grid-area: 2 / 2;
+  margin: -8px 0 -6px;
+}
+.rf-home .rf-list-col:nth-child(2) .rf-list-head p {
+  align-self: center;
+  padding-bottom: 3px;
+}
+.rf-home .rf-list {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  border-top: 2px solid var(--link);
+}
+.rf-home .rf-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--rule);
+}
+.rf-home .rf-row > .rf-arrow {
+  margin-left: auto;
+  color: var(--link-soft);
+}
+.rf-home .rf-row .rf-link {
+  margin-left: auto;
+}
+.rf-home .rf-row-text p:first-child {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.rf-home .rf-row-text p + p {
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--soft);
+}
+.rf-home .rf-row:hover,
+.rf-home .rf-tool-sheet > a:hover {
+  background-color: var(--row-hover);
+}
+.rf-home .rf-row-flag img {
+  display: block;
+  width: 42px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px hsl(222 40% 20% / 0.16);
+}
+.rf-home .rf-doc {
+  width: 50px;
+  height: 35px;
+}
+.rf-home .rf-exams {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 18px;
+}
+.rf-home .rf-exams .rf-row {
+  gap: 2px;
+}
+.rf-home .rf-list-col > .rf-kicker {
+  grid-area: 4 / 1 / 5 / -1;
+  margin-top: 12px;
+}
+.rf-home .rf-more {
+  grid-area: 5 / 1 / 6 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+}
+.rf-home .rf-more a {
+  display: grid;
+  min-width: 44px;
+  padding-right: 8px;
+  justify-items: start;
+  align-content: center;
+  gap: 4px;
+  min-height: 54px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.rf-home .rf-more a:hover {
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 4px;
+}
+.rf-home .rf-more img {
+  width: 30px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px hsl(222 40% 20% / 0.16);
+}
+
+/* ---------- all tools ---------- */
+.rf-home .rf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.rf-home .rf-tabs .rf-is-on,
+.rf-home .rf-tabs .rf-is-on:hover {
+  color: #fff;
+  background: var(--navy-600);
+  box-shadow: inset 0 0 0 1px var(--navy-700), inset 0 -3px 0 var(--navy-700);
+}
+.rf-home .rf-tool-sheet {
+  margin: 0 -10px;
+  overflow: hidden;
+}
+.rf-home .rf-tool-sheet .rf-link {
+  gap: 5px;
+  font-size: 0.90625rem;
+  letter-spacing: -0.01em;
+}
+.rf-home .rf-tool-sheet > a {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  gap: 0 9px;
+  align-items: center;
+  min-height: 58px;
+  padding: 5px 10px 5px 8px;
+  border-top: 1px solid var(--rule);
+}
+.rf-home .rf-tool-sheet > a:first-child {
+  border-top: 0;
+}
+/* The sheet clips its corners, so these links carry their focus ring inside. */
+.rf-home .rf-band .rf-tool-sheet > a:focus-visible {
+  outline-offset: -4px;
+  border-radius: var(--r-m);
+  box-shadow: inset 0 0 0 7px var(--navy-900);
+}
+.rf-home .rf-tool-art {
+  width: 56px;
+  height: 48px;
+  padding: 4px;
+  border-radius: var(--r-s);
+  background: var(--panel);
+}
+.rf-home .rf-tool-text p:first-child {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.rf-home .rf-tool-text p + p {
+  font-size: 0.875rem;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: var(--soft);
+}
+.rf-home .rf-tool-sheet + .rf-link {
+  margin: 8px 0 -10px;
+}
+
+/* ---------- guides ---------- */
+.rf-home .rf-guide {
+  display: block;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+.rf-home .rf-guide:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.rf-home .rf-guide-art {
+  position: relative;
+  display: block;
+  grid-area: 1 / 1 / 3;
+  margin-left: -10px;
+  overflow: hidden;
+  border-radius: var(--r-m);
+  background: var(--panel);
+}
+.rf-home .rf-guide-art .rf-art {
+  position: absolute;
+  left: -52px;
+  top: -17px;
+  width: 246px;
+  max-width: none;
+  height: auto;
+}
+.rf-home .rf-guide-date {
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.rf-home .rf-guide h3 {
+  margin-top: 2px;
+  font-size: 1.125rem;
+  line-height: 1.25;
+}
+/* the clamp the live page has */
+.rf-home .rf-guide h3 + p {
+  display: -webkit-box;
+  margin-top: 4px;
+  line-height: 1.45;
+  color: var(--soft);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.rf-home .rf-guide:first-child {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: 14px;
+}
+.rf-home .rf-guide:first-child > :is(p, h3):not(h3 + p) {
+  grid-column: 2;
+}
+.rf-home .rf-guide:first-child h3 + p {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.rf-home .rf-guide:hover h3 {
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 4px;
+}
+
+/* ---------- privacy ---------- */
+.rf-home .rf-privacy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 122px;
+  column-gap: 6px;
+  align-items: center;
+}
+.rf-home .rf-privacy > div {
+  display: contents;
+}
+.rf-home .rf-privacy .rf-art {
+  grid-area: 1 / 2 / 3;
+}
+.rf-home .rf-privacy .rf-lead {
+  grid-column: 1 / -1;
+}
+.rf-home .rf-privacy h2 {
+  margin-top: 2px;
+  font-size: 1.625rem;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+.rf-home .rf-on-navy .rf-lead {
+  margin-top: 10px;
+  font-size: 0.9375rem;
+  color: var(--navy-text);
+}
+.rf-home .rf-points {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--navy-line);
+}
+.rf-home .rf-points p:first-child {
+  font-family: var(--display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.rf-home .rf-points p + p {
+  margin-top: 2px;
+  color: var(--navy-text);
+}
+
+/* ---------- popular searches ---------- */
+.rf-home .rf-searches-band {
+  padding-bottom: 0;
+}
+.rf-home .rf-searches-title {
+  font-family: var(--display);
+  font-size: 1.3125rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.rf-home .rf-searches {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  column-gap: 12px;
+  margin: 4px 0 -8px;
+}
+.rf-home .rf-searches a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.90625rem;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  color: var(--link);
+  text-decoration: underline 1px var(--underline);
+  text-underline-offset: 5px;
+}
+.rf-home .rf-searches a:hover {
+  text-decoration: underline 2px var(--gold);
+}
+
+/* ---------- by width ---------- */
+@media (max-width: 39.99em) {
+  .rf-home .rf-privacy .rf-as-face {
+    display: none;
+  }
+  .rf-home .rf-privacy .rf-as-mark {
+    display: inline;
+  }
+  .rf-home .rf-from-sm {
+    display: none !important;
+  }
+  .rf-home .rf-slip {
+    transform: translate(430px, 84px) rotate(6deg);
+  }
+  .rf-home .rf-sheet {
+    transform: translate(18px, 14px) rotate(-1.5deg);
+  }
+  .rf-home .rf-loose {
+    transform: translate(386px, 18px) rotate(5deg);
+  }
+}
+@media (max-width: 21.87em) {
+  .rf-home .rf-hero-grid {
+    --card: 696px;
+  }
+  .rf-home .rf-hero-grid > *,
+  .rf-home .rf-reasons > * {
+    min-width: 0;
+  }
+  .rf-home .rf-picks a {
+    flex-basis: 40%;
+    min-width: min-content;
+    text-align: center;
+    white-space: normal;
+  }
+  .rf-home .rf-walk-cap {
+    flex-wrap: wrap;
+  }
+}
+/* Very large text on a phone: four country names no longer fit in one row. */
+@media (max-width: 17.49em) {
+  .rf-home .rf-more {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 35em) and (max-width: 39.99em) {
+  .rf-home .rf-hero-grid {
+    --card: 612px;
+  }
+}
+@media (min-width: 40em) {
+  .rf-home .rf-hero-grid {
+    --card: 573px;
+  }
+  .rf-home .rf-recent-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 18px;
+  }
+  .rf-home .rf-recent-list {
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 6px 0;
+    overflow: visible;
+  }
+  .rf-home .rf-paths,
+  .rf-home .rf-feature,
+  .rf-home .rf-walk,
+  .rf-home .rf-tool-sheet,
+  .rf-home .rf-guide-art {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .rf-home .rf-hero {
+    padding: 26px 0 48px;
+  }
+  .rf-home .rf-hero h1 {
+    font-size: 3.25rem;
+  }
+  .rf-home .rf-tray-head {
+    padding: 0 6px;
+  }
+  .rf-home .rf-tray-pick {
+    padding: 14px 20px 20px;
+  }
+  .rf-home .rf-tray-pick .rf-step-title {
+    padding: 0 6px;
+  }
+  .rf-home .rf-picks {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 9px;
+  }
+  .rf-home .rf-picks a {
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-search {
+    max-width: 460px;
+  }
+  .rf-home .rf-search-box > .rf-ic {
+    left: 16px;
+  }
+  .rf-home .rf-search-field {
+    padding-left: 46px;
+    padding-right: 60px;
+  }
+  .rf-home .rf-search-field::placeholder {
+    font-size: 1rem;
+    letter-spacing: 0;
+  }
+  .rf-home .rf-search-key {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    bottom: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 46px;
+    border-radius: var(--r-s);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--soft);
+    background: var(--key);
+    box-shadow: inset 0 0 0 1px var(--key-line);
+  }
+  .rf-home .rf-search-key:hover {
+    box-shadow: inset 0 0 0 1px var(--link-soft);
+  }
+  .rf-home .rf-below-sm {
+    display: none;
+  }
+  .rf-home .rf-heading h2,
+  .rf-home .rf-heading.rf-guides-head h2 {
+    font-size: 2.125rem;
+  }
+  .rf-home .rf-heading p:not(.rf-kicker) {
+    font-size: 1rem;
+  }
+  .rf-home .rf-heading {
+    margin-bottom: 26px;
+  }
+  .rf-home .rf-flow-steps {
+    margin-top: 38px;
+  }
+  .rf-home .rf-guides-head > div {
+    display: block;
+  }
+  .rf-home .rf-with-link {
+    display: flex;
+    gap: 24px;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .rf-home .rf-cover {
+    margin-top: 44px;
+  }
+  .rf-home .rf-cover-row {
+    grid-template-columns: repeat(4, 1fr);
+    column-gap: 0;
+    --major: calc(100% / 12);
+    --minor: calc(100% / 120);
+  }
+  .rf-home .rf-cover-row > div {
+    padding-right: 16px;
+  }
+  .rf-home .rf-path-main .rf-path-art {
+    height: 270px;
+  }
+  .rf-home .rf-path-main .rf-btn-gold {
+    width: auto;
+  }
+  .rf-home .rf-path-body h3 {
+    font-size: 1.375rem;
+  }
+  .rf-home .rf-path-side {
+    grid-template-columns: 170px minmax(0, 1fr);
+    grid-template-rows: none;
+    column-gap: 0;
+  }
+  .rf-home .rf-path-side .rf-path-art {
+    grid-row: auto;
+  }
+  .rf-home .rf-path-side .rf-path-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 20px 24px 10px;
+  }
+  .rf-home .rf-path-side .rf-path-body > :is(*, .rf-link, .rf-chips) {
+    margin-right: 0;
+    margin-left: 0;
+  }
+  .rf-home .rf-path-side .rf-kicker {
+    margin-top: 0;
+  }
+  .rf-home .rf-path-side p:not(.rf-kicker) {
+    padding: 0;
+  }
+  .rf-home .rf-path-side .rf-chips a {
+    padding: 0 8px;
+  }
+  .rf-home .rf-path-side .rf-path-body > .rf-chips {
+    width: 100%;
+    margin-top: 14px;
+  }
+  .rf-home .rf-feature-body {
+    padding: 36px 8px 38px 34px;
+  }
+  .rf-home .rf-feature {
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+  }
+  .rf-home .rf-feature .rf-btn-gold {
+    width: auto;
+  }
+  .rf-home .rf-feature-art {
+    height: auto;
+    padding: 0;
+    overflow: visible;
+  }
+  .rf-home .rf-feature-art .rf-art {
+    width: 100%;
+    margin: 0;
+  }
+  .rf-home .rf-tasks {
+    grid-template-columns: 1fr 1fr;
+    gap: 32px 24px;
+    margin-top: 30px;
+  }
+  .rf-home .rf-task h3 {
+    margin-top: 16px;
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+  }
+  .rf-home .rf-task p {
+    margin-top: 5px;
+    line-height: 1.5;
+  }
+  .rf-home .rf-task .rf-facts {
+    margin-top: 10px;
+  }
+  .rf-home .rf-task .rf-link {
+    min-height: 44px;
+    gap: 7px;
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-reasons {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 26px 22px;
+  }
+  .rf-home .rf-reason {
+    display: block;
+  }
+  .rf-home .rf-reason-photo {
+    display: block;
+    padding: 6px;
+  }
+  .rf-home .rf-reason p:first-child {
+    margin-top: 14px;
+  }
+  .rf-home .rf-checks-grid {
+    grid-template-columns: 210px 1fr;
+    gap: 30px 40px;
+  }
+  .rf-home .rf-checks-list {
+    margin: 0;
+  }
+  .rf-home .rf-checks-photo,
+  .rf-home .rf-checks-result {
+    display: block;
+  }
+  .rf-home .rf-checks :is(.rf-checks-photo h3, .rf-checks-photo .rf-framed, .rf-checks-result .rf-checks-head, .rf-checks-result .rf-rows) {
+    grid-area: auto;
+  }
+  .rf-home .rf-checks .rf-checks-photo h3 {
+    margin-top: 0;
+  }
+  .rf-home .rf-checks .rf-checks-photo h3,
+  .rf-home .rf-checks .rf-verdict {
+    font-size: 1.1875rem;
+  }
+  .rf-home .rf-checks-result .rf-rows {
+    font-size: 0.9375rem;
+    letter-spacing: 0;
+  }
+  .rf-home .rf-rows .rf-check-mark {
+    width: 24px;
+  }
+  .rf-home .rf-checks-photo .rf-framed {
+    margin-top: 8px;
+  }
+  .rf-home .rf-rows > div {
+    min-height: 45px;
+  }
+  .rf-home .rf-checks-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 40px;
+    margin-top: 34px;
+    padding-top: 28px;
+    border-top: 1px solid var(--navy-line);
+  }
+  .rf-home .rf-checks-cta p {
+    max-width: 36.59em;
+  }
+  .rf-home .rf-checks-cta .rf-btn-gold {
+    width: auto;
+    margin: 0;
+  }
+  .rf-home .rf-walk-before,
+  .rf-home .rf-walk-after {
+    grid-template-columns: 180px 1fr;
+    gap: 18px 60px;
+    padding: 26px;
+  }
+  .rf-home .rf-walk-original {
+    width: 180px;
+  }
+  .rf-home .rf-walk-prepared {
+    width: 170px;
+    padding-bottom: 28px;
+  }
+  .rf-home .rf-size-w {
+    height: 20px;
+  }
+  .rf-home .rf-size-w span {
+    padding: 0 8px;
+  }
+  .rf-home .rf-size-h {
+    right: -30px;
+    bottom: 28px;
+    width: 20px;
+  }
+  .rf-home .rf-size-h span {
+    padding: 8px 0;
+    writing-mode: vertical-rl;
+  }
+  .rf-home .rf-flaws {
+    align-content: center;
+    gap: 14px;
+  }
+  .rf-home .rf-walk-after .rf-walk-text {
+    align-self: center;
+    max-width: 25.235em;
+  }
+  .rf-home .rf-walk-checks .rf-walk-cap {
+    margin: 6px 26px 0;
+  }
+  .rf-home .rf-walk-steps {
+    gap: 22px;
+    margin: 12px 29px 26px;
+  }
+  .rf-home .rf-step-cap {
+    display: block;
+    margin-top: 14px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .rf-home .rf-step-cap b {
+    color: var(--gold);
+  }
+  .rf-home .rf-walk-checks .rf-walk-text {
+    padding: 26px;
+  }
+  .rf-home .rf-tally {
+    grid-template-columns: 110px 1fr;
+  }
+  .rf-home .rf-lists {
+    grid-template-columns: 1fr 1fr;
+    gap: 40px 36px;
+  }
+  .rf-home .rf-list-col:first-child .rf-list-head {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+  .rf-home .rf-list-col:first-child > .rf-link {
+    grid-area: 2 / 2;
+    margin: -8px 0 -6px;
+  }
+  .rf-home .rf-list-col:last-child {
+    grid-column: 1 / -1;
+  }
+  .rf-home .rf-exams {
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 36px;
+  }
+  .rf-home .rf-row {
+    min-height: 60px;
+  }
+  .rf-home .rf-tool-sheet {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .rf-home .rf-tool-sheet > a {
+    grid-template-columns: 84px 1fr;
+    gap: 2px 16px;
+    align-content: start;
+    padding: 22px 20px 12px;
+    border: 0 solid var(--rule);
+    border-top-width: 1px;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(-n + 2) {
+    border-top-width: 0;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(even) {
+    border-left-width: 1px;
+  }
+  /* A tab with five tools: the last one fills its row, so the lines close. */
+  .rf-home .rf-tool-sheet > a:nth-child(odd):last-child {
+    grid-column: 1 / -1;
+  }
+  .rf-home .rf-tool-art {
+    width: 84px;
+    height: 72px;
+    padding: 6px;
+    border-radius: var(--r-m);
+    grid-row: 1 / 3;
+    align-self: start;
+  }
+  .rf-home .rf-tabs button {
+    flex: 0 1 auto;
+    padding: 0 16px;
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-guide:first-child {
+    display: block;
+  }
+  .rf-home .rf-guide-art .rf-art {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .rf-home .rf-guide-art {
+    height: 280px;
+    margin-bottom: 18px;
+    border-radius: var(--r-l);
+  }
+  .rf-home .rf-guide:first-child h3 {
+    font-size: 1.375rem;
+  }
+  .rf-home .rf-privacy,
+  .rf-home .rf-privacy > div {
+    display: block;
+  }
+  .rf-home .rf-privacy h2 {
+    font-size: 2.5rem;
+  }
+  .rf-home .rf-privacy .rf-art {
+    max-width: 420px;
+    margin: 20px auto 0;
+  }
+  .rf-home .rf-points {
+    grid-template-columns: 1fr 1fr;
+    gap: 22px 32px;
+  }
+  .rf-home .rf-searches {
+    grid-template-columns: repeat(3, auto);
+    margin-bottom: 0;
+  }
+}
+@media (max-width: 63.99em) {
+  .rf-home .rf-from-lg {
+    display: none !important;
+  }
+}
+@media (min-width: 21.88em) and (max-width: 23.74em) {
+  /* The last row's names differ most in length, so each choice starts from its own. */
+  .rf-home .rf-picks a:nth-child(n + 6) {
+    flex-basis: auto;
+    padding: 0 5px;
+  }
+}
+@media (max-width: 23.74em) {
+  .rf-home .rf-path-main .rf-chips {
+    gap: 5px;
+  }
+  .rf-home .rf-path-main .rf-chips a {
+    padding: 0 3px 2px;
+    letter-spacing: -0.02em;
+  }
+  .rf-home .rf-heading.rf-guides-head h2 {
+    font-size: 1.5rem;
+  }
+  .rf-home .rf-guides-head .rf-link {
+    gap: 4px;
+  }
+  .rf-home .rf-walk-cap h3 {
+    font-size: 1.09375rem;
+  }
+  .rf-home .rf-walk-before {
+    grid-template-columns: 104px 1fr;
+    gap: 10px 18px;
+  }
+  .rf-home .rf-walk-original {
+    width: 104px;
+  }
+  .rf-home .rf-checks-grid {
+    --photo: 120px;
+    gap: 0 12px;
+  }
+  .rf-home .rf-checks-result .rf-rows {
+    font-size: 0.875rem;
+  }
+  .rf-home .rf-flaws {
+    gap: 8px;
+  }
+  .rf-home .rf-flaws li {
+    gap: 8px;
+  }
+  .rf-home .rf-flaws p {
+    letter-spacing: -0.015em;
+  }
+  .rf-home .rf-reasons {
+    column-gap: 10px;
+  }
+  .rf-home .rf-guide:first-child {
+    grid-template-columns: 136px minmax(0, 1fr);
+    column-gap: 13px;
+  }
+  .rf-home .rf-guide-date {
+    letter-spacing: -0.02em;
+  }
+  .rf-home .rf-reason {
+    grid-template-columns: 56px 1fr;
+    gap: 10px;
+  }
+}
+@media (min-width: 40em) and (max-width: 63.99em) {
+  .rf-home .rf-slip {
+    transform: translate(424px, 112px) rotate(6deg);
+  }
+}
+@media (min-width: 64em) {
+  .rf-home .rf-hero {
+    padding: 22px 0 60px;
+  }
+  .rf-home .rf-hero-grid {
+    --card: 556px;
+    grid-template-rows: minmax(var(--card), auto);
+    grid-template-columns: minmax(0, 1fr) 520px;
+    gap: 40px;
+    align-items: center;
+  }
+  /* Centred beside the card's usual height, so it stays where it is when the open camera makes the card taller. */
+  .rf-home .rf-hero-text {
+    grid-row: 1;
+    align-self: start;
+    display: grid;
+    align-content: center;
+    min-height: var(--card);
+  }
+  .rf-home .rf-hero h1 {
+    font-size: 2.375rem;
+    line-height: 1.1;
+  }
+  .rf-home .rf-hero .rf-lead {
+    font-size: 1.0625rem;
+  }
+  .rf-home .rf-tray-pick {
+    padding: 10px 18px 16px;
+  }
+  .rf-home .rf-picks {
+    margin-top: 7px;
+  }
+  .rf-home .rf-heading {
+    grid-template-columns: minmax(0, 1fr) 440px;
+    gap: 40px;
+    align-items: end;
+    margin-bottom: 36px;
+  }
+  .rf-home .rf-heading h2,
+  .rf-home .rf-heading.rf-guides-head h2 {
+    font-size: 2.375rem;
+    line-height: 1.1;
+  }
+  .rf-home .rf-heading.rf-with-link:not(.rf-guides-head) {
+    display: flex;
+  }
+  .rf-home .rf-heading.rf-guides-head {
+    display: grid;
+    row-gap: 4px;
+    align-items: start;
+  }
+  .rf-home .rf-guides-head > div {
+    display: contents;
+  }
+  .rf-home .rf-guides-head h2 {
+    grid-area: 1 / 1 / 3;
+  }
+  .rf-home .rf-guides-head p {
+    grid-area: 1 / 2;
+    margin: 5px 0 0;
+  }
+  .rf-home .rf-guides-head .rf-link {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .rf-home .rf-heading > p {
+    padding-bottom: 3px;
+  }
+  .rf-home .rf-assure {
+    gap: 8px 18px;
+  }
+  .rf-home .rf-cover-row {
+    padding-top: 28px;
+  }
+  .rf-home .rf-cover-row > div {
+    grid-template-columns: auto 1fr;
+    column-gap: 13px;
+    align-items: center;
+  }
+  /* The number counts up. An unseen copy of the final one sets the column's
+     width, so the words beside it don't slide as the digits change. */
+  .rf-home .rf-cover-no,
+  .rf-home .rf-cover-row > div::before {
+    grid-area: 1 / 1 / 3;
+    font-size: 3.125rem;
+  }
+  .rf-home .rf-cover-no {
+    width: 0;
+    white-space: nowrap;
+  }
+  .rf-home .rf-cover-row > div::before {
+    content: attr(data-final);
+    visibility: hidden;
+    font-family: var(--display);
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.05em;
+  }
+  .rf-home .rf-cover-name {
+    align-self: end;
+    margin: 0;
+    font-size: 0.96875rem;
+    line-height: 1.3;
+  }
+  .rf-home .rf-cover-sub {
+    align-self: start;
+  }
+  .rf-home .rf-paths {
+    grid-template-columns: 1.04fr 1fr;
+  }
+  .rf-home .rf-path-main {
+    grid-row: 1 / 3;
+    display: flex;
+    flex-direction: column;
+  }
+  .rf-home .rf-path-main .rf-path-art {
+    flex: 1;
+    height: auto;
+    min-height: 220px;
+  }
+  .rf-home .rf-path-main .rf-art {
+    position: absolute;
+    inset: 0;
+  }
+  .rf-home .rf-path-main .rf-path-body {
+    padding: 26px 28px 30px;
+  }
+  .rf-home .rf-path-main h3 {
+    font-size: 1.75rem;
+    line-height: 1.15;
+  }
+  .rf-home .rf-path-main .rf-chips {
+    margin: 18px 0 20px;
+    gap: 8px;
+  }
+  .rf-home .rf-path-side .rf-path-body {
+    padding: 20px 22px 12px;
+  }
+  .rf-home .rf-path-side .rf-chips a:nth-child(-n + 3) {
+    flex-basis: 26%;
+  }
+  .rf-home .rf-path-body p:not(.rf-kicker) {
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-path-main p:not(.rf-kicker) {
+    font-size: 1rem;
+  }
+  .rf-home .rf-feature {
+    grid-template-columns: 1.06fr 1fr;
+  }
+  .rf-home .rf-feature-body {
+    padding: 40px 0 44px 40px;
+  }
+  .rf-home .rf-feature h3 {
+    font-size: 2.375rem;
+    line-height: 1.1;
+  }
+  .rf-home .rf-feature p {
+    margin-top: 12px;
+  }
+  .rf-home .rf-feature .rf-facts {
+    margin: 16px 0 24px -11px;
+  }
+  .rf-home .rf-tasks {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0 24px;
+  }
+  .rf-home .rf-task p {
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-task .rf-facts {
+    margin-top: 12px;
+  }
+  .rf-home .rf-task .rf-link {
+    margin-top: 6px;
+  }
+  .rf-home .rf-reasons {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 22px;
+    margin-top: 18px;
+  }
+  .rf-home .rf-reason p:first-child {
+    font-size: 0.96875rem;
+    letter-spacing: -0.02em;
+  }
+  .rf-home .rf-checks-grid {
+    grid-template-columns: 1fr 14.875rem 1fr;
+    grid-template-rows: repeat(3, auto);
+    gap: 0 60px;
+  }
+  .rf-home .rf-checks-list,
+  .rf-home .rf-checks-photo,
+  .rf-home .rf-checks-result {
+    display: grid;
+    grid-column: auto;
+    grid-row: 1 / 5;
+    align-content: start;
+    grid-template-rows: subgrid;
+    align-items: start;
+    margin: 0;
+  }
+  .rf-home .rf-checks .rf-checks-result .rf-checks-head {
+    display: grid;
+    grid-row: 1 / 3;
+    grid-template-rows: subgrid;
+  }
+  .rf-home .rf-checks .rf-checks-list .rf-checks-head,
+  .rf-home .rf-checks .rf-checks-photo h3,
+  .rf-home .rf-checks .rf-verdict {
+    grid-row: 1;
+    align-self: last baseline;
+  }
+  .rf-home .rf-checks .rf-checks-photo h3 {
+    justify-self: center;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+  .rf-home .rf-checks .rf-rows,
+  .rf-home .rf-checks .rf-checks-photo .rf-framed {
+    grid-row: 3;
+    margin-top: 12px;
+  }
+  .rf-home .rf-checks .rf-checks-photo .rf-framed {
+    padding: 7px;
+  }
+  .rf-home .rf-checks-list .rf-checks-note {
+    grid-row: 4;
+  }
+  .rf-home .rf-checks .rf-verdict {
+    font-size: 1.875rem;
+    letter-spacing: -0.03em;
+  }
+  .rf-home .rf-rows > div {
+    min-height: 50px;
+  }
+  .rf-home .rf-checks-result .rf-rows {
+    font-size: 1rem;
+  }
+  .rf-home .rf-checks-cta {
+    margin-top: 36px;
+    padding-top: 30px;
+  }
+  .rf-home .rf-checks-cta p {
+    font-size: 1.0625rem;
+  }
+  .rf-home .rf-walk {
+    --walk-top: 21rem;
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr) 272px;
+    grid-template-rows: var(--walk-top) auto;
+    background: linear-gradient(hsl(212 60% 26%), var(--navy-900)) 0 0 / 100% var(--walk-top) no-repeat var(--sheet);
+    color: hsl(var(--ink));
+  }
+  .rf-home .rf-walk-col {
+    display: grid;
+    grid-template-columns: none;
+    grid-template-rows: var(--walk-top) auto;
+    grid-template-rows: subgrid;
+    grid-row: 1 / 3;
+    gap: 0;
+    padding: 0;
+  }
+  .rf-home .rf-walk-col .rf-walk-top {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    justify-items: center;
+    align-items: start;
+    gap: 16px;
+    padding: 20px 24px 24px;
+    color: #fff;
+  }
+  .rf-home .rf-walk-cap {
+    flex-wrap: wrap;
+    gap: 2px 9px;
+    width: 100%;
+  }
+  .rf-home .rf-walk-cap .rf-tag {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .rf-home .rf-walk-original {
+    width: 166px;
+    padding: 7px;
+    transform: rotate(-2deg);
+  }
+  .rf-home .rf-walk-checks .rf-walk-cap {
+    grid-area: 1 / 1;
+    align-self: start;
+    width: auto;
+    margin: 20px 24px 0;
+    color: #fff;
+  }
+  /* Shares the row with the caption: its two lines (2.74rem) and the gaps above, between and below. */
+  .rf-home .rf-walk-steps {
+    grid-area: 1 / 1;
+    align-self: start;
+    gap: 18px;
+    margin: calc(2.7375rem + 38px) 27px 0;
+    color: #fff;
+  }
+  .rf-home .rf-walk-checks .rf-walk-text {
+    grid-area: 2 / 1;
+  }
+  .rf-home .rf-step-cap {
+    font-size: 0.84375rem;
+    letter-spacing: -0.01em;
+  }
+  .rf-home .rf-walk-prepared {
+    width: 160px;
+  }
+  .rf-home .rf-walk-text,
+  .rf-home .rf-flaws,
+  .rf-home .rf-walk-checks .rf-walk-text {
+    padding: 24px 24px 28px;
+  }
+  .rf-home .rf-walk-after .rf-walk-text {
+    align-self: start;
+  }
+  .rf-home .rf-walk-after .rf-walk-text p:first-child {
+    font-size: 1.0625rem;
+  }
+  .rf-home .rf-walk-after .rf-walk-text p + p {
+    margin-top: 6px;
+    font-size: 0.96875rem;
+    line-height: 1.6;
+  }
+  .rf-home .rf-walk-checks {
+    border: 0 solid var(--rule);
+    border-image: linear-gradient(transparent var(--walk-top), var(--rule) var(--walk-top)) 1;
+    border-width: 0 1px;
+  }
+  .rf-home .rf-flaws {
+    align-content: start;
+    gap: 18px;
+  }
+  .rf-home .rf-flaws p,
+  .rf-home .rf-walk-after .rf-walk-text p + p {
+    color: var(--soft);
+  }
+  .rf-home .rf-flaws p {
+    font-size: 0.90625rem;
+  }
+  .rf-home .rf-flaws p:first-child {
+    color: var(--fail);
+  }
+  .rf-home .rf-flow-steps {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 36px;
+    margin-top: 48px;
+  }
+  .rf-home .rf-flow-steps > div {
+    gap: 14px;
+  }
+  .rf-home .rf-flow-no {
+    font-size: 2.625rem;
+  }
+  .rf-home .rf-flow-next {
+    position: absolute;
+    right: -24px;
+    top: -6px;
+    font-size: 1.5rem;
+    line-height: 1;
+    color: var(--link-soft);
+  }
+  .rf-home .rf-lists {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0 40px;
+    grid-template-rows: auto 1fr auto;
+  }
+  .rf-home .rf-list-col,
+  .rf-home .rf-list-col:last-child {
+    grid-column: auto;
+    grid-row: span 3;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-rows: subgrid;
+    align-items: start;
+  }
+  .rf-home .rf-list-col:nth-child(2) .rf-list-head {
+    display: block;
+  }
+  .rf-home .rf-list-head,
+  .rf-home .rf-list-col:first-child .rf-list-head {
+    grid-row: 1;
+    padding-bottom: 14px;
+  }
+  /* Room for the one heading with a second line, so the lists line up without subgrid too. */
+  .rf-home .rf-list-head {
+    min-height: calc(3.1125rem + 17px);
+  }
+  .rf-home .rf-list-col:nth-child(n) > .rf-link {
+    grid-area: 3 / 1;
+    margin: 8px 0 0;
+    justify-self: start;
+  }
+  .rf-home .rf-list {
+    grid-row: 2;
+    display: grid;
+    grid-auto-rows: minmax(64px, auto);
+    align-self: start;
+  }
+  .rf-home .rf-row {
+    min-height: 64px;
+  }
+  .rf-home .rf-exams {
+    grid-template-columns: 1fr;
+  }
+  .rf-home .rf-list-col > .rf-kicker,
+  .rf-home .rf-more {
+    grid-area: 2 / 1;
+    align-self: end;
+  }
+  .rf-home .rf-list-col > .rf-kicker {
+    margin: 0 0 76px;
+  }
+  .rf-home .rf-more {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .rf-home .rf-tool-sheet {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .rf-home .rf-tool-sheet > a {
+    grid-template-rows: auto 1fr;
+    padding: 26px 24px 14px;
+  }
+  .rf-home .rf-tool-sheet .rf-link {
+    align-self: end;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(n) {
+    border-width: 0 0 0 1px;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(3n + 1) {
+    border-left-width: 0;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(n + 4) {
+    border-top-width: 1px;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(odd):last-child {
+    grid-column: auto;
+  }
+  .rf-home .rf-tool-sheet > a:nth-child(3n + 2):last-child {
+    grid-column: span 2;
+  }
+  .rf-home .rf-tabs {
+    gap: 8px;
+    margin-bottom: 22px;
+  }
+  .rf-home .rf-tool-sheet + .rf-link {
+    margin: 16px 0 0;
+  }
+  .rf-home .rf-guides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: repeat(4, auto);
+    column-gap: 56px;
+  }
+  .rf-home .rf-guide,
+  .rf-home .rf-guide:first-child {
+    padding: 22px 0;
+  }
+  .rf-home .rf-guide:first-child {
+    grid-row: 1 / 4;
+    padding-top: 0;
+  }
+  .rf-home .rf-guide:nth-child(2) {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .rf-home .rf-guide:nth-child(n + 2):nth-child(-n + 4) {
+    grid-column: 2;
+  }
+  .rf-home .rf-guide:nth-child(5) {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .rf-home .rf-guide:nth-child(6) {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  .rf-home .rf-guide:nth-child(n + 5) {
+    padding-bottom: 0;
+  }
+  .rf-home .rf-guide-art {
+    height: 316px;
+  }
+  .rf-home .rf-guide h3 {
+    font-size: 1.1875rem;
+  }
+  .rf-home .rf-guide:first-child h3 {
+    font-size: 1.6875rem;
+    line-height: 1.16;
+  }
+  .rf-home .rf-guide h3 + p {
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+  .rf-home .rf-guide:first-child h3 + p {
+    margin-top: 8px;
+    font-size: 1rem;
+  }
+  .rf-home .rf-privacy .rf-art {
+    grid-area: auto;
+    max-width: none;
+    margin: 0;
+  }
+  .rf-home .rf-privacy {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 56px;
+    align-items: center;
+  }
+  .rf-home .rf-privacy h2 {
+    font-size: 3rem;
+    line-height: 1.04;
+  }
+  .rf-home .rf-on-navy .rf-lead {
+    margin-top: 18px;
+    font-size: 1.0625rem;
+  }
+  .rf-home .rf-points {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 32px;
+    margin-top: 36px;
+    padding-top: 26px;
+  }
+  .rf-home .rf-points p:first-child {
+    font-size: 1.09375rem;
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+  .rf-home .rf-points p + p {
+    margin-top: 5px;
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-searches {
+    grid-template-columns: repeat(5, auto);
+  }
+}
+@media (min-width: 64em) and (max-width: 74.99em) {
+  .rf-home .rf-search-box > .rf-ic {
+    left: 14px;
+  }
+  .rf-home .rf-search-field {
+    padding-left: 42px;
+  }
+  .rf-home .rf-search-field::placeholder {
+    font-size: 0.9375rem;
+  }
+  .rf-home .rf-assure {
+    gap: 8px 12px;
+    font-size: 0.84375rem;
+  }
+  .rf-home .rf-assure span {
+    gap: 6px;
+  }
+  .rf-home .rf-picks a {
+    font-size: 0.875rem;
+  }
+  .rf-home .rf-path-side {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+  .rf-home .rf-path-side .rf-path-body {
+    padding-left: 20px;
+    padding-right: 18px;
+  }
+  .rf-home .rf-row {
+    gap: 10px;
+  }
+}
+@media (min-width: 75em) {
+  /* Room for this line in the slightly wider fallback font, so it doesn't wrap, and move the card, while the font loads. */
+  .rf-home .rf-tray-drop .rf-tray-head p + p {
+    margin-right: -8px;
+  }
+  .rf-home .rf-hero-grid {
+    --card: 535px;
+    grid-template-columns: minmax(0, 1fr) 556px;
+    gap: 48px;
+  }
+  .rf-home .rf-hero h1 {
+    font-size: 2.8125rem;
+  }
+}

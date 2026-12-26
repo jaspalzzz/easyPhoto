@@ -17,7 +17,49 @@ const NO_RESULT_SUGGESTIONS: { label: string; href: string }[] = [
   { label: "All tools", href: "/tools/" },
 ];
 
-export function ToolSearch() {
+/* Class names per look. Only styles differ: the markup and handlers are shared. */
+const DEFAULT_STYLES = {
+  root: "relative z-50 w-full max-w-md mx-auto",
+  dim: "fixed inset-0 z-40 bg-background/70 backdrop-blur-[1px] transition-opacity",
+  box: "relative",
+  icon: "pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-soft",
+  field: "h-12 min-h-12 w-full rounded-xl border border-hairline bg-card pl-11 pr-16 text-[15px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04),0_2px_10px_rgb(0_0_0/0.05)] outline-none transition-shadow placeholder:font-normal placeholder:text-muted-foreground focus:border-brand focus:shadow-[0_0_0_3px_hsl(174_72%_29%/0.14)]",
+  key: "pointer-events-auto absolute right-3 top-1/2 hidden min-h-6 min-w-6 -translate-y-1/2 items-center justify-center gap-0.5 rounded-md border border-hairline bg-paper px-1.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-ink-soft hover:text-ink sm:flex",
+  keySymbol: "text-xs",
+  pop: "absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-xl border border-hairline bg-card p-1.5 shadow-pop",
+  list: "space-y-0.5",
+  result: "group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-accent/50",
+  resultText: "min-w-0",
+  resultTitle: "block truncate font-semibold leading-tight text-ink",
+  resultCategory: "mt-0.5 block text-xs text-muted-foreground",
+  resultArrow: "h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100",
+  more: "mt-1 border-t border-hairline px-3 py-2 text-center text-xs text-muted-foreground",
+  none: "absolute left-0 right-0 z-50 mt-2 rounded-xl border border-hairline bg-card px-4 py-3 text-sm shadow-pop",
+  noneText: "text-ink",
+  suggestions: "mt-2 flex flex-wrap gap-1.5",
+  suggestion: "rounded-md border border-hairline bg-paper px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-ink-soft",
+};
+
+/** The redesigned home page's look (app/refined/home.css, inside `.rf-home`). */
+const REFINED_STYLES: Partial<typeof DEFAULT_STYLES> = {
+  root: "rf-search",
+  dim: "rf-search-dim",
+  box: "rf-search-box",
+  icon: "rf-ic",
+  field: "rf-search-field",
+  key: "rf-search-key",
+  pop: "rf-search-pop",
+  resultArrow: "rf-ic rf-arrow",
+  more: "rf-search-more",
+  none: "rf-search-pop rf-search-none",
+  suggestions: "rf-chips",
+};
+
+export function ToolSearch({ variant }: {
+  /** Style only. Left out, the search looks as it does on /tools/. */
+  variant?: "refined";
+}) {
+  const styles = variant === "refined" ? REFINED_STYLES : DEFAULT_STYLES;
   const pathname = usePathname();
   const surface: SearchSurface = pathname === "/" ? "homepage" : "tools";
   const [query, setQuery] = React.useState("");
@@ -87,7 +129,7 @@ export function ToolSearch() {
   const showNoResults = isOpen && results.length === 0 && query.trim().length > 0;
 
   return (
-    <div ref={wrapperRef} className="relative z-50 w-full max-w-md mx-auto">
+    <div ref={wrapperRef} className={styles.root}>
       {/* Dims the rest of the page (catalog grid below) while results are
           open, so the dropdown reads as the focused surface — discovery
           feels faster when the eye isn't competing with the full catalog.
@@ -96,11 +138,11 @@ export function ToolSearch() {
         <div
           aria-hidden="true"
           onClick={() => setIsOpen(false)}
-          className="fixed inset-0 z-40 bg-background/70 backdrop-blur-[1px] transition-opacity"
+          className={styles.dim}
         />
       )}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-ink-soft" strokeWidth={2} />
+      <div className={styles.box}>
+        <Search className={styles.icon} strokeWidth={2} />
         <input
           type="text"
           role="combobox"
@@ -117,22 +159,22 @@ export function ToolSearch() {
           onFocus={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder="Search tools — try '20kb', 'signature', 'SSC'"
-          className="h-12 min-h-12 w-full rounded-xl border border-hairline bg-card pl-11 pr-16 text-[15px] font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.04),0_2px_10px_rgb(0_0_0/0.05)] outline-none transition-shadow placeholder:font-normal placeholder:text-muted-foreground focus:border-brand focus:shadow-[0_0_0_3px_hsl(174_72%_29%/0.14)]"
+          className={styles.field}
         />
         {/* ⌘K badge — desktop only, opens the global command palette */}
         <button
           type="button"
           aria-label="Open command palette"
           onClick={() => document.dispatchEvent(new CustomEvent("cmd-palette-open"))}
-          className="pointer-events-auto absolute right-3 top-1/2 hidden min-h-6 min-w-6 -translate-y-1/2 items-center justify-center gap-0.5 rounded-md border border-hairline bg-paper px-1.5 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-ink-soft hover:text-ink sm:flex"
+          className={styles.key}
         >
-          <span className="text-xs">⌘</span>K
+          <span className={styles.keySymbol}>⌘</span>K
         </button>
       </div>
 
       {showResults && (
-        <div className="absolute left-0 right-0 z-50 mt-2 overflow-hidden rounded-xl border border-hairline bg-card p-1.5 shadow-pop">
-          <ul role="listbox" id="tool-search-listbox" className="space-y-0.5">
+        <div className={styles.pop}>
+          <ul role="listbox" id="tool-search-listbox" className={styles.list}>
             {results.map((item) => (
               <li key={item.path} role="option" aria-selected={false}>
                 <Link
@@ -142,19 +184,19 @@ export function ToolSearch() {
                     setQuery("");
                     setIsOpen(false);
                   }}
-                  className="group flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors hover:bg-accent/50"
+                  className={styles.result}
                 >
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold leading-tight text-ink">{item.title}</span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground">{item.category}</span>
+                  <span className={styles.resultText}>
+                    <span className={styles.resultTitle}>{item.title}</span>
+                    <span className={styles.resultCategory}>{item.category}</span>
                   </span>
-                  <ArrowRight className="h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100" />
+                  <ArrowRight className={styles.resultArrow} />
                 </Link>
               </li>
             ))}
           </ul>
           {totalMatches > RESULT_LIMIT && (
-            <p className="mt-1 border-t border-hairline px-3 py-2 text-center text-xs text-muted-foreground">
+            <p className={styles.more}>
               Showing {RESULT_LIMIT} of {totalMatches} — add another word to narrow it down
             </p>
           )}
@@ -164,12 +206,12 @@ export function ToolSearch() {
       {showNoResults && (
         <div
           role="status"
-          className="absolute left-0 right-0 z-50 mt-2 rounded-xl border border-hairline bg-card px-4 py-3 text-sm shadow-pop"
+          className={styles.none}
         >
-          <p className="text-ink">
+          <p className={styles.noneText}>
             No tools match &ldquo;{query.trim()}&rdquo;. Try one of these:
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className={styles.suggestions}>
             {NO_RESULT_SUGGESTIONS.map((s) => (
               <Link
                 key={s.href}
@@ -178,7 +220,7 @@ export function ToolSearch() {
                   setQuery("");
                   setIsOpen(false);
                 }}
-                className="rounded-md border border-hairline bg-paper px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-ink-soft"
+                className={styles.suggestion}
               >
                 {s.label}
               </Link>

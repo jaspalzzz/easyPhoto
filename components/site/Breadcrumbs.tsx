@@ -11,12 +11,34 @@ import type { Crumb } from "@/lib/schema";
 export function Breadcrumbs({
   crumbs,
   className = "",
+  variant,
 }: {
   crumbs: Crumb[];
   className?: string;
+  /** Style only: the redesigned resizer's look. Needs app/refined/resizer.css and its `.rf-resizer` wrapper. */
+  variant?: "refined";
 }) {
   // A single crumb (just "Home") isn't a trail — nothing useful to show.
   if (crumbs.length < 2) return null;
+
+  if (variant === "refined") {
+    return (
+      <nav aria-label="Breadcrumb" className={className}>
+        <ol className="rf-crumbs">
+          {crumbs.map((c, i) => (
+            <li key={c.path}>
+              {i > 0 && <ChevronRight className="rf-ic" aria-hidden="true" />}
+              {i === crumbs.length - 1 ? (
+                <span aria-current="page">{c.name}</span>
+              ) : (
+                <Link href={c.path}>{c.name}</Link>
+              )}
+            </li>
+          ))}
+        </ol>
+      </nav>
+    );
+  }
 
   return (
     <nav aria-label="Breadcrumb" className={className}>

@@ -1,0 +1,225 @@
+/*
+ * The footer, on every page. It does not depend on the redesigned pages'
+ * styles (base.css), so it carries the few values it shares with them.
+ */
+
+.rf-foot {
+  --gold: hsl(45 88% 60%);
+  --navy-900: hsl(220 60% 10%);
+  margin-top: 80px; /* .rf in base.css takes the same amount back */
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: hsl(212 26% 80%);
+  background: hsl(222 60% 8%);
+  border-top: 2px solid var(--gold);
+}
+.rf-foot h3 {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.rf-foot p {
+  text-wrap: pretty;
+}
+.rf-foot-ic {
+  display: block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.rf-foot-arrow {
+  transition: transform 0.18s ease-out;
+}
+.rf-foot a:hover .rf-foot-arrow {
+  transform: translateX(3px);
+}
+.rf-foot a:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--navy-900), 0 0 0 7px var(--navy-900);
+}
+.rf-foot a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rf-foot-top {
+  display: grid;
+  gap: 14px;
+  padding: 16px 0 14px;
+  border-bottom: 1px solid hsl(212 30% 24%);
+}
+.rf-foot-top > div > p {
+  margin-top: 2px;
+  font-size: 0.90625rem;
+}
+.rf-foot-top > div:first-child > a {
+  display: inline-flex;
+  min-height: 44px;
+  margin-top: -4px;
+}
+.rf-foot-trust {
+  display: grid;
+  grid-template-columns: 1fr 1.36fr;
+  gap: 12px;
+}
+.rf-foot-trust > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 9px;
+}
+.rf-foot-trust .rf-foot-ic {
+  margin-top: 1px;
+  color: var(--gold);
+}
+.rf-foot-trust p:first-child {
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.rf-foot-trust p {
+  text-wrap: balance;
+}
+.rf-foot-trust p + p {
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.rf-foot-cols {
+  display: grid;
+  padding: 4px 0;
+  border-bottom: 1px solid hsl(212 30% 24%);
+}
+.rf-foot-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+}
+.rf-foot-head h3 {
+  font-size: 1.125rem;
+  white-space: nowrap;
+  color: #fff;
+}
+.rf-foot-head span {
+  font-size: 0.875rem;
+}
+.rf-foot-head a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: auto;
+  font-size: 0.90625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--gold);
+}
+.rf-foot-head .rf-foot-ic {
+  width: 16px;
+  height: 16px;
+}
+.rf-foot-cols ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 10px;
+}
+.rf-foot-cols li a,
+.rf-foot nav a {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.rf-foot-cols li a {
+  padding: 4px 0;
+}
+.rf-foot :is(li, nav) a:hover {
+  color: #fff;
+  text-decoration: underline var(--gold);
+  text-underline-offset: 4px;
+}
+.rf-foot-end {
+  padding: 12px 0;
+  font-size: 0.875rem;
+}
+.rf-foot-end p + p {
+  margin-top: 6px;
+}
+.rf-foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 4px -9px 0;
+}
+.rf-foot nav a {
+  min-width: 0;
+  padding: 0 9px;
+}
+@media (max-width: 23.74em) {
+  .rf-foot-trust {
+    grid-template-columns: 1fr 1.12fr;
+  }
+}
+@media (min-width: 40em) {
+  .rf-foot-top {
+    grid-template-columns: 1fr 1.6fr;
+    gap: 40px;
+    padding: 38px 0 32px;
+  }
+  .rf-foot-cols ul {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .rf-foot-end {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+    padding: 22px 0 30px;
+  }
+  .rf-foot nav {
+    align-content: start;
+    margin-top: -10px;
+  }
+}
+@media (min-width: 64em) {
+  .rf-foot-top {
+    grid-template-columns: 340px 1fr;
+    gap: 44px;
+  }
+  .rf-foot-top > div > p {
+    max-width: 23.975em;
+  }
+  .rf-foot-trust {
+    grid-template-columns: 1fr 1.12fr;
+    gap: 20px 32px;
+  }
+  .rf-foot-cols {
+    grid-template-columns: auto auto auto;
+    justify-content: space-between;
+    gap: 28px;
+    padding: 26px 0 24px;
+  }
+  .rf-foot-cols ul {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-template-rows: repeat(5, minmax(44px, auto));
+    gap: 0 20px;
+  }
+  .rf-foot-end {
+    grid-template-columns: 1fr 1.1fr;
+  }
+}
+/* The longest link takes two lines, which leaves the others room for one. */
+@media (min-width: 75em) {
+  .rf-foot-cols > :nth-child(2) li:nth-child(2) a {
+    max-width: 10.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-foot-arrow {
+    transition: none;
+  }
+}

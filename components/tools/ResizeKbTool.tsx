@@ -43,6 +43,8 @@ export function ResizeKbTool({
   afterDownload,
   nextSteps,
   bulk = false,
+  uploaderVariant,
+  uploaderArt,
 }: {
   defaultKb?: number;
   /** Take many images at once and open the bulk view (the standalone /tools/resize-kb/ page). */
@@ -96,6 +98,10 @@ export function ResizeKbTool({
   examWorkflow?: ExamPhotoWorkflowFlags;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
+  /** Style only. See ImageToolShell. */
+  uploaderVariant?: "solo";
+  /** Style only. See ImageToolShell. */
+  uploaderArt?: React.ReactNode;
 }) {
   React.useEffect(() => {
     track({ name: "tool_view", tool: toolName });
@@ -111,6 +117,8 @@ export function ResizeKbTool({
     <ImageToolShell
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
+      uploaderVariant={uploaderVariant}
+      uploaderArt={uploaderArt}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
       bulk={
         bulk

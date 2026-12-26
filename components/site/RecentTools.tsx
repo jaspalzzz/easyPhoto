@@ -57,22 +57,20 @@ export function RecentTools() {
   if (!entries.length) return null;
 
   return (
-    <div className="ep-fade-in container pt-5">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-card px-4 py-3">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ink-soft">
-          <History className="h-3.5 w-3.5 text-brand" strokeWidth={1.75} />
+    <div className="ep-fade-in rf-recent">
+      <div className="container rf-recent-row">
+        <span className="rf-recent-label">
+          <History className="rf-ic" aria-hidden="true" />
           Pick up where you left off
         </span>
-        {entries.map((e) => (
-          <Link
-            key={e.href}
-            href={e.href}
-            className="group inline-flex min-h-9 items-center gap-1 rounded-lg border border-hairline bg-paper px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-brand/40 hover:bg-brand-soft/30"
-          >
-            {e.label}
-            <ArrowRight className="h-3.5 w-3.5 text-ink-faint transition-transform group-hover:translate-x-0.5 group-hover:text-brand" strokeWidth={1.75} />
-          </Link>
-        ))}
+        <div className="rf-recent-list">
+          {entries.map((e) => (
+            <Link key={e.href} href={e.href}>
+              {e.label}
+              <ArrowRight className="rf-ic rf-arrow" aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
       </div>
     </div>
   );

@@ -1,0 +1,358 @@
+/*
+ * The KB resizer page (/tools/resize-kb/), next to base.css.
+ *
+ * Every rule is inside .rf-resizer, the page's wrapper. After a client-side visit
+ * to the home page both pages' styles are loaded, in either order, and this
+ * keeps them from overriding each other.
+ */
+
+/* ---------- page and heading ---------- */
+.rf-resizer {
+  background: var(--warm-ground);
+}
+/* The working tool, once a photo is loaded. It is the site's own panel, so it takes back the text size that .rf changes on phones. */
+.rf-resizer .rf-work {
+  font-size: 1rem;
+}
+/* As wide as the panel that takes its place once a photo is loaded, so nothing jumps sideways. */
+.rf-resizer .rf-tray-solo {
+  margin-left: 0;
+  margin-right: 0;
+}
+/* "Reading your image" stands in for the upload box and is as tall, so the page doesn't move under it. */
+.rf-resizer .rf-tray-solo .rf-tray-sheet:only-child {
+  display: grid;
+  align-content: center;
+  min-height: 249px;
+  padding: 0;
+}
+.rf-resizer .rf-tool-main {
+  /* The other tool pages' column (max-w-3xl), so the ads keep their sizes on tablets. */
+  max-width: 48rem;
+  padding-top: 6px;
+  padding-bottom: 48px;
+}
+.rf-resizer .rf-crumbs {
+  margin-left: -5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--soft);
+}
+.rf-resizer .rf-crumbs li {
+  display: flex;
+  align-items: center;
+}
+.rf-resizer .rf-crumbs li + li .rf-ic {
+  width: 14px;
+  height: 14px;
+  margin: 0 1px;
+}
+.rf-resizer .rf-crumbs a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 5px;
+  margin: -6px 0;
+  text-decoration: underline 1px var(--underline);
+  text-underline-offset: 4px;
+}
+.rf-resizer .rf-crumbs [aria-current] {
+  padding-left: 5px;
+  font-weight: 600;
+  color: hsl(var(--ink));
+}
+.rf-resizer .rf-tool-head h1 {
+  margin-top: 4px;
+  font-size: 2rem;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.rf-resizer .rf-tool-head h1 + p {
+  margin-top: 5px;
+  font-size: 1rem;
+  line-height: 1.4;
+  text-wrap: balance;
+  color: var(--soft);
+}
+.rf-resizer .rf-tool-assure {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  font-size: 0.8125rem;
+  letter-spacing: -0.005em;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--soft);
+}
+.rf-resizer .rf-tool-assure .rf-ic {
+  color: var(--link);
+}
+.rf-resizer .rf-tool-head .rf-kicker {
+  margin-top: 6px;
+}
+
+/* ---------- how to, size range, common sizes ---------- */
+.rf-resizer .rf-howto {
+  margin-top: 48px;
+}
+.rf-resizer :is(.rf-howto, .rf-related) h2,
+.rf-resizer .rf-tool-main .rf-faq h2 {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.rf-resizer .rf-howto ol {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.rf-resizer .rf-howto li {
+  display: grid;
+  text-wrap: balance;
+  grid-template-columns: 96px 1fr;
+  gap: 14px;
+  align-content: start;
+  align-items: start;
+  counter-increment: step;
+}
+.rf-resizer .rf-howto-art {
+  position: relative;
+  display: block;
+  border-radius: var(--r-m);
+  overflow: hidden;
+  background: var(--panel);
+}
+.rf-resizer .rf-howto li > span + span::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--link);
+}
+.rf-resizer .rf-range {
+  display: grid;
+  gap: 10px;
+  margin: 28px -10px 0;
+  padding: 20px 18px;
+}
+.rf-resizer .rf-range h3 {
+  font-size: 1.25rem;
+}
+.rf-resizer .rf-range p {
+  margin-top: 8px;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.rf-resizer .rf-range .rf-art {
+  max-width: 340px;
+  margin: 0 auto -16px;
+}
+.rf-resizer .rf-sizes-title {
+  margin-top: 26px;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.rf-resizer .rf-sizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.25rem, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.rf-resizer .rf-sizes a {
+  display: block;
+  white-space: nowrap;
+  padding: 11px 6px 12px;
+  border-radius: var(--r-m);
+  text-align: center;
+  line-height: 1;
+}
+.rf-resizer .rf-sizes span {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.rf-resizer .rf-sizes span:first-child {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.rf-resizer .rf-sizes b {
+  font-family: var(--display);
+  font-size: 1.875rem;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+/* ---------- related tools ---------- */
+.rf-resizer .rf-related {
+  margin-top: 48px;
+}
+.rf-resizer .rf-related > div {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.rf-resizer .rf-related a {
+  display: grid;
+  text-wrap: balance;
+  grid-template-columns: 76px 1fr auto;
+  gap: 14px;
+  align-content: start;
+  align-items: center;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.rf-resizer .rf-related .rf-task-art {
+  height: 56px;
+  padding: 4px;
+}
+.rf-resizer .rf-related a > .rf-ic {
+  color: var(--link);
+}
+
+/* ---------- questions: one column here, two on the home page ---------- */
+.rf-resizer .rf-tool-main .rf-faq {
+  margin-top: 44px;
+}
+
+/* ---------- by width ---------- */
+/* The questions keep the distance they had from the ad above them (components/tools/ToolPage.tsx). */
+@media (max-width: 63.99em) {
+  .rf-resizer [data-ad-placement] + .rf-faq {
+    margin-top: 56px;
+  }
+}
+@media (max-width: 23.74em) {
+  /* The upload button's label stays on one line on 360 px phones. */
+  .rf-resizer .rf-tray-solo .rf-drop {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .rf-resizer .rf-tool-assure {
+    gap: 4px;
+    letter-spacing: -0.02em;
+  }
+}
+/* Larger text on a phone: whole phrases move to the next line. */
+@media (max-width: 21.87em) {
+  .rf-resizer .rf-tool-assure {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+@media (min-width: 40em) {
+  .rf-resizer .rf-tray-solo .rf-tray-sheet:only-child {
+    min-height: 200px;
+  }
+  .rf-resizer .rf-tool-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  .rf-resizer .rf-tool-head h1 + p {
+    font-size: 0.96875rem;
+  }
+  .rf-resizer .rf-tool-assure {
+    font-size: 0.875rem;
+    letter-spacing: 0;
+  }
+  .rf-resizer .rf-tool-head h1 {
+    font-size: 2.375rem;
+  }
+  .rf-resizer .rf-howto ol {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+  .rf-resizer .rf-howto li {
+    grid-template-columns: 1fr;
+  }
+  .rf-resizer .rf-range .rf-art {
+    margin-bottom: 0;
+  }
+  .rf-resizer .rf-range {
+    grid-template-columns: 1.7fr 1fr;
+    gap: 32px;
+    align-items: center;
+    margin-left: 0;
+    margin-right: 0;
+    padding: 28px 30px;
+  }
+  .rf-resizer .rf-sizes {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .rf-resizer .rf-related > div {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+  .rf-resizer .rf-related a {
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    align-items: start;
+  }
+  .rf-resizer .rf-related .rf-task-art {
+    grid-column: 1 / -1;
+    height: 150px;
+    padding: 10px;
+  }
+}
+@media (min-width: 64em) {
+  /* The column SideAdFrame gives the page, so it is the same with ads off. */
+  .rf-resizer .rf-tool-main {
+    max-width: 920px;
+    padding: 8px 20px 48px;
+  }
+  /* No link reaches past the column here, where the side ad starts. */
+  .rf-resizer .rf-crumbs {
+    margin-left: 0;
+  }
+  .rf-resizer .rf-crumbs li:first-child a {
+    padding-left: 0;
+  }
+  .rf-resizer .rf-tool-head h1 {
+    font-size: 2.5rem;
+    line-height: 1.05;
+  }
+  .rf-resizer .rf-tool-main .rf-faq {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    margin-top: 52px;
+  }
+  .rf-resizer :is(.rf-howto, .rf-related) h2,
+  .rf-resizer .rf-tool-main .rf-faq h2 {
+    font-size: 1.875rem;
+  }
+  .rf-resizer .rf-howto li,
+  .rf-resizer .rf-related a {
+    font-size: 1rem;
+  }
+}
+@media (min-width: 64em) and (max-width: 74.99em) {
+  .rf-resizer .rf-tool-head {
+    display: block;
+  }
+  .rf-resizer .rf-sizes {
+    gap: 8px;
+  }
+  .rf-resizer .rf-sizes b {
+    font-size: 1.625rem;
+  }
+}
+@media (min-width: 75em) {
+  /* Room for both lines in the slightly wider fallback font, so they don't wrap, and move the page, while the font loads. */
+  .rf-resizer .rf-tool-head {
+    gap: 16px;
+  }
+}

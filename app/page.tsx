@@ -18,6 +18,11 @@ import { GUIDE_COUNT } from "@/lib/guideCount";
 import { ToolSearch } from "@/components/site/ToolSearch";
 import { RecentTools } from "@/components/site/RecentTools";
 import { LatestGuides } from "@/components/site/LatestGuides";
+import { ArtSprite } from "@/components/site/art/ArtSprite";
+import { HomeUploadArt } from "@/components/site/art/heroArt";
+import { TOOL_TILE_ART } from "@/components/site/art/toolTiles";
+import "./refined/base.css";
+import "./refined/home.css";
 
 export const metadata = pageMetadata({
   title: "easyPhoto — Document Photo & Form-Resize Tools for India",
@@ -63,98 +68,95 @@ export default function HomePage() {
         ]}
       />
 
-      {/* Personalisation bar for returning users */}
-      <RecentTools />
+      <div className="rf rf-home">
+        <ArtSprite />
 
-      {/* ── HERO ──────────────────────────────────────────────────────── */}
-      <section className="border-b border-hairline bg-paper">
-        <div className="container pb-12 pt-6 sm:pb-16 sm:pt-8 lg:pb-20 lg:pt-10">
-          <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[1fr_1.25fr] lg:gap-10">
+        {/* Personalisation bar for returning users */}
+        <RecentTools />
 
-            {/* Left — value proposition. On mobile it follows the upload card
-                (order-last) so the first thing a phone visitor sees is the drop
-                zone, not prose or a search box — the whole point of the
-                upload-first hero. */}
-            <div className="hero-enter order-last max-w-xl lg:order-first">
-              <span className="eyebrow">
-                Passport · Visa · ID Card · Exam
-              </span>
-              <h1 className="mt-4 text-balance text-[36px] font-semibold leading-[1.04] tracking-tightest sm:text-[48px]">
-                Passport, exam and document photos,{" "}
-                <span className="mark-gold"><span>ready for Indian forms</span></span>
-              </h1>
-              <p className="mt-4 max-w-lg text-pretty text-[15px] leading-relaxed text-muted-foreground sm:text-base">
-                Free tools that work inside your browser.
-                Drop a photo to bring it under a form&apos;s KB limit, or pick your exam.
-              </p>
+        {/* ── HERO ──────────────────────────────────────────────────────── */}
+        <section className="rf-hero">
+          <div className="container">
+            <div className="rf-hero-grid">
 
-              {/* Search moved below the value prop — discovery, not the primary
-                  action. The drop zone is the primary action now. */}
-              <div className="mt-6 max-w-md">
-                <ToolSearch />
+              {/* Value proposition. Phones show the upload card first (grid rows in
+                  home.css), so the first thing a phone visitor sees is the drop
+                  zone, not prose or a search box — the whole point of the
+                  upload-first hero. */}
+              <div className="rf-hero-text">
+                <p className="rf-kicker">
+                  Passport · Visa · ID Card · Exam
+                </p>
+                <h1>
+                  Passport, exam and document photos,{" "}
+                  <span className="rf-marked">ready for Indian forms</span>
+                </h1>
+                <p className="rf-lead">
+                  Free tools that work inside your browser.
+                  Drop a photo to bring it under a form&apos;s KB limit, or pick your exam.
+                </p>
+
+                {/* Search sits below the value prop — discovery, not the primary
+                    action. The drop zone is the primary action. */}
+                <ToolSearch variant="refined" />
+
+                <TrustPills variant="refined" />
               </div>
 
-              <TrustPills className="mt-6 justify-start" />
+              {/* Upload-first card — the primary action. */}
+              <HomeStarter art={<HomeUploadArt />} />
             </div>
 
-            {/* Upload-first card — the primary action. order-first on mobile. */}
-            <div className="order-first lg:order-last lg:pl-2">
-              <HomeStarter />
+            <StatsBand guideCount={GUIDE_COUNT} />
+          </div>
+        </section>
+
+        {/* ── CHOOSE YOUR PATH — three-path hierarchy (exam / passport / tools) ─ */}
+        <ChoosePath />
+
+        {/* ── FEATURED TOOLS — "Everything you need in one place" ─────── */}
+        <FeaturedTools />
+
+        {/* ── WHY PHOTOS GET REJECTED (pain) ───────────────────────────── */}
+        <WhyRejected />
+
+        {/* ── AI SHOWCASE — 3-panel before/AI/after + 4-step strip ─────── */}
+        <AiShowcase />
+
+        {/* ── POPULAR DOCS + EXAMS + STATS ─────────────────────────────── */}
+        <PopularDocs />
+
+        {/* ── ALL TOOLS — tabbed ────────────────────────────────────────── */}
+        <ToolsTabs art={TOOL_TILE_ART} />
+
+        {/* ── LATEST GUIDES — the site's written work, previously unreachable
+               from the homepage ────────────────────────────────────────── */}
+        <LatestGuides />
+
+        {/* ── DARK TRUST STRIP ─────────────────────────────────────────── */}
+        <DarkTrustStrip />
+
+        {/* ── POPULAR SEARCHES ──────────────────────────────────────────── */}
+        <section className="rf-band rf-on-paper rf-searches-band">
+          <div className="container">
+            <p className="rf-searches-title">Popular Searches</p>
+            <div className="rf-searches">
+              {POPULAR_SEARCHES.map((s) => (
+                <Link key={s.href + s.label} href={s.href}>
+                  {s.label}
+                </Link>
+              ))}
             </div>
           </div>
+        </section>
 
-          {/* ── Stats band — anchored to hero bottom, same bg ─────────── */}
-          <StatsBand guideCount={GUIDE_COUNT} />
-        </div>
-      </section>
-
-      {/* ── CHOOSE YOUR PATH — three-path hierarchy (exam / passport / tools) ─ */}
-      <ChoosePath />
-
-      {/* ── FEATURED TOOLS — "Everything you need in one place" ─────── */}
-      <FeaturedTools />
-
-      {/* ── WHY PHOTOS GET REJECTED (pain) ───────────────────────────── */}
-      <WhyRejected />
-
-      {/* ── AI SHOWCASE — 3-panel before/AI/after + 4-step strip ─────── */}
-      <AiShowcase />
-
-      {/* ── POPULAR DOCS + EXAMS + STATS ─────────────────────────────── */}
-      <PopularDocs />
-
-      {/* ── ALL TOOLS — tabbed ────────────────────────────────────────── */}
-      <ToolsTabs />
-
-      {/* ── LATEST GUIDES — the site's written work, previously unreachable
-             from the homepage ────────────────────────────────────────── */}
-      <LatestGuides />
-
-      {/* ── DARK TRUST STRIP ─────────────────────────────────────────── */}
-      <DarkTrustStrip />
-
-      {/* ── POPULAR SEARCHES ──────────────────────────────────────────── */}
-      <section className="border-t border-hairline bg-paper">
-        <div className="container py-10">
-          <p className="mb-4 text-[14px] font-bold text-ink">Popular Searches</p>
-          <div className="flex flex-wrap gap-2">
-            {POPULAR_SEARCHES.map((s) => (
-              <Link
-                key={s.href + s.label}
-                href={s.href}
-                className="rounded-full border border-hairline bg-card px-3 py-1.5 text-[12px] font-medium text-ink transition-colors hover:bg-accent"
-              >
-                {s.label}
-              </Link>
-            ))}
+        {/* ── FAQ ───────────────────────────────────────────────────────── */}
+        <section className="rf-band rf-on-paper">
+          <div className="container">
+            <Faq noSchema variant="refined" />
           </div>
-        </div>
-      </section>
-
-      {/* ── FAQ ───────────────────────────────────────────────────────── */}
-      <section className="container py-14 sm:py-20">
-        <Faq noSchema />
-      </section>
+        </section>
+      </div>
     </>
   );
 }

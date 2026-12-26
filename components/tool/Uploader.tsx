@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Camera } from "lucide-react";
+import { Plus, Camera, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CropMarks } from "@/components/site/CropMarks";
 import { CameraCapture } from "./CameraCapture";
@@ -30,6 +30,14 @@ interface UploaderProps {
    * and a choice of two or more goes here; a single file still goes to onFile.
    */
   onFiles?: (files: File[]) => void;
+  /**
+   * Style only. "hero" is the home page's dashed box, "solo" the box on a tool
+   * page. Both sit on the navy part of an `.rf-tray` card and need
+   * app/refined/base.css. Left out, the box looks as it does on every other page.
+   */
+  variant?: "hero" | "solo";
+  /** Drawing above the button, for the two variants. Server-rendered by the page. */
+  art?: React.ReactNode;
 }
 
 /** Images, plus HEIC by extension: phones often send HEIC with no image/* type. */
@@ -55,6 +63,8 @@ export function Uploader({
   allowCamera = false,
   onCameraCancel,
   onFiles,
+  variant,
+  art,
 }: UploaderProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
@@ -75,7 +85,7 @@ export function Uploader({
   if (camera) {
     return (
       <CameraCapture
-        className={className}
+        className={variant ? cn("rf-tray-sheet", className) : className}
         onCapture={(file) => {
           setCamera(false);
           onFile(file);
@@ -88,26 +98,88 @@ export function Uploader({
     );
   }
 
+  // Shared by both looks, so a style variant can't change what the box does.
+  const dropZone: React.HTMLAttributes<HTMLDivElement> = {
+    role: "button",
+    tabIndex: 0,
+    onClick: () => !disabled && inputRef.current?.click(),
+    onKeyDown: (e) => {
+      if ((e.key === "Enter" || e.key === " ") && !disabled)
+        inputRef.current?.click();
+    },
+    onDragOver: (e) => {
+      e.preventDefault();
+      if (!disabled) setDragging(true);
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop: (e) => {
+      e.preventDefault();
+      setDragging(false);
+      if (!disabled) pick(e.dataTransfer.files);
+    },
+  };
+  const fileInput = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept="image/*,.heic,.heif"
+      multiple={!!onFiles}
+      aria-label={inputLabel}
+      className="hidden"
+      onChange={(e) => pick(e.target.files)}
+    />
+  );
+  const openCamera = () => !disabled && setCamera(true);
+
+  if (variant) {
+    return (
+      <div>
+        <div
+          {...dropZone}
+          className={cn(
+            "rf-drop",
+            variant === "hero" ? "rf-drop-hero" : "rf-drop-solo",
+            dragging && "rf-is-over",
+            disabled && "rf-is-off",
+            className
+          )}
+        >
+          {variant === "hero" ? (
+            <span className="rf-drop-line" aria-hidden="true" />
+          ) : (
+            <span className="rf-drop-corners" aria-hidden="true">
+              <i /><i /><i /><i />
+            </span>
+          )}
+          {art}
+          <div>
+            <p className="rf-btn-gold">
+              <Upload className="rf-ic" aria-hidden="true" />
+              <span>{title}</span>
+            </p>
+            <p className="rf-drop-sub">{hint}</p>
+            <p className="rf-drop-formats">JPG · PNG · WebP · HEIC</p>
+          </div>
+          {fileInput}
+        </div>
+
+        {allowCamera && (
+          <div className="rf-tray-or">
+            <span>or</span>
+            <button type="button" disabled={disabled} onClick={openCamera} className="rf-btn-line">
+              <Camera className="rf-ic" aria-hidden="true" />
+              Take a photo with your camera
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div
-        role="button"
-        tabIndex={0}
-        onClick={() => !disabled && inputRef.current?.click()}
-        onKeyDown={(e) => {
-          if ((e.key === "Enter" || e.key === " ") && !disabled)
-            inputRef.current?.click();
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (!disabled) setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          if (!disabled) pick(e.dataTransfer.files);
-        }}
+        {...dropZone}
         className={cn(
           "group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md border bg-card p-10 text-center transition-colors",
           dragging
@@ -135,15 +207,7 @@ export function Uploader({
         <p className="spec mt-1 normal-case tracking-[0.04em]">
           JPG · PNG · WebP · HEIC
         </p>
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/*,.heic,.heif"
-          multiple={!!onFiles}
-          aria-label={inputLabel}
-          className="hidden"
-          onChange={(e) => pick(e.target.files)}
-        />
+        {fileInput}
       </div>
 
       {allowCamera && (
@@ -158,7 +222,7 @@ export function Uploader({
         <button
           type="button"
           disabled={disabled}
-          onClick={() => !disabled && setCamera(true)}
+          onClick={openCamera}
           className={cn(
             "flex w-full items-center justify-center gap-2 rounded-md border border-hairline-strong bg-background px-4 py-3 text-sm font-medium text-foreground transition-colors hover:border-ink/30 hover:bg-accent/40",
             disabled && "pointer-events-none opacity-60"

@@ -1,0 +1,178 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
+import postcss from "postcss";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Uploader } from "@/components/tool/Uploader";
+import { ArtSprite } from "@/components/site/art/ArtSprite";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+/**
+ * Guards for the redesigned home page and KB resizer:
+ * - their drawings are server-rendered and must stay out of the browser bundle;
+ * - their stylesheets stay loaded after a client-side navigation, so they must
+ *   not be able to change any other page.
+ */
+const ROOT = path.resolve(__dirname, "..");
+const ART_DIR = path.join(ROOT, "components/site/art");
+const CSS_DIR = path.join(ROOT, "app/refined");
+
+function sourceFiles(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(full);
+    return /\.tsx?$/.test(entry.name) ? [full] : [];
+  });
+}
+
+const artSource = sourceFiles(ART_DIR).map((file) => fs.readFileSync(file, "utf8"));
+const styles = fs
+  .readdirSync(CSS_DIR)
+  .map((name) => ({ name, css: fs.readFileSync(path.join(CSS_DIR, name), "utf8") }));
+
+describe("refined drawings", () => {
+  it("are never imported by a client component", () => {
+    const offenders = ["app", "components"]
+      .flatMap((dir) => sourceFiles(path.join(ROOT, dir)))
+      .filter((file) => {
+        const source = fs.readFileSync(file, "utf8");
+        return /^\s*["']use client["']/m.test(source) && /from\s+["'][^"']*\/art\//.test(source);
+      });
+    expect(offenders).toEqual([]);
+    expect(artSource.filter((source) => /^\s*["']use client["']/m.test(source))).toEqual([]);
+  });
+
+  it("never load a photo through an SVG <image>, which cannot wait for the visitor to scroll", () => {
+    expect(artSource.filter((source) => /<image[\s>]/.test(source.replace(/\/\*[\s\S]*?\*\//g, "")))).toEqual([]);
+  });
+
+  it("only reference symbols the sprite defines, and each id once", () => {
+    const sprite = renderToStaticMarkup(<ArtSprite />);
+    const ids = [...sprite.matchAll(/\sid=["']([^"']+)["']/g)].map((match) => match[1]);
+    const used = artSource.flatMap((source) =>
+      [...source.matchAll(/(?:href=["']#|url\(#)([\w-]+)/g)].map((match) => match[1])
+    );
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((id) => !ids.includes(id))).toEqual([]);
+  });
+
+  it("carry no text or title that a search engine could read as page content", () => {
+    expect(artSource.filter((source) => /<(text|title|desc)\b/.test(source))).toEqual([]);
+  });
+});
+
+describe.each(styles)("app/refined/$name", ({ name, css }) => {
+  const root = postcss.parse(css);
+
+  it("only styles rf- classes", () => {
+    const leaks: string[] = [];
+    root.walkRules((rule) => {
+      const parent = rule.parent;
+      if (parent?.type === "atrule" && (parent as postcss.AtRule).name === "keyframes") return;
+      if (!/\.rf\b/.test(rule.selector)) leaks.push(rule.selector);
+      for (const [, name] of rule.selector.matchAll(/\.([a-zA-Z][\w-]*)/g)) {
+        if (name !== "rf" && name !== "dark" && !name.startsWith("rf-")) leaks.push(rule.selector);
+      }
+    });
+    expect(leaks).toEqual([]);
+  });
+
+  it("keeps a page's own rules inside that page's wrapper", () => {
+    const wrapper = { "home.css": ".rf-home", "resizer.css": ".rf-resizer" }[name];
+    if (!wrapper) return;
+    const outside: string[] = [];
+    root.walkRules((rule) => {
+      outside.push(...rule.selectors.filter((selector) => !selector.startsWith(wrapper)));
+    });
+    expect(outside).toEqual([]);
+  });
+
+  it("stays quick to work out on low-end phones: no :has() and no widths in characters", () => {
+    // :has() makes the browser look through the page again and again; a ch width makes it load the font first.
+    for (const { name, css } of styles) {
+      postcss.parse(css).walkRules((rule) => expect(rule.selector, name).not.toContain(":has("));
+      postcss.parse(css).walkDecls((decl) => expect(decl.value, `${name}: ${decl.prop}`).not.toMatch(/\d(ch|ex)\b/));
+    }
+  });
+
+  it("sizes text in rem and breakpoints in em", () => {
+    const offenders: string[] = [];
+    root.walkDecls("font-size", (decl) => {
+      if (/^[\d.]+px$/.test(decl.value)) offenders.push(decl.toString());
+    });
+    root.walkAtRules("media", (rule) => {
+      if (/\dpx/.test(rule.params)) offenders.push(rule.params);
+    });
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("Uploader looks", () => {
+  const props = { onFile: () => {}, allowCamera: true };
+
+  it("keeps the same words, roles and file input in every look", () => {
+    const strip = (html: string) =>
+      html.replace(/<svg.*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const standard = renderToStaticMarkup(<Uploader {...props} />);
+    for (const variant of ["hero", "solo"] as const) {
+      const refined = renderToStaticMarkup(<Uploader {...props} variant={variant} />);
+      expect(strip(refined)).toBe(strip(standard));
+      expect(refined).toContain('<div role="button" tabindex="0"');
+      expect(refined.match(/<input[^>]*>/)?.[0]).toBe(standard.match(/<input[^>]*>/)?.[0]);
+    }
+  });
+
+  it("keeps the standard look free of refined classes", () => {
+    expect(renderToStaticMarkup(<Uploader {...props} />)).not.toContain("rf-");
+  });
+
+  describe("in the browser", () => {
+    let unmount = () => {};
+    afterEach(() => unmount());
+
+    function mount(ui: React.ReactElement) {
+      const host = document.body.appendChild(document.createElement("div"));
+      const root = createRoot(host);
+      act(() => root.render(ui));
+      unmount = () => {
+        act(() => root.unmount());
+        host.remove();
+      };
+      return { host, zone: host.querySelector<HTMLElement>('[role="button"]')! };
+    }
+
+    /** jsdom has no DataTransfer, so the dropped files are set by hand. */
+    function drag(target: HTMLElement, type: string, files: File[] = []) {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", { value: { files } });
+      act(() => void target.dispatchEvent(event));
+    }
+
+    it("shows a drag over the box and takes the dropped photo", () => {
+      const onFile = vi.fn();
+      const { zone } = mount(<Uploader variant="hero" onFile={onFile} />);
+      const photo = new File(["x"], "me.jpg", { type: "image/jpeg" });
+      drag(zone, "dragover");
+      expect(zone.className).toContain("rf-is-over");
+      drag(zone, "drop", [photo]);
+      expect(zone.className).not.toContain("rf-is-over");
+      expect(onFile).toHaveBeenCalledWith(photo);
+    });
+
+    it("ignores a drop while disabled", () => {
+      const onFile = vi.fn();
+      const { zone, host } = mount(<Uploader variant="solo" onFile={onFile} allowCamera disabled />);
+      drag(zone, "dragover");
+      drag(zone, "drop", [new File(["x"], "me.jpg", { type: "image/jpeg" })]);
+      expect(zone.className).toContain("rf-is-off");
+      expect(zone.className).not.toContain("rf-is-over");
+      expect(onFile).not.toHaveBeenCalled();
+      expect(host.querySelector("button")!.disabled).toBe(true);
+    });
+  });
+});
