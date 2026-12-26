@@ -77,8 +77,9 @@ export const MENU_COLUMNS: MenuColumn[] = [
     viewAllHref: "/tools/#photo",
     tileBg: "bg-emerald-100 dark:bg-emerald-900/30", tileText: "text-emerald-700 dark:text-emerald-400", barCls: "bg-emerald-500",
     tools: [
+      // Named as the page names itself, which is also what people search for.
+      { title: "Photo Resizer in KB",   tag: "20, 50 or 100 KB",    href: "/tools/resize-kb/",           Icon: FileDown     },
       { title: "Background Remover",    tag: "Remove background",   href: "/tools/background-removal/",  Icon: Eraser       },
-      { title: "Compress Image to KB",  tag: "Reduce file size",    href: "/tools/resize-kb/",           Icon: FileDown     },
       { title: "White Background",      tag: "Plain white backdrop", href: "/tools/white-background/",   Icon: Maximize2    },
       { title: "Change Image DPI",      tag: "200, 300 or custom",  href: "/tools/dpi-converter/",       Icon: Gauge        },
       { title: "Photo with Name & Date",tag: "Strip under the photo",href: "/tools/photo-with-name-date/", Icon: CalendarDays },
@@ -115,3 +116,23 @@ export const MENU_COLUMNS: MenuColumn[] = [
     ],
   },
 ];
+
+/**
+ * Shown first in both menus: the photo resizer, then the tool pages with the
+ * most Google clicks (Search Console, 10 Nov to 5 Dec 2026,
+ * docs/plan-500k-2027.md). Review it when those figures change.
+ */
+const POPULAR_HREFS = [
+  "/tools/resize-kb/",
+  "/tools/photo-with-name-date/",
+  "/exam-requirements/rrb/",
+  "/tools/sign-image/",
+  "/tools/signature-crop/",
+];
+
+export const POPULAR_TOOLS: ColTool[] = POPULAR_HREFS.flatMap((href) =>
+  MENU_COLUMNS.flatMap((col) => col.tools).filter((tool) => tool.href === href)
+);
+
+/** Sent by the header's Tools button on phones, where the drawer is the menu. */
+export const OPEN_TOOLS_DRAWER = "tools-drawer-open";

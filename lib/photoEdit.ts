@@ -30,6 +30,11 @@ export function startingCrop(size: { width: number; height: number }, aspect: nu
   return { x: 0, y: Math.round((height - h) / 4), width, height: h };
 }
 
+/** Whether a crop keeps the whole photo, give or take the rounding of the crop box. */
+export function coversPhoto(crop: CropRect, size: { width: number; height: number }): boolean {
+  return crop.width >= size.width * 0.997 && crop.height >= size.height * 0.997;
+}
+
 /**
  * The photo on a white background, cut out on this device. Drawn no larger
  * than MAX_EDIT_SIDE_PX, in the same shape as the photo.

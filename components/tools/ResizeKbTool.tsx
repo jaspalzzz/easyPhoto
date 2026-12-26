@@ -33,6 +33,7 @@ export function ResizeKbTool({
   allowCamera = false,
   minField = false,
   quickSizes = false,
+  sizesFirst = false,
   sizeOptions = false,
   photoEdit = false,
   frameHead = false,
@@ -52,6 +53,8 @@ export function ResizeKbTool({
   minField?: boolean;
   /** See ResizeKbBodyProps.quickSizes. */
   quickSizes?: boolean;
+  /** See ResizeKbBodyProps.sizesFirst. */
+  sizesFirst?: boolean;
   /** See ResizeKbBodyProps.sizeOptions. */
   sizeOptions?: boolean;
   /** Offer "Take a photo" next to upload (exam and ID photo resizers). */
@@ -68,7 +71,7 @@ export function ResizeKbTool({
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
   minKb?: number;
-  /** Offer "Adjust crop" and "Make background white" (see PortalSpec.photoEdit). */
+  /** See ResizeKbBodyProps.photoEdit. */
   photoEdit?: boolean;
   /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
@@ -139,6 +142,7 @@ export function ResizeKbTool({
           minKb={minKb}
           minField={minField}
           quickSizes={quickSizes}
+          sizesFirst={sizesFirst}
           sizeOptions={sizeOptions}
           photoEdit={photoEdit}
           frameHead={frameHead}

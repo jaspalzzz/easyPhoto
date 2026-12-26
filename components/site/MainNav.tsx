@@ -5,21 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronDown, ArrowRight, Lock, Zap,
-  Search, Flame, ShieldCheck, BadgeCheck,
+  Search, Star, ShieldCheck, BadgeCheck,
 } from "lucide-react";
 import { SITE_COUNTS } from "@/components/site/siteCounts";
-import { MENU_COLUMNS } from "@/lib/toolMenu";
+import { MENU_COLUMNS, OPEN_TOOLS_DRAWER, POPULAR_TOOLS } from "@/lib/toolMenu";
 import { cn } from "@/lib/utils";
-
-/* ── Trending strip ──────────────────────────────────────────────────── */
-const TRENDING = [
-  { title: "Passport Photo Maker", href: "/passport-photo/" },
-  { title: "SSC Photo Tool",        href: "/exam-requirements/ssc/" },
-  { title: "Sign on a Photo",       href: "/tools/sign-image/" },
-  { title: "Background Remover",    href: "/tools/background-removal/" },
-  { title: "Signature Resize",      href: "/tools/signature-resize/" },
-];
-
 
 /* ── Footer trust signals ─────────────────────────────────────────────── */
 /* Files-only claims: pages with ads run Google's ad cookies (see Footer). */
@@ -30,18 +20,27 @@ const FOOTER_SIGNALS = [
   { Icon: BadgeCheck,  label: "Checked for measurable requirements", sub: "Against published requirements", iconBg: "bg-violet-100 dark:bg-violet-900/30", iconText: "text-violet-700 dark:text-violet-400" },
 ] as const;
 
+/** Tailwind's md: below it the Tools button opens the phone drawer (MobileNav). */
+const WIDE = "(min-width: 768px)";
+const isWide = () => window.matchMedia(WIDE).matches;
+
 /* ═══════════════════════════════════════════════════════════════════════
    MainNav
    ═══════════════════════════════════════════════════════════════════════ */
 export function MainNav({ onDark = false }: { onDark?: boolean }) {
   const [open, setOpen] = React.useState(false);
   const [searchVal, setSearchVal] = React.useState("");
+  // Below md the button opens the drawer, a dialog, instead of this menu.
+  const [phone, setPhone] = React.useState(false);
   const pathname = usePathname();
   const router = useRouter();
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Pointing at the button opens the menu, so the click that follows must
+  // keep it open instead of toggling it shut.
+  const openedByHover = React.useRef(false);
 
   /* Close on outside click / Escape */
   React.useEffect(() => {
@@ -65,11 +64,24 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
     setSearchVal("");
   }, [pathname]);
 
+  /* The five columns don't fit a phone or a narrowed window: close there. */
+  React.useEffect(() => {
+    const wide = window.matchMedia(WIDE);
+    const onChange = () => {
+      setPhone(!wide.matches);
+      if (!wide.matches) setOpen(false);
+    };
+    onChange();
+    wide.addEventListener("change", onChange);
+    return () => wide.removeEventListener("change", onChange);
+  }, []);
+
   /* ⌘K / Ctrl+K → open and focus search */
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
+        if (!isWide()) return; // the command palette opens on its own
         setOpen(true);
         setTimeout(() => searchRef.current?.focus(), 50);
       }
@@ -97,9 +109,28 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
     if (overflow > 0) el.style.right = `${-overflow}px`;  // shift panel right
   }, [open]);
 
-  const openNow = () => { if (closeTimer.current) clearTimeout(closeTimer.current); setOpen(true); };
-  const closeSoon = () => { closeTimer.current = setTimeout(() => setOpen(false), 150); };
+  // Hover is for a mouse only: a tap also sends "enter" just before its click.
+  const onEnter = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || !isWide()) return;
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (!open) openedByHover.current = true;
+    setOpen(true);
+  };
+  const onLeave = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    closeTimer.current = setTimeout(() => setOpen(false), 150);
+  };
   const close = () => setOpen(false);
+
+  const onToolsClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!isWide()) {
+      e.currentTarget.dispatchEvent(new CustomEvent(OPEN_TOOLS_DRAWER, { bubbles: true }));
+      return;
+    }
+    const keepOpen = open && openedByHover.current;
+    openedByHover.current = false;
+    setOpen(keepOpen || !open);
+  };
 
   const handleSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && searchVal.trim()) {
@@ -111,14 +142,14 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
 
   const linkCls = (active: boolean) =>
     cn(
-      "rounded-md px-3 py-2 transition-colors",
+      "hidden rounded-md px-3 py-2 transition-colors md:block",
       onDark
         ? cn("hover:bg-white/10 hover:text-white", active ? "font-medium text-white" : "text-white/70")
         : cn("hover:bg-accent hover:text-foreground", active ? "font-medium text-foreground" : "text-muted-foreground")
     );
 
   return (
-    <nav className="hidden items-center gap-1 text-sm font-medium md:flex">
+    <nav className="flex items-center gap-1 text-sm font-medium">
       <Link
         href="/passport-photo/"
         aria-current={pathname === "/passport-photo/" ? "page" : undefined}
@@ -146,25 +177,25 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
       <div
         ref={wrapRef}
         className="relative"
-        onMouseEnter={openNow}
-        onMouseLeave={closeSoon}
+        onPointerEnter={onEnter}
+        onPointerLeave={onLeave}
       >
         {/* Trigger button */}
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-haspopup="menu"
-          aria-controls="tools-mega-menu"
+          onClick={onToolsClick}
+          aria-expanded={phone ? undefined : open}
+          aria-haspopup={phone ? "dialog" : "menu"}
+          aria-controls={open ? "tools-mega-menu" : undefined}
           className={cn(
-            "inline-flex items-center gap-1 rounded-md px-3 py-2 transition-colors",
+            "inline-flex items-center gap-1 rounded-md px-3 py-2 transition-colors max-md:min-h-11 max-md:bg-white/10 max-md:text-white max-[359px]:px-1.5",
             onDark
               ? cn("hover:bg-white/10 hover:text-white", open ? "bg-white/10 text-white" : "text-white/70")
               : cn("hover:bg-accent hover:text-foreground", open ? "bg-accent text-foreground" : "text-muted-foreground")
           )}
         >
           Tools
-          <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", open && "rotate-180")} />
+          <ChevronDown className={cn("h-4 w-4 transition-transform duration-200 max-[359px]:hidden", open && "rotate-180")} />
         </button>
 
         {open && (
@@ -175,7 +206,7 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
             className="ep-fade-in absolute right-0 z-50 mt-1.5 w-[min(96vw,1220px)] max-h-[calc(100vh-72px)] overflow-x-hidden overflow-y-auto rounded-2xl border border-hairline bg-surface shadow-[0_8px_48px_rgba(0,0,0,0.14)]"
           >
 
-            {/* ── Search + Trending ─────────────────────────────────── */}
+            {/* ── Search + Popular ──────────────────────────────────── */}
             <div className="flex items-center gap-4 border-b border-hairline bg-paper px-4 py-3">
               {/* Search */}
               <div className="flex min-w-[220px] max-w-[280px] items-center gap-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 transition-all focus-within:border-brand/40 focus-within:ring-1 focus-within:ring-brand/20">
@@ -193,14 +224,14 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
                 </span>
               </div>
 
-              {/* Trending */}
+              {/* Popular */}
               <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden">
                 <span className="flex shrink-0 items-center gap-1.5 text-xs font-bold text-muted-foreground">
-                  <Flame className="h-3.5 w-3.5 text-orange-500" strokeWidth={2} />
-                  Trending this week
+                  <Star className="h-3.5 w-3.5 text-orange-500" strokeWidth={2} />
+                  Popular tools
                 </span>
                 <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                  {TRENDING.map((t) => (
+                  {POPULAR_TOOLS.map((t) => (
                     <Link
                       key={t.href}
                       href={t.href}

@@ -276,6 +276,11 @@ const TOOL_DEPTH: Record<string, ToolDepthCopy> = {
   },
 };
 
+/** Whether ToolDepth shows anything for this tool. */
+export function hasToolDepth(slug?: string): boolean {
+  return !!slug && slug in TOOL_DEPTH;
+}
+
 export function ToolDepth({ slug }: { slug?: string }) {
   if (!slug) return null;
   const copy = TOOL_DEPTH[slug];
