@@ -164,6 +164,76 @@ describe("Uploader looks", () => {
       expect(onFile).toHaveBeenCalledWith(photo);
     });
 
+    const looks = [undefined, "hero", "solo"] as const;
+    const pdf = new File(["x"], "form.pdf", { type: "application/pdf" });
+    const text = new File(["x"], "notes.txt", { type: "text/plain" });
+    const photo = new File(["x"], "me.jpg", { type: "image/jpeg" });
+    /** Some phones send HEIC with no type at all. */
+    const heic = new File(["x"], "IMG_1.HEIC", { type: "" });
+    const alertIn = (host: HTMLElement) => host.querySelector('[role="alert"]');
+
+    it.each(looks)("says so when the chosen file isn't an image, until one is (%s look)", (variant) => {
+      const onFile = vi.fn();
+      const { zone, host } = mount(<Uploader variant={variant} onFile={onFile} />);
+      expect(alertIn(host)).toBeNull();
+      drag(zone, "drop", [pdf]);
+      expect(alertIn(host)?.textContent).toContain("choose a JPG, PNG, WebP or HEIC");
+      expect(zone.contains(alertIn(host))).toBe(false);
+      expect(onFile).not.toHaveBeenCalled();
+      drag(zone, "drop", [heic]);
+      expect(alertIn(host)).toBeNull();
+      expect(onFile).toHaveBeenCalledExactlyOnceWith(heic);
+    });
+
+    it("says so for a file chosen in the picker too, and keeps the message when the picker is closed", () => {
+      const { host } = mount(<Uploader onFile={() => {}} />);
+      const input = host.querySelector("input")!;
+      const choose = (files: File[]) => {
+        Object.defineProperty(input, "files", { value: files, configurable: true });
+        act(() => void input.dispatchEvent(new Event("change", { bubbles: true })));
+      };
+      choose([]);
+      expect(alertIn(host)).toBeNull();
+      choose([text]);
+      expect(alertIn(host)).not.toBeNull();
+      choose([]);
+      expect(alertIn(host)).not.toBeNull();
+    });
+
+    it("stays quiet when several files are chosen and at least one is an image", () => {
+      const onFile = vi.fn();
+      const onFiles = vi.fn();
+      const { zone, host } = mount(<Uploader onFile={onFile} onFiles={onFiles} />);
+      drag(zone, "drop", [pdf, text]);
+      expect(alertIn(host)).not.toBeNull();
+      drag(zone, "drop", [pdf, photo]);
+      expect(alertIn(host)).toBeNull();
+      expect(onFile).toHaveBeenCalledExactlyOnceWith(photo);
+      drag(zone, "drop", [photo, text, heic]);
+      expect(alertIn(host)).toBeNull();
+      expect(onFiles).toHaveBeenCalledExactlyOnceWith([photo, heic]);
+    });
+
+    it("brings the message onto the screen, once", () => {
+      const scroll = vi.fn();
+      Element.prototype.scrollIntoView = scroll;
+      try {
+        const { zone } = mount(<Uploader onFile={() => {}} />);
+        drag(zone, "drop", [pdf]);
+        drag(zone, "dragover");
+        drag(zone, "dragleave");
+        expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+      } finally {
+        Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      }
+    });
+
+    it("says nothing when text or a link is dropped", () => {
+      const { zone, host } = mount(<Uploader onFile={() => {}} />);
+      drag(zone, "drop");
+      expect(alertIn(host)).toBeNull();
+    });
+
     it("ignores a drop while disabled", () => {
       const onFile = vi.fn();
       const { zone, host } = mount(<Uploader variant="solo" onFile={onFile} allowCamera disabled />);

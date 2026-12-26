@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Plus, Camera, Upload } from "lucide-react";
+import { AlertCircle, Plus, Camera, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CropMarks } from "@/components/site/CropMarks";
 import { CameraCapture } from "./CameraCapture";
@@ -45,6 +45,12 @@ function isAcceptedImage(file: File): boolean {
   return file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 }
 
+/** Shown when nothing in the choice is an image. Fits one file or several, a photo or a signature. */
+const WRONG_FILE_MESSAGE = "Only image files work here. Please choose a JPG, PNG, WebP or HEIC.";
+
+/** The box can reach past the bottom of a small screen, and the message is under it. Runs once, as it appears. */
+const revealNote = (note: HTMLElement | null) => note?.scrollIntoView?.({ block: "nearest" });
+
 /**
  * File / drag-drop input, framed like a photo being aligned under crop marks.
  * The selected file is read in-memory by the caller — NEVER uploaded.
@@ -69,17 +75,16 @@ export function Uploader({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
   const [camera, setCamera] = React.useState(false);
+  const [wrongFile, setWrongFile] = React.useState(false);
 
   const pick = (files: FileList | null) => {
-    if (onFiles) {
-      // The pipeline decodes and validates each file downstream.
-      const images = Array.from(files ?? []).filter(isAcceptedImage);
-      if (images.length > 1) onFiles(images);
-      else if (images.length === 1) onFile(images[0]);
-      return;
-    }
-    const file = files?.[0];
-    if (file && isAcceptedImage(file)) onFile(file);
+    // Closing the picker, or dropping text or a link, chooses no file at all.
+    if (!files?.length) return;
+    // The pipeline decodes and validates each file downstream.
+    const images = (onFiles ? Array.from(files) : [files[0]]).filter(isAcceptedImage);
+    setWrongFile(images.length === 0);
+    if (onFiles && images.length > 1) onFiles(images);
+    else if (images.length > 0) onFile(images[0]);
   };
 
   if (camera) {
@@ -129,7 +134,24 @@ export function Uploader({
       onChange={(e) => pick(e.target.files)}
     />
   );
-  const openCamera = () => !disabled && setCamera(true);
+  const openCamera = () => {
+    if (disabled) return;
+    setWrongFile(false);
+    setCamera(true);
+  };
+  // Beside the drop zone, not inside it: a button's contents aren't announced as they change.
+  const wrongFileNote = wrongFile && (
+    // The bottom margin keeps it clear of an anchor ad when it scrolls into view.
+    <div
+      ref={revealNote}
+      role="alert"
+      data-upload-error
+      className="flex scroll-mb-28 items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-left text-sm text-destructive dark:border-red-300 dark:text-red-300"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <span className="text-balance">{WRONG_FILE_MESSAGE}</span>
+    </div>
+  );
 
   if (variant) {
     return (
@@ -162,6 +184,8 @@ export function Uploader({
           </div>
           {fileInput}
         </div>
+
+        {wrongFileNote && <div className="rf-tray-sheet rf-tray-note">{wrongFileNote}</div>}
 
         {allowCamera && (
           <div className="rf-tray-or">
@@ -209,6 +233,8 @@ export function Uploader({
         </p>
         {fileInput}
       </div>
+
+      {wrongFileNote}
 
       {allowCamera && (
         <div className="flex items-center gap-3 text-xs text-muted-foreground">

@@ -514,6 +514,11 @@ a:hover .rf-arrow {
   color: var(--fail);
   border-color: var(--fail);
 }
+/* One line under the upload box, not a whole step. */
+.rf-tray-note {
+  margin-top: 10px;
+  padding: 8px;
+}
 
 /* ---------- questions ---------- */
 .rf-faq {
@@ -648,7 +653,7 @@ a:hover .rf-arrow {
   .rf-drop-solo .rf-drop-formats {
     margin-top: 7px;
   }
-  .rf-tray-sheet {
+  .rf-tray-sheet:not(.rf-tray-note) {
     padding: 24px;
   }
   .rf-chips a {
