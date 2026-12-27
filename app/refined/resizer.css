@@ -23,7 +23,7 @@
 .rf-resizer .rf-tray-solo .rf-tray-sheet:only-child {
   display: grid;
   align-content: center;
-  min-height: 249px;
+  min-height: 296px;
   padding: 0;
 }
 .rf-resizer .rf-tool-main {
@@ -271,7 +271,7 @@
 }
 @media (min-width: 40em) {
   .rf-resizer .rf-tray-solo .rf-tray-sheet:only-child {
-    min-height: 200px;
+    min-height: 209px;
   }
   .rf-resizer .rf-tool-head {
     display: flex;
@@ -326,6 +326,9 @@
   }
 }
 @media (min-width: 64em) {
+  .rf-resizer .rf-tray-solo .rf-tray-sheet:only-child {
+    min-height: 200px;
+  }
   /* The column SideAdFrame gives the page, so it is the same with ads off. */
   .rf-resizer .rf-tool-main {
     max-width: 920px;
