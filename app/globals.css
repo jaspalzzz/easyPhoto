@@ -639,7 +639,7 @@ body:has([data-anchor-status="displayed"]) [data-sticky-cta] {
   display: none;
 }
 
-/* Seasonal header snowfall (15–26 Dec, components/site/ChristmasHeaderPolish.tsx).
+/* Seasonal header snowfall (15 Dec – 7 Jan, components/site/SeasonalHeader.tsx).
    Pure GPU-composited transform/opacity inside the dark navbar only. */
 @keyframes ep-snow-fall {
   0% {

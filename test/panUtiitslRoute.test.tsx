@@ -26,7 +26,7 @@ describe("PAN: UTIITSL sizes", () => {
     expect(portal).toContain("hideNextSteps={!!route}");
     expect(portal).toContain("lockLimits={!!route}");
     expect(fs.readFileSync("components/tools/ResizeKbBody.tsx", "utf8")).toMatch(
-      /\{!hideNextSteps && \(\s*<WorkflowNextSteps/,
+      /result && !hideNextSteps && \(\s*<WorkflowNextSteps/,
     );
     const sig = fs.readFileSync("components/tools/SignatureWorkflowTool.tsx", "utf8");
     // Exam Kit step, quick exam buttons, preset menu.
