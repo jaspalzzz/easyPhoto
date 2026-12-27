@@ -25,9 +25,9 @@ test("HEIC input: an iPhone HEIC decodes and processes on a non-Safari browser",
   await page.getByLabel("Target size in KB").first().fill("30");
   await page.getByRole("button", { name: /compress to size/i }).click();
 
-  // The result receipt only appears if the HEIC was decoded and compressed —
+  // The result only appears if the HEIC was decoded and compressed —
   // i.e. the whole HEIC → JPEG → compress path worked.
-  await expect(page.getByText(/needs ≤ 30 KB/i)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/^Done: .* under 30 KB$/)).toBeVisible({ timeout: 60_000 });
 
   const [dl] = await Promise.all([
     page.waitForEvent("download"),

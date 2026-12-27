@@ -28,7 +28,8 @@ async function decode(page: Page, bytes: Buffer): Promise<[number, number]> {
 async function compressAndDownload(page: Page, target: number): Promise<Buffer> {
   await page.getByLabel("Target size in KB").first().fill(String(target));
   await page.getByRole("button", { name: /compress to size/i }).click();
-  await expect(page.getByText(new RegExp(`needs ≤ ${target} KB`, "i"))).toBeVisible({
+  // Form pages show a receipt; /tools/resize-kb/ says it in one line.
+  await expect(page.getByText(new RegExp(`needs ≤ ${target} KB|^Done: .* under ${target} KB$`))).toBeVisible({
     timeout: 30_000,
   });
   const [dl] = await Promise.all([
@@ -80,7 +81,7 @@ test("resize-kb: the ?target=50 preset stays under 50 KB counted as 1000 bytes",
   await page.setInputFiles('input[type="file"]', FACE_PHOTO);
   await expect(page.getByLabel("Target size in KB").first()).toHaveValue("50");
   await page.getByRole("button", { name: /compress to size/i }).click();
-  await expect(page.getByText(/needs ≤ 50 KB/i)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/^Done: .* under 50 KB$/)).toBeVisible({ timeout: 30_000 });
   const [dl] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: /download jpg/i }).click(),

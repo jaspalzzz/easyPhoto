@@ -61,6 +61,7 @@ export function ImageToolShell({
   uploaderHint,
   allowCamera = false,
   bulk,
+  ownSize = false,
 }: {
   children: (source: ToolSource, reset: () => void) => React.ReactNode;
   /** Asset kinds this workspace can safely interpret. */
@@ -76,6 +77,8 @@ export function ImageToolShell({
    * after hydration, so the static HTML is unchanged.
    */
   bulk?: (files: File[], exit: () => void) => React.ReactNode;
+  /** Name the photo's own pixels, not those of the smaller copy a phone works on. */
+  ownSize?: boolean;
 }) {
   const [source, setSource] = React.useState<ToolSource | null>(null);
   // The camera option appears after hydration: whether a camera exists is only
@@ -124,6 +127,8 @@ export function ImageToolShell({
     setError(null);
   };
 
+  const named = source && ((ownSize && source.originalSize) || source.size);
+
   return (
     <div className="panel">
       <div className="space-y-6 p-6">
@@ -152,7 +157,7 @@ export function ImageToolShell({
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="spec min-w-0 max-w-full truncate normal-case tracking-[0.04em]">
-                {source.file.name} · {source.size.width}×{source.size.height}px
+                {source.file.name} · {named?.width}×{named?.height}px
               </p>
               <div className="flex shrink-0 gap-2">
                 {bulk && (
