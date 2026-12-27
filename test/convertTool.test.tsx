@@ -2,7 +2,8 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { preloadBulkTool } from "@/components/tools/bulkToolLoader";
 import { FormatConverterTool } from "@/components/tools/FormatConverterTool";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -13,6 +14,8 @@ vi.mock("@/lib/heic", () => ({ ensureDecodable: vi.fn(async (file: File) => file
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
+// Loaded on demand on the page; waitFor allows only a second, too short on a busy machine.
+beforeAll(async () => { await preloadBulkTool(); });
 beforeEach(() => {
   if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
   container = document.createElement("div");
