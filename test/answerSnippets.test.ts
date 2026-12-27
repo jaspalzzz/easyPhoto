@@ -26,13 +26,13 @@ describe("passport size answer", () => {
 describe("resize by KB how-to", () => {
   const page = fs.readFileSync(path.join("app", "tools", "resize-kb", "page.tsx"), "utf8");
 
-  it("is titled in the words searchers use (\"photo resizer in kb\", \"image resizer in kb\")", () => {
-    expect(page).toContain('title: "Image & Photo Resizer in KB — 20, 50, 100 KB"');
+  it("is titled in the words searchers use (\"photo resizer\", \"image resizer\"), KB kept in the H1", () => {
+    expect(page).toContain('title: "Photo & Image Resizer — Set KB, Pixels or CM"');
     expect(page).toContain('title="Photo Resizer in KB"');
   });
 
   it("promises in its description only what the tool on the page does", () => {
-    // The meta description offers pixels/cm/DPI and many photos at once.
+    // The title offers pixels and cm; the meta description adds DPI and many photos at once.
     expect(page).toMatch(/Set pixels, cm or DPI/);
     expect(page).toMatch(/resize many at once/);
     const tool = page.match(/<ResizeKbTool[^>]*>/)?.[0] ?? "";

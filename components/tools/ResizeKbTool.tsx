@@ -34,7 +34,7 @@ export function ResizeKbTool({
   allowCamera = false,
   minField = false,
   quickSizes = false,
-  sizesFirst = false,
+  simple = false,
   sizeOptions = false,
   photoEdit = false,
   frameHead = false,
@@ -54,8 +54,8 @@ export function ResizeKbTool({
   minField?: boolean;
   /** See ResizeKbBodyProps.quickSizes. */
   quickSizes?: boolean;
-  /** See ResizeKbBodyProps.sizesFirst. */
-  sizesFirst?: boolean;
+  /** See ResizeKbBodyProps.simple. */
+  simple?: boolean;
   /** See ResizeKbBodyProps.sizeOptions. */
   sizeOptions?: boolean;
   /** Offer "Take a photo" next to upload (exam and ID photo resizers). */
@@ -114,6 +114,7 @@ export function ResizeKbTool({
     <ImageToolShell
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
+      ownSize={simple}
       uploaderButton={bulk ? "Choose photos" : undefined}
       uploaderTitle={bulk ? "Pick one photo or many, or drop them here" : undefined}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
@@ -122,12 +123,13 @@ export function ResizeKbTool({
           ? (files, exit) => (
               <React.Suspense
                 fallback={
-                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                  // About as tall as the view it waits for, so the page moves once, on the pick.
+                  <p className="flex min-h-[34rem] items-start gap-2 text-sm text-muted-foreground sm:min-h-[30rem]">
                     <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening {files.length} images…
                   </p>
                 }
               >
-                <LazyBulkTool files={files} onExit={exit} />
+                <LazyBulkTool files={files} onExit={exit} simple />
               </React.Suspense>
             )
           : undefined
@@ -147,7 +149,7 @@ export function ResizeKbTool({
           minKb={minKb}
           minField={minField}
           quickSizes={quickSizes}
-          sizesFirst={sizesFirst}
+          simple={simple}
           sizeOptions={sizeOptions}
           photoEdit={photoEdit}
           frameHead={frameHead}

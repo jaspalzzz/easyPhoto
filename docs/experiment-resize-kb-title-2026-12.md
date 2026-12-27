@@ -64,20 +64,31 @@ after #253 is live**, in a release with nothing else SEO-visible.
 
 ## The change (one variable: the snippet)
 
+> **Title changed 24 Dec 2026 (owner: "Change the title").** It was
+> `Image & Photo Resizer in KB — 20, 50, 100 KB`, written for the "in kb"
+> searches. On 18–21 Dec every "kb" search together brought the page 9 clicks a
+> day; "photo" searches without "kb" brought 97 and "image" ones 123 (GSC,
+> grouped by wording). The description is unchanged.
+
 | | Title | Characters with suffix |
 |---|---|---|
 | Now | `Photo Resizer in KB — Resize Image to 20, 50, 100 KB` | 67 |
-| Test | `Image & Photo Resizer in KB — 20, 50, 100 KB` | 56 |
+| Test | `Photo & Image Resizer — Set KB, Pixels or CM` | 56 |
 
 | | Description | Characters |
 |---|---|---|
 | Now | Resize a photo or image in KB online: type 20, 50, 100 or 200 KB and download a JPG just under that limit. Works on your phone; nothing is uploaded. | 147 |
 | Test | Resize a photo or image to 20, 50, 100 or 200 KB for a form. Set pixels, cm or DPI, or resize many at once. Works on your phone; your files are never uploaded. | 159 |
 
-- **"Image" leads, and "Photo Resizer in KB" stays together.** The top query,
-  and the Bing term the old test was named for, still matches word for word.
+- **"Photo" leads.** On 18–21 Dec "photo" searches had over three times the
+  impressions of "image" ones, and it matches the H1.
+- **"KB" stays in the title,** and the H1 keeps "Photo Resizer in KB" word for
+  word, the Bing term the old test was named for.
+- **"Pixels or CM" is what the tool sets** (`sizeOptions`). Google suggests
+  "photo resizer in cm" and "image resizer cm", but few such searches reach the
+  page yet.
 - **It fits in 60 characters,** so phones don't cut it off.
-- **The KB figures stay.** They are what searchers scan for.
+- **The KB figures move out of the title.** The description and H2 keep them.
 - **The description names only what the tool on the page does:**
   - pixels, cm and DPI (`sizeOptions`, #252, live 12 Dec);
   - many photos at once (`bulk`, #221, live 8 Dec);

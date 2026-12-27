@@ -224,7 +224,9 @@ export function PortalResizer({
               faceCoverage={spec.faceCoverage}
               downloadName={spec.photoFileName}
               minKb={route ? undefined : spec.photoMinKb}
-              photoEdit={spec.photoEdit}
+              // The second route's square cuts a portrait photo most, so show the
+              // cut and let it be moved: from the centre it took off foreheads.
+              photoEdit={spec.photoEdit || !!route}
               frameHead={spec.photoFrameHead}
               backgroundNote={spec.photoBackgroundNote}
               densityDpi={route?.photo.dpi ?? spec.dpi}

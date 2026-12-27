@@ -107,12 +107,15 @@ describe("the crop", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.resetModules();
     vi.doMock("@/components/tools/PhotoCropPanel", () => { throw new Error("ChunkLoadError"); });
+    // Until the stand-in is in place, the page could still get the real crop box.
+    await expect(import("@/components/tools/PhotoCropPanel")).rejects.toThrow();
     await mount();
     await tap("Adjust crop");
     expect(box.querySelector('[role="alert"]')!.textContent).toContain("couldn't open");
     expect(box.querySelector("img")).not.toBeNull();
     vi.resetModules();
     vi.doMock("@/components/tools/PhotoCropPanel", () => ({ PhotoCropPanel: Panel }));
+    expect((await import("@/components/tools/PhotoCropPanel")).PhotoCropPanel).toBe(Panel);
     await tap("Adjust crop");
     expect(button("panel")).toBeDefined();
   });
@@ -203,8 +206,9 @@ describe("the white background", () => {
 /** /tools/resize-kb/: no form sets a shape, and the file may be a signature (19 Dec 2026). */
 describe("on the standalone resizer, with no shape set", () => {
   const free = async () => {
-    await act(async () => root.render(<ResizeKbTool defaultKb={50} quickSizes sizesFirst photoEdit />));
+    await act(async () => root.render(<ResizeKbTool defaultKb={50} quickSizes simple photoEdit />));
     await tick();
+    await tap("More options");
   };
 
   it("is offered there", () => {
@@ -267,6 +271,12 @@ describe("on the standalone resizer, with no shape set", () => {
     expect(box.querySelector('img[alt="Original"]')).toBeNull();
     await tap("50 KB");
     expect(box.textContent).toContain("limited this photo to 2,400 pixels");
+    // Also with the file and before its Download, More options open or not.
+    const mentions = () => box.textContent!.split("part of a signature").length - 1;
+    expect(mentions()).toBe(1);
+    await tap("More options");
+    expect(mentions()).toBe(1);
+    expect(box.textContent!.indexOf("part of a signature")).toBeLessThan(box.textContent!.indexOf("Download JPG"));
     if (button("Before")) await tap("Before");
     expect(box.querySelector('img[alt="Original"]')!.getAttribute("src")).toBe("blob:x");
     expect(box.textContent).not.toContain("at full quality");
