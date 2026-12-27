@@ -45,8 +45,23 @@ describe("the JEE Main and NEET page", () => {
     const html = renderToStaticMarkup(<JeeNeetGuide />);
     expect(html).toContain(JEE_BULLETIN.url);
     expect(html).toContain(NEET_BULLETIN.url);
-    expect(text).toContain("NTA has not published the 2027 bulletin yet");
+    expect(String(metadata.description)).toContain("NEET UG 2026");
+    // Google may read this page for weeks before it can be edited again, so
+    // nothing in it may turn false the day NTA publishes the next bulletin.
+    expect(text).toContain("Once it is out, follow it wherever it differs from this page");
+    expect(text).not.toMatch(/not published|latest one/);
     expect(String(metadata.title)).not.toMatch(/20\d\d/);
+  });
+
+  it("tells everyone who needs the identity certificate that they need it", () => {
+    expect(text).toMatch(/don't match, or if you prove your identity without Aadhaar, you must upload the certificate/);
+  });
+
+  it("keeps the ad below the tool, so the button to it is on a phone's first screen", () => {
+    const guide = fs.readFileSync("components/site/exam/JeeNeetGuide.tsx", "utf8");
+    const page = fs.readFileSync("app/exam-requirements/jee-main-neet/page.tsx", "utf8");
+    expect(guide.indexOf('placement="exam-top"')).toBeGreaterThan(guide.indexOf('id="resizer"'));
+    expect(page).not.toContain('placement="exam-top"');
   });
 
   it("adds one address, not a copy, and leaves the retired NTA page retired", () => {

@@ -8,7 +8,7 @@ export interface FaqItem {
 export const HOME_FAQ: FaqItem[] = [
   {
     q: "Is it really free? Is there a watermark?",
-    a: "Yes, it is free, with no watermark and no sign-up. You download the full-quality file. Optional tips help pay for the site, which will also carry ads.",
+    a: "Yes, it is free, with no watermark and no sign-up. You download the full-quality file. Optional tips and ads help pay for the site.",
   },
   {
     q: "What can the photo checks confirm?",

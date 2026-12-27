@@ -71,7 +71,8 @@ const LANDING_UPDATED: Record<string, string> = {
   "/": "2026-12-27",
   // 15 Oct 2026: "Passport Size Photo Maker" title, intro and tool links
   // (14 Oct: passport size in cm and in pixels at 300 DPI).
-  "/passport-photo/": "2026-11-02",
+  // 27 Dec 2026: ads described as running, not planned.
+  "/passport-photo/": "2026-12-27",
   // 1–2 Nov 2026: AdSense remediation (plain-language copy, contradictions and templated copy removed, links to indexed pages only).
   "/uk-passport-photo/": "2026-11-02",
   "/schengen-visa-photo/": "2026-11-02",
@@ -82,7 +83,8 @@ const LANDING_UPDATED: Record<string, string> = {
   "/aadhaar-photo/": "2026-11-02",
   "/convert/": "2026-11-02",
   "/baby-passport-photo/": "2026-11-02",
-  "/visa-photo/": "2026-11-14",
+  // 27 Dec 2026: ads described as running, not planned.
+  "/visa-photo/": "2026-12-27",
   "/india-passport-photo-maker/": "2026-11-02",
   "/uk-passport-photo-maker/": "2026-11-02",
   "/pakistan-passport-photo-maker/": "2026-11-02",
