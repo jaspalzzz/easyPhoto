@@ -22,6 +22,7 @@ import {
   padToAspect,
   padCanvas,
   sideRangeFit,
+  type SignatureInkColor,
 } from "@/lib/signature";
 import { downloadBlob } from "@/lib/download";
 import { formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
@@ -61,6 +62,12 @@ interface SignatureWorkflowProps {
   /** Preselect and enforce the signature settings for an embedded portal tool. */
   defaultPresetKey?: string;
   defaultFormat?: "png" | "jpeg";
+  /** Scan DPI to declare when no preset supplies one. */
+  densityDpi?: number;
+  /** Ink colour the cleaner starts on. */
+  defaultInkColor?: SignatureInkColor;
+  /** The page sets the limits: no exam presets or Exam Kit step, which would change them. */
+  lockLimits?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -106,6 +113,9 @@ function Body({
   minKb: pageMinKb,
   defaultPresetKey,
   defaultFormat,
+  densityDpi,
+  defaultInkColor,
+  lockLimits = false,
   onSourceChange,
 }: {
   source: ToolSource;
@@ -116,6 +126,9 @@ function Body({
   minKb?: number;
   defaultPresetKey?: string;
   defaultFormat?: "png" | "jpeg";
+  densityDpi?: number;
+  defaultInkColor?: SignatureInkColor;
+  lockLimits?: boolean;
   onSourceChange?: (source: ToolSource | null) => void;
 }) {
   React.useEffect(() => {
@@ -136,7 +149,7 @@ function Body({
   // Clean Settings
   const [threshold, setThreshold] = React.useState<number>(SIGNATURE_CLEAN_DEFAULTS.threshold);
   const [softness, setSoftness] = React.useState<number>(SIGNATURE_CLEAN_DEFAULTS.softness);
-  const inkControls = useSignatureInkControls();
+  const inkControls = useSignatureInkControls(undefined, defaultInkColor);
 
   // Crop Settings
   const [autoCrop, setAutoCrop] = React.useState(autoCropDefault);
@@ -419,7 +432,7 @@ function Body({
               minScale: sides
                 ? Math.min(1, sides.min / Math.min(renderCanvas.width, renderCanvas.height))
                 : 0.1,
-              densityDpi: selectedPreset?.dpi,
+              densityDpi: selectedPreset?.dpi ?? densityDpi,
             });
             resultBlob = compressed.blob;
             resultCanvas = imageToCanvas(renderCanvas, compressed.width, compressed.height);
@@ -464,7 +477,7 @@ function Body({
               minDimensions: { width: targetWidth, height: targetHeight },
               minKb,
               maxQuality: 1,
-              densityDpi: selectedPreset?.dpi,
+              densityDpi: selectedPreset?.dpi ?? densityDpi,
             });
             resultBlob = compressed.blob;
             isUnderCap = compressed.underCap;
@@ -545,6 +558,7 @@ function Body({
     minKb,
     requiredCopies,
     selectedPreset?.dpi,
+    densityDpi,
     selectedPreset?.sigAspectRatio,
     selectedPreset?.sigSidePx,
   ]);
@@ -710,25 +724,27 @@ function Body({
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>
             </div>
-            <WorkflowNextSteps
-              getBlob={async () => out.blob}
-              filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
-              assetKind="signature"
-              rememberForExamKit
-              examId={defaultPresetKey}
-              steps={[
-                {
-                  slug: "exam-package",
-                  label: defaultPresetKey
-                    ? "Continue in the Exam Kit"
-                    : "Add this signature to an Exam Kit",
-                  hint: defaultPresetKey
-                    ? "The selected exam and signature will carry into the package builder"
-                    : "Choose the application, then add its separate photo",
-                  icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                },
-              ]}
-            />
+            {!lockLimits && (
+              <WorkflowNextSteps
+                getBlob={async () => out.blob}
+                filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
+                assetKind="signature"
+                rememberForExamKit
+                examId={defaultPresetKey}
+                steps={[
+                  {
+                    slug: "exam-package",
+                    label: defaultPresetKey
+                      ? "Continue in the Exam Kit"
+                      : "Add this signature to an Exam Kit",
+                    hint: defaultPresetKey
+                      ? "The selected exam and signature will carry into the package builder"
+                      : "Choose the application, then add its separate photo",
+                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -739,31 +755,33 @@ function Body({
             sites ranking for "signature resize 20kb" / "ssc signature size"
             lead with exam buttons (SERP research, 13 Oct 2026). Same
             applyPreset as the full list under Resize. */}
-        <div>
-          <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_EXAMS.map(({ key, label }) => {
-              const p = PORTAL_PRESETS[key];
-              if (!p?.sigLimitKb) return null;
-              const kb = p.sigMinKb ? `${p.sigMinKb}–${p.sigLimitKb} KB` : `≤ ${p.sigLimitKb} KB`;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => applyPreset(key)}
-                  aria-pressed={presetKey === key}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    presetKey === key
-                      ? "border-brand bg-brand text-white"
-                      : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
-                  }`}
-                >
-                  {label} <span className={presetKey === key ? "opacity-80" : "text-muted-foreground"}>{kb}</span>
-                </button>
-              );
-            })}
+        {!lockLimits && (
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_EXAMS.map(({ key, label }) => {
+                const p = PORTAL_PRESETS[key];
+                if (!p?.sigLimitKb) return null;
+                const kb = p.sigMinKb ? `${p.sigMinKb}–${p.sigLimitKb} KB` : `≤ ${p.sigLimitKb} KB`;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyPreset(key)}
+                    aria-pressed={presetKey === key}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      presetKey === key
+                        ? "border-brand bg-brand text-white"
+                        : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
+                    }`}
+                  >
+                    {label} <span className={presetKey === key ? "opacity-80" : "text-muted-foreground"}>{kb}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Navigation Tabs */}
         <div className="flex overflow-x-auto border-b border-hairline">
@@ -1019,25 +1037,27 @@ function Body({
             <div className="space-y-5">
               <div className="space-y-1">
                 <h4 className="text-sm font-semibold">Presets &amp; Compression</h4>
-                <p className="text-xs text-muted-foreground">Select a government form template or configure target boundaries.</p>
+                <p className="text-xs text-muted-foreground">{lockLimits ? "Set to the limits for your form." : "Select a government form template or configure target boundaries."}</p>
               </div>
 
               {/* Portal Presets dropdown */}
-              <div>
-                <span className="text-xs font-medium text-muted-foreground block mb-1.5">Apply Exam / Form Preset</span>
-                <select
-                  value={presetKey}
-                  onChange={(e) => applyPreset(e.target.value)}
-                  className="w-full h-9 rounded-md border border-hairline-strong bg-background px-3 text-xs focus:border-brand"
-                >
-                  <option value="">-- Choose Preset Specs --</option>
-                  {Object.keys(PORTAL_PRESETS).map((k) => (
-                    <option key={k} value={k}>
-                      {PORTAL_PRESETS[k].name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {!lockLimits && (
+                <div>
+                  <span className="text-xs font-medium text-muted-foreground block mb-1.5">Apply Exam / Form Preset</span>
+                  <select
+                    value={presetKey}
+                    onChange={(e) => applyPreset(e.target.value)}
+                    className="w-full h-9 rounded-md border border-hairline-strong bg-background px-3 text-xs focus:border-brand"
+                  >
+                    <option value="">-- Choose Preset Specs --</option>
+                    {Object.keys(PORTAL_PRESETS).map((k) => (
+                      <option key={k} value={k}>
+                        {PORTAL_PRESETS[k].name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="border-t border-hairline pt-4 space-y-3">
                 <span className="text-xs font-semibold eyebrow block">Resize Settings</span>
@@ -1135,6 +1155,9 @@ export function SignatureWorkflowTool({
   minKb,
   defaultPresetKey,
   defaultFormat,
+  densityDpi,
+  defaultInkColor,
+  lockLimits = false,
   onSourceChange,
   targetFromUrl = false,
 }: SignatureWorkflowProps) {
@@ -1160,6 +1183,9 @@ export function SignatureWorkflowTool({
           minKb={minKb}
           defaultPresetKey={defaultPresetKey}
           defaultFormat={defaultFormat}
+          densityDpi={densityDpi}
+          defaultInkColor={defaultInkColor}
+          lockLimits={lockLimits}
           onSourceChange={onSourceChange}
         />
       )}

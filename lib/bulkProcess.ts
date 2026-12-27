@@ -359,6 +359,8 @@ export interface PdfResult {
   prepareFailed: string[];
   /** Some pages only fit by lowering quality a lot: worth a look. */
   qualityReduced: boolean;
+  /** Sharpness of the least sharp page, from its pixels and printed size. */
+  lowestDpi?: number;
 }
 
 const A4 = { w: 210, h: 297 };
@@ -451,6 +453,7 @@ export async function buildPdf(
     const skipped: string[] = [...unreadable];
     let pages = 0;
     let qualityReduced = false;
+    let lowestDpi = Infinity;
     onProgress({ done: 0, total, latest: null });
     for (let index = 0; index < total; index++) {
       if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, prepareFailed, qualityReduced };
@@ -480,6 +483,7 @@ export async function buildPdf(
           undefined,
           "NONE",
         );
+        lowestDpi = Math.min(lowestDpi, encoded.width / (drawW / 25.4));
         pages++;
       } catch (error) {
         console.error("[bulk] could not add a page", error);
@@ -498,6 +502,7 @@ export async function buildPdf(
       skipped,
       prepareFailed,
       qualityReduced,
+      lowestDpi,
     };
     if (fits) return last;
     tightening *= PDF_TIGHTENING;

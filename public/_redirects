@@ -338,9 +338,7 @@
 /tools/format-converter/ /convert/ 301
 /tools/image-crop/ /tools/ 301
 /tools/image-to-text/ /tools/ 301
-/tools/jpg-to-pdf/ /tools/ 301
 /tools/linkedin-photo/ /tools/resume-photo/ 301
-/tools/pdf-compress/ /tools/ 301
 /tools/pdf-merge/ /tools/ 301
 /tools/pdf-page-numbers/ /tools/ 301
 /tools/pdf-reorder/ /tools/ 301

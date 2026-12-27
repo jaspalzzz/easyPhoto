@@ -227,9 +227,8 @@ export const TOOLS_CATALOG: ToolGroup[] = [
       {
         slug: "pdf-compress",
         title: "Compress PDF to KB",
-        blurb: "Shrink a PDF to fit form upload limits (100 KB, 200 KB, 500 KB).",
-        // Retired 24 Nov 2026: its address is a redirect now (public/_redirects).
-        ready: false,
+        blurb: "Type your form's KB limit and get a PDF under it.",
+        ready: true,
         icon: "FileDown",
       },
       {
@@ -362,10 +361,9 @@ export const TOOLS_CATALOG: ToolGroup[] = [
       },
       {
         slug: "jpg-to-pdf",
-        title: "JPG / Images to PDF",
-        blurb: "Combine one or more images into a single PDF, one image per page.",
-        // Retired 24 Nov 2026: its address is a redirect now (public/_redirects).
-        ready: false,
+        title: "JPG to PDF",
+        blurb: "Turn photos of your documents into one PDF under your form's KB limit.",
+        ready: true,
         icon: "FileStack",
       },
       {

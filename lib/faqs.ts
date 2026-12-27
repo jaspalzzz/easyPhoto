@@ -180,9 +180,9 @@ export const VISA_FAQ: FaqItem[] = [
 ];
 
 export const PHOTO_RESIZE_FAQ: FaqItem[] = [
-  { q: "How do I resize a photo without losing quality?", a: "The tool lowers JPEG quality only as far as the limit needs and shrinks the pixel size only as a last step, so you keep the sharpest photo that fits. A small loss is unavoidable at tight limits such as 20 KB, so start from the original photo rather than a copy that was already compressed." },
-  { q: "How do I resize a photo for UPSC or other government forms?", a: "Type the KB limit from the current notice, compress, then open the downloaded file and check its size before uploading. Some forms, such as SSC and RRB, take the photo live through the camera, so they need no photo file at all." },
-  { q: "What's the difference between resizing by KB and by pixels?", a: "KB is the file size that an upload limit counts; pixels are the width and height. This tool works to a KB limit. When a form also states a pixel size, use the Exam Application Kit or your exam's page, which set both." },
+  { q: "How do I resize a photo without losing quality?", a: "For one photo, the tool lowers JPEG quality only as far as the limit needs and shrinks the pixel size only as a last step, so you keep the sharpest photo that fits. A small loss is unavoidable at tight limits such as 20 KB, so start from the original photo rather than a copy that was already compressed." },
+  { q: "How do I resize a photo for UPSC or other government forms?", a: "If we have a page for your exam, use that. Otherwise, type the KB limit from the current notice, compress, then open the downloaded file and check its size before uploading. Some forms, such as SSC and RRB, take the photo live through the camera, so they need no photo file at all." },
+  { q: "What's the difference between resizing by KB and by pixels?", a: "KB is the file size that an upload limit counts; pixels are the width and height. Changing one often changes the other. If your form gives both, type the KB limit, then open More options, set the pixels and tap Compress to size." },
   { q: "How do I resize a passport photo for online upload?", a: "Make the passport photo first so it is cropped to the right size, then compress it here to the portal's KB limit." },
   { q: "How small can I make an image?", a: "Down to around 10 KB while a face stays recognisable. Below that, detail starts to break up." },
 ];
@@ -205,14 +205,10 @@ export const BACKGROUND_REMOVER_FAQ: FaqItem[] = [
 ];
 
 export const JPG_TO_PDF_FAQ: FaqItem[] = [
-  { q: "How do I convert a JPG to PDF?", a: "Add your JPG (or PNG/HEIC) images, arrange them in order, and download a single PDF where each image becomes one page." },
-  { q: "Can I combine multiple images into one PDF?", a: "Yes. Add as many images as you like and they're merged into a single PDF in the order you choose." },
-  { q: "Can I reorder or remove pages before converting?", a: "Yes, you can remove any image, and they're added to the PDF in the order you select them." },
-  { q: "Is JPG to PDF free with no watermark?", a: "Yes, completely free with no watermark and no sign-up." },
-  { q: "Are my images uploaded to a server?", a: "No. The PDF is built in your browser, which is ideal for IDs and certificates that shouldn't be uploaded." },
-  { q: "Does JPG to PDF work on mobile?", a: "Yes, it works the same in a mobile browser." },
-  { q: "Can I convert PNG or HEIC images to PDF too?", a: "Yes, JPG, PNG and iPhone HEIC images are all supported." },
-  { q: "How do I convert a PDF back into images?", a: "Use the PDF to JPG tool to export each PDF page as an image." },
+  { q: "Why are there white edges around my photo in the PDF?", a: "Every page is A4 with a 1 cm margin, so it prints without cutting anything off. The photo is scaled to fit and never stretched." },
+  { q: "Can I put the front and back of a card on one page?", a: "Not with this tool: each photo gets its own page. If your form wants both sides on a single page, place them together in one image first, then add that image." },
+  { q: "My iPhone photos are HEIC. Do I need to convert them first?", a: "No. Add them as they are. They take a little longer to open than JPG photos." },
+  { q: "Can I add a PDF to my photos?", a: "No, this page takes photos only. The Exam Application Kit can join photos and PDFs into one file under a limit." },
 ];
 
 export const PDF_TO_JPG_FAQ: FaqItem[] = [
@@ -240,11 +236,10 @@ export const EXAM_PACKAGE_FAQ: FaqItem[] = [
 ];
 
 export const PDF_COMPRESS_FAQ: FaqItem[] = [
-  { q: "How do I compress a PDF to a target size (100, 200, 500 KB)?", a: "Upload your PDF, pick a target like 100, 200 or 500 KB, and the tool rasterises and re-compresses the pages to land under it, then you download. Everything happens in your browser." },
-  { q: "Will compressing reduce the PDF's quality?", a: "Some quality is traded for the smaller size. We keep the highest quality that still fits your target, and smaller targets reduce sharpness more, so pick the largest size your form allows." },
-  { q: "Is the PDF compressor free and private?", a: "Yes — free, no watermark, no sign-up, and your PDF is processed entirely on your device. Nothing is uploaded." },
-  { q: "Why does my form reject my PDF for size?", a: "It's over the upload cap. Compress it under the stated limit (for example 200 KB) and re-upload." },
-  { q: "Does it work on scanned PDFs?", a: "Yes. Scanned, image-heavy PDFs usually compress the most, since the pages are images." },
+  { q: "Will the text in my PDF turn into a picture?", a: "Only if the PDF can't fit the limit any other way. The result tells you when it has happened. The page looks like a scan and you can no longer select or search its text." },
+  { q: "Can I compress a digitally signed PDF?", a: "You can, but the digital signature will stop verifying, because any change to the file breaks it. If the form needs the signed original, upload that instead. A signature that was inked on paper and scanned is just part of the page." },
+  { q: "What if my PDF is already under the limit?", a: "The tool leaves it alone and says so. Upload the file you have." },
+  { q: "Can I compress a PDF that has a password?", a: "Not while it is locked. Open it with the password, save or print it to a new PDF, and compress that copy." },
 ];
 
 export const PDF_MERGE_FAQ: FaqItem[] = [

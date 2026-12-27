@@ -49,6 +49,7 @@
 /exam-requirements/csir-net/
 /exam-requirements/driving-licence/
 /exam-requirements/ibps/
+/exam-requirements/jee-main-neet/
 /exam-requirements/niacl/
 /exam-requirements/oci/
 /exam-requirements/pan/
@@ -72,6 +73,8 @@
 /tools/dpi-converter/
 /tools/exam-package/
 /tools/face-centering/
+/tools/jpg-to-pdf/
+/tools/pdf-compress/
 /tools/photo-signature-merge/
 /tools/photo-with-name-date/
 /tools/resize-kb/

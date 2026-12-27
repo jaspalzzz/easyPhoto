@@ -39,7 +39,7 @@ describe("resize-kb page", () => {
   it("offers the minimum box and explains ranges", () => {
     // The last two props only style the upload box; the tool options before them are unchanged.
     expect(page.replace(/\s+/g, " ")).toContain(
-      '<ResizeKbTool targetFromUrl minField quickSizes sizesFirst sizeOptions photoEdit bulk uploaderVariant="solo" uploaderArt={<ResizerUploadArt />} />'
+      '<ResizeKbTool targetFromUrl minField quickSizes simple sizeOptions photoEdit bulk uploaderVariant="solo" uploaderArt={<ResizerUploadArt />} />'
     );
     expect(page).toContain("When your form gives a range, such as 20 KB to 50 KB");
   });

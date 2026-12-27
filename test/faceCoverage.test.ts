@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  closerCropTarget,
   estimateHeadBox,
   headCoverage,
   headInCrop,
@@ -65,6 +66,21 @@ describe("planCloserCrop", () => {
       const after = headCoverage(inCrop, crop.width, crop.height);
       expect(after).toBeGreaterThanOrEqual(0.75);
       expect(after).toBeLessThan(0.9);
+    }
+  });
+
+  it("lands above NTA's 80% too, and leaves UPSC's crop as it was", () => {
+    expect(closerCropTarget(0.75)).toBe(0.8);
+    for (const s of [AKASH_1, AKASH_2]) {
+      const head = estimateHeadBox(s.face);
+      const crop = planCloserCrop(head, s.width, s.height, closerCropTarget(0.8))!;
+      const inCrop = headInCrop(head, crop);
+      expect(inCrop.left).toBeGreaterThanOrEqual(0);
+      expect(inCrop.right).toBeLessThanOrEqual(crop.width);
+      // Hair that already ran off the photo's top edge can't be brought back.
+      expect(inCrop.top).toBeGreaterThanOrEqual(Math.min(0, head.top));
+      expect(inCrop.bottom).toBeLessThanOrEqual(crop.height);
+      expect(headCoverage(inCrop, crop.width, crop.height)).toBeGreaterThanOrEqual(0.8);
     }
   });
 

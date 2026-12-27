@@ -18,7 +18,7 @@ const PRELOADED_FONTS = [
 import { Footer } from "@/components/site/Footer";
 import { Wordmark } from "@/components/site/Wordmark";
 import { LogoMark } from "@/components/site/LogoMark";
-import { ChristmasHeaderSnow, ChristmasSantaCap } from "@/components/site/ChristmasHeaderPolish";
+import { HeaderSnow } from "@/components/site/SeasonalHeader";
 import { MainNav } from "@/components/site/MainNav";
 import { MobileNav } from "@/components/site/MobileNav";
 import { AnalyticsBeacon } from "@/components/site/AnalyticsBeacon";
@@ -146,17 +146,14 @@ export default function RootLayout({
             the descendant's. Stays below z-[60] (CommandPalette, mobile drawer)
             so true full-screen modals still cover the header. */}
         <header className="sticky top-0 z-[55] border-b-2 border-cta bg-[hsl(222_60%_8%)]">
-          <ChristmasHeaderSnow />
+          <HeaderSnow />
           <div className="container relative z-10 flex h-16 items-center justify-between">
             <Link
               href="/"
               className="flex items-center gap-2.5 transition-opacity hover:opacity-90"
               aria-label="easyPhoto home"
             >
-              <span className="relative inline-flex shrink-0">
-                <LogoMark className="h-9 w-9" onDark />
-                <ChristmasSantaCap />
-              </span>
+              <LogoMark className="h-9 w-9 shrink-0" onDark />
               <Wordmark className="text-[20px]" tone="light" />
             </Link>
             <div className="flex items-center gap-1">

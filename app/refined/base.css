@@ -342,6 +342,17 @@ a:hover .rf-arrow {
   text-align: left; /* a label on two lines stays beside its icon */
   white-space: normal;
 }
+/* The box's title, when the button has words of its own. */
+.rf-drop-title {
+  margin-top: 13px;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.rf-drop-title + .rf-drop-sub {
+  margin-top: 4px;
+}
 .rf-drop-sub {
   max-width: 21.45em;
   margin: 13px auto 0;

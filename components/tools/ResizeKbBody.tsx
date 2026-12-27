@@ -19,13 +19,14 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
-import type { CropRect } from "@/lib/faceCoverage";
+import type { CropRect, FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
+import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import {
@@ -105,7 +106,7 @@ export interface ResizeKbBodyProps {
   /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
   sidePx?: { min: number; max: number };
   /** Published minimum share of the photo the head must fill (UPSC: 75%). */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** File name the authority asks for, without ".jpg" (UPSC: "photo"). */
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
@@ -115,12 +116,12 @@ export interface ResizeKbBodyProps {
   /** Offer one-tap buttons for QUICK_SIZES_KB that compress straight away (standalone resizer). */
   quickSizes?: boolean;
   /**
-   * Put the size controls before the photo, one-tap sizes first. For a page
-   * whose one question is "how many KB?": with the photo first, the sizes sat
-   * 990–1,240 px down a 390 × 844 phone, out of sight (19 Dec 2026). The photo
-   * then comes right above its result and the download button.
+   * The standalone resizer's layout: the photo, one question ("What size do
+   * you need?") and the result together, everything else under More options.
+   * Before it, the chosen photo sat 984 px down a 390 × 844 phone, under ten
+   * buttons and boxes (27 Dec 2026).
    */
-  sizesFirst?: boolean;
+  simple?: boolean;
   /** Offer an optional width, height and DPI (standalone resizer). */
   sizeOptions?: boolean;
   /**
@@ -155,6 +156,8 @@ export interface ResizeKbBodyProps {
   requirementLabel?: string;
   /** Registry-derived routing for an embedded exam photo result. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** No next-step card: it would lead to a tool set to other sizes. */
+  hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -184,7 +187,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, sizesFirst, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -197,6 +200,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // Lowest target: above a portal floor far enough that the padded file still
   // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
   const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
+  const targetId = React.useId();
   const kbField = useNumericField(targetKb, setTargetKb, { min: minTarget });
   // What the user typed in the optional Minimum box (standalone resizer only).
   const [minText, setMinText] = React.useState("");
@@ -321,7 +325,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   React.useEffect(() => {
     inputRef.current = { source, crop, white };
   }, [source, crop, white]);
-  // Loaded only for exams that publish a face-coverage rule (UPSC), so every
+  // Loaded only for exams that publish a face-coverage rule (UPSC, NTA), so every
   // other page using this tool keeps its first-load size.
   const wantsFaceCheck = !!faceCoverage;
   // Until the check reports, the receipt says so rather than reading as a pass.
@@ -433,6 +437,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // The row's scroll margins (see DOWNLOAD_ROW) keep it clear of the header
   // and of the anchor ad at the bottom of the screen.
   const downloadRow = React.useRef<HTMLDivElement>(null);
+  // Simple layout: the verdict and any warning come onto the screen with Download,
+  // also when the button pressed was the one under More options, further down.
+  const resultBlock = React.useRef<HTMLDivElement>(null);
   // A repeated failure remounts its message, so revealNote brings it back into view.
   const [attempt, setAttempt] = React.useState(0);
   const revealResult = React.useRef(false);
@@ -445,12 +452,24 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     const row = downloadRow.current;
     if (!row) return;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    row.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    (resultBlock.current ?? row).scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
     const now = document.activeElement;
     if (!now || now === document.body || now === focusAtStart.current) {
       row.querySelector("button")?.focus({ preventScroll: true });
     }
   }, [result]);
+
+  // Simple layout: the photo just chosen and the size buttons come onto the
+  // screen together. Only as far as needed, and right after the visitor's pick.
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const sizeStep = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (simple) sizeStep.current?.scrollIntoView({ block: "nearest" });
+  }, [simple, source]);
+  // Closing More options moves the background's wait and Cancel up to the sizes.
+  React.useEffect(() => {
+    if (simple && whitening && !moreOpen) sizeStep.current?.scrollIntoView({ block: "nearest" });
+  }, [simple, whitening, moreOpen]);
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number, { auto = false } = {}) => {
@@ -609,7 +628,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const wasWhitening = React.useRef(false);
   React.useEffect(() => {
     if (wasWhitening.current && !whitening && !autoMake && document.activeElement === document.body) {
-      backgroundButton.current?.focus({ preventScroll: true });
+      // With More options closed, its place is by the sizes.
+      (backgroundButton.current ?? sizeStep.current?.querySelector("button"))?.focus({ preventScroll: true });
     }
     wasWhitening.current = whitening;
   }, [whitening, autoMake]);
@@ -816,51 +836,92 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const quickSizeButtons = quickSizes && <QuickSizes busy={busy || (whitening && !autoMake)} onPick={(kb) => void run(kb)} />;
 
   const errorNote = error && (
-    <p key={attempt} ref={sizesFirst ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+    <p key={attempt} ref={simple ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
       {error}
     </p>
   );
 
+  const minimumField = minField && !minKb && (
+      <label className="text-sm">
+        <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label="Minimum size in KB, optional"
+          value={minText}
+          onChange={(e) => {
+            setMinText(e.target.value);
+            // The file on screen was made without it.
+            if (simple) setResult(null);
+          }}
+          placeholder="none"
+          className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+        />
+      </label>
+    );
+
+  const targetInput = (
+    <input
+      id={simple ? targetId : undefined}
+      type="text"
+      aria-label="Target size in KB"
+      {...kbField}
+      className={`h-10 ${simple ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
+    />
+  );
+  // The label stays (hidden) under the spinner, so the button keeps its width
+  // and the row doesn't re-wrap while it runs.
+  const compressButton = (
+    <Button variant={simple ? "outline" : "cta"} onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
+      <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
+      {busy && (
+        <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
+      )}
+    </Button>
+  );
+
+  const outputSizeControls = sizeOptions && (
+    <div className="space-y-3">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-11"
+        aria-expanded={sizeOpen}
+        onClick={() => {
+          setSizeOpen((open) => !open);
+          setError(null);
+          if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
+        }}
+        disabled={busy}
+      >
+        <Ruler className="h-4 w-4" strokeWidth={1.75} />
+        {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
+      </Button>
+      {sizeOpen && (
+        <OutputSizeFields
+          value={outputSize}
+          onChange={(next) => {
+            setOutputSize(next);
+            setError(null);
+            // The file on screen is no longer the size asked for.
+            setResult(null);
+          }}
+          disabled={busy}
+        />
+      )}
+    </div>
+  );
+
   const sizeControls = (
     <>
-      {sizesFirst && quickSizeButtons}
-
-      {/* Beside the buttons just tapped: after the typed fields it landed off
-          screen, so the tap seemed to do nothing. */}
-      {sizesFirst && errorNote}
-
       <div className="flex flex-wrap items-end gap-3">
-        {minField && !minKb && (
-          <label className="text-sm">
-            <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
-            <input
-              type="text"
-              inputMode="numeric"
-              aria-label="Minimum size in KB, optional"
-              value={minText}
-              onChange={(e) => setMinText(e.target.value)}
-              placeholder="none"
-              className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
-            />
-          </label>
-        )}
+        {minimumField}
         <label className="text-sm">
           <span className="eyebrow mb-1 block">Target size (KB)</span>
-          <input
-            type="text"
-            aria-label="Target size in KB"
-            {...kbField}
-            className="h-10 w-32 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
-          />
+          {targetInput}
         </label>
-        {/* The label stays (hidden) under the spinner, so the button keeps its
-            width and the row doesn't re-wrap while it runs. */}
-        <Button variant="cta" onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
-          <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
-          {busy && (
-            <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
-          )}
-        </Button>
+        {compressButton}
         {requiredWidth && requiredHeight ? (
           <span className="text-xs text-muted-foreground">
             Output: {requiredWidth}×{requiredHeight}px
@@ -872,54 +933,343 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         ) : null}
       </div>
 
-      {sizeOptions && (
-        <div className="space-y-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-11"
-            aria-expanded={sizeOpen}
-            onClick={() => {
-              setSizeOpen((open) => !open);
-              setError(null);
-              if (outputSize.width || outputSize.height || outputSize.dpi) setResult(null);
-            }}
-            disabled={busy}
-          >
-            <Ruler className="h-4 w-4" strokeWidth={1.75} />
-            {sizeOpen ? "Remove pixels, cm or DPI" : "Set pixels, cm or DPI"}
-          </Button>
-          {sizeOpen && (
-            <OutputSizeFields
-              value={outputSize}
-              onChange={(next) => {
-                setOutputSize(next);
-                setError(null);
-                // The file on screen is no longer the size asked for.
-                setResult(null);
-              }}
-              disabled={busy}
-            />
-          )}
-        </div>
-      )}
+      {outputSizeControls}
 
-      {!sizesFirst && quickSizeButtons}
+      {quickSizeButtons}
 
-      {!sizesFirst && errorNote}
+      {errorNote}
     </>
   );
 
+  const whiteNote = white && (
+    <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+      {/* The cut-out looks for a person or an object, and can drop a thin pen line. */}
+      {freeCrop
+        ? "Check that nothing is missing, such as hair, ears or part of a signature, and none of the old background is left."
+        : "Check that your hair, ears and shoulders are whole and none of the old background is left."}{" "}
+      If it isn&apos;t right, go back to the original background{simple && " under More options"}.
+      {!autoMake && <> Then press &ldquo;{actionLabel}&rdquo;.</>}
+    </p>
+  );
+
+  // With Cancel. In the simple layout it stays on screen when More options is closed.
+  const whiteningStatus = whitening && (
+    <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+      <span>
+        {autoMake
+          ? "Making the background white… The first time downloads about 100 MB, so use Wi-Fi if you can, and can take a few minutes. The photo below is ready now, on its own background."
+          : "Making the background white… The first time can take a few minutes."}
+      </span>
+      <Button variant="ghost" size="sm" onClick={cancelWhite}>
+        Cancel
+      </Button>
+    </div>
+  );
+
+  const whiteErrorNote = whiteError && (
+    <p ref={simple ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+      The background couldn&apos;t be changed, or it took too long.{" "}
+      {autoMake
+        ? "Your photo keeps its own background. Check your connection and try again."
+        : <>Check your connection and try again, or press &ldquo;{actionLabel}&rdquo; to use the photo as it is.</>}
+    </p>
+  );
+  const whiteStoppedText =
+    whiteStopped &&
+    (autoMake
+      ? "Stopped, so your photo keeps its own background. The download may carry on until you close this page. "
+      : `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `);
+
+  const photoEditControls = photoEdit && (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
+          <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
+        </Button>
+        {white ? (
+          <Button
+            ref={backgroundButton}
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setWhiteFor(null);
+              setResult(null);
+            }}
+          >
+            Use original background
+          </Button>
+        ) : (
+          <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
+            Make background white
+          </Button>
+        )}
+      </div>
+      {cropError && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          The crop box couldn&apos;t open. Check your connection and try again.
+        </p>
+      )}
+      {headDoubt === "missing" ? (
+        <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
+          head shows.
+        </p>
+      ) : crop && !cropFor && (
+        <p className={`text-sm text-muted-foreground${frameHead ? " min-h-[3.75rem]" : ""}`}>
+          {headDoubt === "looking" && "Finding your face… "}
+          The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
+          showing, adjust the crop.
+        </p>
+      )}
+      {/* One height for all three, so neither the wait nor its end moves the page.
+          With a free crop it is held only from the tap, to keep the photo close. */}
+      <div className={freeCrop && !whitening && !(white && !(simple && result)) && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
+        {!white && !whitening && (
+          <p className="text-sm text-muted-foreground">
+            {whiteStoppedText}
+            Making the background white downloads about 100 MB the first time, sometimes more, so
+            use Wi-Fi if you can.
+          </p>
+        )}
+        {whiteningStatus}
+        {!(simple && result) && whiteNote}
+      </div>
+      {whiteErrorNote}
+    </div>
+  );
+
+  // What the person must know about this file, whichever layout shows it.
+  const resultNotes = result && (
+    <>
+      {result.dpiAssumed && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          You left DPI empty, so we used {result.typedDpi}. If your form gives a DPI, type it and
+          compress again: the pixel size depends on it.
+        </p>
+      )}
+      {(result.reshaped || result.enlarged) && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          {result.reshaped === "cropped" &&
+            "The edges were cropped to make this shape. Check that nothing important is missing. "}
+          {result.reshaped === "padded" && "White edges were added to make this shape. "}
+          {result.enlarged && "The photo was enlarged, so it may look soft."}
+        </p>
+      )}
+      {result.qualityReduced && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          Quality was reduced to fit {result.target} KB at the required size.
+          Zoom in and check your face is still sharp — if it looks blurry,
+          crop closer or retake the photo in brighter light.
+        </p>
+      )}
+      {!result.underCap && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          {formatKb(result.bytes)} is the smallest this image can go without
+          turning blurry.{" "}
+          {result.typedPx
+            ? "Set a smaller width and height, or a higher target, if your form allows it."
+            : "Cropping closer to the subject usually fixes it — or use a slightly higher target if your form allows one."}
+        </p>
+      )}
+      {whiteShrank && result.scale >= 0.999 && !result.typedPx && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          Changing the background limited this photo to {MAX_EDIT_SIDE_PX.toLocaleString("en-IN")} pixels
+          on its longest side.
+        </p>
+      )}
+      {atFullFidelity && (
+        <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
+          This image is already {formatKb(result.bytes)} at full quality —
+          comfortably under your {result.target} KB target, so there&apos;s
+          nothing to compress. A larger target can&apos;t make it bigger
+          without enlarging the image; pick a smaller target if you need to
+          shrink it further.
+        </p>
+      )}
+      {requiredWidth && requiredHeight &&
+        (result.width !== requiredWidth || result.height !== requiredHeight) && (
+        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          The output could not be prepared at the required {requiredWidth}×
+          {requiredHeight}px. Try a clearer, less-cropped original.
+        </p>
+      )}
+      {!requiredWidth &&
+        !requiredHeight &&
+        requiredAspectRatio &&
+        !matchesAspectRatio(result.width, result.height, requiredAspectRatio) && (
+          <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+            The output could not retain the published width-to-height ratio.
+            Try a larger or clearer original.
+          </p>
+        )}
+      {frameHead && !white && !whitening && (
+        <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          <p>
+            The background is as it was in your photo. {backgroundNote}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              // Its progress and Cancel button are up by the crop button.
+              cropButton.current?.scrollIntoView({ block: "center" });
+              void makeWhite({ keepResult: autoMake });
+            }}
+          >
+            Make it white
+          </Button>
+        </div>
+      )}
+    </>
+  );
+
+  const nextStepCards = result && !hideNextSteps && (
+    <WorkflowNextSteps
+      getBlob={async () => result.blob}
+      filename="resized-photo.jpg"
+      assetKind={examWorkflow || (photoEdit && !freeCrop) ? "photo" : "image"}
+      rememberForExamKit={!!examWorkflow}
+      examId={examWorkflow?.examId}
+      steps={examWorkflow
+        ? (() => {
+            const next = examPhotoNextAction(examWorkflow);
+            return [{
+              ...next,
+              icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+            }];
+          })()
+        : nextSteps ?? [
+            {
+              slug: "compliance-checker",
+              label: "Run a photo pre-check",
+              hint: "Check measurable image issues before using the file",
+              icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
+            },
+            // Not where the crop is already offered above.
+            ...(freeCrop
+              ? []
+              : [{
+                  slug: "image-crop",
+                  label: "Adjust the crop",
+                  hint: "Trim the image, then return here to recheck its final KB size",
+                  icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
+                }]),
+          ]}
+    />
+  );
+
+  if (simple) {
+    const inUse = [
+      minText.trim() && "minimum KB",
+      sizeOpen && (outputSize.width || outputSize.height || outputSize.dpi) && "pixels, cm or DPI",
+      cropFor?.source === source && "crop",
+      white && "white background",
+    ].filter((name): name is string => !!name);
+    // An error is about the size just asked for, so the file made before it
+    // steps aside instead of saying "Done" beside it.
+    const shown = error ? null : result;
+    // A large photo is scaled down when a phone opens it: 4000 px became "2500 px".
+    const original = source.originalSize ?? source.size;
+    return (
+      <div className="space-y-4">
+        <div className="space-y-3 sm:grid sm:grid-cols-2 sm:gap-6 sm:space-y-0">
+          <SimplePhoto
+            before={before}
+            after={shown && { url: shown.url, alt: "Compressed result" }}
+            details={`${original.width} × ${original.height} px, ${formatKb(source.file.size)}`}
+            view={phoneView}
+            onView={setPhoneView}
+            working={busy || whitening}
+          />
+          <div className="min-w-0 space-y-4">
+            <div ref={sizeStep} className="scroll-mb-40 space-y-3">
+              {quickSizes && (
+                <SizeQuestion
+                  sizes={QUICK_SIZES_KB}
+                  chosen={busy ? targetKb : shown?.target}
+                  disabled={busy || whitening}
+                  onPick={(kb) => void run(kb)}
+                />
+              )}
+              <div className="text-sm">
+                <label htmlFor={targetId} className="eyebrow mb-1 block">Target size (KB)</label>
+                <div className="flex gap-3">
+                  {targetInput}
+                  {compressButton}
+                </div>
+              </div>
+              {errorNote}
+              {/* The background's wait and what came of it, while its button is out of sight. */}
+              {!moreOpen && (
+                <>
+                  {whiteningStatus}
+                  {whiteErrorNote}
+                  {whiteStopped && !whitening && !shown && (
+                    <p role="status" className="text-sm text-muted-foreground">{whiteStoppedText}</p>
+                  )}
+                </>
+              )}
+            </div>
+            {/* Space held from the tap, as in the other layout. On a second run the
+                earlier file keeps its space but can't be seen or downloaded: it
+                isn't the size just asked for. */}
+            <ResultSpace
+              key={source.url}
+              filled={busy || shown !== null}
+              hold={!error}
+              note={whitening ? null : "You changed something, so the earlier file is gone. Tap a size to make a new one."}
+              className="relative min-h-[12rem]"
+            >
+                {busy && (
+                  <div role="status" className="absolute inset-x-0 top-0 flex h-48 items-center justify-center">
+                    <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
+                  </div>
+                )}
+                {shown && (
+                  <div ref={resultBlock} className={`scroll-mb-40 scroll-mt-20 space-y-3${busy ? " invisible" : ""}`}>
+                    <SimpleResultLine
+                      file={shown}
+                      original={{ ...original, bytes: source.file.size }}
+                    />
+                    {/* Before Download, so nobody saves the file without seeing them. */}
+                    {resultNotes}
+                    {whiteNote}
+                    <div ref={downloadRow} className="space-y-2">
+                      <Button variant="cta" size="lg" className="w-full" onClick={handleDownload}>
+                        <Download className="h-5 w-5" strokeWidth={1.75} /> Download JPG
+                      </Button>
+                      {"share" in navigator && (
+                        <Button variant="outline" className="w-full" onClick={handleShare}>
+                          <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
+            </ResultSpace>
+          </div>
+        </div>
+        <MoreOptions open={moreOpen} onToggle={() => setMoreOpen((open) => !open)} inUse={inUse}>
+          {minimumField}
+          {photoEditControls}
+          {outputSizeControls}
+          {/* The first one is off the screen by the time these are filled in. */}
+          {compressButton}
+        </MoreOptions>
+        {shown && nextStepCards}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {sizesFirst ? sizeControls : preview}
+      {preview}
 
       {faceCoverage && FaceCheck && (
         <FaceCheck
           source={source}
-          min={faceCoverage.min}
-          authority={faceCoverage.authority}
+          rule={faceCoverage}
           crop={crop}
           onFinding={setFaceLine}
           onCropChange={(rect) => {
@@ -929,96 +1279,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         />
       )}
 
-      {photoEdit && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
-              <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
-            </Button>
-            {white ? (
-              <Button
-                ref={backgroundButton}
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setWhiteFor(null);
-                  setResult(null);
-                }}
-              >
-                Use original background
-              </Button>
-            ) : (
-              <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
-                Make background white
-              </Button>
-            )}
-          </div>
-          {cropError && (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-              The crop box couldn&apos;t open. Check your connection and try again.
-            </p>
-          )}
-          {headDoubt === "missing" ? (
-            <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
-              head shows.
-            </p>
-          ) : crop && !cropFor && (
-            <p className={`text-sm text-muted-foreground${frameHead ? " min-h-[3.75rem]" : ""}`}>
-              {headDoubt === "looking" && "Finding your face… "}
-              The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
-              showing, adjust the crop.
-            </p>
-          )}
-          {/* One height for all three, so neither the wait nor its end moves the page.
-              With a free crop it is held only from the tap, to keep the photo close. */}
-          <div className={freeCrop && !whitening && !white && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
-            {!white && !whitening && (
-              <p className="text-sm text-muted-foreground">
-                {whiteStopped &&
-                  (autoMake
-                    ? "Stopped, so your photo keeps its own background. The download may carry on until you close this page. "
-                    : `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `)}
-                Making the background white downloads about 100 MB the first time, sometimes more, so
-                use Wi-Fi if you can.
-              </p>
-            )}
-            {whitening && (
-              <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-                <span>
-                  {autoMake
-                    ? "Making the background white… The first time downloads about 100 MB, so use Wi-Fi if you can, and can take a few minutes. The photo below is ready now, on its own background."
-                    : "Making the background white… The first time can take a few minutes."}
-                </span>
-                <Button variant="ghost" size="sm" onClick={cancelWhite}>
-                  Cancel
-                </Button>
-              </div>
-            )}
-            {white && (
-              <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                {/* The cut-out looks for a person or an object, and can drop a thin pen line. */}
-                {freeCrop
-                  ? "Check that nothing is missing, such as hair, ears or part of a signature, and none of the old background is left."
-                  : "Check that your hair, ears and shoulders are whole and none of the old background is left."}{" "}
-                If it isn&apos;t right, go back to the original background.
-                {!autoMake && <> Then press &ldquo;{actionLabel}&rdquo;.</>}
-              </p>
-            )}
-          </div>
-          {whiteError && (
-            <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
-              The background couldn&apos;t be changed, or it took too long.{" "}
-              {autoMake
-                ? "Your photo keeps its own background. Check your connection and try again."
-                : <>Check your connection and try again, or press &ldquo;{actionLabel}&rdquo; to use the photo as it is.</>}
-            </p>
-          )}
-        </div>
-      )}
+      {photoEditControls}
 
-      {sizesFirst ? preview : sizeControls}
+      {sizeControls}
 
       {/* The result's space is held from the tap on "Compress to size" (busy),
           so the content below moves while the tap still counts as the cause,
@@ -1096,85 +1359,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                 : []),
             ]}
           />
-          {result.dpiAssumed && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              You left DPI empty, so we used {result.typedDpi}. If your form gives a DPI, type it and
-              compress again: the pixel size depends on it.
-            </p>
-          )}
-          {(result.reshaped || result.enlarged) && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              {result.reshaped === "cropped" &&
-                "The edges were cropped to make this shape. Check that nothing important is missing. "}
-              {result.reshaped === "padded" && "White edges were added to make this shape. "}
-              {result.enlarged && "The photo was enlarged, so it may look soft."}
-            </p>
-          )}
-          {result.qualityReduced && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              Quality was reduced to fit {result.target} KB at the required size.
-              Zoom in and check your face is still sharp — if it looks blurry,
-              crop closer or retake the photo in brighter light.
-            </p>
-          )}
-          {!result.underCap && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              {formatKb(result.bytes)} is the smallest this image can go without
-              turning blurry.{" "}
-              {result.typedPx
-                ? "Set a smaller width and height, or a higher target, if your form allows it."
-                : "Cropping closer to the subject usually fixes it — or use a slightly higher target if your form allows one."}
-            </p>
-          )}
-          {whiteShrank && result.scale >= 0.999 && !result.typedPx && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              Changing the background limited this photo to {MAX_EDIT_SIDE_PX.toLocaleString("en-IN")} pixels
-              on its longest side.
-            </p>
-          )}
-          {atFullFidelity && (
-            <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
-              This image is already {formatKb(result.bytes)} at full quality —
-              comfortably under your {result.target} KB target, so there&apos;s
-              nothing to compress. A larger target can&apos;t make it bigger
-              without enlarging the image; pick a smaller target if you need to
-              shrink it further.
-            </p>
-          )}
-          {requiredWidth && requiredHeight &&
-            (result.width !== requiredWidth || result.height !== requiredHeight) && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              The output could not be prepared at the required {requiredWidth}×
-              {requiredHeight}px. Try a clearer, less-cropped original.
-            </p>
-          )}
-          {!requiredWidth &&
-            !requiredHeight &&
-            requiredAspectRatio &&
-            !matchesAspectRatio(result.width, result.height, requiredAspectRatio) && (
-              <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                The output could not retain the published width-to-height ratio.
-                Try a larger or clearer original.
-              </p>
-            )}
-          {frameHead && !white && !whitening && (
-            <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              <p>
-                The background is as it was in your photo. {backgroundNote}
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  // Its progress and Cancel button are up by the crop button.
-                  cropButton.current?.scrollIntoView({ block: "center" });
-                  void makeWhite({ keepResult: autoMake });
-                }}
-              >
-                Make it white
-              </Button>
-            </div>
-          )}
+          {resultNotes}
           <div ref={downloadRow} className={DOWNLOAD_ROW}>
             <Button variant="cta" size="sm" onClick={handleDownload}>
               <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
@@ -1192,38 +1377,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
           {afterDownload && result.full && afterDownload(result.full)}
 
-          <WorkflowNextSteps
-            getBlob={async () => result.blob}
-            filename="resized-photo.jpg"
-            assetKind={examWorkflow || (photoEdit && !freeCrop) ? "photo" : "image"}
-            rememberForExamKit={!!examWorkflow}
-            examId={examWorkflow?.examId}
-            steps={examWorkflow
-              ? (() => {
-                  const next = examPhotoNextAction(examWorkflow);
-                  return [{
-                    ...next,
-                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                  }];
-                })()
-              : nextSteps ?? [
-                  {
-                    slug: "compliance-checker",
-                    label: "Run a photo pre-check",
-                    hint: "Check measurable image issues before using the file",
-                    icon: <ScanSearch className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                  // Not where the crop is already offered above.
-                  ...(freeCrop
-                    ? []
-                    : [{
-                        slug: "image-crop",
-                        label: "Adjust the crop",
-                        hint: "Trim the image, then return here to recheck its final KB size",
-                        icon: <Crop className="h-4 w-4" strokeWidth={1.75} />,
-                      }]),
-                ]}
-          />
+          {nextStepCards}
         </div>
       )}
         </div>

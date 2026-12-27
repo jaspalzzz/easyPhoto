@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertCircle, Plus, Camera, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
 import { CameraCapture } from "./CameraCapture";
 
@@ -38,6 +39,8 @@ interface UploaderProps {
   variant?: "hero" | "solo";
   /** Drawing above the button, for the two variants. Server-rendered by the page. */
   art?: React.ReactNode;
+  /** Words for the button, with the title under it. Left out, the plain box shows a plus sign and the variants put the title on the button. */
+  buttonLabel?: string;
 }
 
 /** Images, plus HEIC by extension: phones often send HEIC with no image/* type. */
@@ -71,6 +74,7 @@ export function Uploader({
   onFiles,
   variant,
   art,
+  buttonLabel,
 }: UploaderProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
@@ -177,8 +181,9 @@ export function Uploader({
           <div>
             <p className="rf-btn-gold">
               <Upload className="rf-ic" aria-hidden="true" />
-              <span>{title}</span>
+              <span>{buttonLabel ?? title}</span>
             </p>
+            {buttonLabel && <p className="rf-drop-title">{title}</p>}
             <p className="rf-drop-sub">{hint}</p>
             <p className="rf-drop-formats">JPG · PNG · WebP · HEIC</p>
           </div>
@@ -221,9 +226,16 @@ export function Uploader({
             dragging ? "opacity-100" : "opacity-60 group-hover:opacity-100"
           )}
         />
-        <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-hairline-strong bg-paper text-ink-soft">
-          <Plus className="h-5 w-5" strokeWidth={1.75} />
-        </span>
+        {/* A span: the whole box is already the button. */}
+        {buttonLabel ? (
+          <span className={cn(buttonVariants({ variant: "cta" }), "h-12 px-6 text-base")}>
+            <Plus className="h-5 w-5" strokeWidth={1.75} /> {buttonLabel}
+          </span>
+        ) : (
+          <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-hairline-strong bg-paper text-ink-soft">
+            <Plus className="h-5 w-5" strokeWidth={1.75} />
+          </span>
+        )}
         <div>
           <p className="text-[15px] font-medium text-foreground">{title}</p>
           <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>

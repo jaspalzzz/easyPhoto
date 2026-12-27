@@ -13,14 +13,13 @@ const howToUploadArt = `
 export const HowToUploadArt = () => <Art viewBox="0 0 270 150" body={howToUploadArt} />;
 
 const howToTargetArt = `
-  <g transform='translate(40 26)'><rect x='5.3' y='4.04' width='190' height='52' rx='5' fill='#0B1524' opacity='.16'/><rect width='190' height='52' rx='5' fill='#fff'/><path d='M20 15v22' fill='none' stroke='#B98A12' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/><rect x='134' y='11' width='44' height='30' rx='4' fill='#E6EEF7'/><path d='M149 23l7 7 7-7' fill='none' stroke='#163D64' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></g>
-  <rect x='40' y='104' width='190' height='16' rx='8' fill='#fff'/>
-  <rect x='40' y='104' width='112' height='16' rx='8' fill='#163D64'/>
-  <path d='M178 92v40' fill='none' stroke='#B98A12' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/>
-  <path d='M169 86h18l-9 11z' fill='#B98A12'/>
+  <g transform='translate(38 24)'><rect x='3.4' y='4' width='90' height='44' rx='6' fill='#0B1524' opacity='.16'/><rect width='90' height='44' rx='6' fill='#fff'/><rect x='32' y='18' width='26' height='8' rx='4' fill='#C3D3E5'/></g>
+  <g transform='translate(142 24)'><rect x='3.4' y='4' width='90' height='44' rx='6' fill='#0B1524' opacity='.16'/><rect width='90' height='44' rx='6' fill='#163D64'/><rect x='1.5' y='1.5' width='87' height='41' rx='5' fill='none' stroke='#B98A12' stroke-width='3'/><rect x='32' y='18' width='26' height='8' rx='4' fill='#fff'/></g>
+  <g transform='translate(38 82)'><rect x='3.4' y='4' width='90' height='44' rx='6' fill='#0B1524' opacity='.16'/><rect width='90' height='44' rx='6' fill='#fff'/><rect x='27' y='18' width='36' height='8' rx='4' fill='#C3D3E5'/></g>
+  <g transform='translate(142 82)'><rect x='3.4' y='4' width='90' height='44' rx='6' fill='#0B1524' opacity='.16'/><rect width='90' height='44' rx='6' fill='#fff'/><rect x='27' y='18' width='36' height='8' rx='4' fill='#C3D3E5'/></g>
 `;
 
-/** Step 2: type the target size. */
+/** Step 2: tap the size. One button of four is chosen. */
 export const HowToTargetArt = () => <Art viewBox="0 0 270 150" body={howToTargetArt} />;
 
 const howToDownloadArt = `

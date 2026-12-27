@@ -23,16 +23,16 @@ async function smallJpeg(page: Page): Promise<Buffer> {
 async function load(page: Page) {
   await page.goto("/tools/resize-kb/");
   await page.setInputFiles('input[type="file"]', { name: "small.jpg", mimeType: "image/jpeg", buffer: await smallJpeg(page) });
-  await expect(page.getByLabel("Minimum size in KB, optional")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: /more options/i }).click({ timeout: 15_000 });
+  await expect(page.getByLabel("Minimum size in KB, optional")).toBeVisible();
 }
 
 test("resize-kb: a 20–50 KB range raises a tiny photo into the band", async ({ page }) => {
   await load(page);
   await page.getByLabel("Minimum size in KB, optional").fill("20");
   await page.getByLabel("Target size in KB").fill("50");
-  await page.getByRole("button", { name: /compress to size/i }).click();
-  await expect(page.getByText(/needs 20–50 KB/)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/for 20–50 KB range/)).toBeVisible();
+  await page.getByRole("button", { name: /compress to size/i }).first().click();
+  await expect(page.getByText(/^Done: .* between 20 and 50 KB$/)).toBeVisible({ timeout: 15_000 });
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -48,7 +48,7 @@ test("resize-kb: a target too close to the minimum is refused plainly", async ({
   await load(page);
   await page.getByLabel("Minimum size in KB, optional").fill("50");
   await page.getByLabel("Target size in KB").fill("50");
-  await page.getByRole("button", { name: /compress to size/i }).click();
+  await page.getByRole("button", { name: /compress to size/i }).first().click();
   await expect(page.getByText("For a 50 KB minimum, set the target to 52 KB or more.")).toBeVisible();
   await expect(page.getByRole("button", { name: /download jpg/i })).toHaveCount(0);
 });

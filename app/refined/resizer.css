@@ -194,6 +194,23 @@
   letter-spacing: -0.04em;
 }
 
+/* ---------- pixels, crop, many photos ---------- */
+.rf-resizer .rf-notes {
+  display: grid;
+  gap: 28px;
+  margin-top: 40px;
+}
+.rf-resizer .rf-notes h3 {
+  font-size: 1.25rem;
+}
+.rf-resizer .rf-notes p {
+  max-width: 42rem;
+  margin-top: 8px;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--soft);
+}
+
 /* ---------- related tools ---------- */
 .rf-resizer .rf-related {
   margin-top: 48px;

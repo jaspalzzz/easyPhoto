@@ -1,24 +1,27 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck, PenLine, Hash } from "lucide-react";
+import { FileDown, FileUp, PenLine, Hash } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { consumeWorkflowPayload, WORKFLOW_PDF_KINDS } from "@/lib/workflowHandoff";
 import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
-import { compressPdfToTarget, READABLE_DPI, type PdfCompressResult } from "@/lib/pdfCompress";
+import { compressPdfToTarget, type PdfCompressResult } from "@/lib/pdfCompress";
 import { assertPdfDecryptable, PdfEncryptedError, PdfTooLargeError } from "@/lib/pdfToImages";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
+import { PdfCompressResultPanel } from "./PdfCompressResultPanel";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 
-const TARGETS = [50, 100, 200, 500] as const;
+const TARGETS = [50, 100, 200, 300, 500] as const;
 const MIN_TARGET_KB = 20;
 const MAX_TARGET_KB = 10_000;
+
+const compressedName = (file: File) => `${file.name.replace(/\.[^/.]+$/, "")}-compressed.pdf`;
 
 export function PdfCompressTool({
   defaultKb = 100,
@@ -91,7 +94,7 @@ export function PdfCompressTool({
     }
   };
 
-  const run = async () => {
+  const run = async (blackWhite = false) => {
     if (!file) return;
     // A half-typed size (the button tapped before the field loses focus).
     const wantedKb = Math.max(MIN_TARGET_KB, targetKb);
@@ -103,26 +106,24 @@ export function PdfCompressTool({
     track({ name: "tool_start", tool: "pdf-compress", device: deviceClass() });
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
-      const res = await compressPdfToTarget(file, wantedKb, setProgress);
+      const res = await compressPdfToTarget(file, wantedKb, setProgress, { blackWhite });
       setResult(res);
       setResultBlob(res.blob);
-      // Fix 3: only auto-download when the compressed file is actually smaller
-      if (res.bytes < file.size) {
-        downloadBlob(res.blob, `${file.name.replace(/\.[^/.]+$/, "")}-compressed.pdf`, "pdf-compress");
-      }
-      track({
-        name: "tool_success",
-        tool: "pdf-compress",
-        device: deviceClass(),
-        ms: typeof performance !== "undefined" ? Math.round(performance.now() - t0) : undefined,
-      });
+      track(res.underTarget
+        ? {
+            name: "tool_success",
+            tool: "pdf-compress",
+            device: deviceClass(),
+            ms: typeof performance !== "undefined" ? Math.round(performance.now() - t0) : undefined,
+          }
+        : { name: "tool_failure", tool: "pdf-compress", device: deviceClass(), reason: "over-cap" });
     } catch (e) {
       console.error(e);
       if (e instanceof PdfEncryptedError) {
         setError("encrypted");
       } else if (e instanceof PdfTooLargeError) {
         setError(
-          `This PDF has ${e.totalPages} pages. To reach ${wantedKb} KB its pages would have to become images, and this tool does that for up to ${e.maxPages} pages. Choose a larger size, or split the PDF first.`
+          `This PDF has ${e.totalPages} pages. To reach ${wantedKb} KB its pages would have to become pictures, and this tool can do that for up to ${e.maxPages} pages. Choose a larger size, or use a PDF with only the pages the form asks for.`
         );
       } else {
         setError("Couldn't compress this PDF. If it's password-protected, unlock it first; otherwise re-saving it from the original source as a plain PDF usually fixes it.");
@@ -162,10 +163,7 @@ export function PdfCompressTool({
           >
             <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
             <p className="font-semibold tracking-tight text-sm">Select a PDF to compress, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Shrink marksheets, certificates & documents to fit upload limits.</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally
-            </p>
+            <p className="text-xs text-muted-foreground">Marksheets, certificates and other documents for a form.</p>
             <input
               id="pdf-compress-file-input"
               ref={inputRef}
@@ -200,7 +198,7 @@ export function PdfCompressTool({
             </div>
 
             <div>
-              <label className="block text-sm font-semibold mb-2">Target file size</label>
+              <p className="mb-2 text-sm font-semibold">The form&apos;s size limit</p>
               <div className="flex flex-wrap gap-2">
                 {TARGETS.map((t) => (
                   <button
@@ -227,116 +225,37 @@ export function PdfCompressTool({
               </label>
             </div>
 
-            <Button id="pdf-compress-run" variant="cta" className="w-full h-11" onClick={run}>
-              <Download className="h-4 w-4" /> Compress to {targetKb} KB
+            <Button id="pdf-compress-run" variant="cta" className="w-full h-11" onClick={() => run()}>
+              <FileDown className="h-4 w-4" /> Compress to {targetKb} KB
             </Button>
 
             <p className="text-xs leading-snug text-muted-foreground">
               Typed text stays as text when the size allows. If it doesn&apos;t, the
-              pages become images and their text can&apos;t be selected.
+              pages become pictures and their text can&apos;t be selected.
             </p>
           </div>
         )}
 
-        {result && file && (
-          <div className="rounded-md border border-hairline bg-paper p-4 text-xs space-y-1.5">
-            <p className="font-semibold text-ink">Result</p>
-            <ul className="space-y-1 text-ink-soft font-mono">
-              {result.alreadyUnder ? (
-                <li>· Your PDF is {formatKb(file.size)}</li>
-              ) : (
-                <li>
-                  · Before: {formatKb(file.size)} → After: {formatKb(result.bytes)}
-                  {result.bytes < file.size
-                    ? ` (${Math.round((1 - result.bytes / file.size) * 100)}% smaller`
-                    : ` (no further reduction possible`}
-                  , {result.pages} page{result.pages > 1 ? "s" : ""})
-                </li>
-              )}
-              <li>
-                · Status:{" "}
-                {result.underTarget ? (
-                  <span className="text-emerald-700">Under {targetKb} KB</span>
-                ) : (
-                  <span className="text-amber-700">
-                    Couldn&apos;t reach {targetKb} KB.{" "}
-                    {result.pages > 1 ? (
-                      <>
-                        Across {result.pages} pages that&apos;s about{" "}
-                        {Math.max(1, Math.round(targetKb / result.pages))} KB per
-                        page, less than this tool can reach. It stopped at{" "}
-                        {formatKb(result.bytes)}.
-                      </>
-                    ) : (
-                      <>
-                        This page has too much detail (likely a high-resolution
-                        scan) to compress that far. It stopped at{" "}
-                        {formatKb(result.bytes)}.
-                      </>
-                    )}
-                  </span>
-                )}
-              </li>
-            </ul>
-            {result.imageDpi !== undefined && result.bytes < file.size && (
-              <p className="text-ink-soft">The pages are now images, so their text can&apos;t be selected.</p>
-            )}
-            {result.imageDpi !== undefined && result.imageDpi < READABLE_DPI && (
-              <p className="mt-2 text-xs text-amber-700 border-l-2 border-amber-400 pl-2">
-                Small print may be hard to read at this size. Open the PDF and zoom in before you
-                upload it. If your form allows more KB, use that, or remove pages it doesn&apos;t ask for.
-              </p>
-            )}
-            {result.signed && result.bytes < file.size && (
-              <p className="mt-2 text-xs text-amber-700 border-l-2 border-amber-400 pl-2">
-                This PDF was digitally signed. Compressing changes the file, so the signature will
-                no longer verify. If your form needs the signed original, upload that one.
-              </p>
-            )}
-            {result.alreadyUnder ? (
-              <>
-                <p className="mt-2 text-xs text-emerald-700 border-l-2 border-emerald-400 pl-2">
-                  Already under the {targetKb} KB limit — no compression needed.
-                  (Re-compressing a text PDF would only make it larger.) Your
-                  original file is ready to download unchanged.
-                </p>
-                {resultBlob && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="mt-2 w-full"
-                    onClick={() => downloadBlob(resultBlob, file.name, "pdf-compress")}
-                  >
-                    <Download className="h-3.5 w-3.5" /> Download PDF ({formatKb(file.size)})
-                  </Button>
-                )}
-              </>
-            ) : result.bytes >= file.size ? (
-              <p className="mt-2 text-xs text-amber-700 border-l-2 border-amber-400 pl-2">
-                This PDF is already well-optimised — compressing it would not reduce its size. No file was downloaded.
-              </p>
-            ) : (
-              resultBlob && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-2 w-full"
-                  onClick={() => downloadBlob(resultBlob, `${file.name.replace(/\.[^/.]+$/, "")}-compressed.pdf`, "pdf-compress")}
-                >
-                  <Download className="h-3.5 w-3.5" /> Download compressed PDF
-                </Button>
-              )
-            )}
-          </div>
-        )}
+        {/* Always present, so screen readers announce what appears in it. */}
+        <div role="status" aria-live="polite">
+          {result && resultBlob && file && !busy && (
+            <PdfCompressResultPanel
+              result={result}
+              originalBytes={file.size}
+              targetKb={targetKb}
+              onDownload={() => downloadBlob(resultBlob, result.alreadyUnder ? file.name : compressedName(file), "pdf-compress")}
+              onBlackWhite={() => run(true)}
+            />
+          )}
+        </div>
 
-        {resultBlob && (
+        {resultBlob && result?.underTarget && (
           <WorkflowNextSteps
             getBlob={async () => {
               if (!resultBlob) throw new Error("No output");
               return resultBlob;
             }}
-            filename={file ? `${file.name.replace(/\.[^/.]+$/, "")}-compressed.pdf` : "compressed.pdf"}
+            filename={file ? compressedName(file) : "compressed.pdf"}
             assetKind="pdf"
             steps={[
               {

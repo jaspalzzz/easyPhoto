@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { PortalSpec } from "@/lib/portalPresets";
 import {
-  listedPortalSpecs,
+  examDirectory,
   photoSizeLabel,
   portalCategory,
   PORTAL_CATEGORY_LABEL,
@@ -98,7 +98,7 @@ function faqs(specs: PortalSpec[]): FaqItem[] {
 }
 
 export default function Page() {
-  const specs = listedPortalSpecs();
+  const specs = examDirectory();
   const FAQS = faqs(specs);
   const grouped = CATEGORY_ORDER.map((cat) => ({
     cat,
@@ -155,7 +155,7 @@ export default function Page() {
                       <tr key={s.id} className="border-b border-hairline last:border-0 hover:bg-accent/30">
                         <td className="px-3 py-2.5">
                           <Link
-                            href={`/exam-requirements/${s.id}/`}
+                            href={s.path}
                             className="font-medium text-foreground hover:text-brand hover:underline"
                           >
                             {shortName(s)}

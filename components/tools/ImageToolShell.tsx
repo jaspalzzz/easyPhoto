@@ -59,10 +59,12 @@ export function ImageToolShell({
   acceptedWorkflowKinds,
   uploaderTitle,
   uploaderHint,
+  uploaderButton,
   allowCamera = false,
   bulk,
   uploaderVariant,
   uploaderArt,
+  ownSize = false,
 }: {
   children: (source: ToolSource, reset: () => void) => React.ReactNode;
   /** Asset kinds this workspace can safely interpret. */
@@ -70,6 +72,8 @@ export function ImageToolShell({
   /** Override the dropzone copy (e.g. for signature scans, not photos). */
   uploaderTitle?: string;
   uploaderHint?: string;
+  /** See UploaderProps.buttonLabel. */
+  uploaderButton?: string;
   /** Offer "Take a photo" next to upload — for photo inputs, not signature scans. */
   allowCamera?: boolean;
   /**
@@ -86,6 +90,8 @@ export function ImageToolShell({
   uploaderVariant?: "solo";
   /** Drawing for that card. Rendered on the server and passed in by the page. */
   uploaderArt?: React.ReactNode;
+  /** Name the photo's own pixels, not those of the smaller copy a phone works on. */
+  ownSize?: boolean;
 }) {
   const [source, setSource] = React.useState<ToolSource | null>(null);
   // The camera option appears after hydration: whether a camera exists is only
@@ -134,6 +140,8 @@ export function ImageToolShell({
     setError(null);
   };
 
+  const named = source && ((ownSize && source.originalSize) || source.size);
+
   const errorNote = error && (
     <div data-upload-error className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -146,6 +154,7 @@ export function ImageToolShell({
       onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
       title={uploaderTitle}
       hint={uploaderHint}
+      buttonLabel={uploaderButton}
       allowCamera={allowCamera && mounted}
       variant={uploaderVariant}
       art={uploaderArt}
@@ -180,7 +189,7 @@ export function ImageToolShell({
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <p className="spec min-w-0 max-w-full truncate normal-case tracking-[0.04em]">
-                {source.file.name} · {source.size.width}×{source.size.height}px
+                {source.file.name} · {named?.width}×{named?.height}px
               </p>
               <div className="flex shrink-0 gap-2">
                 {bulk && (

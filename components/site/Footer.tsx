@@ -50,7 +50,8 @@ const LINK_GROUPS: LinkGroup[] = [
       ...COUNTRY_LINKS,
     ],
   },
-  ...LISTED_CATALOG.map((group): LinkGroup => ({
+  // A group with one tool isn't worth a column on every page; /tools/ lists it.
+  ...LISTED_CATALOG.filter((group) => group.tools.length > 1).map((group): LinkGroup => ({
     label: group.group,
     viewAllHref: `/tools/#${group.slug}`,
     viewAllLabel: "View all",

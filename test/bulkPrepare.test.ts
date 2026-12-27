@@ -199,3 +199,16 @@ describe("oneAtATime", () => {
     }
   });
 });
+
+describe("buildPdf sharpness", () => {
+  it("reports the least sharp page, so a fitted but unreadable PDF can be flagged", async () => {
+    // 150 pixels across an A4 page's 190 mm is about 20 dots per inch.
+    compressToCap.mockImplementation(async () => ({
+      blob: new Blob(["jpg"], { type: "image/jpeg" }), width: 150, height: 200, underCap: true, qualityReduced: false,
+    }));
+    pdfOutput.mockReturnValue(new Blob([new Uint8Array(40 * 1024)], { type: "application/pdf" }));
+    const made = await buildPdf([file("a.jpg")], { ...DEFAULT_BULK_SETTINGS, output: "pdf", format: "jpeg", maxKb: 50 }, () => {});
+    expect(made.lowestDpi).toBeGreaterThan(15);
+    expect(made.lowestDpi).toBeLessThan(25);
+  });
+});

@@ -15,6 +15,7 @@ import {
   type PortalSpec,
 } from "./portalPresets";
 import { isDeindexed } from "./deindexed";
+import { JEE_NEET_PAGE } from "./jeeNeetPage";
 
 export type { PortalSpec, SpecSource, VerificationStatus } from "./portalPresets";
 
@@ -39,6 +40,21 @@ export function listedPortalSpecs(): PortalSpec[] {
   return allPortalSpecs().filter((s) => !isDeindexed(`/exam-requirements/${s.id}/`));
 }
 
+/** An exam page as the directories list it: its settings, name and address. */
+export type ExamDirectoryEntry = PortalSpec & { path: string };
+
+/**
+ * Every exam page a visitor can open: the listed presets plus the joint
+ * JEE Main and NEET page, which has its own address. Used by the exam hub, the
+ * size table and llms.txt, so they always list the same pages.
+ */
+export function examDirectory(): ExamDirectoryEntry[] {
+  return [
+    ...listedPortalSpecs().map((s) => ({ ...s, path: `/exam-requirements/${s.id}/` })),
+    { ...PORTAL_PRESETS[JEE_NEET_PAGE.presetId], name: JEE_NEET_PAGE.name, path: JEE_NEET_PAGE.path },
+  ];
+}
+
 /**
  * Where a visitor goes to resize for this exam. A listed exam has its own
  * page with the resizer on it. An exam without one (hidden or retired as thin)
@@ -46,6 +62,7 @@ export function listedPortalSpecs(): PortalSpec[] {
  * there instead of to a URL that redirects to the hub and drops their exam.
  */
 export function examPagePath(id: string): string | null {
+  if (id === JEE_NEET_PAGE.presetId) return JEE_NEET_PAGE.path;
   const path = `/exam-requirements/${id}/`;
   return isDeindexed(path) ? null : path;
 }
