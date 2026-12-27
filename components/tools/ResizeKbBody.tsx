@@ -19,7 +19,7 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
-import type { CropRect } from "@/lib/faceCoverage";
+import type { CropRect, FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
@@ -106,7 +106,7 @@ export interface ResizeKbBodyProps {
   /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
   sidePx?: { min: number; max: number };
   /** Published minimum share of the photo the head must fill (UPSC: 75%). */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** File name the authority asks for, without ".jpg" (UPSC: "photo"). */
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
@@ -325,7 +325,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   React.useEffect(() => {
     inputRef.current = { source, crop, white };
   }, [source, crop, white]);
-  // Loaded only for exams that publish a face-coverage rule (UPSC), so every
+  // Loaded only for exams that publish a face-coverage rule (UPSC, NTA), so every
   // other page using this tool keeps its first-load size.
   const wantsFaceCheck = !!faceCoverage;
   // Until the check reports, the receipt says so rather than reading as a pass.
@@ -1269,8 +1269,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       {faceCoverage && FaceCheck && (
         <FaceCheck
           source={source}
-          min={faceCoverage.min}
-          authority={faceCoverage.authority}
+          rule={faceCoverage}
           crop={crop}
           onFinding={setFaceLine}
           onCropChange={(rect) => {

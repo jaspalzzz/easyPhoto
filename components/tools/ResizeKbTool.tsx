@@ -11,6 +11,7 @@ import { LazyResizeKbBody, useIdleResizeKbBodyPreload } from "./LazyResizeKbBody
 import { minCapKbForFloor } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import type { ExamPhotoWorkflowFlags } from "@/lib/examWorkflow";
+import type { FaceCoverageRule } from "@/lib/faceCoverage";
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
@@ -67,7 +68,7 @@ export function ResizeKbTool({
   /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
   sidePx?: { min: number; max: number };
   /** See ResizeKbBodyProps.faceCoverage. */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** See ResizeKbBodyProps.downloadName. */
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */

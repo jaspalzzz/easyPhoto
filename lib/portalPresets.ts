@@ -9,6 +9,8 @@
  * Use lib/specRegistry.ts to surface this on pages and to flag stale specs.
  */
 
+import type { FaceCoverageRule } from "@/lib/faceCoverage";
+
 /** Where a spec's numbers came from. */
 export interface SpecSource {
   /** Official portal / notification URL the numbers were taken from. */
@@ -88,7 +90,7 @@ export interface PortalSpec {
    * an authority publishes one (UPSC: "Face must cover at least 75% or 3/4th of
    * the area in the photo"). The photo tool measures it and offers a closer crop.
    */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** File format published for the prepared photograph upload. */
   photoFormat?: string;
   /** Background published for the prepared photograph upload. */
@@ -273,7 +275,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 20,
     photoFormat: "JPG",
     // UPSC portal form note 3 and instruction PDF §1 (4 Feb 2026), read 10 Oct 2026.
-    faceCoverage: { min: 0.75, authority: "UPSC" },
+    faceCoverage: { min: 0.75, authority: "UPSC", refusalsPublished: true },
     // UPSC "Instructions for Uploading the Photo & Signature" (4 Feb 2026) §1a, §2e: save the
     // photo as "photo" and the signature as "signature", JPG (read 14 Oct 2026).
     photoFileName: "photo",
@@ -538,8 +540,14 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 10,
     // NTA publishes file-size limits only — the NEET-UG 2026 bulletin (and the
     // UGC-NET bulletin) state no pixel dimensions for the photo or signature.
-    // Aspect ratios kept as crop hints from the conventional "passport size".
-    photoAspectRatio: 3.5 / 4.5,
+    // No photo shape either ("passport size" with no measurement), so the photo
+    // tool doesn't cut to one: a 3.5 : 4.5 cut took hair or chin off a photo
+    // already filled by the face, as the next line asks for.
+    // "80% area of the image should be candidate's face": NEET UG 2026 bulletin
+    // (23 Feb 2026) p. 16; JEE Main 2027 bulletin (24 Oct 2026) p. 8 asks for
+    // "80% face (including ears, without a mask)". Both read 27 Dec 2026; links
+    // in lib/jeeNeetPage.ts.
+    faceCoverage: { min: 0.8, authority: "NTA" },
     sigAspectRatio: 3.5 / 1.5,
     photoFormat: "JPG",
     photoBackground: "White",
@@ -804,7 +812,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 20,
     photoFormat: "JPG",
     // UPSC portal form note 3 and instruction PDF §1 (4 Feb 2026), read 10 Oct 2026.
-    faceCoverage: { min: 0.75, authority: "UPSC" },
+    faceCoverage: { min: 0.75, authority: "UPSC", refusalsPublished: true },
     // UPSC "Instructions for Uploading the Photo & Signature" (4 Feb 2026) §1a, §2e: save the
     // photo as "photo" and the signature as "signature", JPG (read 14 Oct 2026).
     photoFileName: "photo",
@@ -838,7 +846,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 20,
     photoFormat: "JPG",
     // UPSC portal form note 3 and instruction PDF §1 (4 Feb 2026), read 10 Oct 2026.
-    faceCoverage: { min: 0.75, authority: "UPSC" },
+    faceCoverage: { min: 0.75, authority: "UPSC", refusalsPublished: true },
     // UPSC "Instructions for Uploading the Photo & Signature" (4 Feb 2026) §1a, §2e: save the
     // photo as "photo" and the signature as "signature", JPG (read 14 Oct 2026).
     photoFileName: "photo",
