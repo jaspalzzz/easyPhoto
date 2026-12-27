@@ -49,6 +49,7 @@
 /exam-requirements/csir-net/
 /exam-requirements/driving-licence/
 /exam-requirements/ibps/
+/exam-requirements/jee-main-neet/
 /exam-requirements/niacl/
 /exam-requirements/oci/
 /exam-requirements/pan/

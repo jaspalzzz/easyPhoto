@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import {
-  listedPortalSpecs,
+  examDirectory,
   portalCategory,
   specProvenance,
   PORTAL_CATEGORY_LABEL,
@@ -39,7 +39,7 @@ const CATEGORY_ORDER: PortalCategory[] = [
 ];
 
 export default function Page() {
-  const specs = listedPortalSpecs();
+  const specs = examDirectory();
   const grouped = CATEGORY_ORDER.map((cat) => ({
     cat,
     label: PORTAL_CATEGORY_LABEL[cat],
@@ -123,7 +123,7 @@ export default function Page() {
                 {group.items.map((s) => (
                   <Link
                     key={s.id}
-                    href={`/exam-requirements/${s.id}/`}
+                    href={s.path}
                     className="ep-card group flex items-start gap-3 p-4"
                   >
                     <span className="min-w-0">

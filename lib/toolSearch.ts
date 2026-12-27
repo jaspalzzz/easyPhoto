@@ -14,6 +14,7 @@ import { MAKER_PAGES } from "@/lib/makerPages";
 import { TOOLS_CATALOG } from "@/lib/toolsCatalog";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import { isDeindexed } from "@/lib/deindexed";
+import { JEE_NEET_PAGE } from "@/lib/jeeNeetPage";
 
 export interface SearchItem {
   title: string;
@@ -88,6 +89,13 @@ export function buildSearchIndex(): SearchItem[] {
       path: `/exam-requirements/${key}/`,
       keywords: [key, "form", "portal", "resizer", "exam", "photo", "signature"],
     });
+  });
+
+  items.push({
+    title: `${JEE_NEET_PAGE.name} Form Resizer`,
+    category: "Government Portals",
+    path: JEE_NEET_PAGE.path,
+    keywords: ["jee", "neet", "nta", "form", "resizer", "exam", "photo", "signature", "thumb impression"],
   });
 
   PHOTO_KB_PRESETS.forEach((kb) => {

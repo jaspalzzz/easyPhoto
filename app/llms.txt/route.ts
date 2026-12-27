@@ -1,7 +1,7 @@
 import { isDeindexed } from "@/lib/deindexed";
 import { SITE_URL } from "@/lib/site";
 import { TOOLS_CATALOG } from "@/lib/toolsCatalog";
-import { listedPortalSpecs } from "@/lib/specRegistry";
+import { examDirectory } from "@/lib/specRegistry";
 import { BLOG_POSTS } from "@/lib/blog";
 import { MAKER_PAGES, makerPath } from "@/lib/makerPages";
 import { COUNTRY_SPECS, effectivePrintMm } from "@/lib/countrySpecs";
@@ -106,7 +106,7 @@ export function GET() {
       "portals. Each page cites the official source and the date it was confirmed."
   );
   lines.push("");
-  for (const s of listedPortalSpecs()) {
+  for (const s of examDirectory()) {
     const photo = s.noPhotoUpload
       ? "photo taken live in the form (no upload)"
       : `photo ${kb(s.photoMinKb, s.photoLimitKb)}`;
@@ -114,7 +114,7 @@ export function GET() {
       ? `, signature ${kb(s.sigMinKb, s.sigLimitKb)}`
       : "";
     lines.push(
-      `- [${s.name}](${u(`/exam-requirements/${s.id}/`)}): ${photo}${sig}.`
+      `- [${s.name}](${u(s.path)}): ${photo}${sig}.`
     );
   }
   lines.push("");

@@ -34,7 +34,11 @@ const PRESETS = Object.values(PORTAL_PRESETS);
 const hasOfficialDate = (spec: (typeof PRESETS)[number]) =>
   spec.verification === "official" && Boolean(spec.verifiedOn);
 
-// Same rule as listedPortalSpecs() in lib/specRegistry.ts, repeated here so
+// /exam-requirements/jee-main-neet/, checked against both NTA bulletins, has its
+// own route instead of a preset page.
+const JOINT_PAGES = 1;
+
+// Same rule as examDirectory() in lib/specRegistry.ts, repeated here so
 // the navigation bundle does not pull the whole registry module in;
 // test/siteCounts.test.ts fails if the two ever differ.
 const LISTED_FORMS = PRESETS.filter(
@@ -47,8 +51,8 @@ const COUNTRY_PAGE_PATHS = new Set(
 
 export const SITE_COUNTS = {
   tools: LISTED_TOOLS.length,
-  examPages: LISTED_FORMS.length,
-  examPagesWithOfficialDate: LISTED_FORMS.filter(hasOfficialDate).length,
+  examPages: LISTED_FORMS.length + JOINT_PAGES,
+  examPagesWithOfficialDate: LISTED_FORMS.filter(hasOfficialDate).length + JOINT_PAGES,
   countryPages: COUNTRY_PAGE_PATHS.size,
   examKitForms: PRESETS.length,
   examKitFormsWithOfficialDate: PRESETS.filter(hasOfficialDate).length,
