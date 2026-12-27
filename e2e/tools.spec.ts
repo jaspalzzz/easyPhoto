@@ -22,13 +22,13 @@ test("resize-kb: compressing to a target actually binds to that target", async (
 
   await targetInput.fill("20");
   await compressBtn.click();
-  await expect(page.getByText(/needs ≤ 20 KB/i)).toBeVisible({ timeout: 30_000 });
-  const result20 = await page.getByText(/KB \(needs ≤ 20 KB\)/i).textContent();
+  await expect(page.getByText(/^Done: .* under 20 KB$/)).toBeVisible({ timeout: 30_000 });
+  const result20 = await page.getByText(/^Done: .* under 20 KB$/).textContent();
 
   await targetInput.fill("200");
   await compressBtn.click();
-  await expect(page.getByText(/needs ≤ 200 KB/i)).toBeVisible({ timeout: 30_000 });
-  const result200 = await page.getByText(/KB \(needs ≤ 200 KB\)/i).textContent();
+  await expect(page.getByText(/^Done: .* under 200 KB$/)).toBeVisible({ timeout: 30_000 });
+  const result200 = await page.getByText(/^Done: .* under 200 KB$/).textContent();
 
   expect(result20).not.toBeNull();
   expect(result200).not.toBeNull();
