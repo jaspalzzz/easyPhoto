@@ -1,0 +1,107 @@
+/** What the two PDF tools tell the visitor about the file they just made. */
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const photosToPdf = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/photosToPdf", () => ({ photosToPdf }));
+vi.mock("@/lib/heic", () => ({ ensureDecodable: async (f: File) => f }));
+vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => null }));
+
+import { JpgToPdfTool } from "@/components/tools/JpgToPdfTool";
+import { PdfCompressResultPanel } from "@/components/tools/PdfCompressResultPanel";
+import type { PdfCompressResult } from "@/lib/pdfCompress";
+
+let root: Root;
+let box: HTMLDivElement;
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  photosToPdf.mockReset();
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+});
+const button = (text: RegExp) =>
+  [...box.querySelectorAll("button")].find((b) => text.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
+const click = (text: RegExp) => act(async () => button(text)!.click());
+
+describe("compressor result", () => {
+  const show = (over: Partial<PdfCompressResult>) => {
+    const result: PdfCompressResult = { blob: new Blob(["x"]), bytes: 90_000, underTarget: true, pages: 3, ...over };
+    act(() => root.render(
+      <PdfCompressResultPanel result={result} originalBytes={900_000} targetKb={100} onDownload={() => {}} onBlackWhite={() => {}} />,
+    ));
+    return box.textContent!;
+  };
+
+  it("warns about blurry print and offers black and white", () => {
+    expect(show({ imageDpi: 60 })).toMatch(/hard to read/);
+    expect(box.textContent).toMatch(/white print on a coloured band/);
+    expect(button(/Make it black and white/)).toBeTruthy();
+  });
+  it("says colour is gone, and stops offering it", () => {
+    expect(show({ imageDpi: 150, blackWhite: true })).toMatch(/Colour is gone/);
+    expect(button(/Make it black and white/)).toBeUndefined();
+  });
+  it("never calls a file over the limit a success", () => {
+    const text = show({ underTarget: false, bytes: 140_000, imageDpi: 32 });
+    expect(text).toMatch(/Couldn't reach 100 KB/);
+    expect(button(/Download anyway/)).toBeTruthy();
+  });
+});
+
+describe("JPG to PDF", () => {
+  const addPhotos = async () => {
+    act(() => root.render(<JpgToPdfTool />));
+    const input = box.querySelector<HTMLInputElement>("input[type=file]")!;
+    const files = ["a.jpg", "b.jpg", "c.jpg"].map((n) => new File(["x"], n, { type: "image/jpeg" }));
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  };
+
+  it("makes the pages in the order shown, under the limit chosen", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
+    await addPhotos();
+    await click(/Move page 3 earlier/);
+    await click(/Under 100 KB/);
+    await click(/Make the PDF/);
+    const [files, options] = photosToPdf.mock.calls[0];
+    expect(files.map((f: File) => f.name)).toEqual(["a.jpg", "c.jpg", "b.jpg"]);
+    expect(options).toEqual({ maxKb: 100, blackWhite: false });
+    expect(box.textContent).toMatch(/under your 100 KB limit/);
+  });
+
+  it("drops the result when the limit changes, so it can't claim the wrong one", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
+    await addPhotos();
+    await click(/Under 200 KB/);
+    await click(/Make the PDF/);
+    expect(button(/Download PDF/)).toBeTruthy();
+    await click(/Under 100 KB/);
+    expect(button(/Download PDF/)).toBeUndefined();
+  });
+
+  it("says when the PDF is over the limit and offers black and white", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: false, skipped: [], qualityReduced: true, blackWhite: false });
+    await addPhotos();
+    await click(/Under 100 KB/);
+    await click(/Make the PDF/);
+    expect(box.textContent).toMatch(/over your 100 KB limit/);
+    await click(/Try black and white/);
+    expect(photosToPdf.mock.calls[1][1]).toEqual({ maxKb: 100, blackWhite: true });
+  });
+
+  it("warns when colour pages are too small to read, even at good JPEG quality", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, dpi: 21, blackWhite: false });
+    await addPhotos();
+    await click(/Under 100 KB/);
+    await click(/Make the PDF/);
+    expect(box.textContent).toMatch(/hard to read/);
+    expect(button(/Try black and white/)).toBeTruthy();
+  });
+});
