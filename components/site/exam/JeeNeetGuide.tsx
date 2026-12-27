@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowDown } from "lucide-react";
 import type { FaqItem } from "@/components/site/Faq";
+import { AdSlot } from "@/components/site/AdSlot";
 import { PortalResizer } from "@/components/tools/PortalResizer";
 import { SupportCard } from "@/components/site/SupportCard";
 import { buttonVariants } from "@/components/ui/button";
@@ -42,14 +43,14 @@ const strong = (text: string) => <strong className="font-semibold">{text}</stron
 
 const DIFFERENCES: ReadonlyArray<{ item: string; jee: string; neet: string }> = [
   { item: "Photo colour", jee: "Colour", neet: "Colour, or black and white" },
-  { item: "Photo date", jee: "“Recent”, with no date given", neet: "After 1 January 2026" },
+  { item: "Photo date", jee: "“Recent”, with no date given", neet: "2026 form: after 1 January 2026. Check the 2027 bulletin for the new date" },
   { item: "Finger and thumb impressions", jee: "Not asked for", neet: "One JPG for both hands" },
   { item: "Class 10 papers", jee: "Certificate or marksheet", neet: "Certificate and marksheet, a PDF each" },
   { item: "Address proof", jee: "Not asked for", neet: "Present and permanent address in one PDF" },
   {
     item: "Mistakes after you submit",
-    jee: "Only what NTA opens for correction, 8–10 February 2027",
-    neet: "Photo, signature and impressions can’t be corrected",
+    jee: "Session 2: only what NTA opens for correction, 8–10 February 2027",
+    neet: "Photo, signature and impressions can’t be corrected. NTA writes by email and SMS if there is a problem with the photo or signature",
   },
 ];
 
@@ -94,6 +95,9 @@ export function JeeNeetGuide() {
 
       {/* Appears only after a file from the tool above is saved. */}
       <SupportCard tool="exam-jee-main-neet" />
+
+      {/* Below the tool, so the button above stays on a phone's first screen; 48 px clear of the tool's controls. */}
+      <AdSlot placement="exam-top" className="!mb-0 !mt-12" />
 
       <section className="space-y-3 border-t border-hairline pt-8">
         <h2 className={h2}>Where the two forms differ</h2>
@@ -159,8 +163,8 @@ export function JeeNeetGuide() {
         </p>
         <p className={prose}>
           If you claim a disability, both forms take that certificate (or your UDID card) as a PDF too. NEET wants a
-          category certificate as a PDF, but your ID as a JPG, and only if you don&apos;t verify with Aadhaar. The
-          bulletin again prints two sizes for the ID, and {impressions} again suits both.
+          category certificate as a PDF, but your ID as a JPG, and only if you don&apos;t verify with Aadhaar or
+          DigiLocker. The bulletin again prints two sizes for the ID, and {impressions} again suits both.
         </p>
       </section>
 
@@ -169,11 +173,13 @@ export function JeeNeetGuide() {
         <p className={prose}>
           Both forms also take your picture through the camera while you apply. If your computer has no camera,
           use the form&apos;s QR code to do this step on your phone. Sit in good light, alone in the frame, with a
-          white wall behind you: JEE Main asks for white, and NEET for any light colour.
+          white wall behind you: JEE Main asks for white, and NEET for any light colour. The 80% face rule counts
+          here too, so sit close, take off any mask and keep your ears uncovered.
         </p>
         <p className={prose}>
-          NEET compares this picture with your Aadhaar photo. If the two don&apos;t match, you have to upload a
-          certificate signed by your school principal or a gazetted officer (Annexure VI of the bulletin).
+          NEET compares this picture with your Aadhaar photo. If the two don&apos;t match, or if you prove your
+          identity without Aadhaar, you must upload the certificate in Annexure VI of the bulletin. It carries a
+          recent photo of you and is signed by your school principal or headmaster, or by a Class-I gazetted officer.
         </p>
       </section>
 
@@ -188,6 +194,12 @@ export function JeeNeetGuide() {
             crop if that is too little.
           </li>
         </ul>
+        <p className={prose}>
+          We tried that on 27 December 2026, in Chrome on a computer, with a square head-and-shoulders photo, 2400
+          pixels a side. The face filled about 25% of it. After one tap on Crop closer it filled about 83%, with the
+          top of the head, the chin and both ears still in the picture. It saved as a JPG of 190 KB, 1166 pixels wide
+          and 1540 high.
+        </p>
       </section>
 
       <section className="space-y-2">
@@ -207,20 +219,20 @@ export function JeeNeetGuide() {
           <a href={JEE_BULLETIN.url} target="_blank" rel="noopener noreferrer" className={link}>
             {JEE_BULLETIN.label}
           </a>
-          , pages 8 and 9. Session 2 applications run from 5 January to 3 February 2027, or to 7 February with a
-          late fee.
+          , pages 8 and 9 for the files, 5 for the dates and 31 for the exam-day prints. Session 2 applications:
+          5 January to 3 February 2027, and to 7 February with a late fee.
         </p>
         <p className={prose}>
           NEET:{" "}
           <a href={NEET_BULLETIN.url} target="_blank" rel="noopener noreferrer" className={link}>
             {NEET_BULLETIN.label}
           </a>
-          , pages 16, 17 and 106. NTA has not published the 2027 bulletin yet. Its{" "}
+          , pages 14, 16, 17, 46, 47 and 106. NTA&apos;s{" "}
           <a href={NEET_2027_STATUS_URL} target="_blank" rel="noopener noreferrer" className={link}>
             NEET page
           </a>{" "}
-          says to expect it in February 2027, with applications in February and March, so compare these sizes with
-          the new bulletin before you upload.
+          says to expect the 2027 bulletin in February 2027. Once it is out, follow it wherever it differs from
+          this page.
         </p>
         <p className={prose}>We checked both on {checked}.</p>
       </section>

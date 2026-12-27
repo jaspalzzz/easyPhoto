@@ -263,7 +263,7 @@ export default function ToolsHubPage() {
               <p className="text-sm text-muted-foreground leading-relaxed">
                 Yes. There are no credits, no sign-up and no watermark. The work happens on your own
                 phone or computer, so there is no per-file cost to pass on. easyPhoto is free; optional
-                tips help pay for it, and it will also carry ads.
+                tips and ads help pay for it.
               </p>
             </div>
             <div>

@@ -138,3 +138,13 @@ describe("site-wide privacy claims match the ads-on policy", () => {
     expect(schema).not.toContain("Private tools");
   });
 });
+
+/** Ads have run since 2 Dec 2026, so no page may still call them a plan. */
+describe("ads are described as running", () => {
+  const files = ["app/about/page.tsx", "app/tools/page.tsx", "components/site/Faq.tsx", "components/site/TrustStrip.tsx"];
+  it.each(files)("%s says ads help pay for the site", (file) => {
+    const text = fs.readFileSync(path.join(root, file), "utf8").replace(/\s+/g, " ");
+    expect(text).toMatch(/optional tips and ads help pay for/i);
+    expect(text).not.toMatch(/will also carry ads/);
+  });
+});

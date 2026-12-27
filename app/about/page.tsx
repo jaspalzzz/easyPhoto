@@ -30,14 +30,14 @@ const VALUES = [
     tile: "text-[hsl(142_55%_34%)] bg-[hsl(142_55%_34%)]/10 dark:text-[hsl(142_55%_60%)] dark:bg-[hsl(142_55%_34%)]/20",
     title: "Your files stay on your device",
     body:
-      "Cropping, background removal, resizing and scanning run on your own phone or computer. Your photos and documents are not uploaded, and they are gone when you close the tab. The privacy policy covers the page counts the site does keep.",
+      "Cropping, background removal and resizing run on your own phone or computer. Your photos and documents are not uploaded, and they are gone when you close the tab. The privacy policy covers the page counts the site does keep.",
   },
   {
     icon: Gift,
     tile: "text-[hsl(22_89%_50%)] bg-[hsl(22_89%_50%)]/10 dark:text-[hsl(22_89%_68%)] dark:bg-[hsl(22_89%_50%)]/20",
     title: "Free, without a catch on the download",
     body:
-      "No watermark, no account and no paywall on the file you make. easyPhoto is free. Optional tips help pay for it, and it will also carry ads.",
+      "No watermark, no account and no paywall on the file you make. easyPhoto is free. Optional tips and ads help pay for it.",
   },
 ];
 

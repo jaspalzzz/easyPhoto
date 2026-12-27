@@ -15,8 +15,8 @@ import { JEE_NEET_FAQ, JeeNeetGuide } from "@/components/site/exam/JeeNeetGuide"
 const { path, updated, checkedOn } = JEE_NEET_PAGE;
 const H1 = "JEE Main and NEET Photo & Signature Size";
 const DESCRIPTION =
-  "JEE Main 2027 and NEET UG: photo 10–200 KB, signature 10–100 KB, both JPG; certificates 50–300 KB PDF. " +
-  "Resize yours here. NTA's bulletins are linked.";
+  "JEE Main 2027 and NEET UG 2026: photo 10–200 KB, signature 10–100 KB, both JPG; certificates 50–300 KB PDF. " +
+  "Resize yours here, with NTA's bulletins linked.";
 
 export const metadata = pageMetadata({
   title: "JEE Main & NEET Photo and Signature Size in KB",
@@ -74,11 +74,9 @@ export default function Page() {
             sourceLabel={JEE_BULLETIN.label}
           />
           <p className="max-w-2xl text-sm leading-relaxed text-ink">
-            For NEET, the figures come from the 2026 bulletin, the latest one NTA has published.
+            Figures for NEET on this page come from the 2026 bulletin.
           </p>
         </header>
-
-        <AdSlot placement="exam-top" className="!my-0" />
 
         <JeeNeetGuide />
 
