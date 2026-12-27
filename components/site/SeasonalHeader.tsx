@@ -3,19 +3,12 @@
 import * as React from "react";
 
 /**
- * Seasonal window: 15 Dec – 26 Dec (local browser date).
- * Turns itself off automatically on 27 Dec so no cleanup deploy is needed.
+ * Year-end snow, by the visitor's own date: 15 Dec to 7 Jan. Turns itself off,
+ * so no cleanup deploy is needed.
  */
-export function isChristmasSeason(now: Date = new Date()): boolean {
-  return now.getMonth() === 11 && now.getDate() >= 15 && now.getDate() <= 26;
-}
-
-function useChristmasSeason(): boolean {
-  const [active, setActive] = React.useState(false);
-  React.useEffect(() => {
-    setActive(isChristmasSeason());
-  }, []);
-  return active;
+export function isSnowSeason(now: Date = new Date()): boolean {
+  const day = now.getDate();
+  return (now.getMonth() === 11 && day >= 15) || (now.getMonth() === 0 && day <= 7);
 }
 
 const FLAKES = [
@@ -40,14 +33,18 @@ const FLAKES = [
  * Subtle CSS-only snowfall confined to the dark navbar header.
  * Never touches photos, tool controls, or ads (pointer-events-none, CLS = 0).
  */
-export function ChristmasHeaderSnow() {
-  const active = useChristmasSeason();
+export function HeaderSnow() {
+  // Off in the static HTML; added in the browser when the date calls for it.
+  const [active, setActive] = React.useState(false);
+  React.useEffect(() => {
+    setActive(isSnowSeason());
+  }, []);
   if (!active) return null;
 
   return (
     <div
       aria-hidden="true"
-      data-testid="christmas-header-snow"
+      data-testid="header-snow"
       className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
     >
       {FLAKES.map((f, i) => (
@@ -68,44 +65,5 @@ export function ChristmasHeaderSnow() {
         />
       ))}
     </div>
-  );
-}
-
-/**
- * Crisp Santa cap perched on the top-left corner of the header LogoMark.
- * Overlaid absolutely so the header height and CLS stay 0.
- */
-export function ChristmasSantaCap() {
-  const active = useChristmasSeason();
-  if (!active) return null;
-
-  return (
-    <svg
-      aria-hidden="true"
-      data-testid="christmas-santa-cap"
-      viewBox="0 0 36 28"
-      className="pointer-events-none absolute -left-2 -top-2.5 h-5 w-6 -rotate-12 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      {/* Main crimson cap */}
-      <path
-        d="M5 20 C7 9, 17 3, 27 8 C23 11, 22 14, 24 19 Z"
-        fill="#D92D20"
-      />
-      {/* Deeper fold shadow along the right edge */}
-      <path
-        d="M17 6 C21 6, 25 7, 27 8 C23 11, 22 14, 24 19 L20 19 C19 14, 19 10, 17 6 Z"
-        fill="#B42318"
-      />
-      {/* Drooping tail to pom-pom */}
-      <path
-        d="M25 7 C29 8, 31 11, 30 14 C28 13, 26 11, 24 10 Z"
-        fill="#D92D20"
-      />
-      {/* White fur brim */}
-      <rect x="3" y="18" width="22" height="5.2" rx="2.6" fill="#FFFFFF" />
-      {/* White pom-pom */}
-      <circle cx="30.5" cy="14.5" r="3.4" fill="#FFFFFF" />
-    </svg>
   );
 }
