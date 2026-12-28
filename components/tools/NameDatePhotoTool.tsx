@@ -14,6 +14,9 @@ import { formatKb, minCapKbForFloor } from "@/lib/utils";
 import { getPortalSpec, specProvenance } from "@/lib/specRegistry";
 import {
   NAME_DATE_PRESETS,
+  photoShape,
+  reshapeCrop,
+  stripPx,
   type NameDatePreset,
 } from "@/lib/nameDatePresets";
 import { Cropper as CropBox, type ReactCropperElement } from "react-cropper";
@@ -385,16 +388,26 @@ function Body({
   const dDate = useDebouncedValue(date, 200);
   const dStripHeight = useDebouncedValue(stripHeight, 150);
 
-  const fixedStripHeight = React.useCallback(
-    (percent: number) => {
-      if (!activePreset.height) return undefined;
-      return (
-        activePreset.stripHeightPx ??
-        Math.max(1, Math.round(activePreset.height * (percent / 100)))
-      );
-    },
-    [activePreset.height, activePreset.stripHeightPx]
-  );
+  // The crop box has the shape for a 15% strip. With another strip the photo above it has
+  // another shape: Cropper then gave a narrower canvas, so Kerala PSC got 134 × 200 px in
+  // place of 150 × 200, or stretched the face. Drawn from the photo here, and the crop box
+  // is left alone: giving it a new shape can make it jump. Null when its shape is right.
+  const reshapedPhoto = (cropper: ReactCropperElement["cropper"] | undefined, percent: number) => {
+    const { width, height } = activePreset;
+    const shape = photoShape(activePreset, percent);
+    if (!cropper || !width || !height || shape === activePreset.ar) return null;
+    const part = reshapeCrop(cropper.getData(), shape, source.size);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height - (stripPx(activePreset, percent) ?? 0);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not acquire 2D canvas context");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source.image, part.x, part.y, part.width, part.height, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  };
 
   // Generate live preview when crop boundaries or text options change
   const updatePreview = React.useCallback(() => {
@@ -404,9 +417,9 @@ function Body({
     // Use low-res crop to keep preview rendering snappy.
     // Pass both width and height when known so the preview aspect ratio
     // matches the final export exactly.
-    const previewStripPx = fixedStripHeight(dStripHeight);
+    const previewStripPx = stripPx(activePreset, dStripHeight);
     try {
-      const croppedCanvas = whole ? wholeCanvas(600) : cropper?.getCroppedCanvas(
+      const croppedCanvas = whole ? wholeCanvas(600) : reshapedPhoto(cropper, dStripHeight) ?? cropper?.getCroppedCanvas(
         activePreset.width && activePreset.height
           ? {
               width: activePreset.width,
@@ -442,8 +455,8 @@ function Body({
     } catch (e) {
       console.error("Preview render failed:", e);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas reads source
-  }, [dName, dDate, dStripHeight, activePreset, ready, fixedStripHeight, stripText, dateSep, onPhoto, source]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas and reshapedPhoto read source
+  }, [dName, dDate, dStripHeight, activePreset, ready, stripText, dateSep, onPhoto, source]);
 
   React.useEffect(() => {
     updatePreview();
@@ -581,8 +594,8 @@ function Body({
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
       // Get full resolution cropped canvas for high-quality output
-      const exportStripPx = fixedStripHeight(stripHeight);
-      const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : cropper?.getCroppedCanvas({
+      const exportStripPx = stripPx(activePreset, stripHeight);
+      const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : reshapedPhoto(cropper, stripHeight) ?? cropper?.getCroppedCanvas({
         ...(activePreset.width && activePreset.height
           ? {
               width: activePreset.width,
