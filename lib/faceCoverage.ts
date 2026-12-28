@@ -23,6 +23,9 @@ export interface FaceCoverageRule {
   refusalsPublished?: boolean;
 }
 
+/** Longest wait for the face finder: it downloads about 15 MB the first time. */
+export const FIND_HEAD_TIMEOUT_MS = 20_000;
+
 export interface Box {
   left: number;
   top: number;

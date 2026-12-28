@@ -21,10 +21,11 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
-import type { CropRect, FaceCoverageRule } from "@/lib/faceCoverage";
+import { FIND_HEAD_TIMEOUT_MS, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
@@ -46,16 +47,6 @@ type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
  */
 const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
 
-/**
- * The phone asked to save data, or is on 2G: autoMake then leaves the white
- * background (a download of about 100 MB) to the button and its Wi-Fi warning.
- */
-function savingData(): boolean {
-  const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  return !!c && (c.saveData === true || c.effectiveType === "2g" || c.effectiveType === "slow-2g");
-}
-/** Longest wait for the face finder: it downloads about 15 MB the first time. */
-const FIND_HEAD_TIMEOUT_MS = 20_000;
 /**
  * The download row. Its scroll margins hold it below the 62 px header and
  * 160 px above the bottom of the screen: the anchor ad (about 110 px) plus
@@ -1125,7 +1116,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           With a free crop it is held only from the tap, to keep the photo close. */}
       <div className={freeCrop && !whitening && !(white && !(simple && result)) && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
         {!white && (autoMake || !whitening) && (
-          <p className="text-sm text-muted-foreground">
+          // Its space is kept, but the wait by Download already says it (autoMake).
+          <p className={`text-sm text-muted-foreground${whitening ? " invisible" : ""}`}>
             {!autoMake && whiteStoppedText}
             Making the background white downloads about 100 MB the first time, sometimes more, so
             use Wi-Fi if you can.
@@ -1251,7 +1243,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           <Button
             variant="cta"
             size={autoMake ? "lg" : "sm"}
-            className={autoMake ? "w-full px-3 sm:w-auto sm:px-6" : undefined}
+            className={autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : undefined}
             onClick={handleDownload}
           >
             <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}

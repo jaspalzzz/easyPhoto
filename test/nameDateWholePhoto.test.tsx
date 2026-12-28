@@ -6,7 +6,7 @@
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,12 +17,16 @@ const h = vi.hoisted(() => ({
     setAspectRatio: vi.fn(),
     getCroppedCanvas: vi.fn((): unknown => null),
     getData: vi.fn(() => ({ x: 0, y: 0, width: 720, height: 800 })),
-    getImageData: () => ({ naturalHeight: h.size.height }),
+    getImageData: () => ({ naturalWidth: h.size.width, naturalHeight: h.size.height }),
     setData: vi.fn(),
   },
   compress: vi.fn(),
   saved: vi.fn(),
+  measure: vi.fn(),
+  resized: () => {},
 }));
+vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
+vi.mock("@/components/tools/useResized", () => ({ useResized: (_: unknown, cb: () => void) => { h.resized = cb; } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/workflowHandoff", async (orig) => ({ ...(await orig<object>()), getExamWorkflowDraft: () => h.draft }));
 vi.mock("cropperjs/dist/cropper.css", () => ({}));
@@ -31,9 +35,11 @@ vi.mock("@/lib/download", () => ({ downloadBlob: h.saved }));
 vi.mock("react-cropper", async () => {
   const R = await import("react");
   return {
-    Cropper: R.forwardRef(function FakeCropper({ ready }: { ready: () => void }, ref) {
+    Cropper: R.forwardRef(function FakeCropper({ ready, cropstart }: { ready: () => void; cropstart: () => void }, ref) {
       R.useImperativeHandle(ref, () => ({ cropper: h.cropper }));
-      return R.createElement("button", { onClick: ready }, "cropper ready");
+      return R.createElement(R.Fragment, null,
+        R.createElement("button", { onClick: ready }, "cropper ready"),
+        R.createElement("button", { onClick: cropstart }, "drag the box"));
     }),
   };
 });
@@ -45,6 +51,7 @@ vi.mock("@/components/tools/ImageToolShell", () => ({
 }));
 
 import { NameDatePhotoTool, drawNameDateStrip } from "@/components/tools/NameDatePhotoTool";
+import { boxAroundHead } from "@/lib/photoEdit";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -214,8 +221,29 @@ describe("the name, the date and Download come first", () => {
     const scrolls = vi.mocked(Element.prototype.scrollIntoView);
     expect(scrolls).toHaveBeenCalledTimes(1);
     expect((scrolls.mock.contexts[0] as Element).contains(download())).toBe(true);
-    await tap("Name only");
+    const name = box.querySelector<HTMLInputElement>("#name-date-candidate")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Asha");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     expect(scrolls).toHaveBeenCalledTimes(1);
+  });
+
+  // After a change further down there was no way back to Download but scrolling.
+  it("keeps What to print beside Download, and comes back from the settings with Done", async () => {
+    await mount();
+    const choice = [...box.querySelectorAll("fieldset")].find((f) => f.textContent!.startsWith("What to print"))!;
+    // Right after the card with Download, before the settings.
+    expect(before(download(), choice)).toBe(true);
+    expect(before(choice, box.querySelector('[aria-label="Print settings"]')!)).toBe(true);
+    const last = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as Element;
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await tap("Name only");
+    await act(async () => { await new Promise((r) => setTimeout(r, 40)); });
+    expect(last().contains(download())).toBe(true);
+    await tap("Done");
+    expect(document.activeElement).toBe(download());
+    expect(last().contains(download())).toBe(true);
   });
 
   it("offers the crop box by the photo, but not for a photo kept whole", async () => {
@@ -241,7 +269,7 @@ describe("the name, the date and Download come first", () => {
     await mount();
     await tap(" Adjust crop");
     expect(document.activeElement!.textContent).toContain("Crop Your Photo");
-    await tap("Done");
+    await act(async () => document.activeElement!.querySelector("button")!.click()); // its Done
     const last = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as Element;
     expect(last.contains(download())).toBe(true);
     expect(document.activeElement!.textContent).toContain("Adjust crop");
@@ -290,6 +318,7 @@ describe("what the file must have", () => {
     await tap("cropper ready");
     await press();
     await tap("Print the date only");
+    expect(document.activeElement).toBe(download()); // that button is gone
     await press();
     expect(h.saved).toHaveBeenCalledTimes(1);
   });
@@ -306,17 +335,113 @@ describe("what the file must have", () => {
     await press();
     expect(h.saved).toHaveBeenCalledTimes(1);
     expect((scrolls.mock.contexts.at(-1) as Element).textContent).toContain("Download anyway");
+    // Moving the slider doesn't change what was made.
+    const said = alerts();
+    const kb = box.querySelector<HTMLInputElement>('[aria-label="Target File Size in KB"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(kb, "300");
+      kb.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(box.textContent).toContain("Max 300 KB");
+    expect(alerts()).toBe(said);
   });
 
-  it("starts the crop nearer the top of a tall photo, and in the middle of any other", async () => {
-    await mount();
-    await tap("cropper ready");
-    expect(h.cropper.setData).not.toHaveBeenCalled(); // 800 of 1200
-    act(() => root.unmount());
-    root = createRoot(box);
-    h.size = { width: 900, height: 2000 };
-    await mount();
-    await tap("cropper ready");
-    expect(h.cropper.setData).toHaveBeenCalledWith({ y: 300 });
+  describe("the head in a tall photo", () => {
+    // It loads when first needed, which takes longer than `settle` on a busy machine.
+    beforeAll(async () => { await import("@/lib/headBox"); });
+    const HEAD = { left: 300, right: 600, top: 100, bottom: 500 };
+    const found = (head = HEAD) => ({ state: "measured", faces: 1, coverage: 0.3, cut: false, head });
+    const middle = { x: 90, y: 600, width: 720, height: 800 };
+    beforeEach(() => {
+      h.size = { width: 900, height: 2000 };
+      h.cropper.getData.mockReturnValue(middle);
+      h.measure.mockReset().mockResolvedValue(found());
+    });
+    afterEach(() => { h.cropper.getData.mockReturnValue({ ...middle, x: 0, y: 0 }); });
+    const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    const open = async () => {
+      await mount();
+      await tap("cropper ready");
+      await settle();
+      await type("#name-date-candidate", "Asha");
+    };
+
+    it("moves the box to a head it would cut", async () => {
+      await open();
+      expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 4, width: 720, height: 800 });
+    });
+
+    // Moving it for every tall photo cut a head that the middle held (28 Dec 2026).
+    it("leaves the box alone when the whole head is inside, or no face is found", async () => {
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 900, bottom: 1300 }));
+      await open();
+      expect(box.textContent).not.toContain("whole head shows");
+      h.measure.mockResolvedValue({ state: "noFace" });
+      expect(h.measure).toHaveBeenCalledTimes(1);
+      act(() => root.unmount());
+      root = createRoot(box);
+      await open();
+      expect(h.measure).toHaveBeenCalledTimes(2);
+      expect(box.textContent).toContain("Check that your whole head shows.");
+      await tap("adjust the crop");
+      expect(document.activeElement!.textContent).toContain("Crop Your Photo");
+      expect(h.cropper.setData).not.toHaveBeenCalled();
+    });
+
+    it("doesn't look in any other photo", async () => {
+      h.size = { width: 900, height: 1200 };
+      await open();
+      expect(h.measure).not.toHaveBeenCalled();
+    });
+
+    it("never moves a box the visitor has moved, and Download waits for the head", async () => {
+      let end = (_: unknown) => {};
+      const slowly = () => h.measure.mockReturnValue(new Promise((done) => { end = done; }));
+      slowly();
+      await open();
+      expect(box.textContent).toContain("Finding your face…");
+      await press();
+      expect(h.compress).not.toHaveBeenCalled();
+      await act(async () => end(found()));
+      expect(h.cropper.setData).toHaveBeenCalledTimes(1);
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(h.compress).toHaveBeenCalledTimes(1);
+
+      act(() => root.unmount());
+      root = createRoot(box);
+      slowly();
+      await open();
+      await tap("drag the box");
+      expect(box.textContent).not.toContain("Finding your face…");
+      await act(async () => end(found()));
+      expect(h.cropper.setData).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the crop when the phone is turned", async () => {
+      await open();
+      h.cropper.setData.mockClear();
+      const chosen = { x: 40, y: 50, width: 600, height: 700 };
+      h.cropper.getData.mockReturnValue({ ...chosen, rotate: 0 } as never);
+      await act(async () => h.resized());
+      expect(download().disabled).toBe(true);
+      h.cropper.getData.mockReturnValue({ x: 1, y: 2, width: 3, height: 4 });
+      await tap("cropper ready");
+      expect(h.cropper.setData).toHaveBeenCalledTimes(1);
+      expect(h.cropper.setData).toHaveBeenCalledWith(chosen);
+      expect(download().disabled).toBe(false);
+    });
+  });
+});
+
+describe("boxAroundHead", () => {
+  const photo = { width: 1000, height: 2000 };
+  const box = { x: 100, y: 550, width: 800, height: 900 };
+  it("grows no more than a large head needs, and gives up when it can't hold one", () => {
+    const big = boxAroundHead({ left: 100, right: 900, top: 100, bottom: 1000 }, box, photo)!;
+    expect(big.height).toBeCloseTo(900 / 0.88, 5);
+    expect(big.width / big.height).toBeCloseTo(800 / 900, 5);
+    expect(big.y).toBeLessThanOrEqual(100);
+    expect(big.y + big.height).toBeGreaterThanOrEqual(1000);
+    expect(boxAroundHead({ left: 0, right: 1000, top: 0, bottom: 1300 }, box, photo)).toBeNull();
   });
 });

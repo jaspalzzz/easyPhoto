@@ -5,6 +5,7 @@ import { WORKFLOW_PHOTO_KINDS } from "@/lib/workflowHandoff";
 import { Loader2, Download, AlertCircle, Calendar, User, Info, ShieldCheck, Minimize2, FileStack, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { useResized } from "./useResized";
 import { compressToCap } from "@/lib/compress";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
@@ -16,7 +17,7 @@ import {
   type NameDatePreset,
 } from "@/lib/nameDatePresets";
 import { Cropper as CropBox, type ReactCropperElement } from "react-cropper";
-import type Cropper from "cropperjs";
+import type { CropRect } from "@/lib/faceCoverage";
 import "cropperjs/dist/cropper.css";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
@@ -96,15 +97,11 @@ function offeredPresets(workflowExamId?: string) {
 }
 
 /**
- * Cropper puts its box in the middle. In a photo much taller than the size that is
- * the chest: the head was cut off a tall phone photo, and only the crop box, now
- * below Download, showed it. The box goes nearer the top, as on the passport page.
+ * Cropper puts its box in the middle. In a photo much taller than the size that can be
+ * the chest, with the head cut off, and the crop box that shows it is below Download.
+ * For any other photo the middle is right, and nobody waits for the face finder.
  */
-function keepHead(cropper: Cropper) {
-  const box = cropper.getData();
-  const { naturalHeight } = cropper.getImageData();
-  if (box.height < naturalHeight * 0.6) cropper.setData({ y: (naturalHeight - box.height) / 4 });
-}
+const TALL_PHOTO_BOX_SHARE = 0.6;
 
 interface RenderOptions {
   name: string;
@@ -281,6 +278,8 @@ function Body({
     width: number;
     height: number;
     underCap: boolean;
+    /** The limit it was made for: moving the slider later must not change what is said of it. */
+    target: number;
     textTooSmall: boolean;
     blob: Blob;
     /** Lossless strip composite. The Exam Kit encodes this to its spec once,
@@ -304,6 +303,59 @@ function Body({
   const spec = activePreset.specId ? getPortalSpec(activePreset.specId) : undefined;
   const provenance = spec ? specProvenance(spec) : undefined;
 
+  // Where the head is, looked for once and only when a tall photo needs it, with code
+  // that loads only then. Gives a function that moves a crop box to it.
+  const headLook = React.useRef<Promise<((box: CropRect) => CropRect | null) | null> | null>(null);
+  const findHead = () =>
+    (headLook.current ??= import("@/lib/headBox")
+      .then(({ headBoxMover }) => headBoxMover(source.image, source.size))
+      .catch((err: unknown) => {
+        // Optional: the box stays in the middle, and can be moved.
+        console.warn("[name-date] could not find the head", err);
+        return null;
+      }));
+  // Each move of the box has a number: a search that ends after the visitor has moved
+  // the box, or picked another size, changes nothing. Download waits for `placed`.
+  const placing = React.useRef(0);
+  const placed = React.useRef<Promise<void>>(Promise.resolve());
+  // "check": the head was not found, or cannot fit, so the visitor has to look.
+  const [headState, setHeadState] = React.useState<"looking" | "check" | null>(null);
+  const findingHead = headState === "looking";
+  const stopPlacing = React.useCallback(() => {
+    placing.current += 1;
+    placed.current = Promise.resolve();
+    setHeadState(null);
+  }, []);
+  React.useEffect(() => () => { placing.current += 1; }, []);
+  const placeBox = () => {
+    stopPlacing();
+    const cropper = cropperRef.current?.cropper;
+    if (!cropper) return;
+    const { naturalHeight } = cropper.getImageData();
+    if (cropper.getData().height >= naturalHeight * TALL_PHOTO_BOX_SHARE) return;
+    const run = placing.current;
+    setHeadState("looking");
+    placed.current = findHead().then((around) => {
+      if (placing.current !== run) return;
+      const now = cropperRef.current?.cropper;
+      const at = now?.getData();
+      const box = at && around?.(at);
+      if (box && box !== at) now?.setData(box);
+      setHeadState(box ? null : "check");
+    });
+  };
+
+  // Turning a phone starts the crop box again with the same crop (see useResized).
+  const cropFrame = React.useRef<HTMLDivElement>(null);
+  const keptCrop = React.useRef<CropRect | null>(null);
+  const [cropLayout, setCropLayout] = React.useState(0);
+  useResized(cropFrame, () => {
+    const at = cropperReady && !findingHead ? cropperRef.current?.cropper?.getData() : null;
+    if (at) keptCrop.current = { x: at.x, y: at.y, width: at.width, height: at.height };
+    setCropperReady(false);
+    setCropLayout((n) => n + 1);
+  }, !whole);
+
   // Handle preset change
   const handlePresetChange = (presetId: string) => {
     const p = PRESETS.find((pr) => pr.id === presetId);
@@ -312,11 +364,13 @@ function Body({
     setTargetKb(p.kb);
     // The file made at the old size is no longer the one on screen.
     setResult(null);
-    
+    keptCrop.current = null;
+
+    stopPlacing();
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
       cropper.setAspectRatio(p.ar);
-      if (Number.isFinite(p.ar)) keepHead(cropper);
+      if (cropperReady && Number.isFinite(p.ar)) placeBox();
     }
     // The crop box is not on the page for a whole photo; it gets ready again after.
     if (p.id === "whole") setCropperReady(false);
@@ -448,6 +502,12 @@ function Body({
     cropButton.current?.focus({ preventScroll: true });
     downloadRow.current?.scrollIntoView({ block: "end" });
   };
+  // The same way back from the settings, which are below Download too.
+  const downloadButton = React.useRef<HTMLButtonElement>(null);
+  const settingsDone = () => {
+    downloadButton.current?.focus({ preventScroll: true });
+    downloadRow.current?.scrollIntoView({ block: "end" });
+  };
 
   // What must be known about the file (it is over the limit, its text is too small)
   // is below Download, and could be under the ad or off the screen.
@@ -465,6 +525,8 @@ function Body({
   const choosePrint = (text: StripText) => {
     setStripText(text);
     setMissing(null);
+    // A field comes or goes above Download: keep it on the screen.
+    requestAnimationFrame(() => downloadRow.current?.scrollIntoView({ block: "nearest" }));
   };
 
   // It pushes Download down, which must not end up under the ad.
@@ -475,7 +537,15 @@ function Body({
     <div id="name-date-missing" role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-medium text-amber-700 dark:text-amber-400">
       <span>{missing === "name" ? "Type the name to print." : "Choose the date to print."}</span>
       {stripText === "both" && (
-        <Button variant="outline" size="sm" onClick={() => choosePrint(missing === "name" ? "date" : "name")}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            choosePrint(missing === "name" ? "date" : "name");
+            // This button goes away: the keyboard's next step is Download.
+            downloadButton.current?.focus({ preventScroll: true });
+          }}
+        >
           {missing === "name" ? "Print the date only" : "Print the name only"}
         </Button>
       )}
@@ -502,6 +572,7 @@ function Body({
     setExportedAt(performance.now());
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
+      if (!whole) await placed.current;
       // Get full resolution cropped canvas for high-quality output
       const exportStripPx = fixedStripHeight(stripHeight);
       const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : cropper?.getCroppedCanvas({
@@ -546,6 +617,7 @@ function Body({
         width: res.width,
         height: res.height,
         underCap: res.underCap,
+        target: targetKb,
         // Fitting the KB limit may have shrunk the photo, and the text with it.
         textTooSmall: (smallestFontPx * res.width) / annotCanvas.width < MIN_LEGIBLE_FONT_PX,
         blob: res.blob,
@@ -625,7 +697,7 @@ function Body({
           {/* One height before and after the photo is drawn, and for every size. Smaller on
               a short phone, so the head shows with Download (28 Dec 2026). */}
           <PreviewFrame>
-            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-24 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
+            <div aria-busy={findingHead || undefined} className="relative flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-24 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
               {previewUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -633,6 +705,11 @@ function Body({
                   alt="Real-time preview with Name & Date"
                   className="max-h-full w-auto max-w-full rounded border border-hairline bg-white shadow-sm"
                 />
+              )}
+              {findingHead && (
+                <p role="status" className="absolute inset-x-0 bottom-1 mx-auto flex w-fit items-center gap-1.5 rounded bg-background px-2 py-0.5 text-xs text-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} /> Finding your face…
+                </p>
               )}
             </div>
           </PreviewFrame>
@@ -706,7 +783,7 @@ function Body({
 
           {/* Actions */}
           <div ref={downloadRow} className="scroll-mb-40 scroll-mt-20 space-y-2 lg:scroll-mb-56">
-            <Button variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
+            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin text-white" strokeWidth={2} />
               ) : (
@@ -722,10 +799,38 @@ function Body({
                 <span>{exportError}</span>
               </div>
             )}
+            {headState === "check" && (
+              <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">
+                Check that your whole head shows. If it doesn&apos;t,{" "}
+                <button type="button" onClick={showCrop} className="underline underline-offset-2">
+                  adjust the crop
+                </button>
+                .
+              </p>
+            )}
           </div>
           <p id="name-date-hint" hidden={stripText === "name"} className="text-xs text-muted-foreground">
             Use the date the photograph was taken, as stated by the current notice.
           </p>
+        </div>
+
+        {/* What the strip prints. Near the fields it hides, so Download is still on the screen
+            after a tap; a card of its own, or it sat half under the ad as the tool opened. */}
+        <div className="panel p-4 sm:p-5">
+          <fieldset>
+            <legend className="mb-1.5 block text-sm font-semibold">What to print</legend>
+            <div className="flex flex-wrap gap-2">
+              {([
+                ["both", "Name and date"],
+                ["name", "Name only"],
+                ["date", "Date only"],
+              ] as [StripText, string][]).map(([val, label]) => (
+                <Choice key={val} pressed={stripText === val} onClick={() => choosePrint(val)}>
+                  {label}
+                </Choice>
+              ))}
+            </div>
+          </fieldset>
         </div>
 
         {/* Form Provenance Block */}
@@ -760,7 +865,7 @@ function Body({
                 {result.underCap ? (
                   <span className="text-emerald-700 dark:text-emerald-400">Within selected size cap</span>
                 ) : (
-                  <span className="text-amber-700 dark:text-amber-300">Over the {targetKb} KB limit</span>
+                  <span className="text-amber-700 dark:text-amber-300">Over the {result.target} KB limit</span>
                 )}
               </li>
             </ul>
@@ -777,9 +882,9 @@ function Body({
             {!result.underCap && (
               <div className="space-y-2 border-t border-hairline pt-2">
                 <p role="alert" className="leading-relaxed text-amber-700 dark:text-amber-300">
-                  Still above the {targetKb} KB limit even after compression — your
+                  Still above the {result.target} KB limit even after compression — your
                   portal may reject it. Try {onPhoto ? "smaller text" : "a smaller strip height"} or a higher
-                  target, or download it anyway.
+                  target below, or download it anyway.
                 </p>
                 <Button
                   size="sm"
@@ -826,23 +931,7 @@ function Body({
         )}
 
         {/* Already set by the size chosen above; here to change. */}
-        <div className="panel space-y-5 p-4 sm:p-5">
-          {/* What the strip prints */}
-          <fieldset>
-            <legend className="mb-1.5 block text-sm font-semibold">What to print</legend>
-            <div className="flex flex-wrap gap-2">
-              {([
-                ["both", "Name and date"],
-                ["name", "Name only"],
-                ["date", "Date only"],
-              ] as [StripText, string][]).map(([val, label]) => (
-                <Choice key={val} pressed={stripText === val} onClick={() => choosePrint(val)}>
-                  {label}
-                </Choice>
-              ))}
-            </div>
-          </fieldset>
-
+        <div role="group" aria-label="Print settings" className="panel space-y-5 p-4 sm:p-5">
           {canPrintOnPhoto && (
             <fieldset>
               <legend className="mb-1.5 block text-sm font-semibold">Where to print it</legend>
@@ -939,6 +1028,8 @@ function Body({
               Compression adjusts quality automatically to fit under the cap.
             </span>
           </div>
+
+          <Button variant="outline" className="w-full" onClick={settingsDone}>Done</Button>
         </div>
       </div>
 
@@ -948,8 +1039,9 @@ function Body({
             <h3 id="name-date-crop" className="eyebrow">Crop Your Photo</h3>
             <Button variant="outline" size="sm" onClick={cropDone}>Done</Button>
           </div>
-          <div className="overflow-hidden rounded-md border border-hairline bg-paper">
+          <div ref={cropFrame} className="overflow-hidden rounded-md border border-hairline bg-paper">
             <CropBox
+              key={cropLayout}
               ref={cropperRef}
               src={source.url}
               // A flat 320px starves the crop box's usable size for tall/narrow
@@ -968,18 +1060,23 @@ function Body({
               dragMode="move"
               autoCropArea={0.8}
               background={false}
-              responsive
+              responsive={false}
               checkOrientation={false}
               guides={true}
               ready={() => {
-                const cropper = cropperRef.current?.cropper;
-                if (cropper && Number.isFinite(activePreset.ar)) keepHead(cropper);
+                if (keptCrop.current) cropperRef.current?.cropper.setData(keptCrop.current);
+                else if (Number.isFinite(activePreset.ar)) placeBox();
+                keptCrop.current = null;
                 setCropperReady(true);
                 updatePreview();
               }}
               crop={onCropEvent}
               cropend={onCropEvent}
-              zoom={onCropEvent}
+              cropstart={stopPlacing}
+              zoom={() => {
+                stopPlacing();
+                onCropEvent();
+              }}
             />
           </div>
         </div>}

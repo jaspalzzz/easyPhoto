@@ -110,9 +110,12 @@ describe("the passport page's photo picker", () => {
 
   it("links the maker for passports abroad, with the photo", async () => {
     await tap("add photo");
+    // Not while the photo opens: the tool would push the line off the screen (28 Dec 2026).
+    expect(button("India passport photo maker")).toBeUndefined();
+    await tap("form tool"); // opened, and reports its photo
     await tap("India passport photo maker");
     expect(push).toHaveBeenCalledWith("/india-passport-photo-maker/");
-    expect(pending()?.name).toBe("me.jpg");
+    expect(pending()?.name).toBe("second.jpg");
   });
 
   it("keeps the photo when the tool can't load", async () => {
@@ -153,7 +156,7 @@ describe("the passport page's photo picker", () => {
   it("leaves no blank gap once the camera is closed or the photo is on the page", async () => {
     vi.resetModules();
     vi.doMock("@/components/tools/FormPhotoTool", () => ({ FormPhotoTool: FakeTool }));
-    const held = () => box.querySelector('[tabindex="-1"]')!.className.includes("min-h-[90vh]");
+    const held = () => box.querySelector('[tabindex="-1"]')!.className.includes("min-h-[150vh]");
     await act(async () => { box.querySelector<HTMLElement>('[tabindex="-1"]')!.click(); });
     expect(held()).toBe(true);
     await tap("back to upload");

@@ -7,6 +7,7 @@ import { ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CropRect } from "@/lib/faceCoverage";
 import { CROP_H } from "./cropHeight";
+import { useResized } from "./useResized";
 
 const PHOTO_HINT = "Keep your whole head inside, with a little space above it.";
 
@@ -60,40 +61,14 @@ export function PhotoCropPanel({
     if (rect) onApply(rect);
   };
 
-  // Cropper.js rescales badly when a phone is turned: the photo came back five
-  // times too large with the box on its corner. So its own resizing is off,
-  // and a new size starts it again with the same crop.
   const frame = React.useRef<HTMLDivElement>(null);
   const startCrop = React.useRef(crop);
   const [layout, setLayout] = React.useState(0);
-  const onResized = React.useRef(() => {});
-  React.useEffect(() => {
-    onResized.current = () => {
-      if (ready) startCrop.current = readCrop() ?? startCrop.current;
-      setReady(false);
-      setLayout((n) => n + 1);
-    };
+  useResized(frame, () => {
+    if (ready) startCrop.current = readCrop() ?? startCrop.current;
+    setReady(false);
+    setLayout((n) => n + 1);
   });
-  React.useEffect(() => {
-    const el = frame.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    let { offsetWidth: w, offsetHeight: ht } = el;
-    let timer: ReturnType<typeof setTimeout>;
-    const watcher = new ResizeObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (el.offsetWidth === w && el.offsetHeight === ht) return;
-        w = el.offsetWidth;
-        ht = el.offsetHeight;
-        onResized.current();
-      }, 150);
-    });
-    watcher.observe(el);
-    return () => {
-      clearTimeout(timer);
-      watcher.disconnect();
-    };
-  }, []);
 
   React.useEffect(() => frame.current?.focus({ preventScroll: true }), []);
   const nudge = (e: React.KeyboardEvent) => {
