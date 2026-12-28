@@ -6,6 +6,7 @@ import "cropperjs/dist/cropper.css";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CropRect } from "@/lib/faceCoverage";
+import { CROP_H } from "./cropHeight";
 
 const PHOTO_HINT = "Keep your whole head inside, with a little space above it.";
 
@@ -119,8 +120,7 @@ export function PhotoCropPanel({
         role="group"
         aria-label={`Crop box. Use the arrow keys to move it${aspect ? "" : ", with Shift to resize it"}.`}
         onKeyDown={nudge}
-        className="overflow-hidden rounded-md border border-hairline bg-paper [&_img]:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand"
-        style={{ height: "min(420px, 55vh)" }}
+        className={`${CROP_H} h-[var(--crop-h)] overflow-hidden rounded-md border border-hairline bg-paper [&_img]:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand`}
       >
         <Cropper
           key={layout}

@@ -10,6 +10,7 @@ import { ScanOverlay } from "@/components/site/ScanProgress";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { OutputSizeFields } from "./OutputSizeFields";
+import { CROP_H } from "./cropHeight";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
@@ -759,7 +760,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   if (cropping && photoEdit) {
     // The height is held from the tap, so a slow load doesn't move the page.
     return (
-      <div ref={cropArea} className="min-h-[calc(min(420px,55vh)+10.5rem)] scroll-mt-20">
+      <div ref={cropArea} className={`${CROP_H} min-h-[calc(var(--crop-h)+10.5rem)] scroll-mt-20`}>
         {CropPanel ? (
           <CropPanel
             src={uncroppedUrl}

@@ -16,6 +16,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePat
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), deviceClass: () => "phone" }));
 vi.mock("@/lib/pipeline", async (original) => ({ ...(await original<object>()), loadImageFromFile: h.load }));
 vi.mock("@/lib/heic", () => ({ ensureDecodable: async (f: File) => f }));
+vi.mock("@/lib/pdfToImages", async (original) => ({ ...(await original<object>()), assertPdfDecryptable: async () => {} }));
+vi.mock("@/lib/pdfCompress", async (original) => ({
+  ...(await original<object>()),
+  compressPdfToTarget: async () => ({ blob: new Blob(["x"]), bytes: 0, underTarget: true, pages: 1 }),
+}));
+vi.mock("react-cropper", () => ({ Cropper: () => null }));
+vi.mock("cropperjs/dist/cropper.css", () => ({}));
 vi.mock("@/lib/signature", async (original) => ({ ...(await original<object>()), detectInkBBox: () => null }));
 vi.mock("@/lib/imaging", async (original) => ({
   ...(await original<object>()),
@@ -27,6 +34,8 @@ import { ImageToolShell, type ToolSource } from "@/components/tools/ImageToolShe
 import { SignatureManualCropTool } from "@/components/tools/SignatureManualCropTool";
 import { JpgToPdfTool } from "@/components/tools/JpgToPdfTool";
 import { DpiConverterTool } from "@/components/tools/DpiConverterTool";
+import { PdfCompressTool } from "@/components/tools/PdfCompressTool";
+import { PhotoCropPanel } from "@/components/tools/PhotoCropPanel";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -125,4 +134,34 @@ it("DPI: a file that isn't a picture gets a message, not silence", async () => {
   await wait(10);
   expect(box.querySelector('[role="alert"]')?.textContent).toContain("Could not read that file");
   vi.unstubAllGlobals();
+});
+
+describe("the PDF compressor", () => {
+  it("brings the finished PDF's Download onto the screen, and it is the yellow button", async () => {
+    await act(async () => root.render(<PdfCompressTool />));
+    await choose("form.pdf");
+    await wait();
+    const compress = () => button("Compress to 100 KB");
+    const yellow = compress().className;
+    scrolled = [];
+    await act(async () => compress().click());
+    await wait();
+    const download = button("Download PDF");
+    expect(scrolled).toHaveLength(1);
+    expect(before(download, scrolled[0])).toBe(true);
+    expect(download.className).toContain(yellow.match(/\bbg-\S+/)![0]);
+    expect(compress().className).not.toBe(yellow);
+  });
+
+  it("shows why a wrong file was not taken", async () => {
+    await act(async () => root.render(<PdfCompressTool />));
+    await choose("photo.jpg");
+    await wait();
+    expect(scrolled.map((el) => el.textContent)).toEqual(["Please select a valid PDF file."]);
+  });
+});
+
+it("leaves room under the crop box for its button and the ad on a short screen", () => {
+  act(() => root.render(<PhotoCropPanel src="blob:x" photoSize={{ width: 9, height: 9 }} crop={null} onApply={() => {}} onCancel={() => {}} />));
+  expect(box.querySelector('[role="group"]')!.className).toContain("100svh_-_404px");
 });

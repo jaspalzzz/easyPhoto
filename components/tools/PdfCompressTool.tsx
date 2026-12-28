@@ -50,6 +50,19 @@ export function PdfCompressTool({
   React.useEffect(() => {
     if (file) showRun();
   }, [file, showRun]);
+  // Then the finished PDF, from its Download up: that was off the screen at every size,
+  // under a yellow button that still looked like the next step (28 Dec 2026).
+  const [madeAt, setMadeAt] = React.useState(0);
+  const resultEnd = React.useRef<HTMLDivElement>(null);
+  const showResult = useShowOnce(resultEnd, madeAt);
+  React.useEffect(() => {
+    if (result) showResult();
+  }, [result, showResult]);
+  const errorRow = React.useRef<HTMLDivElement>(null);
+  const showError = useShowOnce(errorRow, Math.max(pickedAt, madeAt));
+  React.useEffect(() => {
+    if (error) showError();
+  }, [error, showError]);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "pdf-compress" });
@@ -82,11 +95,11 @@ export function PdfCompressTool({
   }, []);
 
   const pick = async (f: File) => {
+    setPickedAt(performance.now());
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
       setError("Please select a valid PDF file.");
       return;
     }
-    setPickedAt(performance.now());
     setChecking(true);
     setError(null);
     setResult(null);
@@ -110,6 +123,7 @@ export function PdfCompressTool({
     const wantedKb = Math.max(MIN_TARGET_KB, targetKb);
     if (wantedKb !== targetKb) setTargetKb(wantedKb);
     setBusy(true);
+    setMadeAt(performance.now());
     setError(null);
     setResult(null);
     setResultBlob(null);
@@ -185,13 +199,17 @@ export function PdfCompressTool({
           </div>
         )}
 
-        {error === "encrypted" ? (
-          <EncryptedPdfNotice />
-        ) : error ? (
-          <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
+        {error && (
+          <div ref={errorRow} role="alert" className="scroll-mb-40 scroll-mt-20">
+            {error === "encrypted" ? (
+              <EncryptedPdfNotice />
+            ) : (
+              <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
 
         {checking && <ProcessingState label="Checking PDF…" />}
 
@@ -233,7 +251,7 @@ export function PdfCompressTool({
             </div>
 
             <div ref={runRow} className="scroll-mb-40 scroll-mt-20">
-              <Button id="pdf-compress-run" variant="cta" className="w-full h-11" onClick={() => run()}>
+              <Button id="pdf-compress-run" variant={result ? "outline" : "cta"} className="w-full h-11" onClick={() => run()}>
                 <FileDown className="h-4 w-4" /> Compress to {targetKb} KB
               </Button>
             </div>
@@ -256,6 +274,7 @@ export function PdfCompressTool({
               onBlackWhite={() => run(true)}
             />
           )}
+          <div ref={resultEnd} className="scroll-mb-40 scroll-mt-20" />
         </div>
 
         {resultBlob && result?.underTarget && (
