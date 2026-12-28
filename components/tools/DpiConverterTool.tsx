@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
 import Link from "next/link";
-import { Download, RefreshCcw, Gauge, AlertCircle } from "lucide-react";
+import { Download, RefreshCcw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   readBlobDensityDpi,
@@ -13,6 +13,7 @@ import {
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { DropCorners, dropBox } from "@/components/tool/DropFace";
 import { SupportInline } from "@/components/site/SupportInline";
 
 const PRESETS = [
@@ -123,11 +124,7 @@ export function DpiConverterTool() {
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
-          dragging
-            ? "border-brand bg-brand-soft/20"
-            : "border-hairline-strong bg-accent/20 hover:border-brand/50 hover:bg-accent/40"
-        }`}
+        className={dropBox({ over: dragging })}
       >
         <input
           ref={inputRef}
@@ -136,14 +133,15 @@ export function DpiConverterTool() {
           className="hidden"
           onChange={handleInputChange}
         />
-        <Gauge className="h-7 w-7 text-brand" strokeWidth={1.5} />
-        <p className="text-base font-medium text-foreground">Drop your JPG here</p>
-        <p className="text-sm text-muted-foreground">
+        <DropCorners />
+        <p className="rf-drop-title">Drop your JPG here</p>
+        <p className="rf-drop-sub">
           Sets the DPI tag without re-compressing — the pixels stay identical
         </p>
         <Button
-          variant="outline"
-          size="sm"
+          variant="cta"
+          size="lg"
+          className="mt-4 w-full max-w-[25rem]"
           onClick={(e) => {
             e.stopPropagation();
             inputRef.current?.click();

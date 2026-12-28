@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck, ArrowUp, ArrowDown, Trash2, FileText, CheckCircle2, Minimize2, PenLine, Hash } from "lucide-react";
+import { Download, ShieldCheck, ArrowUp, ArrowDown, Trash2, FileText, CheckCircle2, Minimize2, PenLine, Hash } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 import { assertPdfDecryptable, PdfEncryptedError } from "@/lib/pdfToImages";
 import { mergePdfs } from "@/lib/pdfMergeSplit";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { formatKb } from "@/lib/utils";
 
 interface PdfFileItem {
@@ -149,7 +150,7 @@ export function PdfMergeTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={files.length === 0}>
       <CardContent className="space-y-5 p-6">
         {/* Upload Zone */}
         <div
@@ -174,14 +175,13 @@ export function PdfMergeTool() {
               void addFiles(Array.from(e.dataTransfer.files));
             }
           }}
-          className={`flex flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors${busy || checking ? " pointer-events-none opacity-50 cursor-default" : " cursor-pointer hover:bg-accent/40"}`}
+          className={dropBox({ off: busy || checking })}
         >
-          <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-          <p className="font-semibold tracking-tight">Select PDF files, or drop them here</p>
-          <p className="text-xs text-muted-foreground">Select multiple PDFs to combine into a single document.</p>
-          <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-            <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed locally on your device
-          </p>
+          <DropFace
+            title="Select PDF files, or drop them here"
+            hint="Select multiple PDFs to combine into a single document."
+            note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed locally on your device</>}
+          />
           <input
             ref={inputRef}
             type="file"

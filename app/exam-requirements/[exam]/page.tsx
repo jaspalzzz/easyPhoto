@@ -236,7 +236,7 @@ export default async function Page({
 
   return (
     <SideAdFrame>
-      <div className="container max-w-4xl space-y-8 py-10">
+      <div className="container max-w-4xl space-y-8 pb-10 pt-4">
         <JsonLd
           schema={[
             breadcrumbSchema(crumbs),
@@ -260,7 +260,7 @@ export default async function Page({
           ]}
         />
 
-        <Breadcrumbs crumbs={crumbs} />
+        <Breadcrumbs crumbs={crumbs} className="!mt-0" />
 
         {/* Phones, pages with the resizer: the heading and the intro (which
             states the figures), then the resizer, then the byline and source
@@ -269,7 +269,7 @@ export default async function Page({
             join this column (display: contents) so CSS order can place them; the
             HTML order — what Google reads — is unchanged. Desktop and guide pages
             are untouched. */}
-        <div className={`space-y-8${guide ? "" : " max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0"}`}>
+        <div className={`!mt-4 space-y-8${guide ? "" : " max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0"}`}>
         <header className={`space-y-3 border-b border-hairline pb-7${guide ? "" : " max-md:contents"}`}>
           <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
             {EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? (
@@ -404,7 +404,7 @@ export default async function Page({
                 transactional ranking had no indexable page to migrate to. The H1
                 stays "Photo … Size" (protects the informational rankings); this H2
                 carries the "resize" intent. */}
-            <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 max-md:order-first sm:p-6">
+            <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-4 max-md:order-first sm:p-6">
               <div>
                 <h2 className="text-base font-semibold tracking-tight">
                   {spec.noPhotoUpload ? (

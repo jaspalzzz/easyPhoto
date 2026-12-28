@@ -174,7 +174,7 @@ export function ToolPage({
   const maxW = aside ? "max-w-6xl" : wide ? "max-w-5xl" : "max-w-3xl";
 
   const page = (
-      <div className={refined ? "container rf-tool-main" : `container py-10 ${maxW}`}>
+      <div className={refined ? "container rf-tool-main" : `container pb-10 pt-4 ${maxW}`}>
         {urlPath && (
           <JsonLd
             schema={[

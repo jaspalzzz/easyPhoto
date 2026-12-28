@@ -44,7 +44,7 @@ export function DocPhotoResizerPage({
   ];
 
   return (
-    <div className="container max-w-3xl space-y-8 py-10">
+    <div className="container max-w-3xl space-y-8 pb-10 pt-4">
       <JsonLd
         schema={[
           breadcrumbSchema(crumbs),
@@ -57,9 +57,9 @@ export function DocPhotoResizerPage({
         ]}
       />
 
-      <Breadcrumbs crumbs={crumbs} />
+      <Breadcrumbs crumbs={crumbs} className="!mt-0" />
 
-      <header className="space-y-3">
+      <header className="!mt-4 space-y-3">
         <span className="eyebrow block text-brand">Government document photo</span>
         <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-ink sm:text-[30px]">
           {displayName} Photo &amp; Signature Resizer

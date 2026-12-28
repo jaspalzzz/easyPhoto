@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { FileUp, Download, ShieldCheck, Loader2, FileText } from "lucide-react";
+import { Download, ShieldCheck, Loader2, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
 import { downloadBlob } from "@/lib/download";
 import { fillAndExport, loadPdfFormFields, PdfFillNotAllowedError, type FormField } from "@/lib/formFill";
 import { PdfEncryptedError } from "@/lib/pdfToImages";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { SupportInline } from "@/components/site/SupportInline";
 
 /**
@@ -125,9 +126,9 @@ export function FormFillTool() {
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`relative flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
+        className={file ? `relative flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
           dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
-        }`}
+        }` : dropBox({ over: dragging })}
       >
         <input ref={inputRef} type="file" accept=".pdf,application/pdf" className="hidden" onChange={onInput} />
         {file ? (
@@ -137,13 +138,10 @@ export function FormFillTool() {
             <p className="text-sm text-muted-foreground">{(file.size / 1024).toFixed(0)} KB · click to change</p>
           </div>
         ) : (
-          <>
-            <FileUp className="h-8 w-8 text-muted-foreground" />
-            <div className="text-center">
-              <p className="font-medium text-ink">Drop a fillable PDF form here</p>
-              <p className="mt-1 text-sm text-muted-foreground">Works with AcroForm PDFs — government forms, applications</p>
-            </div>
-          </>
+          <DropFace
+            title="Drop a fillable PDF form here"
+            hint="Works with AcroForm PDFs — government forms, applications"
+          />
         )}
       </div>
 

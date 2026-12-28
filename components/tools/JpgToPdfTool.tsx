@@ -12,7 +12,8 @@ import { downloadBlob } from "@/lib/download";
 import { ensureDecodable } from "@/lib/heic";
 import { READABLE_DPI } from "@/lib/pdfCompress";
 import type { PhotosPdfResult } from "@/lib/photosToPdf";
-import { formatKb } from "@/lib/utils";
+import { DropCorners, dropBox } from "@/components/tool/DropFace";
+import { cn, formatKb } from "@/lib/utils";
 
 interface Item {
   id: number;
@@ -170,7 +171,7 @@ export function JpgToPdfTool() {
   const hardToRead = !!blob && (result?.qualityReduced || (result?.dpi !== undefined && result.dpi < READABLE_DPI));
 
   return (
-    <ToolCard>
+    <ToolCard bare={items.length === 0}>
       <CardContent className="space-y-5 p-6">
         <div
           onDragOver={(e) => {
@@ -183,15 +184,16 @@ export function JpgToPdfTool() {
             setDragging(false);
             void add(e.dataTransfer.files);
           }}
-          className={`flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-center transition-colors ${
+          className={items.length ? `flex flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-center transition-colors ${
             dragging ? "border-brand bg-brand-soft/40" : "border-hairline-strong bg-paper"
-          }`}
+          }` : cn(dropBox({ over: dragging }), "cursor-default")}
         >
-          <Button ref={addRef} variant={items.length ? "outline" : "cta"} onClick={() => inputRef.current?.click()} disabled={running || adding}>
+          {!items.length && <DropCorners />}
+          <Button ref={addRef} variant={items.length ? "outline" : "cta"} size={items.length ? "default" : "lg"} className={items.length ? undefined : "w-full max-w-[25rem]"} onClick={() => inputRef.current?.click()} disabled={running || adding}>
             {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" strokeWidth={1.75} />}
             {adding ? "Opening photos…" : items.length ? "Add more photos" : "Add your photos"}
           </Button>
-          <p className="text-sm text-ink-soft">JPG, PNG or HEIC. Each photo becomes one A4 page.</p>
+          <p className={items.length ? "text-sm text-ink-soft" : "rf-drop-sub"}>JPG, PNG or HEIC. Each photo becomes one A4 page.</p>
           <input
             ref={inputRef}
             type="file"

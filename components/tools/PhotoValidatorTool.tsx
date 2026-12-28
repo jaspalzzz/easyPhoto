@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { PORTAL_PRESETS, PORTAL_KEYS } from "@/lib/portalPresets";
+import { DropCorners, dropBox } from "@/components/tool/DropFace";
 import { track } from "@/lib/analytics";
 
 type Status = "pass" | "fail" | "warn";
@@ -192,11 +193,7 @@ export function PhotoValidatorTool() {
         onDragLeave={() => setDragging(false)}
         onDrop={handleDrop}
         onClick={() => inputRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
-          dragging
-            ? "border-brand bg-brand-soft/20"
-            : "border-hairline-strong bg-accent/20 hover:border-brand/50 hover:bg-accent/40"
-        }`}
+        className={dropBox({ over: dragging })}
       >
         <input
           ref={inputRef}
@@ -205,11 +202,12 @@ export function PhotoValidatorTool() {
           className="hidden"
           onChange={handleInputChange}
         />
-        <p className="text-base font-medium text-foreground">Drop your photo here</p>
-        <p className="text-sm text-muted-foreground">
+        <DropCorners />
+        <p className="rf-drop-title">Drop your photo here</p>
+        <p className="rf-drop-sub">
           JPG, PNG, WebP accepted · nothing is uploaded to any server
         </p>
-        <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); inputRef.current?.click(); }}>
+        <Button variant="cta" size="lg" className="mt-4 w-full max-w-[25rem]" onClick={(e) => { e.stopPropagation(); inputRef.current?.click(); }}>
           Choose file
         </Button>
       </div>

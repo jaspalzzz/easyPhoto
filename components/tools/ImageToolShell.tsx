@@ -12,6 +12,7 @@ import {
   consumeWorkflowPayload,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
+import { cn } from "@/lib/utils";
 
 export interface ToolSource extends LoadedImage {
   file: File;
@@ -174,9 +175,11 @@ export function ImageToolShell({
     );
   }
 
+  // The empty box is a card already; the frame is for the working tool.
+  const working = !!source || !!bulkFiles;
   return (
-    <div className={uploaderVariant ? "panel rf-work" : "panel"}>
-      <div className="space-y-6 p-6">
+    <div className={cn(working && "panel", uploaderVariant && "rf-work")}>
+      <div className={cn("space-y-6", working && "p-4 sm:p-6")}>
         {errorNote}
 
         {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null))}

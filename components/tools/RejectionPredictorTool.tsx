@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   XCircle,
-  FileImage,
   Loader2,
   RefreshCcw,
 } from "lucide-react";
@@ -14,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { track } from "@/lib/analytics";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
@@ -220,9 +220,9 @@ export function RejectionPredictorTool() {
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
+        className={busy ? `flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
           dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
-        }`}
+        }` : dropBox({ over: dragging })}
       >
         <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onInput} />
         {busy ? (
@@ -232,13 +232,10 @@ export function RejectionPredictorTool() {
             <p className="text-xs text-muted-foreground">Running measurable photo checks</p>
           </div>
         ) : (
-          <>
-            <FileImage className="h-8 w-8 text-muted-foreground" />
-            <div className="text-center">
-              <p className="font-medium text-ink">Drop your passport photo here</p>
-              <p className="mt-1 text-sm text-muted-foreground">JPG or PNG · nothing is uploaded</p>
-            </div>
-          </>
+          <DropFace
+            title="Drop your passport photo here"
+            hint="JPG or PNG · nothing is uploaded"
+          />
         )}
       </div>
 

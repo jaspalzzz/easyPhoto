@@ -210,6 +210,16 @@ function Body({
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
   }, [toolName]);
 
+  // The finished signature and its Download come onto the screen together: once for
+  // each signature chosen, never again while its settings are being changed.
+  const resultStep = React.useRef<HTMLDivElement>(null);
+  const shownFor = React.useRef<ToolSource | null>(null);
+  React.useEffect(() => {
+    if (!out || busy || shownFor.current === source) return;
+    shownFor.current = source;
+    resultStep.current?.scrollIntoView({ block: "nearest" });
+  }, [out, busy, source]);
+
   // Reset eraser mask when new source image is loaded
   React.useEffect(() => {
     if (source) {
@@ -719,7 +729,7 @@ function Body({
               </p>
             )}
 
-            <div className="pt-1">
+            <div ref={resultStep} className="scroll-mb-6 scroll-mt-20 pt-1">
               <Button id="sig-download" variant="cta" className="w-full" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>

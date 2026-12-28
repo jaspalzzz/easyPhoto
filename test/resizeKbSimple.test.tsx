@@ -251,17 +251,23 @@ describe("ResizeKbTool: simple", () => {
     expect(document.activeElement).toBe(button("20 KB"));
   });
 
-  it("leaves the other pages' layout alone", async () => {
+  it("puts a form page's size and button right under its photo, and brings them onto the screen", async () => {
+    // On /exam-requirements/voter-id/ the button sat 1,434 px down a phone page, under the
+    // crop and background controls and their notes (28 Dec 2026).
     await mount(false);
     expect(button("More options")).toBeUndefined();
     expect(box.textContent).not.toContain("What size do you need?");
-    expect(scrolled).toHaveLength(0);
+    expect(scrolled).toHaveLength(1);
+    expect(scrolled[0].contains(field("Target size in KB"))).toBe(true);
+    expect(scrolled[0].contains(button("Compress to size")!)).toBe(true);
+    expect(scrolled[0].contains(button("Adjust crop")!)).toBe(false);
     expect(inOrder({
       photo: box.querySelector('img[alt="Original"]'),
       typed: field("Target size in KB"),
+      make: button("Compress to size"),
       quick: box.querySelector('[aria-label="Compress to a common size"]'),
       crop: button("Adjust crop"),
-    })).toEqual(["photo", "crop", "typed", "quick"]);
+    })).toEqual(["photo", "typed", "make", "quick", "crop"]);
     await tap("50 KB");
     expect(box.textContent).toContain("No measurable issues detected for 50 KB target");
   });

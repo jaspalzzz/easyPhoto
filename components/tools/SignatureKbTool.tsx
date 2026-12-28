@@ -66,6 +66,12 @@ function Body({
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
   }, [toolName]);
 
+  // The signature just chosen and its Download come onto the screen together.
+  const resultStep = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    resultStep.current?.scrollIntoView({ block: "nearest" });
+  }, [source]);
+
   // Revoke the preview's object URL when replaced or on unmount.
   React.useEffect(() => {
     const url = out?.url;
@@ -194,7 +200,7 @@ function Body({
   return (
     <div className="space-y-4">
       <PreviewFrame checker={outputFormat === "png"}>
-        {busy || !out ? (
+        {!out ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Processing…
           </div>
@@ -203,7 +209,7 @@ function Body({
           <img
             src={out.url}
             alt={outputFormat === "png" ? "Transparent signature" : "Signature on white background"}
-            className="max-h-[240px] w-auto"
+            className={`max-h-[240px] w-auto${busy ? " opacity-60" : ""}`}
           />
         )}
       </PreviewFrame>
@@ -213,6 +219,38 @@ function Body({
           {error}
         </p>
       )}
+
+      {/* Right under the signature, before the settings most people never need.
+          It stays while a setting is being changed, so the slider doesn't jump. */}
+      <div ref={resultStep} className="min-h-[94px] scroll-mb-6 scroll-mt-20">
+      {out && (
+        <div className="space-y-2 rounded-md border border-hairline bg-card p-3 text-sm" aria-busy={busy}>
+          <p className="font-mono text-[14px]">
+            Result: <strong className="font-semibold">{formatKb(out.bytes)}</strong> · {out.width}×
+            {out.height}px · {out.format === "jpeg" ? "JPG" : "transparent PNG"}
+          </p>
+          {minKb && out.bytes < kbFloorBytes(minKb) && (
+            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
+              This file is below the portal&apos;s {minKb} KB minimum.
+            </p>
+          )}
+          {!out.underCap && (
+            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
+              Couldn&apos;t get under {kb} KB without losing too much detail.
+              This is the smallest clean version. Try a tighter scan.
+            </p>
+          )}
+          <Button
+            variant="cta"
+            size="sm"
+            onClick={handleDownload}
+            disabled={busy}
+          >
+            <Download className="h-4 w-4" strokeWidth={1.75} /> Download {out.format === "jpeg" ? "JPG" : "PNG"}
+          </Button>
+        </div>
+      )}
+      </div>
 
       <label className="block text-sm">
         <span className="mb-1 flex items-center justify-between">
@@ -233,32 +271,6 @@ function Body({
         <SignatureInkControls controls={inkControls} idPrefix="sig-kb-ink" />
       </div>
 
-      {out && !busy && (
-        <div className="space-y-2 rounded-md border border-hairline bg-card p-3 text-sm">
-          <p className="font-mono text-[14px]">
-            Result: <strong className="font-semibold">{formatKb(out.bytes)}</strong> · {out.width}×
-            {out.height}px · {out.format === "jpeg" ? "JPG" : "transparent PNG"}
-          </p>
-          {minKb && out.bytes < kbFloorBytes(minKb) && (
-            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
-              This file is below the portal&apos;s {minKb} KB minimum.
-            </p>
-          )}
-          {!out.underCap && (
-            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
-              Couldn&apos;t get under {kb} KB without losing too much detail.
-              This is the smallest clean version. Try a tighter scan.
-            </p>
-          )}
-          <Button
-            variant="cta"
-            size="sm"
-            onClick={handleDownload}
-          >
-            <Download className="h-4 w-4" strokeWidth={1.75} /> Download {out.format === "jpeg" ? "JPG" : "PNG"}
-          </Button>
-        </div>
-      )}
       {out && !busy && (
         <WorkflowNextSteps
           getBlob={async () => {

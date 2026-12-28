@@ -33,7 +33,7 @@ const crumbs: Crumb[] = [
 export default function Page() {
   return (
     <SideAdFrame>
-      <div className="container max-w-4xl space-y-8 py-10">
+      <div className="container max-w-4xl space-y-8 pb-10 pt-4">
         <JsonLd
           schema={[
             breadcrumbSchema(crumbs),
@@ -53,9 +53,9 @@ export default function Page() {
             faqSchema(JEE_NEET_FAQ),
           ]}
         />
-        <Breadcrumbs crumbs={crumbs} />
+        <Breadcrumbs crumbs={crumbs} className="!mt-0" />
 
-        <header className="space-y-3 border-b border-hairline pb-7">
+        <header className="!mt-4 space-y-3 border-b border-hairline pb-7">
           <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">{H1}</h1>
           <div className="flex items-center gap-2">
             <AuthorAvatar src={AUTHOR.photo} name={AUTHOR.name} className="h-6 w-6" />

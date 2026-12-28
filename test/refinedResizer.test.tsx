@@ -6,8 +6,8 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 
 /**
- * The KB resizer's look is opt-in. Every other tool page shares these two
- * components, so without the prop they must not carry any of it, and with it
+ * The KB resizer's page look is opt-in. Every other tool page shares these two
+ * components and only the upload box (app/refined/drop.css), and with the prop
  * the words, links and headings must stay the same.
  */
 const text = (html: string) =>
@@ -22,9 +22,10 @@ describe("ImageToolShell", () => {
       </ImageToolShell>
     );
 
-  it("keeps its own panel by default", () => {
-    expect(shell()).toMatch(/^<div class="panel"><div class="space-y-6 p-6">/);
-    expect(shell()).not.toContain("rf-");
+  it("draws no frame round the empty upload box, which is a card already", () => {
+    expect(shell()).toContain("rf-drop-card");
+    expect(shell()).not.toMatch(/class="[^"]*\bpanel\b/);
+    expect(shell()).not.toContain("rf-tray");
   });
 
   it("puts the same upload box on the navy card, with the page's drawing", () => {

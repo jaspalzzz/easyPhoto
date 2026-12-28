@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Download, ShieldCheck, Undo2, Trash2, FileUp, X, Minimize2, Crop } from "lucide-react";
+import { Download, ShieldCheck, Undo2, Trash2, X, Minimize2, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ensureDecodable } from "@/lib/heic";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { track, deviceClass } from "@/lib/analytics";
 
 interface Box {
@@ -311,18 +312,18 @@ export function MaskDocumentTool() {
   return (
     <div className="space-y-4">
       {!img ? (
-        <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40">
+        <label className={dropBox()}>
           <input
             type="file"
             accept="image/*,.heic,.heif"
             className="hidden"
             onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
           />
-          <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-          <span className="text-sm font-semibold">Upload the document to mask</span>
-          <span className="text-xs text-muted-foreground">
-            JPG, PNG or HEIC. Your file stays on your device.
-          </span>
+          <DropFace
+            inline
+            title="Upload the document to mask"
+            hint="JPG, PNG or HEIC. Your file stays on your device."
+          />
         </label>
       ) : (
         <>

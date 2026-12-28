@@ -127,8 +127,22 @@ describe("Uploader looks", () => {
     }
   });
 
-  it("keeps the standard look free of refined classes", () => {
-    expect(renderToStaticMarkup(<Uploader {...props} />)).not.toContain("rf-");
+  it("stands on its own unless a page puts it on a larger card", () => {
+    expect(renderToStaticMarkup(<Uploader {...props} />)).toContain("rf-drop-card");
+    expect(renderToStaticMarkup(<Uploader {...props} variant="solo" />)).not.toContain("rf-drop-card");
+  });
+
+  it("is the same box in every tool that draws its own", () => {
+    // Boxes for a second file, inside a task already begun, stay light on purpose.
+    const light = ["DocumentScannerTool", "ExamPackageTool", "PhotoSignatureMergeTool", "SignaturePad"];
+    const offenders = sourceFiles(path.join(ROOT, "components/tools"))
+      .filter((file) => !light.includes(path.basename(file, ".tsx")))
+      .filter((file) => {
+        const source = fs.readFileSync(file, "utf8");
+        return /border-dashed/.test(source) && /type="file"/.test(source) && !/dropBox\(/.test(source);
+      })
+      .map((file) => path.basename(file));
+    expect(offenders).toEqual([]);
   });
 
   describe("in the browser", () => {

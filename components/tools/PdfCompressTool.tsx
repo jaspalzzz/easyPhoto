@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { FileDown, FileUp, PenLine, Hash } from "lucide-react";
+import { FileDown, PenLine, Hash } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { consumeWorkflowPayload, WORKFLOW_PDF_KINDS } from "@/lib/workflowHandoff";
@@ -15,6 +15,7 @@ import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 
 const TARGETS = [50, 100, 200, 300, 500] as const;
@@ -136,7 +137,7 @@ export function PdfCompressTool({
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={!file && !busy && !checking}>
       <CardContent className="space-y-5 p-6">
         {!file && !busy && !checking && (
           <div
@@ -155,15 +156,12 @@ export function PdfCompressTool({
               setDragging(false);
               if (e.dataTransfer.files?.[0]) void pick(e.dataTransfer.files[0]);
             }}
-            className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed p-8 text-center transition-colors ${
-              dragging
-                ? "border-brand bg-brand-soft/40"
-                : "border-hairline-strong bg-paper hover:bg-accent/40"
-            }`}
+            className={dropBox({ over: dragging })}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight text-sm">Select a PDF to compress, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Marksheets, certificates and other documents for a form.</p>
+            <DropFace
+              title="Select a PDF to compress, or drop it here"
+              hint="Marksheets, certificates and other documents for a form."
+            />
             <input
               id="pdf-compress-file-input"
               ref={inputRef}

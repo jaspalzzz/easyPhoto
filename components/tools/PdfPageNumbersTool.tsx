@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
-import { Download, FileUp, ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck } from "lucide-react";
 import { consumeWorkflowPayload, WORKFLOW_PDF_KINDS } from "@/lib/workflowHandoff";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { pdfNextSteps } from "@/components/site/pdfNextSteps";
 
 const POSITIONS: { id: PageNumberPosition; label: string }[] = [
@@ -110,7 +111,7 @@ export function PdfPageNumbersTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={!file && !busy && !checking}>
       <CardContent className="space-y-5 p-6">
         {!file && !busy && !checking && (
           <div
@@ -132,14 +133,13 @@ export function PdfPageNumbersTool() {
               e.preventDefault();
               if (e.dataTransfer.files?.[0]) void pick(e.dataTransfer.files[0]);
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="text-sm font-semibold tracking-tight">Select a PDF, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Add page numbers to every page.</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally
-            </p>
+            <DropFace
+              title="Select a PDF, or drop it here"
+              hint="Add page numbers to every page."
+              note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally</>}
+            />
             <input
               ref={inputRef}
               type="file"

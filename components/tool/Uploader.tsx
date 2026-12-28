@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Plus, Camera, Upload } from "lucide-react";
+import { AlertCircle, Camera, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { buttonVariants } from "@/components/ui/button";
-import { CropMarks } from "@/components/site/CropMarks";
 import { CameraCapture } from "./CameraCapture";
+import { DropCorners, dropBox } from "./DropFace";
 
 interface UploaderProps {
   onFile: (file: File) => void;
@@ -32,14 +31,14 @@ interface UploaderProps {
    */
   onFiles?: (files: File[]) => void;
   /**
-   * Style only. "hero" is the home page's dashed box, "solo" the box on a tool
-   * page. Both sit on the navy part of an `.rf-tray` card and need
-   * app/refined/base.css. Left out, the box looks as it does on every other page.
+   * Style only. "hero" is the home page's dashed box, "solo" the KB resizer's
+   * box with a drawing. Both sit on the navy part of an `.rf-tray` card and need
+   * app/refined/base.css. Left out, the box stands on its own (DropFace.tsx).
    */
   variant?: "hero" | "solo";
   /** Drawing above the button, for the two variants. Server-rendered by the page. */
   art?: React.ReactNode;
-  /** Words for the button, with the title under it. Left out, the plain box shows a plus sign and the variants put the title on the button. */
+  /** Words for the button, with the title under it. Left out, the title is on the button. */
   buttonLabel?: string;
 }
 
@@ -55,7 +54,7 @@ const WRONG_FILE_MESSAGE = "Only image files work here. Please choose a JPG, PNG
 const revealNote = (note: HTMLElement | null) => note?.scrollIntoView?.({ block: "nearest" });
 
 /**
- * File / drag-drop input, framed like a photo being aligned under crop marks.
+ * File / drag-drop input: one gold button in a navy box.
  * The selected file is read in-memory by the caller — NEVER uploaded.
  *
  * When `allowCamera` is set, a "Take a photo" affordance appears: the camera is
@@ -207,42 +206,17 @@ export function Uploader({
 
   return (
     <div className="space-y-3">
-      <div
-        {...dropZone}
-        className={cn(
-          "group relative flex cursor-pointer flex-col items-center justify-center gap-3 rounded-md border bg-card p-10 text-center transition-colors",
-          dragging
-            ? "border-brand bg-brand-soft/40"
-            : "border-hairline-strong hover:border-ink/30 hover:bg-accent/40",
-          disabled && "pointer-events-none opacity-60",
-          className
-        )}
-      >
-        <CropMarks
-          size={18}
-          inset={10}
-          className={cn(
-            "transition-opacity",
-            dragging ? "opacity-100" : "opacity-60 group-hover:opacity-100"
-          )}
-        />
-        {/* A span: the whole box is already the button. */}
-        {buttonLabel ? (
-          <span className={cn(buttonVariants({ variant: "cta" }), "h-12 px-6 text-base")}>
-            <Plus className="h-5 w-5" strokeWidth={1.75} /> {buttonLabel}
-          </span>
-        ) : (
-          <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-hairline-strong bg-paper text-ink-soft">
-            <Plus className="h-5 w-5" strokeWidth={1.75} />
-          </span>
-        )}
-        <div>
-          <p className="text-[15px] font-medium text-foreground">{title}</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>
+      <div {...dropZone} className={cn(dropBox({ over: dragging, off: disabled }), className)}>
+        <DropCorners />
+        <div className="rf-drop-face">
+          <p className="rf-btn-gold">
+            <Upload aria-hidden="true" />
+            <span>{buttonLabel ?? title}</span>
+          </p>
+          {buttonLabel && <p className="rf-drop-title">{title}</p>}
+          <p className="rf-drop-sub">{hint}</p>
+          <p className="rf-drop-formats">JPG · PNG · WebP · HEIC</p>
         </div>
-        <p className="spec mt-1 normal-case tracking-[0.04em]">
-          JPG · PNG · WebP · HEIC
-        </p>
         {fileInput}
       </div>
 

@@ -17,9 +17,7 @@
 
 /* ---------- tokens ---------- */
 .rf {
-  /* colour: shades of the brand navy, the brand gold and paper */
-  --navy-900: hsl(220 60% 10%);
-  --navy-800: hsl(215 60% 17%);
+  /* colour: shades of the brand navy and paper. Navy 800/900, the gold, --r-m and --mono are in drop.css, which every page loads. */
   --navy-700: hsl(212 64% 24%);
   --navy-600: hsl(212 58% 32%);
   --navy-line: hsl(212 40% 38%);
@@ -27,12 +25,9 @@
   --tint-1: hsl(212 44% 96%);
   --tint-2: hsl(212 42% 92%);
   --tint-3: hsl(212 38% 86%);
-  --gold: hsl(45 88% 60%);
-  --gold-deep: hsl(41 74% 38%);
   --red: hsl(4 64% 40%);
   --fail-on-navy: hsl(8 88% 83%);
   --pass-on-navy: hsl(150 48% 72%);
-  --navy-surface: radial-gradient(120% 130% at 14% -12%, hsl(212 60% 29%) 0%, var(--navy-800) 46%, var(--navy-900) 100%);
 
   /* roles: these change in the dark theme, see the .dark block below */
   --band-white: #fff;
@@ -60,9 +55,8 @@
   --gap: 14px;
   --card-pad: 16px;
 
-  /* radii: small chips, controls, cards */
+  /* radii: small chips, cards */
   --r-s: 6px;
-  --r-m: 10px;
   --r-l: 16px;
 
   /* shadows: a card at rest, a card that matters, a paper print */
@@ -77,7 +71,6 @@
   --shadow-print: 0 1px 2px hsl(222 47% 11% / 0.18), 0 12px 20px -12px hsl(222 47% 11% / 0.45);
 
   --display: var(--font-display), sans-serif;
-  --mono: var(--font-mono), monospace;
 }
 
 /* The site's own dark theme (class on <html>). Only the roles change; photos, prints and gold stay as they are. */
@@ -220,42 +213,6 @@ a:hover > div > .rf-link {
 a:hover .rf-arrow {
   transform: translateX(3px);
 }
-.rf-btn-gold {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 0 22px;
-  border-radius: var(--r-m);
-  font-size: 1rem;
-  font-weight: 650;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: hsl(222 60% 8%);
-  background: linear-gradient(hsl(47 94% 66%), hsl(44 87% 56%));
-  box-shadow: 
-    inset 0 1px 0 hsl(50 100% 84%),
-    0 3px 0 var(--gold-deep),
-    0 12px 18px -10px hsl(222 60% 6% / 0.5);
-  transition: transform 0.12s ease-out;
-}
-:is(a:hover, .rf-drop:hover, .rf-drop.rf-is-over) .rf-btn-gold,
-.rf-btn-gold:hover {
-  transform: translateY(-1px);
-  box-shadow: 
-    inset 0 1px 0 hsl(50 100% 88%),
-    0 4px 0 var(--gold-deep),
-    0 16px 22px -10px hsl(222 60% 6% / 0.55);
-}
-:is(a, .rf-drop):active .rf-btn-gold,
-.rf-btn-gold:active {
-  transform: translateY(3px);
-  box-shadow: 
-    inset 0 1px 0 hsl(50 100% 80%),
-    0 0 0 var(--gold-deep),
-    0 4px 8px -4px hsl(222 60% 6% / 0.6);
-}
 .rf-chips {
   display: flex;
   flex-wrap: wrap;
@@ -293,7 +250,8 @@ a:hover .rf-arrow {
   box-shadow: inset 0 0 0 1px var(--link-soft);
 }
 
-/* ---------- upload box (components/tool/Uploader.tsx) ---------- */
+/* ---------- upload box (components/tool/Uploader.tsx) ----------
+   The box itself, its button and its corners are in drop.css. */
 /* .rf-tray is the raised card, .rf-tray-drop its navy part. .rf-tray-solo is a card with nothing under the navy part. */
 .rf-tray {
   margin: 0 -10px;
@@ -314,58 +272,6 @@ a:hover .rf-arrow {
 .rf-tray-solo .rf-tray-drop {
   padding: 10px;
   border-radius: var(--r-l);
-}
-
-.rf-drop {
-  position: relative;
-  border-radius: var(--r-m);
-  text-align: center;
-  cursor: pointer;
-  background: hsl(212 60% 60% / 0.1);
-}
-.rf-drop:hover,
-.rf-drop.rf-is-over {
-  background: hsl(212 60% 60% / 0.2);
-}
-.rf-drop.rf-is-off {
-  pointer-events: none;
-  opacity: 0.6;
-}
-.rf-drop .rf-art {
-  width: auto;
-  margin: 0 auto 10px;
-  overflow: visible;
-}
-.rf-drop .rf-btn-gold {
-  width: 100%;
-  padding: 6px 8px;
-  text-align: left; /* a label on two lines stays beside its icon */
-  white-space: normal;
-}
-/* The box's title, when the button has words of its own. */
-.rf-drop-title {
-  margin-top: 13px;
-  font-size: 1rem;
-  font-weight: 650;
-  line-height: 1.35;
-  text-wrap: balance;
-}
-.rf-drop-title + .rf-drop-sub {
-  margin-top: 4px;
-}
-.rf-drop-sub {
-  max-width: 21.45em;
-  margin: 13px auto 0;
-  font-size: 0.90625rem;
-  line-height: 1.4;
-  color: hsl(212 44% 91%);
-  text-wrap: balance;
-}
-.rf-drop-formats {
-  margin-top: 4px;
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  color: hsl(212 38% 80%);
 }
 
 /* home: one closed, dashed box to drop into */
@@ -400,55 +306,6 @@ a:hover .rf-arrow {
 .rf-drop-solo .rf-btn-gold {
   min-height: 54px;
 }
-.rf-drop-corners {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.rf-drop-corners i {
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  border: 0 solid var(--gold);
-  transition: transform 0.2s ease-out;
-}
-.rf-drop-corners i:nth-child(1) {
-  left: 0;
-  top: 0;
-  border-width: 2.5px 0 0 2.5px;
-  border-top-left-radius: var(--r-m);
-}
-.rf-drop-corners i:nth-child(2) {
-  right: 0;
-  top: 0;
-  border-width: 2.5px 2.5px 0 0;
-  border-top-right-radius: var(--r-m);
-}
-.rf-drop-corners i:nth-child(3) {
-  left: 0;
-  bottom: 0;
-  border-width: 0 0 2.5px 2.5px;
-  border-bottom-left-radius: var(--r-m);
-}
-.rf-drop-corners i:nth-child(4) {
-  right: 0;
-  bottom: 0;
-  border-width: 0 2.5px 2.5px 0;
-  border-bottom-right-radius: var(--r-m);
-}
-:is(.rf-drop:hover, .rf-drop.rf-is-over) .rf-drop-corners i:nth-child(1) {
-  transform: translate(5px, 5px);
-}
-:is(.rf-drop:hover, .rf-drop.rf-is-over) .rf-drop-corners i:nth-child(2) {
-  transform: translate(-5px, 5px);
-}
-:is(.rf-drop:hover, .rf-drop.rf-is-over) .rf-drop-corners i:nth-child(3) {
-  transform: translate(5px, -5px);
-}
-:is(.rf-drop:hover, .rf-drop.rf-is-over) .rf-drop-corners i:nth-child(4) {
-  transform: translate(-5px, -5px);
-}
-
 /* The print hangs just off its box in the form and settles in on hover, focus and drag-over. */
 .rf-settle {
   transform-box: fill-box;
@@ -593,17 +450,12 @@ a:hover .rf-arrow {
   }
 }
 @media (max-width: 23.74em) {
-  .rf-drop .rf-btn-gold {
-    font-size: 0.96875rem;
-    gap: 8px;
-  }
   .rf-chips a {
     font-size: 0.875rem;
   }
 }
 /* 400% zoom on a laptop lands here: long labels wrap instead of scrolling sideways. */
 @media (max-width: 21.87em) {
-  .rf-btn-gold,
   .rf-btn-line,
   .rf-link {
     white-space: normal;

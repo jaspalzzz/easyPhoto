@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck, ChevronLeft, ChevronRight, PenLine } from "lucide-react";
+import { Download, ShieldCheck, ChevronLeft, ChevronRight, PenLine } from "lucide-react";
 import { consumeWorkflowPayload, WORKFLOW_PDF_KINDS } from "@/lib/workflowHandoff";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ const TOOL = "sign-pdf";
 import { SignaturePad } from "./SignaturePad";
 import { SignatureOverlay, type Placement } from "./SignatureOverlay";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import type { SignaturePlacement } from "@/lib/pdfEdit";
 
 interface PlacedSignature {
@@ -235,7 +236,7 @@ export function SignPdfTool() {
   const totalSignatures = Object.values(signaturesPerPage).reduce((s, a) => s + a.length, 0);
 
   return (
-    <ToolCard>
+    <ToolCard bare={!pdfFile && !busy}>
       <CardContent className="space-y-5 p-6">
         {/* Upload Zone */}
         {!pdfFile && !busy && (
@@ -261,14 +262,13 @@ export function SignPdfTool() {
                 void loadPdf(e.dataTransfer.files[0]);
               }
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight text-sm">Select PDF document to sign, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Modify PDF, place signature and initial pages offline privately.</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally
-            </p>
+            <DropFace
+              title="Select PDF document to sign, or drop it here"
+              hint="Modify PDF, place signature and initial pages offline privately."
+              note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally</>}
+            />
             <input
               id="pdf-signer-file-input"
               ref={fileInputRef}

@@ -193,6 +193,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     return () => onSourceChange?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
+  // The form pages: the form has already answered every question, so its size and
+  // the button come right under the photo, and the crop and background after them.
+  // With autoMake the photo is made without a press, so that order stays.
+  const buttonFirst = !simple && !autoMake;
   const [targetKb, setTargetKb] = React.useState(defaultKb);
   // Shared numeric-field behaviour: the field holds what you type (including an
   // empty string) and only clamps on blur, so a target whose first digit is
@@ -459,13 +463,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     }
   }, [result]);
 
-  // Simple layout: the photo just chosen and the size buttons come onto the
-  // screen together. Only as far as needed, and right after the visitor's pick.
+  // The photo just chosen and the size (or its button, on a form page) come onto
+  // the screen together. Only as far as needed, and right after the visitor's pick.
   const [moreOpen, setMoreOpen] = React.useState(false);
   const sizeStep = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
-    if (simple) sizeStep.current?.scrollIntoView({ block: "nearest" });
-  }, [simple, source]);
+    if (simple || buttonFirst) sizeStep.current?.scrollIntoView({ block: "nearest" });
+  }, [simple, buttonFirst, source]);
   // Closing More options moves the background's wait and Cancel up to the sizes.
   React.useEffect(() => {
     if (simple && whitening && !moreOpen) sizeStep.current?.scrollIntoView({ block: "nearest" });
@@ -862,11 +866,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   const targetInput = (
     <input
-      id={simple ? targetId : undefined}
+      id={simple || buttonFirst ? targetId : undefined}
       type="text"
       aria-label="Target size in KB"
       {...kbField}
-      className={`h-10 ${simple ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
+      className={`h-10 ${simple || buttonFirst ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
     />
   );
   // The label stays (hidden) under the spinner, so the button keeps its width
@@ -913,25 +917,39 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     </div>
   );
 
+  const outputNote = requiredWidth && requiredHeight ? (
+    <span className="text-xs text-muted-foreground">
+      Output: {requiredWidth}×{requiredHeight}px
+    </span>
+  ) : requiredAspectRatio ? (
+    <span className="text-xs text-muted-foreground">
+      Output width ÷ height: {requiredAspectRatio.toFixed(3)}
+    </span>
+  ) : null;
+
   const sizeControls = (
     <>
-      <div className="flex flex-wrap items-end gap-3">
-        {minimumField}
-        <label className="text-sm">
-          <span className="eyebrow mb-1 block">Target size (KB)</span>
-          {targetInput}
-        </label>
-        {compressButton}
-        {requiredWidth && requiredHeight ? (
-          <span className="text-xs text-muted-foreground">
-            Output: {requiredWidth}×{requiredHeight}px
-          </span>
-        ) : requiredAspectRatio ? (
-          <span className="text-xs text-muted-foreground">
-            Output width ÷ height: {requiredAspectRatio.toFixed(3)}
-          </span>
-        ) : null}
-      </div>
+      {buttonFirst ? (
+        <div ref={sizeStep} className="scroll-mb-40 scroll-mt-20 text-sm">
+          {minimumField && <div className="mb-3">{minimumField}</div>}
+          <label htmlFor={targetId} className="eyebrow mb-1 block">Target size (KB)</label>
+          <div className="flex gap-3 sm:max-w-md">
+            {targetInput}
+            {compressButton}
+          </div>
+          {outputNote && <p className="mt-1">{outputNote}</p>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          {minimumField}
+          <label className="text-sm">
+            <span className="eyebrow mb-1 block">Target size (KB)</span>
+            {targetInput}
+          </label>
+          {compressButton}
+          {outputNote}
+        </div>
+      )}
 
       {outputSizeControls}
 
@@ -939,6 +957,21 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
       {errorNote}
     </>
+  );
+
+  // It arrives a moment after the photo, so on a form page it sits under the button
+  // and never pushes it from under a finger (/exam-requirements/upsc/, 28 Dec 2026).
+  const faceNote = faceCoverage && FaceCheck && (
+    <FaceCheck
+      source={source}
+      rule={faceCoverage}
+      crop={crop}
+      onFinding={setFaceLine}
+      onCropChange={(rect) => {
+        setCropFor(rect ? { source, rect } : null);
+        setResult(null);
+      }}
+    />
   );
 
   const whiteNote = white && (
@@ -1112,7 +1145,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             variant="outline"
             size="sm"
             onClick={() => {
-              // Its progress and Cancel button are up by the crop button.
+              // Its progress and Cancel button are by the crop button.
               cropButton.current?.scrollIntoView({ block: "center" });
               void makeWhite({ keepResult: autoMake });
             }}
@@ -1266,22 +1299,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     <div className="space-y-4">
       {preview}
 
-      {faceCoverage && FaceCheck && (
-        <FaceCheck
-          source={source}
-          rule={faceCoverage}
-          crop={crop}
-          onFinding={setFaceLine}
-          onCropChange={(rect) => {
-            setCropFor(rect ? { source, rect } : null);
-            setResult(null);
-          }}
-        />
-      )}
+      {!buttonFirst && faceNote}
 
-      {photoEditControls}
+      {!buttonFirst && photoEditControls}
 
       {sizeControls}
+
+      {buttonFirst && faceNote}
 
       {/* The result's space is held from the tap on "Compress to size" (busy),
           so the content below moves while the tap still counts as the cause,
@@ -1377,11 +1401,14 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
           {afterDownload && result.full && afterDownload(result.full)}
 
-          {nextStepCards}
+          {!(buttonFirst && photoEdit) && nextStepCards}
         </div>
       )}
         </div>
       )}
+
+      {buttonFirst && photoEditControls}
+      {buttonFirst && photoEdit && nextStepCards}
     </div>
   );
 }
@@ -1401,7 +1428,7 @@ function previewUrl(canvas: HTMLCanvasElement): string {
 /** Same boxes before and after compressing, so the result doesn't move the page.
  *  Aspect-ratio sizing keeps the frame proportionate to portrait photos in narrow
  *  two-column cards while capping height on wide screens. */
-const PREVIEW_BOX = "relative flex aspect-[4/5] max-h-72 w-full items-center justify-center overflow-hidden rounded-md";
-const PHONE_PREVIEW_BOX = "relative flex aspect-[4/5] max-h-72 w-full items-center justify-center overflow-hidden rounded-md";
+const PREVIEW_BOX = "relative flex aspect-[4/5] max-h-64 w-full items-center justify-center overflow-hidden rounded-md";
+const PHONE_PREVIEW_BOX = "relative flex aspect-[4/5] max-h-52 w-full items-center justify-center overflow-hidden rounded-md";
 const PREVIEW_IMG = "h-full w-full rounded-md object-contain";
 const PHONE_PREVIEW_IMG = "h-full w-full rounded-md object-contain";

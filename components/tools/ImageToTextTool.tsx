@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { FileUp, Copy, Download, ShieldCheck, Loader2, CheckCircle2, RefreshCw, X } from "lucide-react";
+import { Copy, Download, ShieldCheck, Loader2, CheckCircle2, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { recognizeFile, type OcrLang } from "@/lib/ocr";
 import { cleanOcrText } from "@/lib/ocrTextClean";
 import { track, deviceClass } from "@/lib/analytics";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { downloadBlob } from "@/lib/download";
 
 const TOOL = "image-to-text";
@@ -124,11 +125,11 @@ export function ImageToTextTool() {
     <div className="space-y-4">
       {/* Drop zone */}
       <div
-        className={`flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed transition-colors ${
+        className={preview ? `flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed transition-colors ${
           dragging
             ? "border-brand bg-brand/5"
             : "border-hairline-strong bg-background hover:border-brand/40 hover:bg-accent/20"
-        }`}
+        }` : dropBox({ over: dragging })}
         onClick={() => !preview && inputRef.current?.click()}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
@@ -179,15 +180,10 @@ export function ImageToTextTool() {
             </div>
           </div>
         ) : (
-          <>
-            <FileUp className="h-8 w-8 text-ink-soft" strokeWidth={1.5} />
-            <div className="text-center">
-              <p className="text-sm font-semibold text-ink">Drop an image here</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                JPG · PNG · WebP · BMP · TIFF
-              </p>
-            </div>
-          </>
+          <DropFace
+            title="Drop an image here"
+            hint="JPG · PNG · WebP · BMP · TIFF"
+          />
         )}
       </div>
 

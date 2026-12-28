@@ -6,6 +6,7 @@ import "./globals.css";
 // :root, and globals.css has its own :root rule for --font-outfit that must
 // not be the last word (next/font's stylesheet also came after globals.css).
 import "./fonts/fonts.css";
+import "./refined/drop.css";
 import "./refined/footer.css";
 
 // The two fonts every page needs for its first paint (headings and body
