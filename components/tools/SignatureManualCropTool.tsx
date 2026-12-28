@@ -11,6 +11,7 @@ import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { SupportInline } from "@/components/site/SupportInline";
 
 /** What happens to the paper around the ink after cropping. */
@@ -76,6 +77,10 @@ function Body({ source }: { source: ToolSource }) {
   const [autoMsg, setAutoMsg] = React.useState<string | null>(null);
 
   const dCrop = useDebouncedValue(crop, 200);
+
+  // The signature just chosen, its crop box and Download come onto the screen together.
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const showDownload = useShowOnce(downloadRow, source.pickedAt);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "signature-manual-crop" });
@@ -153,7 +158,9 @@ function Body({ source }: { source: ToolSource }) {
       ctx.fillStyle = "#fff";
       ctx.fillRect(cx - hs / 6, cy - hs / 6, hs / 3, hs / 3);
     }
-  }, [crop, handleImg]);
+    // The canvas has its height now.
+    showDownload();
+  }, [crop, handleImg, showDownload]);
 
   /** Map a pointer event to natural-image coordinates (and refresh the scale). */
   const toImageCoords = (e: React.PointerEvent) => {
@@ -338,13 +345,6 @@ function Body({ source }: { source: ToolSource }) {
 
   return (
     <div className="space-y-4">
-      <p className="rounded-md border border-brand/25 bg-brand-soft/20 p-3 text-sm text-foreground">
-        <strong>Drag the box</strong> around your signature — everything dimmed is
-        removed, the bright area is kept. Drag a corner to resize, drag the middle
-        to move, or draw a new box on empty space. Tap{" "}
-        <strong>Auto-detect</strong> to snap it to the ink.
-      </p>
-
       {/* Canvas is touch-none so drag-to-crop never triggers page scroll. */}
       <PreviewFrame>
         <canvas
@@ -352,18 +352,9 @@ function Body({ source }: { source: ToolSource }) {
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
-          className="block max-h-[300px] w-auto max-w-full cursor-crosshair touch-none select-none rounded"
+          className="block max-h-[300px] w-auto max-w-full [@media(max-height:700px)]:max-h-[200px] cursor-crosshair touch-none select-none rounded"
         />
       </PreviewFrame>
-      {/* Mobile scroll affordance — not touch-none, reliable swipe target */}
-      <div
-        className="flex min-h-[44px] items-center justify-center gap-1.5 sm:hidden"
-        aria-hidden="true"
-      >
-        <div className="h-1 w-8 rounded-full bg-foreground/20" />
-        <span className="text-xs text-muted-foreground">swipe here to scroll</span>
-        <div className="h-1 w-8 rounded-full bg-foreground/20" />
-      </div>
 
       {autoMsg && (
         <p className="border-l-2 border-amber-500 pl-3 text-sm text-amber-700">{autoMsg}</p>
@@ -377,6 +368,33 @@ function Body({ source }: { source: ToolSource }) {
           <Maximize className="h-4 w-4" strokeWidth={1.75} /> Whole image
         </Button>
       </div>
+
+      {/* Right under the picture: it was 1,106 px down a 390 px phone (28 Dec 2026). */}
+      <div ref={downloadRow} className="flex scroll-mb-40 scroll-mt-20 items-center gap-2">
+        <Button variant="cta" size="sm" disabled={!hasCrop} onClick={() => onDownload("image/png")}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download PNG
+        </Button>
+        <Button size="sm" variant="outline" disabled={!hasCrop} onClick={() => onDownload("image/jpeg")}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> JPG
+        </Button>
+      </div>
+
+      {/* Mobile scroll affordance — not touch-none, reliable swipe target */}
+      <div
+        className="flex min-h-[44px] items-center justify-center gap-1.5 sm:hidden"
+        aria-hidden="true"
+      >
+        <div className="h-1 w-8 rounded-full bg-foreground/20" />
+        <span className="text-xs text-muted-foreground">swipe here to scroll</span>
+        <div className="h-1 w-8 rounded-full bg-foreground/20" />
+      </div>
+
+      <p className="rounded-md border border-brand/25 bg-brand-soft/20 p-3 text-sm text-foreground">
+        <strong>Drag the box</strong> around your signature — everything dimmed is
+        removed, the bright area is kept. Drag a corner to resize, drag the middle
+        to move, or draw a new box on empty space. Tap{" "}
+        <strong>Auto-detect</strong> to snap it to the ink.
+      </p>
 
       {/* Competitors that rank for "crop signature from image" either crop
           (onlinepngtools) or remove the background (remove.bg); this does both. */}
@@ -415,15 +433,6 @@ function Body({ source }: { source: ToolSource }) {
           </p>
         </div>
       )}
-
-      <div className="flex items-center gap-2">
-        <Button variant="cta" size="sm" disabled={!hasCrop} onClick={() => onDownload("image/png")}>
-          <Download className="h-4 w-4" strokeWidth={1.75} /> Download PNG
-        </Button>
-        <Button size="sm" variant="outline" disabled={!hasCrop} onClick={() => onDownload("image/jpeg")}>
-          <Download className="h-4 w-4" strokeWidth={1.75} /> JPG
-        </Button>
-      </div>
 
       <SupportInline />
 

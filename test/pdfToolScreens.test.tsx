@@ -18,6 +18,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn(); // not in jsdom
   photosToPdf.mockReset();
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);

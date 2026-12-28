@@ -15,6 +15,7 @@ import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 
@@ -42,6 +43,13 @@ export function PdfCompressTool({
   const [result, setResult] = React.useState<PdfCompressResult | null>(null);
   const [resultBlob, setResultBlob] = React.useState<Blob | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // The sizes and the button come onto the screen with the file.
+  const [pickedAt, setPickedAt] = React.useState(0);
+  const runRow = React.useRef<HTMLDivElement>(null);
+  const showRun = useShowOnce(runRow, pickedAt);
+  React.useEffect(() => {
+    if (file) showRun();
+  }, [file, showRun]);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "pdf-compress" });
@@ -78,6 +86,7 @@ export function PdfCompressTool({
       setError("Please select a valid PDF file.");
       return;
     }
+    setPickedAt(performance.now());
     setChecking(true);
     setError(null);
     setResult(null);
@@ -223,9 +232,11 @@ export function PdfCompressTool({
               </label>
             </div>
 
-            <Button id="pdf-compress-run" variant="cta" className="w-full h-11" onClick={() => run()}>
-              <FileDown className="h-4 w-4" /> Compress to {targetKb} KB
-            </Button>
+            <div ref={runRow} className="scroll-mb-40 scroll-mt-20">
+              <Button id="pdf-compress-run" variant="cta" className="w-full h-11" onClick={() => run()}>
+                <FileDown className="h-4 w-4" /> Compress to {targetKb} KB
+              </Button>
+            </div>
 
             <p className="text-xs leading-snug text-muted-foreground">
               Typed text stays as text when the size allows. If it doesn&apos;t, the

@@ -213,7 +213,7 @@ function Body({
 
   // The finished signature and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
-  const showResult = useShowOnce(resultStep, source);
+  const showResult = useShowOnce(resultStep, source.pickedAt);
 
   // Reset eraser mask when new source image is loaded
   React.useEffect(() => {

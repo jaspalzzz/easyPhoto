@@ -4,6 +4,7 @@ import * as React from "react";
 import { RotateCcw, AlertCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Uploader } from "@/components/tool/Uploader";
+import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { CropMarks } from "@/components/site/CropMarks";
 import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
@@ -24,6 +25,8 @@ export interface ToolSource extends LoadedImage {
    * 12MP phone photo. This downscaled copy is a few KB and avoids that spike.
    */
   thumbUrl: string;
+  /** When it was chosen (performance.now()), before it was opened. See touchedSince. */
+  pickedAt: number;
 }
 
 /** Downscaled JPEG data URL of a loaded image — cheap preview, tiny memory. */
@@ -82,7 +85,7 @@ export function ImageToolShell({
    * it the tool takes one image, as before. The picker allows many files only
    * after hydration, so the static HTML is unchanged.
    */
-  bulk?: (files: File[], exit: () => void) => React.ReactNode;
+  bulk?: (files: File[], exit: () => void, pickedAt: number) => React.ReactNode;
   /**
    * Style only: put the upload box on the redesigned navy card until a photo is
    * loaded. The working tool keeps its own light panel. Needs
@@ -103,16 +106,23 @@ export function ImageToolShell({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [bulkFiles, setBulkFiles] = React.useState<File[] | null>(null);
+  const bulkPickedAt = React.useRef(0);
+  const openBulk = (files: File[]) => {
+    bulkPickedAt.current = performance.now();
+    setBulkFiles(files);
+  };
+  useTouchWatch();
   const manyRef = React.useRef<HTMLInputElement>(null);
 
   const loadFile = React.useCallback(async (file: File) => {
+    const pickedAt = performance.now();
     setLoading(true);
     setError(null);
     try {
       const decodable = await ensureDecodable(file);
       const loaded = await loadImageFromFile(decodable);
       const thumbUrl = makeThumbDataUrl(loaded.image, loaded.size);
-      setSource({ ...loaded, file: decodable, thumbUrl });
+      setSource({ ...loaded, file: decodable, thumbUrl, pickedAt });
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -152,7 +162,7 @@ export function ImageToolShell({
   const uploader = !source && !loading && !bulkFiles && (
     <Uploader
       onFile={onFile}
-      onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
+      onFiles={bulk && mounted ? (files) => { setError(null); openBulk(files); } : undefined}
       title={uploaderTitle}
       hint={uploaderHint}
       buttonLabel={uploaderButton}
@@ -182,7 +192,7 @@ export function ImageToolShell({
       <div className={cn("space-y-6", working && "p-4 sm:p-6")}>
         {errorNote}
 
-        {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null))}
+        {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null), bulkPickedAt.current)}
 
         {uploader}
 
@@ -225,7 +235,7 @@ export function ImageToolShell({
                   // Keep the photo already chosen, then the new ones.
                   const all = [source.file, ...images];
                   reset();
-                  setBulkFiles(all);
+                  openBulk(all);
                 }}
               />
             )}

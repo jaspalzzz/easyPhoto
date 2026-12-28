@@ -69,7 +69,7 @@ function Body({
 
   // The signature just chosen and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
-  const showResult = useShowOnce(resultStep, source);
+  const showResult = useShowOnce(resultStep, source.pickedAt);
 
   // Revoke the preview's object URL when replaced or on unmount.
   React.useEffect(() => {

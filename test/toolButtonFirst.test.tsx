@@ -30,7 +30,7 @@ vi.mock("@/components/tools/ImageToolShell", () => ({
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => children(SOURCE),
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-const SOURCE = { image: {}, size: { width: 800, height: 300 }, url: "blob:s", file: new File([], "s.jpg") };
+const SOURCE = { image: {}, size: { width: 800, height: 300 }, url: "blob:s", file: new File([], "s.jpg"), pickedAt: performance.now() };
 
 import { SignatureKbTool } from "@/components/tools/SignatureKbTool";
 
@@ -70,6 +70,7 @@ it("the signature's Download is under the signature, above the settings, and bro
 it("never moves the page under a visitor who has already touched it", async () => {
   const scroll = vi.fn();
   Element.prototype.scrollIntoView = scroll;
+  SOURCE.pickedAt = performance.now();
   await act(async () => root.render(<SignatureKbTool kb={20} outputFormat="jpeg" />));
   await settle();
   window.dispatchEvent(new Event("touchstart"));
@@ -94,7 +95,7 @@ it("the signature and its Download stay in place while a setting is being change
 
 it("the exam pages' signature tool brings its finished file onto the screen once per signature", () => {
   const src = fs.readFileSync(path.join("components", "tools", "SignatureWorkflowTool.tsx"), "utf8");
-  expect(src).toContain("useShowOnce(resultStep, source)");
+  expect(src).toContain("useShowOnce(resultStep, source.pickedAt)");
   expect(src).toMatch(/alt="Processed signature preview"\s*onLoad=\{showResult\}/);
   expect(src).toMatch(/<div ref=\{resultStep\} className="scroll-mb-40[^>]*>\s*<Button id="sig-download"/);
 });

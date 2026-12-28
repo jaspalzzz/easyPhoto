@@ -129,7 +129,7 @@ export function ResizeKbTool({
       uploaderHint="Start from the original photo, not a copy that was already compressed"
       bulk={
         bulk
-          ? (files, exit) => (
+          ? (files, exit, pickedAt) => (
               <React.Suspense
                 fallback={
                   // About as tall as the view it waits for, so the page moves once, on the pick.
@@ -138,7 +138,7 @@ export function ResizeKbTool({
                   </p>
                 }
               >
-                <LazyBulkTool files={files} onExit={exit} simple />
+                <LazyBulkTool files={files} onExit={exit} pickedAt={pickedAt} simple />
               </React.Suspense>
             )
           : undefined

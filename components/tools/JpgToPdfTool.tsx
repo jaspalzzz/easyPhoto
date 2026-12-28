@@ -7,6 +7,7 @@ import { CardContent, ToolCard } from "@/components/ui/card";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { pdfNextSteps } from "@/components/site/pdfNextSteps";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { deviceClass, track } from "@/lib/analytics";
 import { downloadBlob } from "@/lib/download";
 import { ensureDecodable } from "@/lib/heic";
@@ -56,6 +57,21 @@ export function JpgToPdfTool() {
   const nextId = React.useRef(0);
   const running = progress !== null;
 
+  // The size limit and "Make the PDF" come onto the screen with the photos just
+  // added; the button was 1,146 px down a 390 px phone (28 Dec 2026). Then the PDF.
+  const [pickedAt, setPickedAt] = React.useState(0);
+  const makeRow = React.useRef<HTMLDivElement>(null);
+  const showMake = useShowOnce(makeRow, pickedAt);
+  const [madeAt, setMadeAt] = React.useState(0);
+  const resultRow = React.useRef<HTMLDivElement>(null);
+  const showResult = useShowOnce(resultRow, madeAt);
+  React.useEffect(() => {
+    if (pickedAt && items.length > 0) showMake();
+  }, [pickedAt, items, showMake]);
+  React.useEffect(() => {
+    if (result || error) showResult();
+  }, [result, error, showResult]);
+
   React.useEffect(() => {
     track({ name: "tool_view", tool: TOOL });
   }, []);
@@ -87,6 +103,7 @@ export function JpgToPdfTool() {
   const add = async (list: FileList | null) => {
     if (running || adding) return;
     const picked = Array.from(list ?? []);
+    const chosenAt = performance.now();
     const failed = picked.filter((f) => !isPhoto(f)).map((f) => f.name);
     const next: Item[] = [];
     setAdding(true);
@@ -106,6 +123,7 @@ export function JpgToPdfTool() {
     setNotAdded(failed);
     if (next.length) {
       setItems((prev) => [...prev, ...next]);
+      setPickedAt(chosenAt);
       clearOutput();
     }
   };
@@ -136,6 +154,7 @@ export function JpgToPdfTool() {
     setBlackWhite(inBlackWhite);
     clearOutput();
     setProgress("Making the PDF…");
+    setMadeAt(performance.now());
     const device = deviceClass();
     const started = performance.now();
     track({ name: "tool_start", tool: TOOL, device });
@@ -304,7 +323,7 @@ export function JpgToPdfTool() {
               </label>
             </fieldset>
 
-            <div className="flex flex-wrap gap-2">
+            <div ref={makeRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap gap-2">
               <Button id="jpg-to-pdf-run" variant={blob && !over ? "outline" : "cta"} className="h-11" onClick={() => make()} aria-disabled={running}>
                 {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" strokeWidth={1.75} />}
                 {running ? "Making the PDF…" : `Make the PDF (${items.length} ${items.length === 1 ? "page" : "pages"})`}
@@ -315,7 +334,7 @@ export function JpgToPdfTool() {
         )}
 
         {/* Always present, so screen readers announce what appears in it. */}
-        <div role="status" aria-live="polite" className="space-y-3 text-sm">
+        <div ref={resultRow} role="status" aria-live="polite" className="scroll-mb-40 scroll-mt-20 space-y-3 text-sm">
           {progress && <p className="text-muted-foreground">{progress}</p>}
           {error && <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-destructive">{error}</p>}
           {result && !blob && (

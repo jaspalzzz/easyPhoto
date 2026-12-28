@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
@@ -467,9 +468,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // the screen together. Only as far as needed, and right after the visitor's pick.
   const [moreOpen, setMoreOpen] = React.useState(false);
   const sizeStep = React.useRef<HTMLDivElement>(null);
+  const showSize = useShowOnce(sizeStep, source.pickedAt);
   React.useEffect(() => {
-    if (simple || buttonFirst) sizeStep.current?.scrollIntoView({ block: "nearest" });
-  }, [simple, buttonFirst, source]);
+    if (simple || buttonFirst) showSize();
+  }, [simple, buttonFirst, showSize]);
   // Closing More options moves the background's wait and Cancel up to the sizes.
   React.useEffect(() => {
     if (simple && whitening && !moreOpen) sizeStep.current?.scrollIntoView({ block: "nearest" });
