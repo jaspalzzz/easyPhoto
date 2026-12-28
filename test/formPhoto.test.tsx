@@ -44,7 +44,7 @@ vi.mock("@/components/tools/PhotoCropPanel", () => ({
   ),
 }));
 vi.mock("@/components/tools/ImageToolShell", () => {
-  const source = { image: {}, size: { width: 1000, height: 1400 }, url: "blob:x", file: new File([], "a.jpg") };
+  const source = { image: {}, size: { width: 1000, height: 1400 }, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 };
   return {
     PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
     ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</>,
@@ -362,6 +362,8 @@ describe("the India form photo makes itself", () => {
   const face = { state: "measured", head, coverage: 0.04, cut: false, faces: 1 };
   const receipt = () => [...box.querySelectorAll('[role="status"]')].map((e) => e.textContent).join(" ");
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+  /** Download and everything that must be known about the file. */
+  const readyStep = () => button("Download JPG")!.closest<HTMLElement>(".scroll-mb-40.space-y-3")!;
   const open = async () => {
     await act(async () =>
       root.render(
@@ -419,7 +421,12 @@ describe("the India form photo makes itself", () => {
     expect(h.compress).toHaveBeenCalledTimes(1);
     expect(button("Download JPG")).toBeDefined();
     expect(button("Make my photo")!.disabled).toBe(false);
-    expect(box.textContent).toContain("downloads about 100 MB, so use Wi-Fi");
+    // By Download, with its Cancel: further down it was below the screen, and the
+    // finished photo replaced the file without a word (strict review, 28 Dec 2026).
+    const wait = button("Cancel")!.parentElement!;
+    expect(wait.textContent).toContain("about 100 MB the first time");
+    expect(wait.textContent).toContain("You can download your photo now, on its own background");
+    expect(readyStep().contains(wait)).toBe(true);
   });
 
   it("leaves the white background to the button when the phone is saving data", async () => {
@@ -435,12 +442,67 @@ describe("the India form photo makes itself", () => {
     }
   });
 
-  it("doesn't scroll the page or take focus for a photo it made by itself", async () => {
+  it("keeps Download on the screen until the visitor touches the page, and never moves it after", async () => {
+    let found!: (f: unknown) => void;
+    h.find.mockReturnValue(new Promise((r) => { found = r; }));
     await open();
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    const scrolls = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scrolls).toHaveBeenCalled();
+    expect(new Set(scrolls.mock.contexts)).toEqual(new Set([readyStep()]));
+    scrolls.mockClear();
+    window.dispatchEvent(new Event("touchstart"));
+    await act(async () => found(face));
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(scrolls).not.toHaveBeenCalled();
     expect(document.activeElement?.tagName).not.toBe("BUTTON");
     await tap("Make my photo");
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(scrolls).toHaveBeenCalled();
+  });
+
+  // 28 Dec 2026: Download was 2,216 px down a 390 px phone, under the crop, the
+  // background, the sizes and the checks, for a photo that needed none of them.
+  const order = (...found: Element[]) =>
+    found.every((el, i) => i === 0 || !!(found[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
+
+  it("puts Download right under the photo, once, and keeps its place while the photo is made", async () => {
+    let found!: (f: unknown) => void;
+    h.find.mockReturnValue(new Promise((r) => { found = r; }));
+    await open();
+    const downloads = () => [...box.querySelectorAll("button")].filter((b) => b.textContent?.includes("Download JPG"));
+    expect(downloads()).toHaveLength(1);
+    expect(downloads()[0].disabled).toBe(true);
+    await act(async () => found(face));
+    await settle();
+    expect(downloads()).toHaveLength(1);
+    expect(downloads()[0].disabled).toBe(false);
+    const photo = [...box.querySelectorAll("img")].at(-1)!;
+    expect(order(photo, downloads()[0], button("Adjust crop")!, button("Make my photo")!)).toBe(true);
+  });
+
+  it("says it couldn't frame the face by Download, once, without pushing the button away", async () => {
+    h.find.mockResolvedValue({ state: "measured", faces: 0 });
+    await open();
+    const notes = [...box.querySelectorAll('p[role="status"]')].filter((p) => p.textContent?.includes("frame one clear face"));
+    expect(notes).toHaveLength(1);
+    expect(readyStep().contains(notes[0])).toBe(true);
+    expect(order(button("Download JPG")!, notes[0])).toBe(true);
+  });
+
+  it("says a file is over the size by Download, and brings the photo, Download and the words up", async () => {
+    await open();
+    h.compress.mockResolvedValue({
+      blob: new Blob(["x"]), bytes: 34_950, width: 413, height: 531, quality: 0.4, scale: 1, underCap: false, qualityReduced: false,
+    });
+    const scrolls = vi.mocked(Element.prototype.scrollIntoView);
+    scrolls.mockClear();
+    window.dispatchEvent(new Event("pointerdown"));
+    await tap("Make my photo");
+    expect(readyStep().textContent).toMatch(/Over \d+ KB: 34\.13 KB is the smallest/);
+    expect(scrolls.mock.contexts.at(-1)).toBe(readyStep());
+    expect(scrolls.mock.calls.at(-1)![0]).toMatchObject({ block: "end" });
+    // Said once, not again beside the checks.
+    expect(box.textContent!.match(/is the smallest it can go/g)).toHaveLength(1);
   });
 
   it("still has the photo, on its own background, when white fails", async () => {

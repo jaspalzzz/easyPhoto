@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { WORKFLOW_PHOTO_KINDS } from "@/lib/workflowHandoff";
-import { Loader2, Download, AlertCircle, Calendar, User, Info, ShieldCheck, Minimize2, FileStack } from "lucide-react";
+import { Loader2, Download, AlertCircle, Calendar, User, Info, ShieldCheck, Minimize2, FileStack, Crop } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { compressToCap } from "@/lib/compress";
@@ -15,10 +15,12 @@ import {
   NAME_DATE_PRESETS,
   type NameDatePreset,
 } from "@/lib/nameDatePresets";
-import { Cropper, type ReactCropperElement } from "react-cropper";
+import { Cropper as CropBox, type ReactCropperElement } from "react-cropper";
+import type Cropper from "cropperjs";
 import "cropperjs/dist/cropper.css";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { getExamWorkflowDraft } from "@/lib/workflowHandoff";
 import { layoutStripText, MIN_LEGIBLE_FONT_PX, STRIP_LINE_HEIGHT } from "@/lib/nameDateLayout";
 
@@ -91,6 +93,17 @@ function offeredPresets(workflowExamId?: string) {
   if (!workflowExamId) return PRESETS;
   const own = PRESETS.filter((p) => p.id === workflowExamId);
   return own.length > 0 ? own : PRESETS.filter((p) => p.id !== "whole" && p.id !== "custom");
+}
+
+/**
+ * Cropper puts its box in the middle. In a photo much taller than the size that is
+ * the chest: the head was cut off a tall phone photo, and only the crop box, now
+ * below Download, showed it. The box goes nearer the top, as on the passport page.
+ */
+function keepHead(cropper: Cropper) {
+  const box = cropper.getData();
+  const { naturalHeight } = cropper.getImageData();
+  if (box.height < naturalHeight * 0.6) cropper.setData({ y: (naturalHeight - box.height) / 4 });
 }
 
 interface RenderOptions {
@@ -187,6 +200,9 @@ export function drawNameDateStrip(
 
   return { canvas: out, smallestFontPx: Math.min(...layout.lines.map((line) => line.fontPx)) };
 }
+
+/** An error can start below the screen or under the ad. Runs once, as it appears. */
+const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
 
 function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -300,6 +316,7 @@ function Body({
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
       cropper.setAspectRatio(p.ar);
+      if (Number.isFinite(p.ar)) keepHead(cropper);
     }
     // The crop box is not on the page for a whole photo; it gets ready again after.
     if (p.id === "whole") setCropperReady(false);
@@ -406,12 +423,83 @@ function Body({
     };
   }, [previewUrl]);
 
+  // The photo, the name, the date and Download come onto the screen together,
+  // unless the visitor has touched the page since choosing the photo.
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const showDownload = useShowOnce(downloadRow, source.pickedAt);
+  // Scrolling moved the keyboard's place too: the first Tab landed on Download,
+  // past the size, the name and the date.
+  const tool = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    showDownload();
+    if (!document.activeElement || document.activeElement === document.body) {
+      tool.current?.focus({ preventScroll: true });
+    }
+  }, [showDownload]);
+
+  // The crop box is below the settings: "Adjust crop" goes to it, "Done" comes back.
+  const cropArea = React.useRef<HTMLDivElement>(null);
+  const cropButton = React.useRef<HTMLButtonElement>(null);
+  const showCrop = () => {
+    cropArea.current?.focus({ preventScroll: true });
+    cropArea.current?.scrollIntoView({ block: "start" });
+  };
+  const cropDone = () => {
+    cropButton.current?.focus({ preventScroll: true });
+    downloadRow.current?.scrollIntoView({ block: "end" });
+  };
+
+  // What must be known about the file (it is over the limit, its text is too small)
+  // is below Download, and could be under the ad or off the screen.
+  const [exportedAt, setExportedAt] = React.useState(0);
+  const resultNote = React.useRef<HTMLDivElement>(null);
+  const showResultNote = useShowOnce(resultNote, exportedAt);
+  React.useEffect(() => {
+    if (result && (!result.underCap || result.textTooSmall)) showResultNote();
+  }, [result, showResultNote]);
+
+  // A strip meant to hold a name and a date was saved without the name.
+  const [missing, setMissing] = React.useState<"name" | "date" | null>(null);
+  const nameInput = React.useRef<HTMLInputElement>(null);
+  const dateInput = React.useRef<HTMLInputElement>(null);
+  const choosePrint = (text: StripText) => {
+    setStripText(text);
+    setMissing(null);
+  };
+
+  // It pushes Download down, which must not end up under the ad.
+  React.useEffect(() => {
+    if (missing) downloadRow.current?.scrollIntoView({ block: "nearest" });
+  }, [missing]);
+  const missingNote = missing && (
+    <div id="name-date-missing" role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-medium text-amber-700 dark:text-amber-400">
+      <span>{missing === "name" ? "Type the name to print." : "Choose the date to print."}</span>
+      {stripText === "both" && (
+        <Button variant="outline" size="sm" onClick={() => choosePrint(missing === "name" ? "date" : "name")}>
+          {missing === "name" ? "Print the date only" : "Print the name only"}
+        </Button>
+      )}
+    </div>
+  );
+
   const onDownload = async () => {
     const cropper = cropperRef.current?.cropper;
     if (!whole && !cropper) return;
 
+    if (stripText !== "date" && !name.trim()) {
+      setMissing("name");
+      nameInput.current?.focus();
+      return;
+    }
+    if (stripText !== "name" && !date) {
+      setMissing("date");
+      dateInput.current?.focus();
+      return;
+    }
+
     setBusy(true);
     setExportError(null);
+    setExportedAt(performance.now());
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
       // Get full resolution cropped canvas for high-quality output
@@ -496,9 +584,18 @@ function Body({
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Left Column: Crop Workspace & Real-time preview */}
-      <div className="lg:col-span-7 space-y-6">
+    // On a phone: the size, the photo with its strip, the name and date, then
+    // Download, in one screen. Settings and the crop box come after. They used
+    // to sit between, and Download was 2,290 px down a 390 px phone (28 Dec 2026).
+    // On a laptop the name and Download stay beside the photo.
+    <div
+      ref={tool}
+      tabIndex={-1}
+      role="group"
+      aria-label="Photo with name and date"
+      className="grid grid-cols-1 gap-6 outline-none lg:grid-cols-12 lg:grid-rows-[auto_1fr]"
+    >
+      <div className="space-y-4 lg:col-span-7">
         {/* Preset Selector */}
         <div>
           <label htmlFor="name-date-preset" className="block text-sm font-semibold mb-2">Exam or photo size</label>
@@ -514,6 +611,121 @@ function Body({
               </option>
             ))}
           </select>
+        </div>
+
+        <div>
+          <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
+            <h3 className="eyebrow">Real-time Result Preview</h3>
+            {!whole && (
+              <Button ref={cropButton} variant="outline" size="sm" onClick={showCrop}>
+                <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
+              </Button>
+            )}
+          </div>
+          {/* One height before and after the photo is drawn, and for every size. Smaller on
+              a short phone, so the head shows with Download (28 Dec 2026). */}
+          <PreviewFrame>
+            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-24 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
+              {previewUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl}
+                  alt="Real-time preview with Name & Date"
+                  className="max-h-full w-auto max-w-full rounded border border-hairline bg-white shadow-sm"
+                />
+              )}
+            </div>
+          </PreviewFrame>
+        </div>
+      </div>
+
+      {/* Right Column: Customization Controls */}
+      <div className="space-y-6 lg:col-span-5 lg:row-span-2">
+        <div className="panel space-y-3 p-4 sm:space-y-4 sm:p-5">
+          {/* Name Input */}
+          <div hidden={stripText === "date"}>
+            <label htmlFor="name-date-candidate" className="block text-sm font-semibold mb-1.5 flex items-center gap-1.5">
+              <User className="h-4 w-4 text-ink-soft" />
+              Candidate Name
+            </label>
+            <input
+              ref={nameInput}
+              id="name-date-candidate"
+              type="text"
+              aria-invalid={missing === "name" || undefined}
+              aria-describedby={missing === "name" ? "name-date-missing" : undefined}
+              placeholder="e.g. JASPAL SINGH"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setMissing(null);
+              }}
+              className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm font-mono focus:border-brand uppercase placeholder:normal-case placeholder:font-sans"
+              maxLength={40}
+            />
+            {missing === "name" && missingNote}
+          </div>
+
+          {/* Date Input */}
+          <div hidden={stripText === "name"}>
+            <label htmlFor="name-date-photo-date" className="block text-sm font-semibold mb-1.5 flex items-center gap-1.5">
+              <Calendar className="h-4 w-4 text-ink-soft" />
+              Date of Photo (DOP)
+            </label>
+            <input
+              ref={dateInput}
+              id="name-date-photo-date"
+              type="date"
+              aria-invalid={missing === "date" || undefined}
+              aria-describedby={missing === "date" ? "name-date-missing name-date-hint" : "name-date-hint"}
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                setMissing(null);
+              }}
+              className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm font-mono focus:border-brand"
+            />
+            {missing === "date" && missingNote}
+          </div>
+
+          {/* Outside the name box, which Date only hides */}
+          {textTooSmall && (
+            <span role="alert" className="block text-xs font-medium text-amber-700 dark:text-amber-400">
+              {activePreset.width ? (
+                <>
+                  This name is too long to print clearly at this photo&apos;s width. Shorten
+                  middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
+                </>
+              ) : onPhoto ? (
+                "This text will be too small to read. Make it bigger below."
+              ) : (
+                "This text will be too small to read. Make the strip taller below."
+              )}
+            </span>
+          )}
+
+          {/* Actions */}
+          <div ref={downloadRow} className="scroll-mb-40 scroll-mt-20 space-y-2 lg:scroll-mb-56">
+            <Button variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin text-white" strokeWidth={2} />
+              ) : (
+                <>
+                  <Download className="h-4 w-4" strokeWidth={2} />
+                  Download &amp; Export JPG
+                </>
+              )}
+            </Button>
+            {exportError && (
+              <div ref={revealNote} role="alert" className="flex scroll-mb-40 scroll-mt-20 items-center gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{exportError}</span>
+              </div>
+            )}
+          </div>
+          <p id="name-date-hint" hidden={stripText === "name"} className="text-xs text-muted-foreground">
+            Use the date the photograph was taken, as stated by the current notice.
+          </p>
         </div>
 
         {/* Form Provenance Block */}
@@ -536,60 +748,85 @@ function Body({
           </div>
         )}
 
-        {!whole && <div>
-          <h3 className="eyebrow mb-2">Crop Your Photo</h3>
-          <div className="overflow-hidden rounded-md border border-hairline bg-paper">
-            <Cropper
-              ref={cropperRef}
-              src={source.url}
-              // A flat 320px starves the crop box's usable size for tall/narrow
-              // source photos (very common — phone camera portrait shots,
-              // uncropped screenshots): Cropper.js contain-fits the image
-              // inside this box, so for a narrow image the box's HEIGHT is
-              // what's actually limiting the rendered width, not its width.
-              // 320px rendered a 1080x2400 test image at only 144px wide,
-              // capping the aspect-locked crop box's max size well short of
-              // the 320px of height that was sitting unused. Matches the
-              // viewport-responsive convention PrintSheetTool already uses,
-              // sized a bit larger since cropping is this tool's primary task.
-              style={{ height: "min(480px, 60vh)", width: "100%" }}
-              aspectRatio={activePreset.ar}
-              viewMode={1}
-              dragMode="move"
-              autoCropArea={0.8}
-              background={false}
-              responsive
-              checkOrientation={false}
-              guides={true}
-              ready={() => {
-                setCropperReady(true);
-                updatePreview();
-              }}
-              crop={onCropEvent}
-              cropend={onCropEvent}
-              zoom={onCropEvent}
-            />
-          </div>
-        </div>}
-
-        {previewUrl && (
-          <div>
-            <h3 className="eyebrow mb-2">Real-time Result Preview</h3>
-            <PreviewFrame>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewUrl}
-                alt="Real-time preview with Name & Date"
-                className="max-h-[300px] w-auto border border-hairline shadow-sm rounded bg-white"
-              />
-            </PreviewFrame>
+        {/* Compression statistics */}
+        {result && (
+          <div ref={resultNote} className="scroll-mb-40 scroll-mt-20 rounded-md border border-hairline bg-paper p-4 text-xs space-y-2">
+            <p className="font-semibold text-ink">Export Summary:</p>
+            <ul className="space-y-1 text-ink-soft font-mono">
+              <li>· Actual Size: {formatKb(result.bytes)}</li>
+              <li>· Dimensions: {result.width}×{result.height}px</li>
+              <li>
+                · Status:{" "}
+                {result.underCap ? (
+                  <span className="text-emerald-700 dark:text-emerald-400">Within selected size cap</span>
+                ) : (
+                  <span className="text-amber-700 dark:text-amber-300">Over the {targetKb} KB limit</span>
+                )}
+              </li>
+            </ul>
+            {result.textTooSmall && result.underCap && !activePreset.width && (
+              <p role="alert" className="border-t border-hairline pt-2 leading-relaxed text-amber-700 dark:text-amber-300">
+                The text came out too small to read clearly.{" "}
+                {activePreset.specId
+                  ? "Make the strip taller or shorten the name, then download again."
+                  : onPhoto
+                    ? "Make the text bigger or raise the target file size, then download again."
+                    : "Make the strip taller or raise the target file size, then download again."}
+              </p>
+            )}
+            {!result.underCap && (
+              <div className="space-y-2 border-t border-hairline pt-2">
+                <p role="alert" className="leading-relaxed text-amber-700 dark:text-amber-300">
+                  Still above the {targetKb} KB limit even after compression — your
+                  portal may reject it. Try {onPhoto ? "smaller text" : "a smaller strip height"} or a higher
+                  target, or download it anyway.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    downloadBlob(result.blob, "photo-with-name-date.jpg");
+                    track({ name: "download", tool: "photo-with-name-date", format: "jpg" });
+                  }}
+                >
+                  <Download className="h-4 w-4" /> Download anyway (over limit)
+                </Button>
+              </div>
+            )}
           </div>
         )}
-      </div>
 
-      {/* Right Column: Customization Controls */}
-      <div className="lg:col-span-5 space-y-6">
-        <div className="panel p-5 space-y-5">
+        {result && (
+          <WorkflowNextSteps
+            getBlob={async () =>
+              workflowExamId ? canvasToBlob(result.composite, "image/png") : result.blob
+            }
+            filename={workflowExamId ? "photo-with-name-date.png" : "photo-with-name-date.jpg"}
+            assetKind="photo"
+            rememberForExamKit={!!workflowExamId}
+            examId={workflowExamId}
+            steps={workflowExamId
+              ? [
+                  {
+                    slug: "exam-package",
+                    label: "Continue in the Exam Kit",
+                    hint: "The updated photo and selected exam will carry into the package builder",
+                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+                  },
+                ]
+              : [
+                  {
+                    slug: "resize-kb",
+                    label: "Compress to KB",
+                    hint: "Adjust to the file-size limit listed by the application portal",
+                    icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
+                  },
+                ]}
+          />
+        )}
+
+        {/* Already set by the size chosen above; here to change. */}
+        <div className="panel space-y-5 p-4 sm:p-5">
           {/* What the strip prints */}
           <fieldset>
             <legend className="mb-1.5 block text-sm font-semibold">What to print</legend>
@@ -599,7 +836,7 @@ function Body({
                 ["name", "Name only"],
                 ["date", "Date only"],
               ] as [StripText, string][]).map(([val, label]) => (
-                <Choice key={val} pressed={stripText === val} onClick={() => setStripText(val)}>
+                <Choice key={val} pressed={stripText === val} onClick={() => choosePrint(val)}>
                   {label}
                 </Choice>
               ))}
@@ -635,47 +872,13 @@ function Body({
             </fieldset>
           )}
 
-          {/* Name Input */}
-          <div hidden={stripText === "date"}>
-            <label htmlFor="name-date-candidate" className="block text-sm font-semibold mb-1.5 flex items-center gap-1.5">
-              <User className="h-4 w-4 text-ink-soft" />
-              Candidate Name
-            </label>
-            <input
-              id="name-date-candidate"
-              type="text"
-              placeholder="e.g. JASPAL SINGH"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm font-mono focus:border-brand uppercase placeholder:normal-case placeholder:font-sans"
-              maxLength={40}
-            />
-            <span className="text-xs text-muted-foreground mt-1 block">
-              {onPhoto
-                ? "Printed at the bottom in bold white letters with a dark edge."
-                : "Printed at the bottom in bold black letters."}
-            </span>
-          </div>
-
-          {/* Date Input */}
           <div hidden={stripText === "name"}>
-            <label htmlFor="name-date-photo-date" className="block text-sm font-semibold mb-1.5 flex items-center gap-1.5">
-              <Calendar className="h-4 w-4 text-ink-soft" />
-              Date of Photo (DOP)
-            </label>
-            <input
-              id="name-date-photo-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm font-mono focus:border-brand"
-            />
-            <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+            <label className="flex items-center gap-2 text-sm">
               Printed as
               <select
                 value={dateSep}
                 onChange={(e) => setDateSep(e.target.value as DateSeparator)}
-                className="h-8 rounded-md border border-hairline-strong bg-background px-2 font-mono text-xs text-foreground"
+                className="h-10 rounded-md border border-hairline-strong bg-background px-2 font-mono text-xs text-foreground"
               >
                 {DATE_SEPARATORS.map((sep) => (
                   <option key={sep} value={sep}>
@@ -684,26 +887,7 @@ function Body({
                 ))}
               </select>
             </label>
-            <span className="text-xs text-muted-foreground mt-1 block">
-              Use the date the photograph was taken, as stated by the current notice.
-            </span>
           </div>
-
-          {/* Outside the name box, which Date only hides */}
-          {textTooSmall && (
-            <span role="alert" className="block text-xs font-medium text-amber-700 dark:text-amber-400">
-              {activePreset.width ? (
-                <>
-                  This name is too long to print clearly at this photo&apos;s width. Shorten
-                  middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
-                </>
-              ) : onPhoto ? (
-                "This text will be too small to read. Make it bigger below."
-              ) : (
-                "This text will be too small to read. Make the strip taller below."
-              )}
-            </span>
-          )}
 
           {/* Strip Height slider */}
           <div>
@@ -755,104 +939,50 @@ function Body({
               Compression adjusts quality automatically to fit under the cap.
             </span>
           </div>
-
-          {/* Actions */}
-          <div className="pt-2 space-y-2">
-            <Button variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin text-white" strokeWidth={2} />
-              ) : (
-                <>
-                  <Download className="h-4 w-4" strokeWidth={2} />
-                  Download &amp; Export JPG
-                </>
-              )}
-            </Button>
-            {exportError && (
-              <div className="flex items-center gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{exportError}</span>
-              </div>
-            )}
-          </div>
         </div>
+      </div>
 
-        {/* Compression statistics */}
-        {result && (
-          <div className="rounded-md border border-hairline bg-paper p-4 text-xs space-y-2">
-            <p className="font-semibold text-ink">Export Summary:</p>
-            <ul className="space-y-1 text-ink-soft font-mono">
-              <li>· Actual Size: {formatKb(result.bytes)}</li>
-              <li>· Dimensions: {result.width}×{result.height}px</li>
-              <li>
-                · Status:{" "}
-                {result.underCap ? (
-                  <span className="text-emerald-700 dark:text-emerald-400">Within selected size cap</span>
-                ) : (
-                  <span className="text-amber-700 dark:text-amber-300">Over the {targetKb} KB limit</span>
-                )}
-              </li>
-            </ul>
-            {result.textTooSmall && result.underCap && !activePreset.width && (
-              <p role="alert" className="border-t border-hairline pt-2 leading-relaxed text-amber-700 dark:text-amber-300">
-                The text came out too small to read clearly.{" "}
-                {activePreset.specId
-                  ? "Make the strip taller or shorten the name, then download again."
-                  : onPhoto
-                    ? "Make the text bigger or raise the target file size, then download again."
-                    : "Make the strip taller or raise the target file size, then download again."}
-              </p>
-            )}
-            {!result.underCap && (
-              <div className="space-y-2 border-t border-hairline pt-2">
-                <p className="leading-relaxed text-amber-700 dark:text-amber-300">
-                  Still above the {targetKb} KB limit even after compression — your
-                  portal may reject it. Try {onPhoto ? "smaller text" : "a smaller strip height"} or a higher
-                  target, or download it anyway.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    downloadBlob(result.blob, "photo-with-name-date.jpg");
-                    track({ name: "download", tool: "photo-with-name-date", format: "jpg" });
-                  }}
-                >
-                  <Download className="h-4 w-4" /> Download anyway (over limit)
-                </Button>
-              </div>
-            )}
+      <div className="space-y-6 lg:col-span-7">
+        {!whole && <div ref={cropArea} tabIndex={-1} role="group" aria-labelledby="name-date-crop" className="scroll-mt-20 outline-none">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h3 id="name-date-crop" className="eyebrow">Crop Your Photo</h3>
+            <Button variant="outline" size="sm" onClick={cropDone}>Done</Button>
           </div>
-        )}
-
-        {result && (
-          <WorkflowNextSteps
-            getBlob={async () =>
-              workflowExamId ? canvasToBlob(result.composite, "image/png") : result.blob
-            }
-            filename={workflowExamId ? "photo-with-name-date.png" : "photo-with-name-date.jpg"}
-            assetKind="photo"
-            rememberForExamKit={!!workflowExamId}
-            examId={workflowExamId}
-            steps={workflowExamId
-              ? [
-                  {
-                    slug: "exam-package",
-                    label: "Continue in the Exam Kit",
-                    hint: "The updated photo and selected exam will carry into the package builder",
-                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                ]
-              : [
-                  {
-                    slug: "resize-kb",
-                    label: "Compress to KB",
-                    hint: "Adjust to the file-size limit listed by the application portal",
-                    icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                ]}
-          />
-        )}
+          <div className="overflow-hidden rounded-md border border-hairline bg-paper">
+            <CropBox
+              ref={cropperRef}
+              src={source.url}
+              // A flat 320px starves the crop box's usable size for tall/narrow
+              // source photos (very common — phone camera portrait shots,
+              // uncropped screenshots): Cropper.js contain-fits the image
+              // inside this box, so for a narrow image the box's HEIGHT is
+              // what's actually limiting the rendered width, not its width.
+              // 320px rendered a 1080x2400 test image at only 144px wide,
+              // capping the aspect-locked crop box's max size well short of
+              // the 320px of height that was sitting unused. Matches the
+              // viewport-responsive convention PrintSheetTool already uses,
+              // sized a bit larger since cropping is this tool's primary task.
+              style={{ height: "min(480px, 60vh)", width: "100%" }}
+              aspectRatio={activePreset.ar}
+              viewMode={1}
+              dragMode="move"
+              autoCropArea={0.8}
+              background={false}
+              responsive
+              checkOrientation={false}
+              guides={true}
+              ready={() => {
+                const cropper = cropperRef.current?.cropper;
+                if (cropper && Number.isFinite(activePreset.ar)) keepHead(cropper);
+                setCropperReady(true);
+                updatePreview();
+              }}
+              crop={onCropEvent}
+              cropend={onCropEvent}
+              zoom={onCropEvent}
+            />
+          </div>
+        </div>}
 
         <div className="flex items-start gap-2 text-xs text-muted-foreground px-1">
           <ShieldCheck className="h-4 w-4 shrink-0 text-brand mt-0.5" />

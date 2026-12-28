@@ -13,11 +13,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   size: { width: 1600, height: 1200 },
   draft: null as { examId: string } | null,
-  cropper: { setAspectRatio: vi.fn(), getCroppedCanvas: vi.fn(() => null) },
+  cropper: {
+    setAspectRatio: vi.fn(),
+    getCroppedCanvas: vi.fn((): unknown => null),
+    getData: vi.fn(() => ({ x: 0, y: 0, width: 720, height: 800 })),
+    getImageData: () => ({ naturalHeight: h.size.height }),
+    setData: vi.fn(),
+  },
+  compress: vi.fn(),
+  saved: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/workflowHandoff", async (orig) => ({ ...(await orig<object>()), getExamWorkflowDraft: () => h.draft }));
 vi.mock("cropperjs/dist/cropper.css", () => ({}));
+vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap: h.compress }));
+vi.mock("@/lib/download", () => ({ downloadBlob: h.saved }));
 vi.mock("react-cropper", async () => {
   const R = await import("react");
   return {
@@ -30,7 +40,7 @@ vi.mock("react-cropper", async () => {
 vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
-    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], "a.jpg") })}</>
+    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 })}</>
   ),
 }));
 
@@ -52,6 +62,7 @@ const download = () => [...box.querySelectorAll("button")].find((b) => b.textCon
 
 beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+  Element.prototype.scrollIntoView = vi.fn();
   vi.clearAllMocks();
   h.size = { width: 1600, height: 1200 };
   h.draft = null;
@@ -178,5 +189,134 @@ describe("where the text goes", () => {
     expect(draw({}).smallestFontPx).toBeGreaterThan(8);
     expect(draw({}, { width: 100, height: 80 }).smallestFontPx).toBeLessThan(8);
     expect(draw({ name: "", date: "" }).smallestFontPx).toBe(Infinity);
+  });
+});
+
+// 28 Dec 2026: on a 390 px phone Download was 2,290 px down, under the crop box,
+// the preview and two sliders. The preset has already answered those.
+describe("the name, the date and Download come first", () => {
+  const before = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("puts the settings and the crop box after Download", async () => {
+    h.size = { width: 900, height: 1200 };
+    await mount();
+    const crop = [...box.querySelectorAll("button")].find((b) => b.textContent === "cropper ready")!;
+    expect(before(box.querySelector("#name-date-candidate")!, download())).toBe(true);
+    expect(before(box.querySelector("#name-date-photo-date")!, download())).toBe(true);
+    for (const later of [box.querySelector("fieldset")!, ...box.querySelectorAll('input[type="range"]'), crop]) {
+      expect(before(download(), later)).toBe(true);
+    }
+  });
+
+  it("brings Download onto the screen with the photo, and not again while the name is typed", async () => {
+    await mount();
+    const scrolls = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scrolls).toHaveBeenCalledTimes(1);
+    expect((scrolls.mock.contexts[0] as Element).contains(download())).toBe(true);
+    await tap("Name only");
+    expect(scrolls).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the crop box by the photo, but not for a photo kept whole", async () => {
+    h.size = { width: 900, height: 1200 };
+    await mount();
+    await tap(" Adjust crop");
+    const last = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as Element;
+    expect(last.textContent).toContain("cropper ready");
+    await pick("whole");
+    expect(box.textContent).not.toContain("Adjust crop");
+  });
+
+  it("starts the keyboard at the size, not at Download", async () => {
+    await mount();
+    const start = document.activeElement!;
+    expect(start.getAttribute("role")).toBe("group");
+    expect(start.contains(size())).toBe(true);
+    expect(before(start, size())).toBe(true);
+  });
+
+  it("comes back from the crop box to Download with Done", async () => {
+    h.size = { width: 900, height: 1200 };
+    await mount();
+    await tap(" Adjust crop");
+    expect(document.activeElement!.textContent).toContain("Crop Your Photo");
+    await tap("Done");
+    const last = vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1) as Element;
+    expect(last.contains(download())).toBe(true);
+    expect(document.activeElement!.textContent).toContain("Adjust crop");
+  });
+});
+
+// Strict review, 28 Dec 2026.
+describe("what the file must have", () => {
+  const type = (id: string, value: string) => act(async () => {
+    const input = box.querySelector<HTMLInputElement>(id)!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const press = async () => {
+    await act(async () => download().click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  };
+  const alerts = () => [...box.querySelectorAll('[role="alert"]')].map((e) => e.textContent).join(" ");
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:r");
+    URL.revokeObjectURL = vi.fn();
+    const ctx = new Proxy({}, { get: (_, k) => (k === "measureText" ? () => ({ width: 10 }) : vi.fn()), set: () => true });
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ctx) as never;
+    HTMLCanvasElement.prototype.toBlob = vi.fn();
+    h.size = { width: 900, height: 1200 };
+    h.cropper.getCroppedCanvas.mockReturnValue(Object.assign(document.createElement("canvas"), { width: 413, height: 451 }));
+    h.compress.mockReset().mockResolvedValue({ blob: new Blob(["x"]), bytes: 15_000, width: 413, height: 531, underCap: true });
+  });
+  afterEach(() => { h.cropper.getCroppedCanvas.mockReturnValue(null); });
+
+  it("asks for the name instead of saving a strip without it", async () => {
+    await mount();
+    await tap("cropper ready");
+    await press();
+    expect(h.compress).not.toHaveBeenCalled();
+    expect(alerts()).toContain("Type the name to print.");
+    expect(document.activeElement!.id).toBe("name-date-candidate");
+    await type("#name-date-candidate", "Asha");
+    expect(alerts()).not.toContain("Type the name");
+    await press();
+    expect(h.saved).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the date alone when that is what the visitor chooses", async () => {
+    await mount();
+    await tap("cropper ready");
+    await press();
+    await tap("Print the date only");
+    await press();
+    expect(h.saved).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows why a file over the limit was held back, and nothing moves for one that fits", async () => {
+    await mount();
+    await tap("cropper ready");
+    await type("#name-date-candidate", "Asha");
+    const scrolls = vi.mocked(Element.prototype.scrollIntoView);
+    scrolls.mockClear();
+    await press();
+    expect(scrolls).not.toHaveBeenCalled();
+    h.compress.mockResolvedValue({ blob: new Blob(["x"]), bytes: 90_000, width: 413, height: 531, underCap: false });
+    await press();
+    expect(h.saved).toHaveBeenCalledTimes(1);
+    expect((scrolls.mock.contexts.at(-1) as Element).textContent).toContain("Download anyway");
+  });
+
+  it("starts the crop nearer the top of a tall photo, and in the middle of any other", async () => {
+    await mount();
+    await tap("cropper ready");
+    expect(h.cropper.setData).not.toHaveBeenCalled(); // 800 of 1200
+    act(() => root.unmount());
+    root = createRoot(box);
+    h.size = { width: 900, height: 2000 };
+    await mount();
+    await tap("cropper ready");
+    expect(h.cropper.setData).toHaveBeenCalledWith({ y: 300 });
   });
 });
