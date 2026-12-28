@@ -260,9 +260,10 @@ export function DocumentScannerTool() {
               e.preventDefault();
               void addFiles(e.dataTransfer.files);
             }}
-            className={dropBox()}
+            className={dropBox({ quiet: pages.length > 0 })}
           >
             <DropFace
+              quiet={pages.length > 0}
               title="Add pages"
               hint="JPG, PNG or HEIC — drag and drop, or browse"
               icon={<Plus strokeWidth={1.75} aria-hidden="true" />}

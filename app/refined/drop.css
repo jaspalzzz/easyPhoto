@@ -221,8 +221,9 @@
   font-size: 0.8125rem;
   color: hsl(212 38% 80%);
 }
+/* From the keyboard only: a tap leaves no ring behind. */
 .rf-drop-card:focus-visible,
-.rf-drop-card:focus-within {
+label.rf-drop-card:focus-within {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
 }

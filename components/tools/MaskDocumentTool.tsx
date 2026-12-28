@@ -316,7 +316,7 @@ export function MaskDocumentTool() {
           <input
             type="file"
             accept="image/*,.heic,.heif"
-            className="hidden"
+            className="sr-only"
             onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
           />
           <DropFace

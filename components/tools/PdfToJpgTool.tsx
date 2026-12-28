@@ -130,9 +130,10 @@ export function PdfToJpgTool() {
             e.preventDefault();
             onFile(e.dataTransfer.files?.[0]);
           }}
-          className={dropBox({ off: busy })}
+          className={dropBox({ off: busy, quiet: pages.length > 0 })}
         >
           <DropFace
+            quiet={pages.length > 0}
             title="Choose a PDF, or drop it here"
             note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed in your browser, never uploaded</>}
           />

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import postcss from "postcss";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { Uploader } from "@/components/tool/Uploader";
 import { ArtSprite } from "@/components/site/art/ArtSprite";
 
@@ -130,6 +131,18 @@ describe("Uploader looks", () => {
   it("stands on its own unless a page puts it on a larger card", () => {
     expect(renderToStaticMarkup(<Uploader {...props} />)).toContain("rf-drop-card");
     expect(renderToStaticMarkup(<Uploader {...props} variant="solo" />)).not.toContain("rf-drop-card");
+  });
+
+  it("steps back once files are in and the box only adds more", () => {
+    // Merge PDF kept a large navy box above its own Merge button (28 Dec 2026).
+    expect(dropBox({ quiet: true })).not.toContain("rf-");
+    const quiet = renderToStaticMarkup(<DropFace quiet title="Add pages" hint="JPG" note="Local" />);
+    const loud = renderToStaticMarkup(<DropFace title="Add pages" hint="JPG" note="Local" />);
+    expect(quiet).not.toContain("rf-btn-gold");
+    expect(quiet.replace(/<[^>]+>/g, " ").split(/\s+/)).toEqual(loud.replace(/<[^>]+>/g, " ").split(/\s+/));
+    for (const tool of ["PdfMergeTool", "PdfToJpgTool", "DocumentScannerTool"]) {
+      expect(fs.readFileSync(path.join(ROOT, `components/tools/${tool}.tsx`), "utf8"), tool).toMatch(/quiet: \w+\.length > 0/);
+    }
   });
 
   it("is the same box in every tool that draws its own", () => {

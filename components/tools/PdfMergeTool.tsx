@@ -175,9 +175,10 @@ export function PdfMergeTool() {
               void addFiles(Array.from(e.dataTransfer.files));
             }
           }}
-          className={dropBox({ off: busy || checking })}
+          className={dropBox({ off: busy || checking, quiet: files.length > 0 })}
         >
           <DropFace
+            quiet={files.length > 0}
             title="Select PDF files, or drop them here"
             hint="Select multiple PDFs to combine into a single document."
             note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed locally on your device</>}
