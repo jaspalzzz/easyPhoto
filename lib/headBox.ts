@@ -1,8 +1,45 @@
-import { FIND_HEAD_TIMEOUT_MS, type CropRect } from "@/lib/faceCoverage";
+import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect } from "@/lib/faceCoverage";
 import { measureFace } from "@/lib/measureFace";
-import { boxAroundHead } from "@/lib/photoEdit";
+import { boxAroundHead, fitWithin } from "@/lib/photoEdit";
 import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
+
+type Size = { width: number; height: number };
+
+/** Longest side of the squares looked at in a tall photo. */
+const SQUARE_PX = 1024;
+
+/**
+ * The one head in a tall photo, or null. The face finder misses a head that is small in
+ * the picture (a person standing), so it then looks at the top, the middle and the
+ * bottom of the photo, where the same head is up to twice as large in view. The largest
+ * head found is the person in front, not somebody behind them.
+ */
+async function findHead(image: HTMLImageElement, size: Size): Promise<Box | null> {
+  const whole = await measureFace(image, size);
+  if (whole.state === "measured") return whole.faces === 1 ? whole.head : null;
+  if (whole.state === "unavailable") return null;
+  const side = Math.min(size.width, size.height);
+  const view = fitWithin({ width: side, height: side }, SQUARE_PX);
+  const canvas = document.createElement("canvas");
+  canvas.width = view.width;
+  canvas.height = view.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const k = side / view.width;
+  let largest: Box | null = null;
+  for (const y of [0, (size.height - side) / 2, size.height - side]) {
+    ctx.drawImage(image, 0, y, side, side, 0, 0, view.width, view.height);
+    const part = await measureFace(canvas, view);
+    if (part.state !== "measured") continue;
+    const { left, right, top, bottom } = part.head;
+    // Cut by the square itself: the one above or below has it whole.
+    if ((top < 0 && y > 0) || (bottom > view.height && y + side < size.height)) continue;
+    if (largest && (bottom - top) * k <= largest.bottom - largest.top) continue;
+    largest = { left: left * k, right: right * k, top: y + top * k, bottom: y + bottom * k };
+  }
+  return largest;
+}
 
 /**
  * Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly
@@ -10,10 +47,9 @@ import { withTimeout } from "@/lib/withTimeout";
  */
 export async function headBoxMover(
   image: HTMLImageElement,
-  size: { width: number; height: number },
+  size: Size,
 ): Promise<((box: CropRect) => CropRect | null) | null> {
   if (savingData()) return null;
-  const found = await withTimeout(measureFace(image, size), FIND_HEAD_TIMEOUT_MS);
-  if (found.state !== "measured" || found.faces !== 1) return null;
-  return (box) => boxAroundHead(found.head, box, size);
+  const head = await withTimeout(findHead(image, size), FIND_HEAD_TIMEOUT_MS);
+  return head && ((box) => boxAroundHead(head, box, size));
 }

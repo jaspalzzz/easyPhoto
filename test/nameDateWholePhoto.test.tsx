@@ -376,12 +376,11 @@ describe("what the file must have", () => {
       h.measure.mockResolvedValue(found({ ...HEAD, top: 900, bottom: 1300 }));
       await open();
       expect(box.textContent).not.toContain("whole head shows");
-      h.measure.mockResolvedValue({ state: "noFace" });
       expect(h.measure).toHaveBeenCalledTimes(1);
+      h.measure.mockResolvedValue({ state: "noFace" });
       act(() => root.unmount());
       root = createRoot(box);
       await open();
-      expect(h.measure).toHaveBeenCalledTimes(2);
       expect(box.textContent).toContain("Check that your whole head shows.");
       await tap("adjust the crop");
       expect(document.activeElement!.textContent).toContain("Crop Your Photo");
@@ -415,6 +414,61 @@ describe("what the file must have", () => {
       expect(box.textContent).not.toContain("Finding your face…");
       await act(async () => end(found()));
       expect(h.cropper.setData).toHaveBeenCalledTimes(1);
+    });
+
+    // Pressed at one size, finished at another: the file had the old size and the new
+    // box, and the page said "Saved" (review, 29 Dec 2026).
+    it.each([
+      ["the size", () => pick("kerala-psc")],
+      ["the name", () => type("#name-date-candidate", "Ravi")],
+      ["what to print", () => tap("Date only")],
+      ["the crop", () => tap("drag the box")],
+    ])("takes a waiting Download back when %s changes", async (_, change) => {
+      let end = (_found: unknown) => {};
+      h.measure.mockReturnValue(new Promise((done) => { end = done; }));
+      await open();
+      await press();
+      const button = [...box.querySelectorAll("button")].find((b) => b.textContent!.includes("Finding your face…"))!;
+      expect(button.disabled).toBe(false);
+      await change();
+      expect(download().textContent).toContain("Download & Export JPG");
+      await act(async () => end(found()));
+      await settle();
+      expect(h.compress).not.toHaveBeenCalled();
+      expect(h.saved).not.toHaveBeenCalled();
+    });
+
+    it("saves nothing by itself when the head was not found, and saves on the next press", async () => {
+      let end = (_found: unknown) => {};
+      h.measure.mockReturnValue(new Promise((done) => { end = done; }));
+      await open();
+      await press();
+      await act(async () => end({ state: "unavailable" }));
+      await settle();
+      expect(h.compress).not.toHaveBeenCalled();
+      expect(box.textContent).toContain("Check that your whole head shows.");
+      await press();
+      await settle();
+      expect(h.compress).toHaveBeenCalledTimes(1);
+    });
+
+    // A person standing: too small for the finder in the whole photo.
+    it("looks closer for a small head, and takes the largest", async () => {
+      HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage: vi.fn() })) as never;
+      const { headBoxMover } = await import("@/lib/headBox");
+      const small = { left: 400, right: 440, top: 700, bottom: 750 };
+      const front = { left: 300, right: 420, top: 200, bottom: 360 };
+      h.measure.mockReset()
+        .mockResolvedValueOnce({ state: "noFace" })
+        .mockResolvedValueOnce(found(small))
+        .mockResolvedValueOnce(found(front))
+        .mockResolvedValueOnce({ state: "noFace" });
+      const around = await headBoxMover({} as HTMLImageElement, { width: 900, height: 2000 });
+      // The middle square starts at 550.
+      const at = around!({ x: 0, y: 0, width: 400, height: 500 })!;
+      expect(at.y).toBeLessThanOrEqual(750);
+      expect(at.y + at.height).toBeGreaterThanOrEqual(910);
+      expect(at.x + at.width).toBeGreaterThanOrEqual(420);
     });
 
     it("keeps the crop when the phone is turned", async () => {

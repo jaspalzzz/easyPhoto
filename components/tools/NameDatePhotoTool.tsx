@@ -315,16 +315,19 @@ function Body({
         return null;
       }));
   // Each move of the box has a number: a search that ends after the visitor has moved
-  // the box, or picked another size, changes nothing. Download waits for `placed`.
+  // the box, or picked another size, changes nothing.
   const placing = React.useRef(0);
-  const placed = React.useRef<Promise<void>>(Promise.resolve());
   // "check": the head was not found, or cannot fit, so the visitor has to look.
-  const [headState, setHeadState] = React.useState<"looking" | "check" | null>(null);
+  // "done" keeps the line's space, so nothing under it moves when the search ends.
+  const [headState, setHeadState] = React.useState<"looking" | "check" | "done" | null>(null);
   const findingHead = headState === "looking";
+  // Download was pressed during the search. Any change after that takes the press back:
+  // the file was once made at the old size with the new box (review, 29 Dec 2026).
+  const [waiting, setWaiting] = React.useState(false);
   const stopPlacing = React.useCallback(() => {
     placing.current += 1;
-    placed.current = Promise.resolve();
-    setHeadState(null);
+    setWaiting(false);
+    setHeadState((state) => state && "done");
   }, []);
   React.useEffect(() => () => { placing.current += 1; }, []);
   const placeBox = () => {
@@ -335,13 +338,13 @@ function Body({
     if (cropper.getData().height >= naturalHeight * TALL_PHOTO_BOX_SHARE) return;
     const run = placing.current;
     setHeadState("looking");
-    placed.current = findHead().then((around) => {
+    void findHead().then((around) => {
       if (placing.current !== run) return;
       const now = cropperRef.current?.cropper;
       const at = now?.getData();
       const box = at && around?.(at);
       if (box && box !== at) now?.setData(box);
-      setHeadState(box ? null : "check");
+      setHeadState(box ? "done" : "check");
     });
   };
 
@@ -567,12 +570,16 @@ function Body({
       return;
     }
 
+    if (findingHead) {
+      setWaiting(true);
+      return;
+    }
+
     setBusy(true);
     setExportError(null);
     setExportedAt(performance.now());
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
-      if (!whole) await placed.current;
       // Get full resolution cropped canvas for high-quality output
       const exportStripPx = fixedStripHeight(stripHeight);
       const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : cropper?.getCroppedCanvas({
@@ -655,6 +662,15 @@ function Body({
     }
   };
 
+  React.useEffect(() => setWaiting(false), [name, date, dateSep, stripText, stripHeight, targetKb, onPhoto]);
+  React.useEffect(() => {
+    if (!waiting || findingHead) return;
+    setWaiting(false);
+    // Not a file that may have no head in it: the line under Download asks first.
+    if (headState === "done") void onDownload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search ends, with that render's values
+  }, [waiting, findingHead]);
+
   return (
     // On a phone: the size, the photo with its strip, the name and date, then
     // Download, in one screen. Settings and the crop box come after. They used
@@ -697,7 +713,7 @@ function Body({
           {/* One height before and after the photo is drawn, and for every size. Smaller on
               a short phone, so the head shows with Download (28 Dec 2026). */}
           <PreviewFrame>
-            <div aria-busy={findingHead || undefined} className="relative flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-24 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
+            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-24 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
               {previewUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -705,11 +721,6 @@ function Body({
                   alt="Real-time preview with Name & Date"
                   className="max-h-full w-auto max-w-full rounded border border-hairline bg-white shadow-sm"
                 />
-              )}
-              {findingHead && (
-                <p role="status" className="absolute inset-x-0 bottom-1 mx-auto flex w-fit items-center gap-1.5 rounded bg-background px-2 py-0.5 text-xs text-foreground">
-                  <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} /> Finding your face…
-                </p>
               )}
             </div>
           </PreviewFrame>
@@ -784,8 +795,11 @@ function Body({
           {/* Actions */}
           <div ref={downloadRow} className="scroll-mb-40 scroll-mt-20 space-y-2 lg:scroll-mb-56">
             <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
-              {busy ? (
-                <Loader2 className="h-4 w-4 animate-spin text-white" strokeWidth={2} />
+              {busy || waiting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
+                  {waiting && "Finding your face…"}
+                </>
               ) : (
                 <>
                   <Download className="h-4 w-4" strokeWidth={2} />
@@ -799,13 +813,18 @@ function Body({
                 <span>{exportError}</span>
               </div>
             )}
-            {headState === "check" && (
-              <p role="status" className="text-sm font-medium text-amber-700 dark:text-amber-400">
-                Check that your whole head shows. If it doesn&apos;t,{" "}
-                <button type="button" onClick={showCrop} className="underline underline-offset-2">
-                  adjust the crop
-                </button>
-                .
+            {headState && (
+              <p role="status" className="min-h-10 text-sm text-muted-foreground max-[359px]:min-h-[3.75rem]">
+                {findingHead && !waiting && "Finding your face…"}
+                {headState === "check" && (
+                  <span className="font-medium text-amber-700 dark:text-amber-400">
+                    Check that your whole head shows. If it doesn&apos;t,{" "}
+                    <button type="button" onClick={showCrop} className="underline underline-offset-2">
+                      adjust the crop
+                    </button>
+                    .
+                  </span>
+                )}
               </p>
             )}
           </div>
