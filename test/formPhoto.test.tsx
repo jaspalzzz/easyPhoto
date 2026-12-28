@@ -293,6 +293,54 @@ describe("what the result admits", () => {
     expect(h.compress).not.toHaveBeenCalled();
   });
 
+  it("holds a tap that comes before the face is found, then makes the framed photo", async () => {
+    // Driving licence page, 28 Dec 2026: the button is on screen at once, and a tap in
+    // the first seconds gave the whole scene with a small head in it.
+    let found!: (f: unknown) => void;
+    h.find.mockReturnValue(new Promise((r) => { found = r; }));
+    const drawn: unknown[][] = [];
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage: (...a: unknown[]) => drawn.push(a) })) as never;
+    await act(async () =>
+      root.render(<ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead />),
+    );
+    await tap("Compress to size");
+    expect(h.compress).not.toHaveBeenCalled();
+    expect(receipt()).toContain("Finding your face");
+    const early = drawn.length;
+    await act(async () => found(face));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    // The crop round the head was drawn after the face came in, and was the one used.
+    expect(drawn.length).toBeGreaterThan(early);
+    expect(box.textContent).not.toContain("Finding your face");
+    expect(button("Download JPG")).toBeDefined();
+  });
+
+  it("makes the photo anyway when the face search fails", async () => {
+    let fail!: (e: Error) => void;
+    h.find.mockReturnValue(new Promise((_, r) => { fail = r; }));
+    await act(async () =>
+      root.render(<ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead />),
+    );
+    await tap("Compress to size");
+    expect(h.compress).not.toHaveBeenCalled();
+    await act(async () => fail(new Error("offline")));
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(h.compress).toHaveBeenCalledTimes(1);
+  });
+
+  it("brings the white background's wait and Cancel onto the screen with the tap", async () => {
+    await act(async () =>
+      root.render(<ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead />),
+    );
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    h.white.mockReturnValue(new Promise(() => {}));
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { scrolled.push(this); });
+    await tap("Make background white");
+    expect(scrolled.at(-1)?.contains(button("Cancel")!)).toBe(true);
+  });
+
   it("still shows the crop under Before when the photo isn't made automatically", async () => {
     await act(async () =>
       root.render(<ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead />),

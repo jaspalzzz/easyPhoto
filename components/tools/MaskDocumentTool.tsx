@@ -312,7 +312,15 @@ export function MaskDocumentTool() {
   return (
     <div className="space-y-4">
       {!img ? (
-        <label className={dropBox()}>
+        <label
+          className={dropBox()}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const file = e.dataTransfer.files?.[0];
+            if (file) void onFile(file);
+          }}
+        >
           <input
             type="file"
             accept="image/*,.heic,.heif"

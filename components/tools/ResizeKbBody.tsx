@@ -474,6 +474,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   React.useEffect(() => {
     if (simple && whitening && !moreOpen) sizeStep.current?.scrollIntoView({ block: "nearest" });
   }, [simple, whitening, moreOpen]);
+  // A form page: the wait for a white background, and its Cancel, come onto the
+  // screen with the tap that starts them. It can be a large download.
+  const whiteWait = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (buttonFirst && whitening) whiteWait.current?.scrollIntoView({ block: "nearest" });
+  }, [buttonFirst, whitening]);
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number, { auto = false } = {}) => {
@@ -626,6 +632,26 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       setBusy(false);
     }
   };
+
+  // On a form page the button is on screen before the face has been found. Pressed
+  // then, it waits for the face: the file used to be the whole scene with a small
+  // head in it (/exam-requirements/driving-licence/, 28 Dec 2026). The search has a
+  // time limit, and a crop the person chose is never waited for.
+  const [heldFor, setHeldFor] = React.useState<ToolSource | null>(null);
+  const held = heldFor === source && headDoneFor !== source;
+  const press = () => {
+    const faceComing =
+      buttonFirst && !!frameHead && !!editAspect && headDoneFor !== source && untouched.current;
+    if (faceComing) setHeldFor(source);
+    else void run();
+  };
+  React.useEffect(() => {
+    if (heldFor !== source || headDoneFor !== source) return;
+    setHeldFor(null);
+    void run();
+    // run is new each render; it reads the crop this search has just set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldFor, headDoneFor, source]);
 
   const backgroundButton = React.useRef<HTMLButtonElement>(null);
   // The button was disabled, and Cancel goes away, so the keyboard lost its place.
@@ -876,9 +902,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // The label stays (hidden) under the spinner, so the button keeps its width
   // and the row doesn't re-wrap while it runs.
   const compressButton = (
-    <Button variant={simple ? "outline" : "cta"} onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
-      <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
-      {busy && (
+    <Button variant={simple ? "outline" : "cta"} onClick={press} disabled={busy || held || (whitening && !autoMake)} className="relative">
+      <span className={busy || held ? "invisible" : undefined}>{actionLabel}</span>
+      {(busy || held) && (
         <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
       )}
     </Button>
@@ -987,7 +1013,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   // With Cancel. In the simple layout it stays on screen when More options is closed.
   const whiteningStatus = whitening && (
-    <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+    <div ref={whiteWait} role="status" className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
       <span>
         {autoMake
@@ -1017,7 +1043,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const photoEditControls = photoEdit && (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
+        <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || held || whitening}>
           <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
         </Button>
         {white ? (
@@ -1033,7 +1059,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             Use original background
           </Button>
         ) : (
-          <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
+          <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || held || whitening}>
             Make background white
           </Button>
         )}
@@ -1312,8 +1338,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           not when the result lands up to a second later on a slow phone
           (0.184 on /exam-requirements/upsc/ at 390 x 844, 9 Dec 2026). The
           height is the shortest result block measured (resize-kb, UPSC). */}
-      {(busy || result) && (
+      {(busy || held || result) && (
         <div className="min-h-[470px] sm:min-h-[384px]">
+      {held && !busy && (
+        <p role="status" className="flex h-40 items-center justify-center text-sm text-muted-foreground">
+          Finding your face…
+        </p>
+      )}
       {busy && !result && (
         <div role="status" className="flex h-40 items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />

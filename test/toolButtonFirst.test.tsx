@@ -55,10 +55,26 @@ it("the signature's Download is under the signature, above the settings, and bro
   await act(async () => root.render(<SignatureKbTool kb={20} outputFormat="jpeg" />));
   await settle();
   const strength = box.querySelector('input[type="range"]')!;
+  // Not before the picture has its height, or Download ends up below the screen.
+  expect(scrolled).toHaveLength(0);
+  await act(async () => { box.querySelector("img")!.dispatchEvent(new Event("load")); });
+  await act(async () => { box.querySelector("img")!.dispatchEvent(new Event("load")); });
   expect(before(box.querySelector("img")!, download()!)).toBe(true);
   expect(before(download()!, strength)).toBe(true);
   expect(scrolled).toHaveLength(1);
   expect(scrolled[0].contains(download()!)).toBe(true);
+  // Clear of the ad fixed to the bottom of a phone screen.
+  expect(scrolled[0].className).toContain("scroll-mb-40");
+});
+
+it("never moves the page under a visitor who has already touched it", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  await act(async () => root.render(<SignatureKbTool kb={20} outputFormat="jpeg" />));
+  await settle();
+  window.dispatchEvent(new Event("touchstart"));
+  await act(async () => { box.querySelector("img")!.dispatchEvent(new Event("load")); });
+  expect(scroll).not.toHaveBeenCalled();
 });
 
 it("the signature and its Download stay in place while a setting is being changed", async () => {
@@ -78,8 +94,9 @@ it("the signature and its Download stay in place while a setting is being change
 
 it("the exam pages' signature tool brings its finished file onto the screen once per signature", () => {
   const src = fs.readFileSync(path.join("components", "tools", "SignatureWorkflowTool.tsx"), "utf8");
-  expect(src).toMatch(/shownFor\.current === source\) return;/);
-  expect(src).toMatch(/<div ref=\{resultStep\}[^>]*>\s*<Button id="sig-download"/);
+  expect(src).toContain("useShowOnce(resultStep, source)");
+  expect(src).toMatch(/alt="Processed signature preview"\s*onLoad=\{showResult\}/);
+  expect(src).toMatch(/<div ref=\{resultStep\} className="scroll-mb-40[^>]*>\s*<Button id="sig-download"/);
 });
 
 it("a form page's late face note sits under the button, so it never pushes it away", () => {

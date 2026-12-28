@@ -222,10 +222,15 @@
   color: hsl(212 38% 80%);
 }
 /* From the keyboard only: a tap leaves no ring behind. */
-.rf-drop-card:focus-visible,
-label.rf-drop-card:focus-within {
+.rf-drop-card:focus-visible {
   outline: 3px solid var(--gold);
   outline-offset: 2px;
+}
+/* A box that is a label: its file input has the focus, not the box. */
+.rf-drop-card input:focus-visible ~ .rf-drop-face {
+  outline: 3px solid var(--gold);
+  outline-offset: 6px;
+  border-radius: var(--r-m);
 }
 
 /* ---------- by width ---------- */

@@ -14,6 +14,7 @@ import {
 import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
 import { whiteToTransparent, trimToContent } from "@/lib/signature";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { downloadBlob } from "@/lib/download";
 import { formatKb, kbFloorBytes } from "@/lib/utils";
@@ -68,9 +69,7 @@ function Body({
 
   // The signature just chosen and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    resultStep.current?.scrollIntoView({ block: "nearest" });
-  }, [source]);
+  const showResult = useShowOnce(resultStep, source);
 
   // Revoke the preview's object URL when replaced or on unmount.
   React.useEffect(() => {
@@ -208,6 +207,7 @@ function Body({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={out.url}
+            onLoad={showResult}
             alt={outputFormat === "png" ? "Transparent signature" : "Signature on white background"}
             className={`max-h-[240px] w-auto${busy ? " opacity-60" : ""}`}
           />
@@ -222,7 +222,7 @@ function Body({
 
       {/* Right under the signature, before the settings most people never need.
           It stays while a setting is being changed, so the slider doesn't jump. */}
-      <div ref={resultStep} className="min-h-[94px] scroll-mb-6 scroll-mt-20">
+      <div ref={resultStep} className="min-h-[94px] scroll-mb-40 scroll-mt-20">
       {out && (
         <div className="space-y-2 rounded-md border border-hairline bg-card p-3 text-sm" aria-busy={busy}>
           <p className="font-mono text-[14px]">

@@ -7,6 +7,7 @@ import { WORKFLOW_SIGNATURE_KINDS } from "@/lib/workflowHandoff";
 import { Download, ShieldCheck, Eraser, Crop, Maximize2, Info, FileStack } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "@/lib/imaging";
 import {
@@ -210,15 +211,9 @@ function Body({
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
   }, [toolName]);
 
-  // The finished signature and its Download come onto the screen together: once for
-  // each signature chosen, never again while its settings are being changed.
+  // The finished signature and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
-  const shownFor = React.useRef<ToolSource | null>(null);
-  React.useEffect(() => {
-    if (!out || busy || shownFor.current === source) return;
-    shownFor.current = source;
-    resultStep.current?.scrollIntoView({ block: "nearest" });
-  }, [out, busy, source]);
+  const showResult = useShowOnce(resultStep, source);
 
   // Reset eraser mask when new source image is loaded
   React.useEffect(() => {
@@ -663,6 +658,7 @@ function Body({
                   ref={imgRef}
                   src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
                   alt="Processed signature preview"
+                  onLoad={showResult}
                   className={`max-h-[220px] w-auto object-contain select-none ${
                     bgFormat === "jpeg" ? "bg-white" : ""
                   } ${eraserEnabled ? "cursor-crosshair border border-dashed border-brand/40" : ""}`}
@@ -729,8 +725,8 @@ function Body({
               </p>
             )}
 
-            <div ref={resultStep} className="scroll-mb-6 scroll-mt-20 pt-1">
-              <Button id="sig-download" variant="cta" className="w-full" onClick={handleDownload}>
+            <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
+              <Button id="sig-download" variant="cta" className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>
             </div>
