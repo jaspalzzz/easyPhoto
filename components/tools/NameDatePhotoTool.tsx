@@ -21,6 +21,7 @@ import {
 } from "@/lib/nameDatePresets";
 import { Cropper as CropBox, type ReactCropperElement } from "react-cropper";
 import type { CropRect } from "@/lib/faceCoverage";
+import { putCrop } from "@/lib/putCrop";
 import "cropperjs/dist/cropper.css";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
@@ -105,6 +106,11 @@ function offeredPresets(workflowExamId?: string) {
  * For any other photo the middle is right, and nobody waits for the face finder.
  */
 const TALL_PHOTO_BOX_SHARE = 0.6;
+
+/** A press sooner than this after a question appears was not an answer to it. */
+const TIME_TO_READ_MS = 500;
+
+const CHECK_HEAD = "Check that your whole head shows. If it doesn't, ";
 
 interface RenderOptions {
   name: string;
@@ -275,6 +281,8 @@ function Body({
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   // The name/date only fits this preset's width below a readable font size.
   const [textTooSmall, setTextTooSmall] = React.useState(false);
+  // A crop as wide as the photo cannot grow for a taller strip, and loses some of its foot.
+  const [footCut, setFootCut] = React.useState(false);
   const [result, setResult] = React.useState<{
     url: string;
     bytes: number;
@@ -322,31 +330,36 @@ function Body({
   const placing = React.useRef(0);
   // "check": the head was not found, or cannot fit, so the visitor has to look.
   // "done" keeps the line's space, so nothing under it moves when the search ends.
+  // Stays "check" while the visitor moves the box, until Done by the crop.
   const [headState, setHeadState] = React.useState<"looking" | "check" | "done" | null>(null);
   const findingHead = headState === "looking";
   // Download was pressed during the search. Any change after that takes the press back:
   // the file was once made at the old size with the new box (review, 29 Dec 2026).
   const [waiting, setWaiting] = React.useState(false);
+  // Goes up with every change to the file: one made before the last change isn't saved.
+  const edits = React.useRef(0);
   const stopPlacing = React.useCallback(() => {
     placing.current += 1;
+    edits.current += 1;
     setWaiting(false);
-    setHeadState((state) => state && "done");
+    // Stopped before the head was found, so nobody has checked it yet.
+    setHeadState((state) => (state === "looking" ? "check" : state));
   }, []);
   React.useEffect(() => () => { placing.current += 1; }, []);
   const placeBox = () => {
-    stopPlacing();
+    const run = (placing.current += 1);
+    setHeadState((state) => state && "done");
     const cropper = cropperRef.current?.cropper;
     if (!cropper) return;
     const { naturalHeight } = cropper.getImageData();
     if (cropper.getData().height >= naturalHeight * TALL_PHOTO_BOX_SHARE) return;
-    const run = placing.current;
     setHeadState("looking");
     void findHead().then((around) => {
       if (placing.current !== run) return;
       const now = cropperRef.current?.cropper;
       const at = now?.getData();
       const box = at && around?.(at);
-      if (box && box !== at) now?.setData(box);
+      if (box && box !== at) putCrop(now, box);
       setHeadState(box ? "done" : "check");
     });
   };
@@ -358,6 +371,8 @@ function Body({
   useResized(cropFrame, () => {
     const at = cropperReady && !findingHead ? cropperRef.current?.cropper?.getData() : null;
     if (at) keptCrop.current = { x: at.x, y: at.y, width: at.width, height: at.height };
+    // A search still running is for the box that goes away; `ready` starts it again.
+    placing.current += 1;
     setCropperReady(false);
     setCropLayout((n) => n + 1);
   }, !whole);
@@ -373,6 +388,7 @@ function Body({
     keptCrop.current = null;
 
     stopPlacing();
+    setHeadState((state) => state && "done");
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
       cropper.setAspectRatio(p.ar);
@@ -438,6 +454,8 @@ function Body({
         stripHeightPx: previewStripPx,
         onPhoto,
       });
+      const crop = whole || !activePreset.width ? undefined : cropper?.getData();
+      setFootCut(!!crop && reshapeCrop(crop, photoShape(activePreset, dStripHeight), source.size).height < crop.height - 1);
       // Judge the text at the size the file is made, not at this small preview.
       const { width, height } = whole ? source.size : (cropper?.getData() ?? source.size);
       const exportWidth = activePreset.width ?? width * Math.min(1, MAX_FREE_SIDE_PX / Math.max(width, height));
@@ -515,6 +533,7 @@ function Body({
     cropArea.current?.scrollIntoView({ block: "start" });
   };
   const cropDone = () => {
+    setHeadState((state) => (state === "check" ? "done" : state));
     cropButton.current?.focus({ preventScroll: true });
     downloadRow.current?.scrollIntoView({ block: "end" });
   };
@@ -568,7 +587,8 @@ function Body({
     </div>
   );
 
-  const onDownload = async () => {
+  // Run without an event when the search a press waited for has ended.
+  const onDownload = async (press?: React.MouseEvent) => {
     const cropper = cropperRef.current?.cropper;
     if (!whole && !cropper) return;
 
@@ -583,14 +603,19 @@ function Body({
       return;
     }
 
+    // Counted from the first press: a touch while it waits means the page must not move.
+    if (press && !waiting) setExportedAt(performance.now());
     if (findingHead) {
       setWaiting(true);
       return;
     }
+    // The search can hold the page still: this press was on its way before the line that
+    // asks could be read.
+    if (press && headState === "check" && press.timeStamp < askedAt.current + TIME_TO_READ_MS) return;
 
+    const made = edits.current;
     setBusy(true);
     setExportError(null);
-    setExportedAt(performance.now());
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
       // Get full resolution cropped canvas for high-quality output
@@ -628,6 +653,8 @@ function Body({
             : undefined,
         minKb: activePreset.minKb ?? undefined,
       });
+
+      if (edits.current !== made) return;
 
       // Previous result URL is revoked by the cleanup effect on result change.
       const downloadUrl = URL.createObjectURL(res.blob);
@@ -675,7 +702,14 @@ function Body({
     }
   };
 
-  React.useEffect(() => setWaiting(false), [name, date, dateSep, stripText, stripHeight, targetKb, onPhoto]);
+  React.useEffect(() => {
+    edits.current += 1;
+    setWaiting(false);
+  }, [name, date, dateSep, stripText, stripHeight, targetKb, onPhoto]);
+  const askedAt = React.useRef(0);
+  React.useLayoutEffect(() => {
+    if (headState === "check") askedAt.current = performance.now();
+  }, [headState]);
   React.useEffect(() => {
     if (!waiting || findingHead) return;
     setWaiting(false);
@@ -683,6 +717,8 @@ function Body({
     if (headState === "done") void onDownload();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search ends, with that render's values
   }, [waiting, findingHead]);
+
+  const overLimit = result && !result.underCap;
 
   return (
     // On a phone: the size, the photo with its strip, the name and date, then
@@ -726,7 +762,7 @@ function Body({
           {/* One height before and after the photo is drawn, and for every size. Smaller on
               a short phone, so the head shows with Download (28 Dec 2026). */}
           <PreviewFrame>
-            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-24 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
+            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-20 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
               {previewUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -826,19 +862,32 @@ function Body({
                 <span>{exportError}</span>
               </div>
             )}
-            {headState && (
-              <p role="status" className="min-h-10 text-sm text-muted-foreground max-[359px]:min-h-[3.75rem]">
-                {findingHead && !waiting && "Finding your face…"}
-                {headState === "check" && (
-                  <span className="font-medium text-amber-700 dark:text-amber-400">
-                    Check that your whole head shows. If it doesn&apos;t,{" "}
-                    <button type="button" onClick={showCrop} className="underline underline-offset-2">
-                      adjust the crop
-                    </button>
-                    .
-                  </span>
-                )}
-              </p>
+            {(headState || overLimit) && (
+              <div className="grid text-sm *:[grid-area:1/1]">
+                <p role="status" className="text-muted-foreground">
+                  {/* On the button too while it waits, but that is not read out. */}
+                  {findingHead && <span className={waiting ? "sr-only" : undefined}>Finding your face…</span>}
+                  {/* The page may not scroll to the summary, which is read out by itself. */}
+                  {overLimit && (
+                    <span aria-hidden="true" className="font-medium text-amber-700 dark:text-amber-400">
+                      Over the {result.target} KB limit, so it isn&apos;t saved yet. See below.
+                    </span>
+                  )}
+                  {headState === "check" && !overLimit && (
+                    <span className="font-medium text-amber-700 dark:text-amber-400">
+                      {CHECK_HEAD}
+                      <button type="button" onClick={showCrop} className="underline underline-offset-2">
+                        adjust the crop
+                      </button>
+                      .
+                    </span>
+                  )}
+                </p>
+                {/* Keeps the longest line's space, at any width and text size. */}
+                <p aria-hidden="true" className="invisible font-medium">
+                  {CHECK_HEAD}<span className="inline-block">adjust the crop</span>.
+                </p>
+              </div>
             )}
           </div>
           <p id="name-date-hint" hidden={stripText === "name"} className="text-xs text-muted-foreground">
@@ -1031,6 +1080,12 @@ function Body({
               aria-valuemax={25}
               aria-valuenow={stripHeight}
             />
+            {/* Under the slider, which must not move under a finger. */}
+            {footCut && (
+              <span role="status" className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
+                Check that your whole head shows above the strip.
+              </span>
+            )}
             {activePreset.stripHeightPx && (
               <span className="mt-1 block text-xs text-muted-foreground">
                 Fixed by the selected preset and included inside the final {activePreset.height}px frame.
@@ -1096,7 +1151,7 @@ function Body({
               checkOrientation={false}
               guides={true}
               ready={() => {
-                if (keptCrop.current) cropperRef.current?.cropper.setData(keptCrop.current);
+                if (keptCrop.current) putCrop(cropperRef.current?.cropper, keptCrop.current);
                 else if (Number.isFinite(activePreset.ar)) placeBox();
                 keptCrop.current = null;
                 setCropperReady(true);

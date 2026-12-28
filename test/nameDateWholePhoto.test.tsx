@@ -59,13 +59,16 @@ const mount = (props = {}) => act(async () => root.render(<NameDatePhotoTool {..
 const tap = (name: string) =>
   act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === name)!.click());
 const size = () => box.querySelector<HTMLSelectElement>("#name-date-preset")!;
-const pick = (id: string) =>
+const choose = (selector: string, value: string) =>
   act(async () => {
-    size().value = id;
-    size().dispatchEvent(new Event("change", { bubbles: true }));
+    const select = box.querySelector<HTMLSelectElement>(selector)!;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
   });
+const pick = (id: string) => choose("#name-date-preset", id);
 
-const download = () => [...box.querySelectorAll("button")].find((b) => b.textContent?.includes("Download"))!;
+const button = (text: string) => [...box.querySelectorAll("button")].find((b) => b.textContent!.includes(text))!;
+const download = () => button("Download");
 
 beforeEach(() => {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
@@ -358,6 +361,7 @@ describe("what the file must have", () => {
       h.measure.mockReset().mockResolvedValue(found());
     });
     afterEach(() => { h.cropper.getData.mockReturnValue({ ...middle, x: 0, y: 0 }); });
+    const line = () => box.querySelector('[role="status"]')?.textContent ?? "";
     const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
     const open = async () => {
       await mount();
@@ -375,13 +379,13 @@ describe("what the file must have", () => {
     it("leaves the box alone when the whole head is inside, or no face is found", async () => {
       h.measure.mockResolvedValue(found({ ...HEAD, top: 900, bottom: 1300 }));
       await open();
-      expect(box.textContent).not.toContain("whole head shows");
+      expect(line()).not.toContain("whole head shows");
       expect(h.measure).toHaveBeenCalledTimes(1);
       h.measure.mockResolvedValue({ state: "noFace" });
       act(() => root.unmount());
       root = createRoot(box);
       await open();
-      expect(box.textContent).toContain("Check that your whole head shows.");
+      expect(line()).toContain("Check that your whole head shows.");
       await tap("adjust the crop");
       expect(document.activeElement!.textContent).toContain("Crop Your Photo");
       expect(h.cropper.setData).not.toHaveBeenCalled();
@@ -394,7 +398,7 @@ describe("what the file must have", () => {
     });
 
     it("never moves a box the visitor has moved, and Download waits for the head", async () => {
-      let end = (_: unknown) => {};
+      let end: (value: unknown) => void = () => {};
       const slowly = () => h.measure.mockReturnValue(new Promise((done) => { end = done; }));
       slowly();
       await open();
@@ -422,14 +426,17 @@ describe("what the file must have", () => {
       ["the size", () => pick("kerala-psc")],
       ["the name", () => type("#name-date-candidate", "Ravi")],
       ["what to print", () => tap("Date only")],
+      ["the date", () => type("#name-date-photo-date", "2026-01-02")],
+      ["how the date is printed", () => choose('[aria-label="Print settings"] select', "-")],
+      ["the strip height", () => type('[aria-label="White Strip Height"]', "20")],
+      ["the KB limit", () => type('[aria-label="Target File Size in KB"]', "300")],
       ["the crop", () => tap("drag the box")],
     ])("takes a waiting Download back when %s changes", async (_, change) => {
-      let end = (_found: unknown) => {};
+      let end: (value: unknown) => void = () => {};
       h.measure.mockReturnValue(new Promise((done) => { end = done; }));
       await open();
       await press();
-      const button = [...box.querySelectorAll("button")].find((b) => b.textContent!.includes("Finding your face…"))!;
-      expect(button.disabled).toBe(false);
+      expect(button("Finding your face…").disabled).toBe(false);
       await change();
       expect(download().textContent).toContain("Download & Export JPG");
       await act(async () => end(found()));
@@ -439,17 +446,109 @@ describe("what the file must have", () => {
     });
 
     it("saves nothing by itself when the head was not found, and saves on the next press", async () => {
-      let end = (_found: unknown) => {};
+      let end: (value: unknown) => void = () => {};
       h.measure.mockReturnValue(new Promise((done) => { end = done; }));
       await open();
       await press();
       await act(async () => end({ state: "unavailable" }));
       await settle();
       expect(h.compress).not.toHaveBeenCalled();
-      expect(box.textContent).toContain("Check that your whole head shows.");
+      expect(line()).toContain("Check that your whole head shows.");
       await press();
       await settle();
       expect(h.compress).toHaveBeenCalledTimes(1);
+    });
+
+    // Independent test, 29 Dec 2026: the finder can hold the page still, and a tap made
+    // meanwhile is handled only after the line has appeared.
+    it("saves nothing for a press made before the line that asks could be read", async () => {
+      h.measure.mockResolvedValue({ state: "noFace" });
+      await open();
+      const pressAt = async (time: number) => {
+        const click = new MouseEvent("click", { bubbles: true });
+        Object.defineProperty(click, "timeStamp", { value: time });
+        await act(async () => { download().dispatchEvent(click); });
+        await settle();
+      };
+      await pressAt(1);
+      await pressAt(performance.now()); // the finger was already down
+      expect(h.compress).not.toHaveBeenCalled();
+      await pressAt(performance.now() + 600);
+      expect(h.saved).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["the size", () => pick("kerala-psc")],
+      ["the name", () => type("#name-date-candidate", "Ravi")],
+      ["the crop", () => tap("drag the box")],
+    ])("doesn't save a file when %s changes while it is being made", async (_, change) => {
+      await open();
+      let finish: (value: unknown) => void = () => {};
+      h.compress.mockReturnValueOnce(new Promise((done) => { finish = done; }));
+      await press();
+      expect(h.compress).toHaveBeenCalledTimes(1);
+      await change();
+      await act(async () => finish({ blob: new Blob(["x"]), bytes: 15_000, width: 413, height: 531, underCap: true }));
+      await settle();
+      expect(h.saved).not.toHaveBeenCalled();
+      expect(box.textContent).not.toContain("Export Summary");
+      await press();
+      expect(h.saved).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps a waiting Download when the phone is turned", async () => {
+      let end: (value: unknown) => void = () => {};
+      h.measure.mockReturnValue(new Promise((done) => { end = done; }));
+      await open();
+      await press();
+      await act(async () => h.resized());
+      await act(async () => end(found()));
+      await settle();
+      expect(h.compress).not.toHaveBeenCalled(); // no crop box on the page yet
+      await tap("cropper ready");
+      await settle();
+      expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 4, width: 720, height: 800 });
+      expect(h.saved).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks to check when a tap on the crop stops the search, until Done", async () => {
+      h.measure.mockReturnValue(new Promise(() => {}));
+      await open();
+      await tap("drag the box");
+      await tap("drag the box");
+      expect(line()).toContain("Check that your whole head shows.");
+      await act(async () => box.querySelector<HTMLButtonElement>('[aria-labelledby="name-date-crop"] button')!.click());
+      expect(line()).toBe("");
+    });
+
+    it.each([
+      ["touched", () => {}],
+      ["tapped on the button again", () => act(async () => button("Finding your face…").click())],
+    ])("doesn't move the page for the result when it was %s during the wait", async (_, again) => {
+      let end: (value: unknown) => void = () => {};
+      h.measure.mockReturnValue(new Promise((done) => { end = done; }));
+      h.compress.mockResolvedValue({ blob: new Blob(["x"]), bytes: 90_000, width: 413, height: 531, underCap: false });
+      await open();
+      await press();
+      await act(async () => { window.dispatchEvent(new Event("touchstart")); });
+      await again();
+      vi.mocked(Element.prototype.scrollIntoView).mockClear();
+      await act(async () => end(found()));
+      await settle();
+      expect(box.textContent).toContain("Download anyway");
+      expect(line()).toContain("isn't saved yet. See below.");
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it("looks at squares close enough that none cuts a head the next one cuts too", async () => {
+      const drawn: number[] = [];
+      HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage: (...at: number[]) => drawn.push(at[2]) })) as never;
+      const { headBoxMover } = await import("@/lib/headBox");
+      h.measure.mockReset().mockResolvedValue({ state: "noFace" });
+      await headBoxMover({} as HTMLImageElement, { width: 1000, height: 3000 });
+      expect(drawn[0]).toBe(0);
+      expect(drawn.at(-1)).toBe(2000);
+      drawn.slice(1).forEach((y, i) => expect(y - drawn[i]).toBeLessThanOrEqual(625));
     });
 
     // A person standing: too small for the finder in the whole photo.

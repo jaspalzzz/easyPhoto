@@ -9,11 +9,14 @@ type Size = { width: number; height: number };
 /** Longest side of the squares looked at in a tall photo. */
 const SQUARE_PX = 1024;
 
+/** Longest step between squares, in square sides: a head on one's edge is whole in the next. */
+const SQUARE_STEP = 0.625;
+
 /**
  * The one head in a tall photo, or null. The face finder misses a head that is small in
- * the picture (a person standing), so it then looks at the top, the middle and the
- * bottom of the photo, where the same head is up to twice as large in view. The largest
- * head found is the person in front, not somebody behind them.
+ * the picture (a person standing), so it then looks at squares from the top to the bottom
+ * of the photo, where the same head is up to twice as large in view. The largest head
+ * found is the person in front, not somebody behind them.
  */
 async function findHead(image: HTMLImageElement, size: Size): Promise<Box | null> {
   const whole = await measureFace(image, size);
@@ -28,7 +31,12 @@ async function findHead(image: HTMLImageElement, size: Size): Promise<Box | null
   if (!ctx) return null;
   const k = side / view.width;
   let largest: Box | null = null;
-  for (const y of [0, (size.height - side) / 2, size.height - side]) {
+  const down = size.height - side;
+  const steps = Math.max(2, Math.ceil(down / (side * SQUARE_STEP)));
+  for (let step = 0; step <= steps; step++) {
+    const y = (down * step) / steps;
+    // Each look holds the page still: let it answer a tap in between.
+    await new Promise((next) => setTimeout(next));
     ctx.drawImage(image, 0, y, side, side, 0, 0, view.width, view.height);
     const part = await measureFace(canvas, view);
     if (part.state !== "measured") continue;

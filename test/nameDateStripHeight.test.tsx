@@ -132,6 +132,24 @@ it("leaves the 15% strip, and a strip the form fixes, as they were", async () =>
   }
 });
 
+it("asks to check the head only while the strip takes some of the crop's foot", async () => {
+  const asks = () => box.textContent!.includes("Check that your whole head shows above the strip.");
+  const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+  await pick("kerala-psc");
+  await strip(25);
+  await settled();
+  expect(asks()).toBe(false); // it grew to the sides
+  h.photo.height = 1200;
+  h.state.box = { x: 0, y: 50, width: 900, height: 1020 }; // as wide as the photo
+  await strip(24);
+  await settled();
+  expect(asks()).toBe(true);
+  await strip(15);
+  await settled();
+  expect(asks()).toBe(false);
+  h.photo.height = 870;
+});
+
 it("grows a crop inside the photo only", () => {
   const photo = { width: 900, height: 1200 };
   // No room below: it moves up.

@@ -6,6 +6,7 @@ import "cropperjs/dist/cropper.css";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CropRect } from "@/lib/faceCoverage";
+import { putCrop } from "@/lib/putCrop";
 import { CROP_H } from "./cropHeight";
 import { useResized } from "./useResized";
 
@@ -114,7 +115,7 @@ export function PhotoCropPanel({
             const at = startCrop.current;
             if (at) {
               const k = perSrcPx();
-              cropper()?.setData({ x: at.x / k, y: at.y / k, width: at.width / k, height: at.height / k });
+              putCrop(cropper(), { x: at.x / k, y: at.y / k, width: at.width / k, height: at.height / k });
             }
             setReady(true);
           }}
