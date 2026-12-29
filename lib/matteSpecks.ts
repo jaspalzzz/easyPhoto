@@ -77,8 +77,8 @@ export function removeMatteSpecks(mask: Uint8Array | Uint8ClampedArray, width: n
 /** The picture is judged in 64 × 64 blocks. A block is plain wall when its channels move no more than this. */
 const PLAIN_RANGE = 16;
 const BLOCKS = 64;
-/** Darker walls (brightest channel) gave no specks, and grain there cost a little black hair. */
-const LIT = 100;
+/** Brightest channel of a wall that gets grain: navy and maroon do. On nearly black walls it cost dark hair and clothes. */
+const LIT = 64;
 /** Share of plain blocks from which the photo stands on a plain wall: 0.28 and up on walls, 0.16 at most in rooms and streets. */
 const PLAIN_SHARE = 0.22;
 /** Strength of the grain. 3 left patches; 12 began to eat black hair (30 Dec 2026, 45 photos). */

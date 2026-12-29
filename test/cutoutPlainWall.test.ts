@@ -64,7 +64,7 @@ const run = async (dtype: string) => {
 };
 
 describe("what the small model reads", () => {
-  it.each([["white", [255, 255, 255]], ["blue", [30, 80, 190]], ["light blue", [164, 200, 225]]] as const)(
+  it.each([["white", [255, 255, 255]], ["blue", [30, 80, 190]], ["light blue", [164, 200, 225]], ["navy", [15, 35, 90]], ["maroon", [90, 15, 25]]] as const)(
     "is never a perfectly even %s wall",
     async (_name, wall) => {
       scene = onWall([...wall]);
@@ -93,7 +93,7 @@ describe("what the small model reads", () => {
 });
 
 describe("grainPlainWall", () => {
-  it("leaves dark walls alone: grain there cost black hair", () => {
+  it("leaves nearly black walls alone: grain there cost black hair", () => {
     const dark = draw(onWall([50, 48, 48]), SIZE, SIZE);
     expect(grainPlainWall(dark.slice(), SIZE, SIZE)).toBe(false);
   });
