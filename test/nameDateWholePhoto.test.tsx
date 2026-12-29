@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const h = vi.hoisted(() => ({
   size: { width: 1600, height: 1200 },
+  from: { name: "a.jpg", handedOver: false },
   draft: null as { examId: string } | null,
   cropper: {
     setAspectRatio: vi.fn(),
@@ -46,7 +47,7 @@ vi.mock("react-cropper", async () => {
 vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
-    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 })}</>
+    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], h.from.name), pickedAt: 0, handedOver: h.from.handedOver })}</>
   ),
 }));
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.size = { width: 1600, height: 1200 };
   h.draft = null;
+  h.from = { name: "a.jpg", handedOver: false };
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
@@ -115,6 +117,76 @@ describe("which size the tool opens with", () => {
     expect(download().disabled).toBe(false);
     await pick("passport-35x45");
     expect(download().disabled).toBe(true);
+  });
+});
+
+// The list was above the photo, off a phone's screen: a Kerala PSC visitor saved a
+// file of APPSC's size, and nothing on the screen said so (30 Dec 2026).
+describe("the size beside Download", () => {
+  const row = () => size().parentElement!;
+
+  it("says which size is being made, right above Download, and changes it there", async () => {
+    h.size = { width: 900, height: 1200 };
+    await mount();
+    expect(row().nextElementSibling).toBe(download());
+    expect(row().textContent).toMatch(/^Size: APPSC, 413 × 531 pxChange/);
+    await pick("kerala-psc");
+    expect(row().textContent).toMatch(/^Size: Kerala PSC, 150 × 200 px/);
+    await pick("tnpsc");
+    expect(row().textContent).toMatch(/^Size: TNPSC, 130 × 170 px/);
+    await pick("passport-35x45");
+    expect(row().textContent).toMatch(/^Size: Passport, 413 × 531 px/);
+    await pick("whole");
+    expect(row().textContent).toMatch(/^Size: Whole photoChange/);
+    expect(size().getAttribute("aria-label")).toBe("Exam or photo size");
+  });
+
+  describe("starts on the exam the visitor came from", () => {
+    const cameFrom = (...urls: string[]) =>
+      vi.stubGlobal("navigation", {
+        currentEntry: { index: urls.length },
+        entries: () => [...urls, "/tools/photo-with-name-date/"].map((u) => ({ url: new URL(u, location.origin).href })),
+      });
+    beforeEach(() => { h.size = { width: 900, height: 1200 }; });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it.each([
+      ["/exam-requirements/kerala-psc/", "kerala-psc"],
+      ["/tools/form-resizer/tnpsc/", "tnpsc"],
+      ["/tnpsc-photo-resizer/", "tnpsc"],
+    ])("from %s", async (url, id) => {
+      cameFrom("/", url);
+      await mount();
+      expect(size().value).toBe(id);
+    });
+
+    it("also where the browser gives only the last address, and never from another site", async () => {
+      const referrer = vi.spyOn(document, "referrer", "get");
+      referrer.mockReturnValue(`${location.origin}/exam-requirements/kerala-psc/`);
+      await mount();
+      expect(size().value).toBe("kerala-psc");
+      act(() => root.unmount());
+      root = createRoot(box);
+      referrer.mockReturnValue("https://example.com/exam-requirements/kerala-psc/");
+      await mount();
+      expect(size().value).toBe("appsc");
+      referrer.mockRestore();
+    });
+
+    it("but the Exam Kit's exam comes first", async () => {
+      cameFrom("/exam-requirements/tnpsc/");
+      h.draft = { examId: "kerala-psc" };
+      await mount();
+      expect(size().value).toBe("kerala-psc");
+      expect(row().textContent).not.toContain("Change");
+    });
+  });
+
+  it("keeps a photo merged with its signature whole", async () => {
+    h.size = { width: 560, height: 886 };
+    h.from = { name: "photo-signature.jpg", handedOver: true };
+    await mount();
+    expect(size().value).toBe("whole");
   });
 });
 

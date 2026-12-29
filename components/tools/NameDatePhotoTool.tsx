@@ -26,7 +26,7 @@ import "cropperjs/dist/cropper.css";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { getExamWorkflowDraft } from "@/lib/workflowHandoff";
+import { getExamWorkflowDraft, MERGED_PHOTO_FILE } from "@/lib/workflowHandoff";
 import { layoutStripText, MIN_LEGIBLE_FONT_PX, STRIP_LINE_HEIGHT } from "@/lib/nameDateLayout";
 
 // Returns today as YYYY-MM-DD (value format for type='date' inputs).
@@ -104,6 +104,30 @@ function offeredPresets(workflowExamId?: string) {
   if (!workflowExamId) return PRESETS;
   const own = PRESETS.filter((p) => p.id === workflowExamId);
   return own.length > 0 ? own : PRESETS.filter((p) => p.id !== "whole" && p.id !== "custom");
+}
+
+/** "APPSC, 413 × 531 px": the size in a line short enough for a phone. */
+function shortSize({ name, width, height }: (typeof PRESETS)[number]): string {
+  const short = name.split(/ size,| \(|, /)[0];
+  return width && height ? `${short}, ${width} × ${height} px` : short;
+}
+
+/**
+ * The exam whose page the visitor was on just before this one, when its size is offered
+ * here. Read from the browser's own history for this tab; nothing is kept.
+ */
+function examOfLastPage(): string | undefined {
+  // Not in TypeScript's DOM types yet, nor in every browser.
+  const { navigation } = window as {
+    navigation?: { currentEntry: { index: number } | null; entries(): Array<{ url: string | null }> };
+  };
+  const at = navigation?.currentEntry?.index ?? 0;
+  const last = (at > 0 && navigation?.entries()[at - 1]?.url) || document.referrer;
+  if (!last) return undefined;
+  const { origin, pathname } = new URL(last);
+  if (origin !== window.location.origin) return undefined;
+  const parts = pathname.split("/");
+  return NAME_DATE_PRESETS.find(({ id }) => parts.includes(id) || parts.includes(`${id}-photo-resizer`))?.id;
 }
 
 /**
@@ -247,6 +271,9 @@ function Body({
   const cropperRef = React.useRef<ReactCropperElement>(null);
   
   const initialPreset = React.useMemo(() => {
+    // An exam's crop would cut the signature off under the photo.
+    const merged = source.handedOver && source.file.name === MERGED_PHOTO_FILE;
+    if (merged && !workflowExamId) return PRESETS.find((pr) => pr.id === "whole")!;
     if (defaultPresetId) {
       const p = PRESETS.find((pr) => pr.id === defaultPresetId);
       if (p) return p;
@@ -749,10 +776,11 @@ function Body({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search ends, with that render's values
   }, [waiting, findingHead]);
 
+  const sizes = offeredPresets(workflowExamId);
   const overLimit = result && !result.underCap && !outOfDate && !savedAnyway;
 
   return (
-    // On a phone: the size, the photo with its strip, the name and date, then
+    // On a phone: the photo with its strip, the name and date, the size, then
     // Download, in one screen. Settings and the crop box come after. They used
     // to sit between, and Download was 2,290 px down a 390 px phone (28 Dec 2026).
     // On a laptop the name and Download stay beside the photo.
@@ -764,23 +792,6 @@ function Body({
       className="grid grid-cols-1 gap-6 outline-none lg:grid-cols-12 lg:grid-rows-[auto_1fr]"
     >
       <div className="space-y-4 lg:col-span-7">
-        {/* Preset Selector */}
-        <div>
-          <label htmlFor="name-date-preset" className="block text-sm font-semibold mb-2">Exam or photo size</label>
-          <select
-            id="name-date-preset"
-            value={activePreset.id}
-            onChange={(e) => handlePresetChange(e.target.value)}
-            className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm focus:border-brand"
-          >
-            {offeredPresets(workflowExamId).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div>
           <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
             <h3 className="eyebrow">Real-time Result Preview</h3>
@@ -876,6 +887,27 @@ function Body({
 
           {/* Actions */}
           <div ref={downloadRow} className="scroll-mb-40 scroll-mt-20 space-y-2 lg:scroll-mb-56">
+            {/* The list lies over the line, so one tap opens it. It used to be above the photo,
+                off a phone's screen: a Kerala PSC visitor could save an APPSC file unaware. */}
+            <div className="relative flex h-10 items-center justify-between gap-2 rounded-md border border-hairline-strong bg-background px-3 text-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand">
+              <span aria-hidden="true" className="truncate">Size: {shortSize(activePreset)}</span>
+              {sizes.length > 1 && (
+                <span aria-hidden="true" className="shrink-0 font-medium text-brand underline underline-offset-2">Change</span>
+              )}
+              <select
+                id="name-date-preset"
+                aria-label="Exam or photo size"
+                value={activePreset.id}
+                onChange={(e) => handlePresetChange(e.target.value)}
+                className="absolute inset-0 h-full w-full cursor-pointer bg-background text-base text-foreground opacity-0"
+              >
+                {sizes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
               {busy || waiting ? (
                 <>
@@ -1217,17 +1249,20 @@ function Body({
 
 export function NameDatePhotoTool({ defaultPresetId }: { defaultPresetId?: string }) {
   const [workflowExamId, setWorkflowExamId] = React.useState<string>();
+  const [lastPageExamId, setLastPageExamId] = React.useState<string>();
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "photo-with-name-date" });
     setWorkflowExamId(getExamWorkflowDraft()?.examId);
+    setLastPageExamId(examOfLastPage());
   }, []);
 
   const workflowPresetId =
     workflowExamId && NAME_DATE_PRESETS.some((preset) => preset.id === workflowExamId)
       ? workflowExamId
       : undefined;
-  const resolvedPresetId = defaultPresetId ?? workflowPresetId;
+  // In an Exam Kit visit the kit's exam decides, also when its size isn't one of these.
+  const resolvedPresetId = defaultPresetId ?? workflowPresetId ?? (workflowExamId ? undefined : lastPageExamId);
 
   return (
     <ImageToolShell
