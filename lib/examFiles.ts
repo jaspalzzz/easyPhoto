@@ -2,6 +2,7 @@ import { compressToCap } from "@/lib/compress";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
+  drawPart,
   fitToExactFrame,
   flattenForJpeg,
   matchesAspectRatio,
@@ -80,11 +81,7 @@ export async function cutExamPhoto(
     if (look.state !== "found") return { canvas: source, face: look.state };
     const cut = cutRoundHead(look.head, size, aspect, spec.photoFrameHead);
     if (!cut) return { canvas: source, face: "missing" };
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(cut.width);
-    canvas.height = Math.round(cut.height);
-    canvas.getContext("2d")!.drawImage(source, cut.x, cut.y, cut.width, cut.height, 0, 0, canvas.width, canvas.height);
-    return { canvas, face: "found" };
+    return { canvas: drawPart(source, cut, ""), face: "found" };
   } catch (err) {
     console.warn("[exam-kit] could not find the head", err);
     return { canvas: source, face: "unchecked" };
