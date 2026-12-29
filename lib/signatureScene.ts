@@ -316,7 +316,7 @@ function isTable(table: Uint8Array, light: Float32Array, tint: Float32Array, w: 
 
 /**
  * Whether more than a signature is left in the finished picture: a thick dark
- * patch at the photo's edge, or marks that run off three sides of it, such as a
+ * patch at the photo's edge, or marks all along three sides of it, such as a
  * patterned cloth. `alpha` is the cleaned ink on a small copy, `box` the part kept.
  */
 export function strayMarks(
@@ -333,7 +333,13 @@ export function strayMarks(
   const row = (y: number) => Array.from({ length: w }, (_, x) => y * w + x);
   const column = (x: number) => Array.from({ length: h }, (_, y) => y * w + x);
   const sides = [row(0), row(h - 1), column(0), column(w - 1)];
-  if (sides.filter((side) => side.some((p) => alpha[p] > 40 && kept[p])).length >= 3) return true;
+  // A photo cropped close to the signature has a stroke or two on every side as well.
+  const crowded = (side: number[]) => {
+    const inked = side.map((p) => alpha[p] > 40 && !!kept[p]);
+    const crossings = inked.filter((v, i) => v && !inked[i - 1]).length;
+    return crossings >= 4 || inked.filter(Boolean).length >= side.length * 0.6;
+  };
+  if (sides.filter(crowded).length >= 3) return true;
   const r = solidRadius(w, h);
   const patch = joinedTo(partsWithCore(solidParts(ink, w, h, r), w, h, r), w, h, sides.flat());
   return share(patch.map((v, p) => v & kept[p])) >= 0.005;

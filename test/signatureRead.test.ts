@@ -92,6 +92,14 @@ describe("the table beside the paper", () => {
     expect([box.x, box.x + box.width, box.y + box.height]).toEqual([0, W, H]);
   });
 
+  it("says nothing of a photo cropped into the signature itself", () => {
+    // The wave is cut at both ends and along its tops, the line at both ends.
+    const photo = scene(() => null);
+    const close = picture(294, 103, () => [0, 0, 0]);
+    close.getContext("2d")!.drawImage(photo, 153, 161, 294, 103, 0, 0, 294, 103);
+    expect(read(close).stray).toBe(false);
+  });
+
   it("says that something else is left when it isn't sure", () => {
     const checked = (x: number, y: number) =>
       x < 90 || x > 520 || y < 100 || y > 320 ? ((x >> 4) + (y >> 4)) % 2 ? [150, 20, 30] : [230, 225, 222] : null;
