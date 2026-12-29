@@ -213,8 +213,10 @@ export function PdfCompressTool({
 
         {checking && <ProcessingState label="Checking PDF…" />}
 
-        {file && !busy && (
-          <div className="space-y-5">
+        {/* Stays while the PDF is compressed: taking it away and putting it back with
+            the result threw the text below the tool up and down the screen. */}
+        {file && (
+          <fieldset disabled={busy} className="min-w-0 space-y-5">
             <div className="flex items-center justify-between border-b border-hairline pb-2.5">
               <h4 className="font-semibold text-sm truncate max-w-xs" title={file.name}>
                 {file.name} <span className="text-muted-foreground font-normal">· {formatKb(file.size)}</span>
@@ -231,7 +233,7 @@ export function PdfCompressTool({
                     type="button"
                     onClick={() => chooseTarget(t)}
                     aria-pressed={targetKb === t}
-                    className={`rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors ${
+                    className={`rounded-md border px-3 py-1.5 text-sm font-semibold transition-colors disabled:opacity-50 ${
                       targetKb === t ? "border-brand bg-brand-soft/40 text-brand" : "border-hairline-strong hover:bg-accent/40"
                     }`}
                   >
@@ -245,7 +247,7 @@ export function PdfCompressTool({
                   id="pdf-compress-target"
                   type="text"
                   {...kbField}
-                  className="h-10 w-24 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
+                  className="h-10 w-24 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px] disabled:opacity-50"
                 />
               </label>
             </div>
@@ -260,8 +262,11 @@ export function PdfCompressTool({
               Typed text stays as text when the size allows. If it doesn&apos;t, the
               pages become pictures and their text can&apos;t be selected.
             </p>
-          </div>
+          </fieldset>
         )}
+
+        {/* About as tall as the result that replaces it. */}
+        {busy && <ProcessingState label={progress ?? "Compressing…"} className="min-h-80" />}
 
         {/* Always present, so screen readers announce what appears in it. */}
         <div role="status" aria-live="polite">
@@ -301,8 +306,6 @@ export function PdfCompressTool({
             ]}
           />
         )}
-
-        {busy && <ProcessingState label={progress ?? "Compressing…"} />}
       </CardContent>
     </ToolCard>
   );
