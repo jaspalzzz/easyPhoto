@@ -148,3 +148,12 @@ describe("shrunk note", () => {
     );
   });
 });
+
+describe("a minimum right under the maximum", () => {
+  // No file is at least 49 KB counted in 1024s and at most 50 counted in 1000s: it used to
+  // run, and call every photo too blurry to fit.
+  it("is refused with the maximum that works", () => {
+    expect(validateBulkSettings(settings({ minKb: 49, maxKb: 50 }))).toEqual(["For a 49 KB minimum, set the maximum to 51 KB or more."]);
+    expect(validateBulkSettings(settings({ minKb: 49, maxKb: 51 }))).toEqual([]);
+  });
+});

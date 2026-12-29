@@ -42,6 +42,7 @@ import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
 import { downloadBlob } from "@/lib/download";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
+import { plainDigits, readKb } from "@/lib/readNumber";
 import { BulkSummaryLine, PhotoTiles, describeBulk } from "./BulkSimple";
 import { MoreOptions, ResultSpace, SizeQuestion } from "./ResizeKbSimple";
 
@@ -70,6 +71,8 @@ interface Form {
   output: OutputChoice;
   maxKb: string;
   minKb: string;
+  /** The minimum came from a range typed as the size ("20-50"): it goes when the size does. */
+  range: { min: string; max: number } | null;
   dpi: string;
   numbered: boolean;
   base: string;
@@ -85,15 +88,32 @@ const EMPTY_FORM: Form = {
   output: "jpeg",
   maxKb: "",
   minKb: "",
+  range: null,
   dpi: "",
   numbered: false,
   base: "photo",
 };
 
-const num = (text: string): number => (text.trim() === "" ? NaN : Number(text));
-const optional = (text: string): number | null => (text.trim() === "" ? null : Number(text));
+const num = (text: string): number => (text.trim() === "" ? NaN : Number(plainDigits(text)));
+const optional = (text: string): number | null => (text.trim() === "" ? null : num(text));
 
-function formToSettings(form: Form): BulkSettings {
+/** The form with its size read as the visitor meant it, as for one photo: "2 MB", "20-50", "५०". */
+function readSize(form: Form): Form {
+  const typed = readKb(form.maxKb);
+  // Not a size: left as typed, and named as the problem.
+  if (!typed && form.maxKb.trim()) return form;
+  const maxKb = typed ? String(typed.kb) : "";
+  if (typed?.minKb !== undefined && form.output === "jpeg") {
+    const min = String(typed.minKb);
+    return { ...form, maxKb, minKb: min, range: { min, max: typed.kb } };
+  }
+  if (!form.range || form.range.max === typed?.kb) return { ...form, maxKb };
+  // Another size than the range's: nobody who typed 20-50 and then taps 20 KB wants at least 20.
+  return { ...form, maxKb, minKb: form.minKb === form.range.min ? "" : form.minKb, range: null };
+}
+
+function formToSettings(typed: Form): BulkSettings {
+  const form = readSize(typed);
   const fit = form.fit;
   const frame: BulkSettings["frame"] =
     form.sizeMode === "pixels"
@@ -126,6 +146,7 @@ function settingsToForm(settings: BulkSettings, current: Form): Form {
     output: settings.output === "pdf" ? "pdf" : settings.format,
     maxKb: settings.maxKb === null ? "" : String(settings.maxKb),
     minKb: settings.minKb === null ? "" : String(settings.minKb),
+    range: null,
     dpi: settings.dpi === null ? "" : String(settings.dpi),
   };
 }
@@ -240,6 +261,11 @@ export function BulkTool({
   resultsRef.current = results;
   const summary = summarize(results);
   const hasOutput = results.length > 0 || pdf !== null;
+  // Simple layout: a size was typed after the files were made. They can't be downloaded under
+  // it (20 in the box, 50 KB files in the ZIP, 30 Dec 2026), and come back with their own size.
+  const stale =
+    simple && hasOutput && !running && !!madeWith &&
+    (typedSettings.maxKb !== madeWith.maxKb || typedSettings.minKb !== madeWith.minKb);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: TOOL });
@@ -272,7 +298,7 @@ export function BulkTool({
     ...optionsInUse,
   ].filter((name): name is string => !!name);
   // The converter shows "Save as" itself and keeps the KB limit in there.
-  const converterInUse = form.maxKb.trim() ? [`under ${form.maxKb.trim()} KB`, ...optionsInUse] : optionsInUse;
+  const converterInUse = typedSettings.maxKb ? [`under ${typedSettings.maxKb} KB`, ...optionsInUse] : optionsInUse;
 
   const [moreOpen, setMoreOpen] = React.useState(false);
   const workRow = React.useRef<HTMLDivElement>(null);
@@ -311,7 +337,7 @@ export function BulkTool({
     setForm((f) => ({ ...f, ...patch }));
     setPresetId("custom");
     // The simple layout says "In use: pixels" beside a big Download, so files made
-    // without them can't stay. Another KB is fine: the result names its own.
+    // without them can't stay. Another KB only sets them aside: see `stale`.
     if (!simple) markOutdated();
     else if (Object.keys(patch).some((key) => key !== "maxKb")) dropOutput();
   };
@@ -364,11 +390,12 @@ export function BulkTool({
   /** Run with the settings on screen, or with `sizeKb` in place of the size typed. */
   const run = async (sizeKb?: number) => {
     setShowProblems(true);
-    const settings = sizeKb === undefined ? typedSettings : { ...typedSettings, maxKb: sizeKb };
-    if (sizeKb !== undefined && String(sizeKb) !== form.maxKb) update({ maxKb: String(sizeKb) });
+    const next = readSize(sizeKb === undefined ? form : { ...form, maxKb: String(sizeKb) });
+    const settings = formToSettings(next);
+    if (next.maxKb !== form.maxKb) setPresetId("custom");
+    setForm(next);
     if (validateBulkSettings(settings).length || files.length === 0) {
-      // Not "Done" and a download beside the reason nothing was made.
-      if (simple) dropOutput();
+      if (simple) setError(null); // The problem list says why instead.
       return;
     }
     if (simple && settings.maxKb === null && inUse.length === 0) {
@@ -448,6 +475,14 @@ export function BulkTool({
       abortRef.current = null;
     }
   };
+
+  const runOnEnter = (e: React.KeyboardEvent) => {
+    const typing = e.target instanceof HTMLInputElement && e.target.type === "text";
+    if (e.key !== "Enter" || !typing || running || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void run();
+  };
+  const readTypedSize = () => setForm(readSize);
 
   const downloadZip = async () => {
     setZipping(true);
@@ -634,6 +669,8 @@ export function BulkTool({
     <p className="sr-only" aria-live="polite">
       {running
         ? `${progress.done} of ${progress.total} done`
+        : stale
+          ? ""
         : results.length > 0
           ? simple
             ? describeBulk(summary, files.length, madeWith?.maxKb ?? null, madeWith?.minKb ?? null).text
@@ -818,6 +855,16 @@ export function BulkTool({
         {pdfOut ? "Make the PDF" : inUse.length > 0 ? `Make ${plural(files.length, "photo", "photos")}` : "Compress to size"}
       </Button>
     );
+    const staleNote = (
+      <div className="space-y-3">
+        <p role="status">You changed the size, so the earlier {pdfOut || files.length === 1 ? "file is" : "files are"} out of date.</p>
+        {problems.length === 0 && typedSettings.maxKb !== null && (
+          <Button variant="cta" size="lg" className="w-full" onClick={() => void run()}>
+            Make {pdfOut || files.length === 1 ? "it" : "them"} {typedSettings.maxKb} KB
+          </Button>
+        )}
+      </div>
+    );
     return (
       <div className="space-y-4">
         {header}
@@ -831,7 +878,7 @@ export function BulkTool({
               <SizeQuestion
                 question={pdfOut ? "What size do you need for the PDF?" : files.length === 1 ? undefined : "What size do you need for each photo?"}
                 sizes={pdfOut ? PDF_SIZES_KB : FILE_SIZES_KB}
-                chosen={(running || hasOutput) && madeWith?.maxKb != null ? madeWith.maxKb : undefined}
+                chosen={(stale ? typedSettings : running || hasOutput ? madeWith : null)?.maxKb ?? undefined}
                 disabled={running}
                 onPick={(kb) => void run(kb)}
               />
@@ -846,8 +893,8 @@ export function BulkTool({
                     value={form.maxKb}
                     disabled={running}
                     onChange={(e) => update({ maxKb: e.target.value })}
-                    // Not while typing: 150 starts as 1.
-                    onBlur={() => { if (problems.length > 0) dropOutput(); }}
+                    onKeyDown={runOnEnter}
+                    onBlur={readTypedSize}
                   />
                   {runButton}
                 </div>
@@ -860,9 +907,9 @@ export function BulkTool({
             {liveStatus}
             {/* One height for the wait and the result, so neither moves the page. */}
             <ResultSpace
-              filled={running || hasOutput}
+              filled={running || (hasOutput && !stale)}
               hold={!error}
-              note={nothingMade ?? (outdated ? "You changed something, so the earlier files are gone. Tap a size to make new ones." : null)}
+              note={nothingMade ?? (stale ? staleNote : outdated ? "You changed something, so the earlier files are gone. Tap a size to make new ones." : null)}
               className="min-h-[9rem] scroll-mb-40 scroll-mt-20 space-y-3"
               spaceRef={workRow}
             >
@@ -904,7 +951,7 @@ export function BulkTool({
           inUse={inUse}
           contents="Exam forms, one PDF, PNG, WebP, pixels, cm, minimum KB, DPI, file names"
         >
-          <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
+          <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)} onKeyDown={runOnEnter}>
             <legend className="sr-only">More options for every photo</legend>
             {presetField}
             <div className="grid gap-5 sm:grid-cols-2">{sizeField}{outputField}</div>
@@ -917,7 +964,7 @@ export function BulkTool({
           {/* The first one is off the screen by the time these are filled in. */}
           {runButton}
         </MoreOptions>
-        {results.length > 0 && (
+        {results.length > 0 && !stale && (
           <div>
             <p className={LABEL}>Your files</p>
             {resultList}
@@ -928,7 +975,7 @@ export function BulkTool({
   }
 
   const settingsFields = (
-    <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
+    <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)} onKeyDown={runOnEnter}>
       <legend className="sr-only">{formatFirst ? "More options for every image" : "What to do with every image"}</legend>
 
       {presetField}
@@ -940,7 +987,7 @@ export function BulkTool({
       <div className="grid gap-5 sm:grid-cols-3">
         <div>
           <label htmlFor="bulk-max" className={LABEL}>{form.output === "pdf" ? "PDF under (KB)" : "Each under (KB)"}</label>
-          <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} />
+          <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} onBlur={readTypedSize} />
         </div>
         {minField}
         {dpiField}

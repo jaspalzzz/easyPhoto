@@ -9,6 +9,8 @@
  * without a canvas.
  */
 
+import { minCapKbForFloor } from "./utils";
+
 export type BulkFormat = "jpeg" | "png" | "webp";
 
 /** What happens to each image's pixel size. */
@@ -136,6 +138,9 @@ export function validateBulkSettings(settings: BulkSettings): string[] {
       problems.push("Type the minimum as whole KB, or leave it empty.");
     } else if (settings.maxKb !== null && settings.minKb >= settings.maxKb) {
       problems.push("The minimum must be smaller than the maximum.");
+    } else if (settings.maxKb !== null && settings.maxKb < minCapKbForFloor(settings.minKb)) {
+      // No file is both: forms count 1 KB as 1000 or as 1024 bytes.
+      problems.push(`For a ${settings.minKb} KB minimum, set the maximum to ${minCapKbForFloor(settings.minKb)} KB or more.`);
     }
   }
   if (settings.dpi !== null) {
