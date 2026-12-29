@@ -269,6 +269,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const [headFor, setHeadFor] = React.useState<{ source: ToolSource; rect: CropRect } | null>(null);
   const crop =
     cropFor?.source === source ? cropFor.rect : headFor?.source === source ? headFor.rect : firstCrop;
+  // A typed width and height cut the photo too. The photo stays whole on screen; the cut is
+  // made with the file (run), round the head: from the middle it took off foreheads.
+  const typedAspect = React.useMemo(() => {
+    if (!photoEdit || editAspect || !sizeOptions || !sizeOpen || outputSize.fit !== "crop") return undefined;
+    const { px, bothSides } = parseOutputSize(outputSize, source.size);
+    return px && bothSides ? px.width / px.height : undefined;
+  }, [photoEdit, editAspect, sizeOptions, sizeOpen, outputSize, source]);
+  /** Whether that size still cuts something off the photo, or off the part kept in Adjust crop. */
+  const typedCut = !!typedAspect && !!startingCrop(crop ?? source.size, typedAspect);
   const [cropping, setCropping] = React.useState(false);
   const [CropPanel, setCropPanel] = React.useState<CropPanelComponent | null>(null);
   const [cropError, setCropError] = React.useState(false);
@@ -287,7 +296,18 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const untouched = React.useRef(true);
   // cropToFit: the starting crop, moved only as far as the head needs.
   const keepHead = !!cropToFit && !frameHead && !!firstCrop;
-  const looksForHead = (!!frameHead && !!editAspect) || keepHead;
+  // Not for a wide size such as 140 × 60: that is a signature, and stays cut from its middle.
+  /** The cut a typed size makes: round the head when there is one, else from the middle. */
+  const cutToTyped = (size: { width: number; height: number }, head: Box | null): CropRect | null => {
+    if (!typedAspect) return null;
+    const box = startingCrop(size, typedAspect);
+    return (head && cutRoundHead(head, size, typedAspect)) || (box && { ...box, y: Math.round((size.height - box.height) / 2) });
+  };
+  const looksForHead = (!!frameHead && !!editAspect) || keepHead || (typedCut && typedAspect! <= 1);
+  /** Where the head is, for a typed size. */
+  const [headAt, setHeadAt] = React.useState<{ source: ToolSource; head: Box } | null>(null);
+  const typedHead = headAt?.source === source ? headAt.head : null;
+  const lookedAt = React.useRef<ToolSource | null>(null);
   /**
    * "missing": looked, and found no single face. "cut": the whole head doesn't fit in the
    * shape. "unknown": couldn't look, or not in time. "late": found when the photo had been
@@ -300,7 +320,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // wait for this one's.
   const [headDoneFor, setHeadDoneFor] = React.useState<ToolSource | null>(null);
   React.useEffect(() => {
-    if (!looksForHead || !editAspect) return;
+    // One look is enough for every size typed.
+    if (!looksForHead || (!editAspect && lookedAt.current === source)) return;
     const search = new AbortController();
     untouched.current = true;
     setHeadSearch("looking");
@@ -309,6 +330,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     const settle = (look: HeadSearch): typeof headSearch => {
       if (look.state === "missing") return "missing";
       if (look.state !== "found") return "unknown";
+      if (!editAspect) {
+        setHeadAt({ source, head: look.head });
+        return "framed";
+      }
       const rect = cutRoundHead(look.head, source.size, editAspect, frameHead);
       if (!rect) return frameHead ? "missing" : "cut";
       if (untouched.current) {
@@ -322,6 +347,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     void findHead(source.image, source.size, { limitMs: HEAD_SEARCH_LIMIT_MS, signal: search.signal }).then((look) => {
       if (search.signal.aborted) return;
       setSmallHead(look.state === "found" && look.head.bottom - look.head.top < source.size.height * DOCUMENT_HEAD_SHARE);
+      lookedAt.current = source;
       setHeadSearch(settle(look));
       setHeadDoneFor(source);
     });
@@ -329,7 +355,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   }, [looksForHead, frameHead, editAspect, firstCrop, source]);
   // Nothing to say once the head is framed, or the person chose the crop.
   const headDoubt =
-    looksForHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
+    looksForHead && editAspect && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
   const maybeDocument =
     buttonFirst && looksForHead && headDoneFor === source && cropFor?.source !== source &&
     source.size.width >= source.size.height * DOCUMENT_ASPECT &&
@@ -469,6 +495,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     typedDpi?: number;
     dpiAssumed?: boolean;
     reshaped?: "cropped" | "padded" | null;
+    /** A typed size cut the photo before its head was found. */
+    fromMiddle?: boolean;
     enlarged?: boolean;
   } | null>(null);
 
@@ -580,7 +608,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     const floorKb = minKb ?? typedMin.minKb ?? undefined;
     const started = inputRef.current;
     try {
-      const image = cropped?.canvas ?? source.image;
+      let image: HTMLImageElement | HTMLCanvasElement = cropped?.canvas ?? source.image;
       const size = cropped ? { width: cropped.canvas.width, height: cropped.canvas.height } : source.size;
       const typed = sizeOptions && sizeOpen ? parseOutputSize(outputSize, size) : null;
       if (typed?.error) {
@@ -597,8 +625,22 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         !!requiredAspectRatio &&
         Number.isFinite(requiredAspectRatio) &&
         requiredAspectRatio > 0;
+      // A crop box locked to the typed size may be a pixel off its shape: nothing more is cut.
+      const lockedCrop = !!crop && !!typedAspect && !typedCut;
       const differentShape =
-        !!typed?.px && !!typed.bothSides && changesShape(size, typed.px);
+        !!typed?.px && !!typed.bothSides && !lockedCrop && changesShape(size, typed.px);
+      if (typedCut && typedHead) {
+        // The head's place in the part kept in Adjust crop, at the size that is drawn.
+        const part = crop ?? { x: 0, y: 0, ...source.size };
+        const k = size.width / part.width;
+        const cut = cutToTyped(size, {
+          left: (typedHead.left - part.x) * k,
+          right: (typedHead.right - part.x) * k,
+          top: (typedHead.top - part.y) * k,
+          bottom: (typedHead.bottom - part.y) * k,
+        });
+        if (cut) image = drawPart(image, cut);
+      }
       const padded = differentShape && outputSize.fit === "pad";
       const scales = typed?.px ? [typed.px.width / size.width, typed.px.height / size.height] : [];
       let canvas = padded
@@ -679,6 +721,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         dpiAssumed: typed?.dpiAssumed,
         reshaped: differentShape ? (padded ? "padded" : "cropped") : null,
         // White edges fit the photo inside the size; cropping fills it.
+        fromMiddle: typedCut && !typedHead,
         enlarged:
           (scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1) ||
           (!!photoEdit && !!requiredWidth && size.width < requiredWidth),
@@ -711,9 +754,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // time limit, and a crop the person chose is never waited for.
   const [heldFor, setHeldFor] = React.useState<ToolSource | null>(null);
   const held = heldFor === source && headDoneFor !== source;
-  const press = () => {
-    if (buttonFirst && looksForHead && headDoneFor !== source && untouched.current) setHeldFor(source);
-    else void run();
+  const heldKb = React.useRef<number | undefined>(undefined);
+  /** Makes the file, for the typed size or the one tapped, once the head is found. */
+  const press = (kb?: number) => {
+    const wait = !autoMake && looksForHead && headDoneFor !== source && (typedCut || untouched.current);
+    if (!wait) return void run(kb);
+    heldKb.current = kb;
+    if (kb) setTargetKb(kb);
+    setError(null);
+    setHeldFor(source);
   };
   React.useEffect(() => {
     if (!looksForHead || headDoneFor === source || !(held || autoMake)) return;
@@ -727,7 +776,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   React.useEffect(() => {
     if (heldFor !== source || headDoneFor !== source) return;
     setHeldFor(null);
-    void run();
+    void run(heldKb.current);
     // run is new each render; it reads the crop this search has just set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heldFor, headDoneFor, source]);
@@ -856,10 +905,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           <CropPanel
             src={uncroppedUrl}
             photoSize={source.size}
-            aspect={editAspect}
-            crop={crop}
+            aspect={editAspect ?? typedAspect}
+            crop={typedCut ? cutToTyped(source.size, typedHead) : crop}
             onCancel={closeCrop}
-            hint={freeCrop ? "" : undefined /* its usual hint is about heads; this may be a signature */}
+            // Its usual hint is about heads; this may be a signature.
+            hint={freeCrop && !typedHead ? "" : undefined}
             onApply={(rect) => {
               setCropFor(freeCrop && coversPhoto(rect, source.size) ? null : { source, rect });
               setResult(null);
@@ -957,7 +1007,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     </>
   );
 
-  const quickSizeButtons = quickSizes && <QuickSizes busy={busy || (whitening && !autoMake)} onPick={(kb) => void run(kb)} />;
+  const quickSizeButtons = quickSizes && <QuickSizes busy={busy || (whitening && !autoMake)} onPick={press} />;
 
   const errorNote = error && (
     <p key={attempt} ref={simple ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-red-900 text-sm dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
@@ -996,7 +1046,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // The label stays (hidden) under the spinner, so the button keeps its width
   // and the row doesn't re-wrap while it runs.
   const compressButton = (
-    <Button variant={simple || autoMake ? "outline" : "cta"} onClick={press} disabled={busy || held || (whitening && !autoMake)} className="relative">
+    <Button variant={simple || autoMake ? "outline" : "cta"} onClick={() => press()} disabled={busy || held || (whitening && !autoMake)} className="relative">
       <span className={busy || held ? "invisible" : undefined}>{actionLabel}</span>
       {(busy || held) && (
         <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
@@ -1269,6 +1319,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
           {result.reshaped === "cropped" &&
             "The edges were cropped to make this shape. Check that nothing important is missing. "}
+          {result.fromMiddle && typedHead && (
+            <Button variant="outline" size="sm" className="my-1" disabled={busy || whitening} onClick={() => press()}>
+              Crop to the face
+            </Button>
+          )}
           {result.reshaped === "padded" && "White edges were added to make this shape. "}
           {result.enlarged && "The photo was enlarged, so it may look soft."}
         </p>
@@ -1469,16 +1524,16 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             details={`${original.width} × ${original.height} px, ${formatKb(source.file.size)}`}
             view={phoneView}
             onView={setPhoneView}
-            working={busy || whitening}
+            working={busy || held || whitening}
           />
           <div className="min-w-0 space-y-4">
             <div ref={sizeStep} className="scroll-mb-40 space-y-3">
               {quickSizes && (
                 <SizeQuestion
                   sizes={QUICK_SIZES_KB}
-                  chosen={busy ? targetKb : shown?.target}
-                  disabled={busy || whitening}
-                  onPick={(kb) => void run(kb)}
+                  chosen={busy || held ? targetKb : shown?.target}
+                  disabled={busy || held || whitening}
+                  onPick={press}
                 />
               )}
               <div className="text-sm">
@@ -1505,18 +1560,19 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                 isn't the size just asked for. */}
             <ResultSpace
               key={source.url}
-              filled={busy || shown !== null}
+              filled={busy || held || shown !== null}
               hold={!error}
               note={whitening ? null : "You changed something, so the earlier file is gone. Tap a size to make a new one."}
               className="relative min-h-[12rem]"
             >
-                {busy && (
-                  <div role="status" className="absolute inset-x-0 top-0 flex h-48 items-center justify-center">
+                {(busy || held) && (
+                  <div role="status" className="absolute inset-x-0 top-0 flex h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
+                    {held && "Finding your face…"}
                     <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
                   </div>
                 )}
                 {shown && (
-                  <div ref={resultBlock} className={`scroll-mb-40 scroll-mt-20 space-y-3${busy ? " invisible" : ""}`}>
+                  <div ref={resultBlock} className={`scroll-mb-40 scroll-mt-20 space-y-3${busy || held ? " invisible" : ""}`}>
                     <SimpleResultLine
                       file={shown}
                       original={{ ...original, bytes: source.file.size }}
@@ -1674,6 +1730,19 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       {buttonFirst && photoEdit && nextStepCards}
     </div>
   );
+}
+
+/** One part of a picture, at its own size, on the white a JPG needs behind it. */
+function drawPart(image: HTMLImageElement | HTMLCanvasElement, part: CropRect): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(part.width);
+  canvas.height = Math.round(part.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(image, part.x, part.y, part.width, part.height, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
 /** A small JPEG of a large canvas, for showing on screen. */
