@@ -740,6 +740,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigFileName: "signature",
     sigFormat: "JPG",
     sigSidePx: { min: 350, max: 500 },
+    // Same UPSC instructions (4 Feb 2026): three signatures, one below another.
+    sigCopies: 3,
     description:
       "The NDA & NA examination recruits unmarried candidates straight out of school into the Army, Navy and Air Force wings of the National Defence Academy, so most applicants are uploading an identity photograph for the first time. UPSC runs the upload through its common One Time Registration portal, whose instructions apply \"for any examination\": a JPG photograph of 20–200 KB with about 75% face coverage, and a separate JPG holding three signatures stacked vertically at 20–100 KB and 350–500 pixels. No pixel dimensions, aspect ratio, DPI or name/date strip are specified for the photograph.",
     source: {
@@ -774,6 +776,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigFileName: "signature",
     sigFormat: "JPG",
     sigSidePx: { min: 350, max: 500 },
+    // Same UPSC instructions (4 Feb 2026): three signatures, one below another.
+    sigCopies: 3,
     description:
       "The Combined Defence Services examination is the graduate entry route to the Indian Military Academy, Naval Academy, Air Force Academy and Officers Training Academy. A photograph already stored in UPSC One Time Registration still has to meet the current rule: a JPG of 20–200 KB at roughly 75% face coverage, with three vertically stacked signatures in a separate JPG of 20–100 KB and 350–500 pixels. UPSC publishes no pixel size, aspect ratio, DPI or name/date strip for the photo, so review an existing upload against the current instructions.",
     source: {

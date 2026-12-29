@@ -19,25 +19,33 @@ export interface UploadedSignature {
 }
 
 /**
- * A signature cut out of a photo of it on paper: the ink on a transparent
- * background, trimmed, as a PNG data URL. The paper is whitened first. A fixed
- * "lighter than 200 is paper" cut kept grey or shadowed phone-photo paper, so
- * the signature landed on the photo as a grey block (11 Dec 2026).
+ * The ink of a signature photo or scan on a see-through background, trimmed.
+ * The paper is whitened first: a fixed "lighter than this is paper" cut kept
+ * grey or shadowed phone-photo paper, so the signature came out as a grey block.
  */
+export async function signatureInk(
+  image: HTMLImageElement | HTMLCanvasElement,
+  size: { width: number; height: number },
+): Promise<{ canvas: HTMLCanvasElement; faint: boolean }> {
+  // Loaded on demand: people who draw their signature never need it.
+  const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
+  const k = Math.min(1, MAX_SIDE / Math.max(size.width, size.height));
+  const width = Math.max(1, Math.round(size.width * k));
+  const height = Math.max(1, Math.round(size.height * k));
+  let ink = whiteToTransparent(whitenedPaperCopy(image, width, height), SIGNATURE_CLEAN_DEFAULTS);
+  const pale = findPaleInk(ink, (opts) => whitenedPaperCopy(image, width, height, opts));
+  if (pale) ink = cutPaleInk(pale);
+  const { canvas, bbox } = trimToContent(ink, signatureUploadTrim(ink.width, ink.height));
+  if (!bbox) throw new NoSignatureError();
+  return { canvas, faint: !!pale && pale.strength < FAINT_ALPHA };
+}
+
+/** A signature cut out of a photo of it on paper, as a PNG data URL. */
 export async function signatureFromPhoto(file: File): Promise<UploadedSignature> {
   const { image, size, url } = await loadImageFromFile(await ensureDecodable(file));
   try {
-    // Loaded on demand: people who draw their signature never need it.
-    const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
-    const k = Math.min(1, MAX_SIDE / Math.max(size.width, size.height));
-    const width = Math.max(1, Math.round(size.width * k));
-    const height = Math.max(1, Math.round(size.height * k));
-    let ink = whiteToTransparent(whitenedPaperCopy(image, width, height), SIGNATURE_CLEAN_DEFAULTS);
-    const pale = findPaleInk(ink, (opts) => whitenedPaperCopy(image, width, height, opts));
-    if (pale) ink = cutPaleInk(pale);
-    const { canvas, bbox } = trimToContent(ink, signatureUploadTrim(ink.width, ink.height));
-    if (!bbox) throw new NoSignatureError();
-    return { url: canvas.toDataURL("image/png"), faint: !!pale && pale.strength < FAINT_ALPHA };
+    const { canvas, faint } = await signatureInk(image, size);
+    return { url: canvas.toDataURL("image/png"), faint };
   } finally {
     URL.revokeObjectURL(url);
   }
