@@ -37,6 +37,7 @@ vi.mock("@/lib/examFiles", async (orig) => ({
 }));
 
 import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
+import { ExamSearchControls, ExamSearchProvider } from "@/components/tools/ExamSearch";
 import { clearExamWorkflowDraft, setWorkflowPayload } from "@/lib/workflowHandoff";
 
 /** 600 × 800 unless a test says otherwise. */
@@ -368,5 +369,27 @@ describe("a lost connection", () => {
     await add();
     expect(text()).toContain("Could not process that photo.");
     expect(button("Try again")).toBeUndefined();
+  });
+});
+
+describe("the search", () => {
+  const search = async (query: string) => {
+    await act(async () => root.render(<ExamSearchProvider><ExamSearchControls /><ExamPackageTool /></ExamSearchProvider>));
+    const input = box.querySelector<HTMLInputElement>('[aria-label="Search exams"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return [...box.querySelectorAll(".ep-card")].map((card) => card.querySelector(".font-semibold")!.textContent);
+  };
+
+  it("answers with a name the visitor knows", async () => {
+    expect(await search("neet ug 2027")).toEqual(["NTA (NEET / JEE)"]);
+    expect(text()).toContain("Showing exams matching “neet ug 2027”");
+  });
+
+  it("says when it can only offer the closest", async () => {
+    expect(await search("ibps scale two")).toEqual(["IBPS Exams"]);
+    expect(text()).toContain("No exam matches all of “ibps scale two”. Showing the closest");
   });
 });

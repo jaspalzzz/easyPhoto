@@ -15,7 +15,7 @@ import {
   PORTAL_CATEGORY_LABEL,
   type PortalCategory,
 } from "@/lib/specRegistry";
-import { examMatches } from "@/lib/examSearch";
+import { findExams } from "@/lib/examSearch";
 import { kitForm, photoKbText, photoShape, sigKbText, type KitForm, type KitUpload } from "@/lib/examPackage";
 import { useExamSearch } from "@/components/tools/ExamSearch";
 import { track, deviceClass } from "@/lib/analytics";
@@ -73,6 +73,8 @@ const GROUPED_EXAMS = CATEGORY_ORDER.map((cat) => ({
     (s) => portalCategory(s.id) === cat
   ),
 })).filter((g) => g.items.length > 0);
+
+const LISTED_EXAMS = GROUPED_EXAMS.flatMap((group) => group.items);
 
 export function ExamPackageTool() {
   const [step, setStep] = React.useState<Step>("exam");
@@ -375,9 +377,10 @@ export function ExamPackageTool() {
 
         {/* Step 1: pick exam — grouped premium cards with the spec preview */}
         {step === "exam" && (() => {
+          const { exams: matching, closest } = findExams(LISTED_EXAMS, examQuery);
           const filteredGroups = GROUPED_EXAMS.map((group) => ({
             ...group,
-            items: group.items.filter((s) => examMatches(s, examQuery)),
+            items: group.items.filter((s) => matching.includes(s)),
           })).filter((g) => g.items.length > 0);
 
           return (
@@ -395,9 +398,12 @@ export function ExamPackageTool() {
               </div>
             </div>
 
-            {examQuery.trim() && (
+            {examQuery.trim() && filteredGroups.length > 0 && (
               <p className="text-[14px] text-muted-foreground">
-                Showing exams matching “{examQuery.trim()}” —{" "}
+                {closest
+                  ? `No exam matches all of “${examQuery.trim()}”. Showing the closest`
+                  : `Showing exams matching “${examQuery.trim()}”`}{" "}
+                —{" "}
                 <button
                   type="button"
                   onClick={() => setExamQuery("")}
@@ -445,7 +451,8 @@ export function ExamPackageTool() {
                         >
                           <span className="flex min-w-0 items-center justify-between gap-2">
                             <span className="min-w-0 break-words font-semibold text-ink">
-                              {s.name.split(" (")[0]}
+                              {/* "neet ug" finds NTA, so the answer has to say that NTA is NEET's. */}
+                              {examQuery.trim() ? s.name : s.name.split(" (")[0]}
                             </span>
                             <ArrowRight className="h-4 w-4 shrink-0 -translate-x-1 text-ink-faint opacity-0 transition-all group-hover:translate-x-0 group-hover:text-brand group-hover:opacity-100" />
                           </span>
