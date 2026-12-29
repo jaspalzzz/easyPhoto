@@ -25,6 +25,8 @@ interface ExportPanelProps {
   digital: Preset;
   /** The photo is being made again: no download until it matches the screen. */
   updating?: boolean;
+  /** The crop box is open: what it shows isn't in the files until it is applied. */
+  cropping?: boolean;
   /** The photo check. Below the main download, or above it when it has a warning. */
   check: React.ReactNode;
   /** What must be known before this photo is used, in the row of the main download. */
@@ -36,7 +38,7 @@ interface ExportPanelProps {
 /** The DPI at which the picture prints at the document's own size. */
 const printDpiOf = (canvas: HTMLCanvasElement, heightMm: number) => Math.round((canvas.height / heightMm) * 25.4);
 
-export function ExportPanel({ spec, print, digital, updating = false, check, notice, mainDownload }: ExportPanelProps) {
+export function ExportPanel({ spec, print, digital, updating = false, cropping = false, check, notice, mainDownload }: ExportPanelProps) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [digitalInfo, setDigitalInfo] = React.useState<
     { text: string; warn: boolean } | null
@@ -168,6 +170,10 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
     await shareFile(digitalBlob, `${base}-digital.jpg`, "Passport photo for upload");
   };
 
+  const locked = busy !== null || updating || cropping;
+  const cropFirst = (id: string) =>
+    cropping && <p id={id} className="w-full text-sm font-medium">Press Apply crop or Cancel first.</p>;
+
   const warned = print.result.warnings.some((w) => !isPrintSizeNote(w));
 
   return (
@@ -188,18 +194,20 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
           </p>
           <div ref={mainDownload} className="flex scroll-mb-40 flex-wrap items-center gap-2">
             {notice}
+            {cropFirst("crop-first-upload")}
             <Button
               id="digital-jpg-download-btn"
+              aria-describedby={cropping ? "crop-first-upload" : undefined}
               variant="cta"
               className="w-full sm:w-auto"
               onClick={onDigital}
-              disabled={busy !== null || updating}
+              disabled={locked}
               aria-busy={busy === "digital"}
               aria-label={busy === "digital" ? "Generating JPG for upload…" : "Download JPG for upload"}
             >
               {busy === "digital" ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />} Download JPG for upload
             </Button>
-            {digitalBlob && "share" in navigator && (
+            {digitalBlob && !cropping && "share" in navigator && (
               <Button
                 size="sm"
                 variant="outline"
@@ -222,7 +230,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
         </div>
       </div>
 
-      {digitalBlob && (
+      {digitalBlob && !cropping && (
         <WorkflowNextSteps
           getBlob={async () => digitalBlob}
           filename={`${base}-digital.jpg`}
@@ -254,12 +262,14 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
             {print.dpi} dpi · {photoMm.width}×{photoMm.height}mm
           </p>
           <div className="flex flex-wrap gap-2">
+            {cropFirst("crop-first-print")}
             <Button
               id="print-jpg-download-btn"
+              aria-describedby={cropping ? "crop-first-print" : undefined}
               size="sm"
               variant="outline"
               onClick={onPrintJpg}
-              disabled={busy !== null || updating}
+              disabled={locked}
               aria-busy={busy === "print-jpg"}
               aria-label={busy === "print-jpg" ? "Generating JPG…" : "Download JPG"}
             >
@@ -267,10 +277,11 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
             </Button>
             <Button
               id="print-png-download-btn"
+              aria-describedby={cropping ? "crop-first-print" : undefined}
               size="sm"
               variant="outline"
               onClick={onPrintPng}
-              disabled={busy !== null || updating}
+              disabled={locked}
               aria-busy={busy === "print-png"}
               aria-label={busy === "print-png" ? "Generating PNG…" : "Download PNG"}
             >
@@ -358,10 +369,11 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
           {maxCapacity > 0 && (
             <Button
               id="print-sheet-pdf-download-btn"
+              aria-describedby={cropping ? "crop-first-print" : undefined}
               size="sm"
               className="w-full flex items-center justify-center gap-1.5"
               onClick={onSheet}
-              disabled={busy !== null || updating}
+              disabled={locked}
               aria-busy={busy === "sheet"}
               aria-label={busy === "sheet" ? "Generating PDF Print Sheet…" : `Download PDF Print Sheet (${copies} copies)`}
             >
@@ -379,7 +391,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
       <ToolLimitationsNotice />
 
       {/* Cross-promotion CTA */}
-      <div className="rounded-md border border-hairline-strong bg-brand/5 p-3.5 text-xs space-y-1.5 mt-1.5">
+      {!cropping && <div className="rounded-md border border-hairline-strong bg-brand/5 p-3.5 text-xs space-y-1.5 mt-1.5">
         <span className="font-semibold text-brand block">Need a specific file size?</span>
         <p className="text-muted-foreground leading-normal">
           If your application portal has a strict file-size limit, compress this photo to an exact target (e.g., 20 KB or 50 KB) in one click.
@@ -410,7 +422,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
             Custom Size
           </Link>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

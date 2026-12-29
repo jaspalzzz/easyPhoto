@@ -416,6 +416,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                   spec={spec}
                   print={print!}
                   digital={digital!}
+                  cropping={editing}
                   // A slider that was just moved hasn't reached the photo yet.
                   updating={rebuilding || liveBrightness !== brightness || liveContrast !== contrast}
                 />

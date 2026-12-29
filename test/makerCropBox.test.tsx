@@ -120,6 +120,31 @@ describe("the crop box", () => {
   });
 });
 
+describe("Download while the crop box is open", () => {
+  const downloads = () => [...host.querySelectorAll<HTMLButtonElement>("button[id$=download-btn]")];
+
+  it.each(["Cancel", "Apply crop"])("waits, says why, and comes back after %s", async (way) => {
+    await finished("us");
+    expect(downloads().map((b) => b.disabled)).toEqual([false, false, false, false]);
+    await openCropBox();
+    expect(downloads().map((b) => b.disabled)).toEqual([true, true, true, true]);
+    for (const b of downloads()) expect(document.getElementById(b.getAttribute("aria-describedby")!)!.textContent).toBe("Press Apply crop or Cancel first.");
+    expect(host.querySelector("#promo-compress-20kb")).toBeNull(); // it would carry the old crop along
+    box.data = { ...box.data, y: 0 };
+    await press(way);
+    expect(downloads().map((b) => b.disabled)).toEqual([false, false, false, false]);
+    expect(host.textContent).not.toContain("Press Apply crop or Cancel first.");
+  });
+
+  it("does not open for the next photo", async () => {
+    await finished("us");
+    await openCropBox();
+    await press("New photo");
+    await finished("us");
+    expect(button("Apply crop")).toBeUndefined();
+  });
+});
+
 describe("the oval", () => {
   it.each(["us", "india", "uk", "schengen", "uae", "canada"])("%s: is the head as the automatic crop makes it", async (country) => {
     const spec = renderSpec(COUNTRY_SPECS[country]!);
