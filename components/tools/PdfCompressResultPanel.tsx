@@ -74,12 +74,6 @@ export function PdfCompressResultPanel({
           If your form needs the signed original, upload that one.
         </p>
       )}
-      {canTryBlackWhite && (
-        <p className="text-muted-foreground">
-          Don&apos;t use black and white on pages with a face photo, a pale stamp, a watermark or white
-          print on a coloured band: these can turn black or disappear.
-        </p>
-      )}
       <div className="flex flex-wrap gap-2">
         {smaller && (
           <Button variant={underTarget && !hardToRead ? "cta" : "outline"} onClick={onDownload}>
@@ -90,6 +84,12 @@ export function PdfCompressResultPanel({
           <Button variant="outline" onClick={onBlackWhite}>Make it black and white</Button>
         )}
       </div>
+      {canTryBlackWhite && (
+        <p className="text-muted-foreground">
+          Don&apos;t use black and white on pages with a face photo, a pale stamp, a watermark or white
+          print on a coloured band: these can turn black or disappear.
+        </p>
+      )}
     </div>
   );
 }

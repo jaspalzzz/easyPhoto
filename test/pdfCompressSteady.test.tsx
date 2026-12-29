@@ -54,3 +54,14 @@ it("keeps the sizes and the button on the page, switched off, until the PDF is r
   expect(box.textContent).not.toContain("Compressing");
   expect(box.querySelector('[role="status"]')!.textContent).toContain("Under 100 KB");
 });
+
+it("gives the keyboard its place back, so the next Tab is Download", async () => {
+  run().focus();
+  await act(async () => run().click());
+  // Browsers drop the focus from a switched-off button; jsdom doesn't.
+  run().blur();
+  await act(async () => engine.finish({
+    blob: new Blob(["x"]), bytes: 90_000, pages: 1, underTarget: true, alreadyUnder: false, blackWhite: false, signed: false,
+  }));
+  expect(document.activeElement).toBe(run());
+});

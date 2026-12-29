@@ -57,13 +57,22 @@ export function PdfCompressTool({
   React.useEffect(() => {
     if (busy) showProgress();
   }, [busy, showProgress]);
-  // Then the finished PDF, from its Download up: that was off the screen at every size,
+  // Then the finished PDF, from its size line down to Download: that was off the screen at every size,
   // under a yellow button that still looked like the next step (28 Dec 2026).
-  const resultEnd = React.useRef<HTMLDivElement>(null);
-  const showResult = useShowOnce(resultEnd, madeAt);
+  const resultRow = React.useRef<HTMLDivElement>(null);
+  const showResult = useShowOnce(resultRow, madeAt);
   React.useEffect(() => {
     if (result) showResult();
   }, [result, showResult]);
+  // Switching the controls off takes the keyboard's place on the page with it. It goes
+  // back to the button, so the next Tab is Download.
+  const wasBusy = React.useRef(false);
+  React.useEffect(() => {
+    if (wasBusy.current && !busy && document.activeElement === document.body) {
+      runRow.current?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    wasBusy.current = busy;
+  }, [busy]);
   const errorRow = React.useRef<HTMLDivElement>(null);
   const showError = useShowOnce(errorRow, Math.max(pickedAt, madeAt));
   React.useEffect(() => {
@@ -281,15 +290,16 @@ export function PdfCompressTool({
         {/* Always present, so screen readers announce what appears in it. */}
         <div role="status" aria-live="polite">
           {result && resultBlob && file && !busy && (
-            <PdfCompressResultPanel
-              result={result}
-              originalBytes={file.size}
-              targetKb={targetKb}
-              onDownload={() => downloadBlob(resultBlob, result.alreadyUnder ? file.name : compressedName(file), "pdf-compress")}
-              onBlackWhite={() => run(true)}
-            />
+            <div ref={resultRow} className="scroll-mb-6 scroll-mt-20">
+              <PdfCompressResultPanel
+                result={result}
+                originalBytes={file.size}
+                targetKb={targetKb}
+                onDownload={() => downloadBlob(resultBlob, result.alreadyUnder ? file.name : compressedName(file), "pdf-compress")}
+                onBlackWhite={() => run(true)}
+              />
+            </div>
           )}
-          <div ref={resultEnd} className="scroll-mb-40 scroll-mt-20" />
         </div>
 
         {resultBlob && result?.underTarget && (

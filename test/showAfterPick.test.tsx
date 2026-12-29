@@ -150,7 +150,10 @@ describe("the PDF compressor", () => {
     const download = button("Download PDF");
     // The progress first, gone by now, then the finished PDF.
     expect(scrolled.map((el) => box.contains(el))).toEqual([false, true]);
-    expect(before(download, scrolled[1])).toBe(true);
+    // From the line that says whether it fits: "Download anyway" was on a small
+    // phone's screen with "Couldn't reach 20 KB" behind the header (29 Dec 2026).
+    expect(scrolled[1].contains(download)).toBe(true);
+    expect(scrolled[1].textContent).toMatch(/^Under 100 KB/);
     expect(download.className).toContain(yellow.match(/\bbg-\S+/)![0]);
     expect(compress().className).not.toBe(yellow);
   });
