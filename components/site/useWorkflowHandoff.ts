@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  keepPhotoForReturn,
   setWorkflowPayload,
   type WorkflowAssetKind,
 } from "@/lib/workflowHandoff";
@@ -22,6 +23,7 @@ export function useWorkflowHandoff(kind: WorkflowAssetKind) {
   return React.useCallback(
     (blob: Blob, filename: string, href: string) => {
       setWorkflowPayload(blob, filename, { kind });
+      keepPhotoForReturn();
       router.push(href);
     },
     [kind, router]

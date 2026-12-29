@@ -15,6 +15,8 @@ import { CutoutProgress } from "./CutoutProgress";
 import { Uploader } from "./Uploader";
 import { Editor } from "./Editor";
 import { useShowOnce } from "@/components/tool/useShowOnce";
+import { LastPhoto } from "@/components/site/LastPhoto";
+import { photoOnPage, WORKFLOW_PHOTO_KINDS } from "@/lib/workflowHandoff";
 import { CompliancePanel } from "./CompliancePanel";
 import { ExportPanel } from "./ExportPanel";
 import { useToolStore } from "@/store/useToolStore";
@@ -99,6 +101,8 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     setPickedAt(performance.now());
     void processFile(file);
   };
+
+  React.useEffect(() => (sourceFile ? photoOnPage(sourceFile, WORKFLOW_PHOTO_KINDS) : undefined), [sourceFile]);
 
   const [editing, setEditing] = React.useState(false);
   // Toggles the inline cropper inside the no-face recovery panel.
@@ -185,7 +189,12 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
           </div>
         )}
 
-        {status === "idle" && <Uploader onFile={pick} disabled={busy} allowCamera />}
+        {status === "idle" && (
+          <div>
+            <LastPhoto kinds={WORKFLOW_PHOTO_KINDS} onFile={pick} />
+            <Uploader onFile={pick} disabled={busy} allowCamera />
+          </div>
+        )}
 
         {busy && (
           <CutoutProgress

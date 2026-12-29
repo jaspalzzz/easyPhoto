@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/site/Flag";
 import { useToolStore } from "@/store/useToolStore";
 import { hubCountries } from "@/lib/makerPages";
-import { setWorkflowPayload } from "@/lib/workflowHandoff";
+import { setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
+import { LastPhoto } from "@/components/site/LastPhoto";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 
@@ -256,7 +257,10 @@ export function HeroStarter({
               </div>
             </div>
           ) : (
-            <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="py-10" />
+            <>
+              <LastPhoto kinds={WORKFLOW_GENERIC_IMAGE_KINDS} onFile={(file) => void start(file)} />
+              <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="py-10" />
+            </>
           )}
         </div>
       </div>

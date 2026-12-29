@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { SupportInline } from "@/components/site/SupportInline";
 import {
+  keepPhotoForReturn,
   setWorkflowPayload,
   type WorkflowAssetKind,
 } from "@/lib/workflowHandoff";
@@ -61,6 +62,7 @@ export function WorkflowNextSteps({
           : {}),
         ...(examId ? { examId } : {}),
       });
+      keepPhotoForReturn();
       router.push(`/tools/${slug}/`);
     } catch {
       setLoading(null);

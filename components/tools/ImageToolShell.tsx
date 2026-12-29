@@ -7,10 +7,12 @@ import { Uploader } from "@/components/tool/Uploader";
 import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { CropMarks } from "@/components/site/CropMarks";
+import { LastPhoto } from "@/components/site/LastPhoto";
 import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
 import { ensureDecodable } from "@/lib/heic";
 import {
   consumeWorkflowPayload,
+  photoOnPage,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
@@ -147,6 +149,11 @@ export function ImageToolShell({
     void loadFile(file, true);
   }, [acceptedWorkflowKinds, loadFile]);
 
+  React.useEffect(
+    () => (source ? photoOnPage(source.file, acceptedWorkflowKinds, source.handedOver) : undefined),
+    [source, acceptedWorkflowKinds],
+  );
+
   const onFile = (file: File) => loadFile(file);
 
   const reset = () => {
@@ -163,7 +170,9 @@ export function ImageToolShell({
       <span>{error}</span>
     </div>
   );
-  const uploader = !source && !loading && !bulkFiles && (
+  const empty = !source && !loading && !bulkFiles;
+  const lastPhoto = empty && <LastPhoto kinds={acceptedWorkflowKinds} onFile={onFile} />;
+  const uploader = empty && (
     <Uploader
       onFile={onFile}
       onFiles={bulk && mounted ? (files) => { setError(null); openBulk(files); } : undefined}
@@ -182,6 +191,7 @@ export function ImageToolShell({
       <div className="rf-tray rf-tray-solo">
         <div className="rf-tray-drop">
           {errorNote && <div className="rf-tray-sheet">{errorNote}</div>}
+          {lastPhoto}
           {uploader}
           {progress && <div className="rf-tray-sheet">{progress}</div>}
         </div>
@@ -198,7 +208,7 @@ export function ImageToolShell({
 
         {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null), bulkPickedAt.current)}
 
-        {uploader}
+        {empty && <div>{lastPhoto}{uploader}</div>}
 
         {progress}
 
