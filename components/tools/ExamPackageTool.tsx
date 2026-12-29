@@ -69,6 +69,7 @@ const CATEGORY_ORDER: PortalCategory[] = [
   "state-psc",
   "national",
   "defence",
+  "police",
   "visa",
 ];
 
@@ -248,8 +249,8 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
-      const { makeExamPhoto } = await import("@/lib/examFiles");
-      const made = await makeExamPhoto(await fileToCanvas(file), spec);
+      const { cropWithHead, makeExamPhoto } = await import("@/lib/examFiles");
+      const made = await makeExamPhoto(await cropWithHead(await fileToCanvas(file), spec), spec);
       if (photo?.url) URL.revokeObjectURL(photo.url);
       setPhoto(toAsset(made, "photo"));
       setPhotoSource(file);

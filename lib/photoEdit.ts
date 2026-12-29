@@ -78,3 +78,33 @@ export function headAndShouldersCrop(
   if (head.left < x || head.right > x + w || head.top < y || head.bottom > y + h) return null;
   return { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
 }
+
+/**
+ * A crop box moved, and enlarged only as far as it must be, so that the whole head is
+ * inside. The same box when the head is inside already; null when it can't be.
+ */
+export function boxAroundHead(
+  head: Box,
+  box: CropRect,
+  size: { width: number; height: number },
+  /** Set the usual space above the head even when the box holds it already. */
+  reframe = false,
+): CropRect | null {
+  const holds = (b: CropRect) =>
+    head.left >= b.x && head.right <= b.x + b.width && head.top >= b.y && head.bottom <= b.y + b.height;
+  if (!reframe && holds(box)) return box;
+  const headW = head.right - head.left;
+  const headH = head.bottom - head.top;
+  const needed = Math.max(1, headW / box.width, headH / (1 - FORM_SPACE_ABOVE) / box.height);
+  const scale = Math.min(needed, size.width / box.width, size.height / box.height);
+  const width = box.width * scale;
+  const height = box.height * scale;
+  const above = Math.min(height * FORM_SPACE_ABOVE, Math.max(0, height - headH));
+  const moved = {
+    x: Math.min(Math.max(0, (head.left + head.right - width) / 2), size.width - width),
+    y: Math.min(Math.max(0, head.top - above), size.height - height),
+    width,
+    height,
+  };
+  return holds(moved) ? moved : null;
+}

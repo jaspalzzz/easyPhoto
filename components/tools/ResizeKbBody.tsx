@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
-import { useShowOnce } from "@/components/tool/useShowOnce";
+import { touchedSince, useShowOnce } from "@/components/tool/useShowOnce";
 import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
@@ -21,10 +21,11 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
-import type { CropRect, FaceCoverageRule } from "@/lib/faceCoverage";
+import { FIND_HEAD_TIMEOUT_MS, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
@@ -47,21 +48,14 @@ type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
 const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
 
 /**
- * The phone asked to save data, or is on 2G: autoMake then leaves the white
- * background (a download of about 100 MB) to the button and its Wi-Fi warning.
- */
-function savingData(): boolean {
-  const c = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  return !!c && (c.saveData === true || c.effectiveType === "2g" || c.effectiveType === "slow-2g");
-}
-/** Longest wait for the face finder: it downloads about 15 MB the first time. */
-const FIND_HEAD_TIMEOUT_MS = 20_000;
-/**
  * The download row. Its scroll margins hold it below the 62 px header and
  * 160 px above the bottom of the screen: the anchor ad (about 110 px) plus
  * the 48 px kept clear between an ad and a tool's controls.
  */
 const DOWNLOAD_ROW = "flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3";
+
+/** The two scroll margins of DOWNLOAD_ROW, together: 80 px above, 160 px below. */
+const READY_MARGINS_PX = 240;
 
 /** Brings a new error clear of the header and the anchor ad (same margins as DOWNLOAD_ROW). */
 const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
@@ -133,6 +127,12 @@ export interface ResizeKbBodyProps {
    */
   photoEdit?: boolean;
   /**
+   * For a form that sets the photo's shape: show the cut and offer "Adjust crop",
+   * and move the cut so that the whole head is inside. A tall photo cut from near
+   * its middle lost the forehead (IBPS, OCI and PAN pages, 29 Dec 2026).
+   */
+  cropToFit?: boolean;
+  /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
    * and say on the result when it wasn't, or when the background is unchanged.
    */
@@ -189,7 +189,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit: offerWhite, cropToFit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -197,12 +197,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   }, [source]);
   // The form pages: the form has already answered every question, so its size and
   // the button come right under the photo, and the crop and background after them.
-  // With autoMake the photo is made without a press, so that order stays.
+  // With autoMake the photo is made without a press, so Download comes there instead.
   const buttonFirst = !simple && !autoMake;
   const [targetKb, setTargetKb] = React.useState(defaultKb);
   // Shared numeric-field behaviour: the field holds what you type (including an
   // empty string) and only clamps on blur, so a target whose first digit is
   // below the floor stays typeable. See components/tool/useNumericField.
+  const photoEdit = offerWhite || cropToFit;
   // Lowest target: above a portal floor far enough that the padded file still
   // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
   const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
@@ -281,9 +282,42 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       cancelled = true;
     };
   }, [frameHead, editAspect, source]);
+  // cropToFit: the same crop, moved only as far as the head needs.
+  const keepHead = !!cropToFit && !frameHead && !!firstCrop;
+  React.useEffect(() => {
+    if (!keepHead || !firstCrop) return;
+    let cancelled = false;
+    untouched.current = true;
+    import("@/lib/headBox")
+      .then(({ headBoxMover }) => headBoxMover(source.image, source.size, true))
+      .then((move) => {
+        const rect = move?.(firstCrop);
+        if (!cancelled && rect && untouched.current) setHeadFor({ source, rect });
+      })
+      .catch((err: unknown) => {
+        // Optional: the starting crop stays, and can be adjusted.
+        console.warn("[resize-kb] could not find the head", err);
+      })
+      .finally(() => {
+        if (!cancelled) setHeadDoneFor(source);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [keepHead, firstCrop, source]);
   // Nothing to say once the head is framed, or the person chose the crop.
   const headDoubt =
     frameHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
+  // autoMake: Download and what must be known about the file. After a tap further
+  // down it comes back with as much of the photo as fits, or from Download on when
+  // the words alone fill a small screen.
+  const readyStep = React.useRef<HTMLDivElement>(null);
+  const showReady = (behavior: ScrollBehavior = "auto") => {
+    const step = readyStep.current;
+    if (!step) return;
+    const room = window.innerHeight - READY_MARGINS_PX;
+    step.scrollIntoView({ block: step.offsetHeight > room ? "start" : "end", behavior });
+  };
   const cropButton = React.useRef<HTMLButtonElement>(null);
   const openCrop = () => {
     untouched.current = false;
@@ -302,7 +336,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     // Back to where the keyboard was, once the button is on the page again.
     requestAnimationFrame(() => {
       cropButton.current?.focus({ preventScroll: true });
-      cropButton.current?.scrollIntoView({ block: "center" });
+      // autoMake makes the photo again by itself, so back to it and its Download.
+      if (autoMake) showReady();
+      else cropButton.current?.scrollIntoView({ block: "center" });
     });
   };
   // The crop box is taller than what it replaces, so it opened with its top
@@ -458,12 +494,14 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     const row = downloadRow.current;
     if (!row) return;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    (resultBlock.current ?? row).scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+    const behavior = still ? "auto" : "smooth";
+    if (autoMake) showReady(behavior);
+    else (resultBlock.current ?? row).scrollIntoView({ block: "nearest", behavior });
     const now = document.activeElement;
     if (!now || now === document.body || now === focusAtStart.current) {
       row.querySelector("button")?.focus({ preventScroll: true });
     }
-  }, [result]);
+  }, [result, autoMake]);
 
   // The photo just chosen and the size (or its button, on a form page) come onto
   // the screen together. Only as far as needed, and right after the visitor's pick.
@@ -473,6 +511,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   React.useEffect(() => {
     if (simple || buttonFirst) showSize();
   }, [simple, buttonFirst, showSize]);
+  // autoMake: the words under Download can grow while the photo is made, so it is
+  // kept on the screen until the visitor touches the page, and never moved after that.
+  React.useEffect(() => {
+    if (autoMake && !cropping && !touchedSince(source.pickedAt)) readyStep.current?.scrollIntoView({ block: "nearest" });
+  }, [autoMake, cropping, source, headSearch, whitening, white, result]);
   // Closing More options moves the background's wait and Cancel up to the sizes.
   React.useEffect(() => {
     if (simple && whitening && !moreOpen) sizeStep.current?.scrollIntoView({ block: "nearest" });
@@ -644,7 +687,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const held = heldFor === source && headDoneFor !== source;
   const press = () => {
     const faceComing =
-      buttonFirst && !!frameHead && !!editAspect && headDoneFor !== source && untouched.current;
+      buttonFirst && ((!!frameHead && !!editAspect) || keepHead) && headDoneFor !== source && untouched.current;
     if (faceComing) setHeldFor(source);
     else void run();
   };
@@ -690,6 +733,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     } finally {
       if (whiteRun.current === thisRun) setWhitening(false);
     }
+  };
+
+  /** From a button further down: its progress and Cancel are by Download with autoMake. */
+  const tapWhite = () => {
+    if (autoMake) showReady();
+    void makeWhite({ keepResult: autoMake });
   };
 
   const cancelWhite = () => {
@@ -820,7 +869,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           )}
         </div>
         <PreviewFrame>
-          <div className={PHONE_PREVIEW_BOX} aria-busy={(afterProcessing && (!result || phoneView === "after")) || undefined}>
+          <div className={autoMake ? `${PHONE_PREVIEW_BOX} [@media(max-height:600px)]:max-h-28 [@media(min-height:601px)_and_(max-height:700px)]:max-h-40` : PHONE_PREVIEW_BOX} aria-busy={(afterProcessing && (!result || phoneView === "after")) || undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={result && phoneView === "after" ? result.url : before.url}
@@ -905,7 +954,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // The label stays (hidden) under the spinner, so the button keeps its width
   // and the row doesn't re-wrap while it runs.
   const compressButton = (
-    <Button variant={simple ? "outline" : "cta"} onClick={press} disabled={busy || held || (whitening && !autoMake)} className="relative">
+    <Button variant={simple || autoMake ? "outline" : "cta"} onClick={press} disabled={busy || held || (whitening && !autoMake)} className="relative">
       <span className={busy || held ? "invisible" : undefined}>{actionLabel}</span>
       {(busy || held) && (
         <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
@@ -1015,19 +1064,26 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   );
 
   // With Cancel. In the simple layout it stays on screen when More options is closed.
-  const whiteningStatus = whitening && (
+  const whiteningStatus = whitening && (autoMake ? (
+    // Cancel floats beside the words: under them it could sit too near the ad on a
+    // small phone, and in a column of its own it made them ten lines tall at 320 px.
+    <div role="status" className="flow-root text-sm text-muted-foreground">
+      <Button variant="outline" size="sm" onClick={cancelWhite} className="float-right ml-3">
+        Cancel
+      </Button>
+      <Loader2 className="mr-2 inline h-4 w-4 animate-spin align-[-3px]" strokeWidth={1.75} />
+      Making the background white, about 100 MB the first time.
+      {result && " You can download your photo now, on its own background."}
+    </div>
+  ) : (
     <div ref={whiteWait} role="status" className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-      <span>
-        {autoMake
-          ? "Making the background white… The first time downloads about 100 MB, so use Wi-Fi if you can, and can take a few minutes. The photo below is ready now, on its own background."
-          : "Making the background white… The first time can take a few minutes."}
-      </span>
+      <span>Making the background white… The first time can take a few minutes.</span>
       <Button variant="ghost" size="sm" onClick={cancelWhite}>
         Cancel
       </Button>
     </div>
-  );
+  ));
 
   const whiteErrorNote = whiteError && (
     <p ref={simple ? revealNote : undefined} role="alert" className="scroll-mb-40 scroll-mt-20 border-l-2 border-red-500 bg-red-50/60 py-2 pl-3 pr-2 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
@@ -1042,6 +1098,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     (autoMake
       ? "Stopped, so your photo keeps its own background. The download may carry on until you close this page. "
       : `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `);
+
+  const missingHeadNote = headDoubt === "missing" && (
+    <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+      We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
+      head shows.
+    </p>
+  );
 
   const photoEditControls = photoEdit && (
     <div className="space-y-3">
@@ -1061,8 +1124,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           >
             Use original background
           </Button>
-        ) : (
-          <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || held || whitening}>
+        ) : offerWhite && (
+          <Button ref={backgroundButton} variant="outline" onClick={tapWhite} disabled={busy || held || whitening}>
             Make background white
           </Button>
         )}
@@ -1072,12 +1135,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           The crop box couldn&apos;t open. Check your connection and try again.
         </p>
       )}
-      {headDoubt === "missing" ? (
-        <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-          We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
-          head shows.
-        </p>
-      ) : crop && !cropFor && (
+      {headDoubt === "missing" ? !autoMake && missingHeadNote : crop && !cropFor && (
         <p className={`text-sm text-muted-foreground${frameHead ? " min-h-[3.75rem]" : ""}`}>
           {headDoubt === "looking" && "Finding your face… "}
           The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
@@ -1086,23 +1144,24 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       )}
       {/* One height for all three, so neither the wait nor its end moves the page.
           With a free crop it is held only from the tap, to keep the photo close. */}
-      <div className={freeCrop && !whitening && !(white && !(simple && result)) && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
-        {!white && !whitening && (
-          <p className="text-sm text-muted-foreground">
-            {whiteStoppedText}
+      {offerWhite && <div className={freeCrop && !whitening && !(white && !(simple && result)) && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
+        {!white && (autoMake || !whitening) && (
+          // Its space is kept, but the wait by Download already says it (autoMake).
+          <p className={`text-sm text-muted-foreground${whitening ? " invisible" : ""}`}>
+            {!autoMake && whiteStoppedText}
             Making the background white downloads about 100 MB the first time, sometimes more, so
             use Wi-Fi if you can.
           </p>
         )}
-        {whiteningStatus}
-        {!(simple && result) && whiteNote}
-      </div>
-      {whiteErrorNote}
+        {!autoMake && whiteningStatus}
+        {!autoMake && !(simple && result) && whiteNote}
+      </div>}
+      {!autoMake && whiteErrorNote}
     </div>
   );
 
   // What the person must know about this file, whichever layout shows it.
-  const resultNotes = result && (
+  const resultWarnings = result && (
     <>
       {result.dpiAssumed && (
         <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
@@ -1127,9 +1186,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       )}
       {!result.underCap && (
         <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-          {formatKb(result.bytes)} is the smallest this image can go without
-          turning blurry.{" "}
-          {result.typedPx
+          {autoMake
+            ? `Over ${result.target} KB: ${formatKb(result.bytes)} is the smallest it can go without turning blurry. `
+            : `${formatKb(result.bytes)} is the smallest this image can go without turning blurry. `}
+          {autoMake
+            ? "Crop closer, or pick a larger size if your form allows one."
+            : result.typedPx
             ? "Set a smaller width and height, or a higher target, if your form allows it."
             : "Cropping closer to the subject usually fixes it — or use a slightly higher target if your form allows one."}
         </p>
@@ -1138,15 +1200,6 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
           Changing the background limited this photo to {MAX_EDIT_SIDE_PX.toLocaleString("en-IN")} pixels
           on its longest side.
-        </p>
-      )}
-      {atFullFidelity && (
-        <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
-          This image is already {formatKb(result.bytes)} at full quality —
-          comfortably under your {result.target} KB target, so there&apos;s
-          nothing to compress. A larger target can&apos;t make it bigger
-          without enlarging the image; pick a smaller target if you need to
-          shrink it further.
         </p>
       )}
       {requiredWidth && requiredHeight &&
@@ -1165,6 +1218,20 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             Try a larger or clearer original.
           </p>
         )}
+    </>
+  );
+  const resultNotes = result && (
+    <>
+      {!autoMake && resultWarnings}
+      {atFullFidelity && (
+        <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
+          This image is already {formatKb(result.bytes)} at full quality —
+          comfortably under your {result.target} KB target, so there&apos;s
+          nothing to compress. A larger target can&apos;t make it bigger
+          without enlarging the image; pick a smaller target if you need to
+          shrink it further.
+        </p>
+      )}
       {frameHead && !white && !whitening && (
         <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
           <p>
@@ -1174,9 +1241,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             variant="outline"
             size="sm"
             onClick={() => {
-              // Its progress and Cancel button are by the crop button.
-              cropButton.current?.scrollIntoView({ block: "center" });
-              void makeWhite({ keepResult: autoMake });
+              // Otherwise its progress and Cancel button are by the crop button.
+              if (!autoMake) cropButton.current?.scrollIntoView({ block: "center" });
+              tapWhite();
             }}
           >
             Make it white
@@ -1184,6 +1251,68 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         </div>
       )}
     </>
+  );
+
+  const fileDetails = result && (
+    <>
+      {"share" in navigator && (
+        <Button variant="outline" size="sm" onClick={handleShare}>
+          <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
+        </Button>
+      )}
+      <span className="spec normal-case tracking-[0.06em] text-ink-faint">
+        was {formatKb(source.file.size)} · quality {result.quality.toFixed(2)}
+      </span>
+    </>
+  );
+
+  const downloadButtons = (result || autoMake) && (
+    <div ref={downloadRow} className={DOWNLOAD_ROW}>
+      {result ? (
+        <>
+          <Button
+            variant="cta"
+            size={autoMake ? "lg" : "sm"}
+            className={autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : undefined}
+            onClick={handleDownload}
+          >
+            <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
+            {formatKb(result.bytes)}
+          </Button>
+          {!autoMake && fileDetails}
+        </>
+      ) : (
+        // autoMake: the photo is on its way, and its button is already in place.
+        <Button variant="cta" size="lg" className="w-full sm:w-auto" disabled>
+          {afterProcessing ? (
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+          ) : (
+            <Download className="h-4 w-4" strokeWidth={1.75} />
+          )}{" "}
+          Download JPG
+        </Button>
+      )}
+    </div>
+  );
+
+  // autoMake: under Download, where it can't push the button away from a finger or
+  // under the ad at the bottom of a phone. The room for it is there from the start.
+  const readyNotes = autoMake && (
+    <div className="min-h-36 space-y-2">
+      {missingHeadNote}
+      {resultWarnings}
+      {headDoubt === "looking" && !result && (
+        <p role="status" className="text-sm text-muted-foreground">Finding your face…</p>
+      )}
+      {whiteningStatus}
+      {whiteNote}
+      {whiteErrorNote}
+      {!white && !whitening && !whiteError && (whiteStopped || (result && savingData())) && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {whiteStoppedText || "The background is as it was in your photo."}
+        </p>
+      )}
+    </div>
   );
 
   const nextStepCards = result && !hideNextSteps && (
@@ -1328,6 +1457,17 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     <div className="space-y-4">
       {preview}
 
+      {/* autoMake: nothing to press first, so Download comes right under the photo,
+          in a place kept for it from the start. It was 2,250 px down a 390 px phone
+          on /passport-photo/ (28 Dec 2026). */}
+      {autoMake && (
+        <div ref={readyStep} className="scroll-mb-40 scroll-mt-20 space-y-3">
+          {downloadButtons}
+          {readyNotes}
+        </div>
+      )}
+      {autoMake && <div className="flex min-h-8 flex-wrap items-center gap-3">{fileDetails}</div>}
+
       {!buttonFirst && faceNote}
 
       {!buttonFirst && photoEditControls}
@@ -1418,20 +1558,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             ]}
           />
           {resultNotes}
-          <div ref={downloadRow} className={DOWNLOAD_ROW}>
-            <Button variant="cta" size="sm" onClick={handleDownload}>
-              <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
-              {formatKb(result.bytes)}
-            </Button>
-            {"share" in navigator && (
-              <Button variant="outline" size="sm" onClick={handleShare}>
-                <Share2 className="h-4 w-4" strokeWidth={1.75} /> Share
-              </Button>
-            )}
-            <span className="spec normal-case tracking-[0.06em] text-ink-faint">
-              was {formatKb(source.file.size)} · quality {result.quality.toFixed(2)}
-            </span>
-          </div>
+          {!autoMake && downloadButtons}
 
           {afterDownload && result.full && afterDownload(result.full)}
 

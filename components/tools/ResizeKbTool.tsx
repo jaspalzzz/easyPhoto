@@ -38,6 +38,7 @@ export function ResizeKbTool({
   simple = false,
   sizeOptions = false,
   photoEdit = false,
+  cropToFit = false,
   frameHead = false,
   backgroundNote = "Many forms ask for plain white.",
   autoMake = false,
@@ -77,6 +78,8 @@ export function ResizeKbTool({
   minKb?: number;
   /** See ResizeKbBodyProps.photoEdit. */
   photoEdit?: boolean;
+  /** See ResizeKbBodyProps.cropToFit. */
+  cropToFit?: boolean;
   /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
    * and say on the result when it wasn't, or when the background is unchanged.
@@ -161,6 +164,7 @@ export function ResizeKbTool({
           simple={simple}
           sizeOptions={sizeOptions}
           photoEdit={photoEdit}
+          cropToFit={cropToFit}
           frameHead={frameHead}
           backgroundNote={backgroundNote}
           autoMake={autoMake}

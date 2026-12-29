@@ -10,6 +10,7 @@ import {
   sideRangeScale,
   withinSides,
 } from "@/lib/imaging";
+import { startingCrop } from "@/lib/photoEdit";
 import { padBlobToMin } from "@/lib/padBytes";
 import type { PortalSpec } from "@/lib/portalPresets";
 import {
@@ -48,6 +49,30 @@ const withinBand = (bytes: number, maxKb: number, minKb: number | undefined) =>
 /** How far compression may shrink the picture without leaving the side range. */
 const smallestScale = (canvas: HTMLCanvasElement, sides: Sides | undefined, otherwise: number) =>
   sides ? Math.min(1, sides.min / Math.min(canvas.width, canvas.height)) : otherwise;
+
+/**
+ * The photo in the exam's shape, cut so that the whole head stays in. Unchanged when it
+ * has the shape already, or when no single face is found: makeExamPhoto then cuts it.
+ */
+export async function cropWithHead(source: HTMLCanvasElement, spec: PortalSpec): Promise<HTMLCanvasElement> {
+  const aspect =
+    spec.photoWidthPx && spec.photoHeightPx ? spec.photoWidthPx / spec.photoHeightPx : spec.photoAspectRatio;
+  const box = aspect && startingCrop(source, aspect);
+  if (!box) return source;
+  try {
+    const { headBoxMover } = await import("@/lib/headBox");
+    const cut = (await headBoxMover(source, { width: source.width, height: source.height }, true))?.(box);
+    if (!cut) return source;
+    const out = document.createElement("canvas");
+    out.width = Math.round(cut.width);
+    out.height = Math.round(cut.height);
+    out.getContext("2d")!.drawImage(source, cut.x, cut.y, cut.width, cut.height, 0, 0, out.width, out.height);
+    return out;
+  } catch (err) {
+    console.warn("[exam-kit] could not find the head", err);
+    return source;
+  }
+}
 
 export async function makeExamPhoto(source: HTMLCanvasElement, spec: PortalSpec): Promise<ExamFile> {
   const frame =

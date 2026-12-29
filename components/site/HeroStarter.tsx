@@ -81,7 +81,8 @@ export function HeroStarter({
   const body = React.useRef<HTMLDivElement>(null);
   // Space for the tool, held from the tap on the drop zone: a phone's photo
   // picker stays open so long that growing the page afterwards counts as a
-  // jump (0.33 at 390 px, 10 Dec 2026).
+  // jump (0.33 at 390 px, 10 Dec 2026). More than a screen, because the page may
+  // scroll to the photo just before the tool fills the space (0.21, 28 Dec 2026).
   const [reserved, setReserved] = React.useState(false);
   React.useEffect(() => {
     const el = body.current;
@@ -201,7 +202,7 @@ export function HeroStarter({
           ref={body}
           tabIndex={-1}
           onClickCapture={prepare}
-          className={cn("mt-3 focus:outline-none", reserved && "min-h-[90vh] has-[[data-upload-error]]:min-h-0")}
+          className={cn("mt-3 focus:outline-none", reserved && "min-h-[150vh] has-[[data-upload-error]]:min-h-0")}
         >
           {openFailed && (
             <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
@@ -221,7 +222,8 @@ export function HeroStarter({
                   setReserved(false);
                 }}
               />
-              {formPath && (
+              {/* Not while the photo opens: the tool would push it off the screen. */}
+              {formPath && !reserved && (
                 <p className="text-sm text-muted-foreground">
                   Applying for an Indian passport abroad, or for a child under four?{" "}
                   <button
