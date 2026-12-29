@@ -141,7 +141,7 @@ it("keeps the full size until a KB size is asked for", async () => {
   expect(box.textContent).toContain("No limit");
   await type("#sig-resize-target-kb", "30");
   await wait(400);
-  expect(h.cap).toHaveBeenCalledWith(expect.anything(), 30);
+  expect(h.cap).toHaveBeenCalledWith(expect.anything(), 30, expect.any(Number));
   expect(box.textContent).toContain("Under 30 KB");
 });
 

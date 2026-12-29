@@ -83,6 +83,12 @@ interface CleanedInk {
 /** Largest KB target the size slider offers. */
 const SIGNATURE_MAX_KB = 150;
 
+/**
+ * How far a transparent PNG may shrink to meet its limit, in px on the long
+ * side: the forms that name a size mostly ask for 140 × 60.
+ */
+const PNG_MIN_SIDE = 200;
+
 /** Exams that take a signature file; the rest have no size to apply. */
 const SIGNATURE_EXAMS = Object.keys(PORTAL_PRESETS).filter((key) => PORTAL_PRESETS[key].sigLimitKb);
 
@@ -287,6 +293,7 @@ function Body({
 
   // The finished signature and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
+  const previewStep = React.useRef<HTMLDivElement>(null);
   const showResult = useShowOnce(resultStep, source.pickedAt);
 
   // The finished picture has the erased part cut out, so the drawn trail goes.
@@ -596,7 +603,11 @@ function Body({
             isUnderCap = compressed.underCap;
           } else {
             // PNG compression (scale down only)
-            const compressed = await pngUnderKb(renderCanvas, dTargetKb);
+            const compressed = await pngUnderKb(
+              renderCanvas,
+              dTargetKb,
+              Math.min(0.2, PNG_MIN_SIDE / Math.max(renderCanvas.width, renderCanvas.height))
+            );
             resultBlob = compressed.blob;
             resultCanvas = compressed.canvas;
             isUnderCap = compressed.underCap;
@@ -741,6 +752,12 @@ function Body({
     if (preset) setAutoCrop(true);
   };
 
+  /** Runs what a note offers. Its button goes with the note, so the keyboard stays with the signature. */
+  const putRight = (act: () => void) => () => {
+    previewStep.current?.focus({ preventScroll: true });
+    act();
+  };
+
   const eraseByHand = () => {
     setActiveTab("clean");
     setEraserEnabled(true);
@@ -793,7 +810,7 @@ function Body({
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
       {/* Left: Preview */}
-      <div className="space-y-4">
+      <div ref={previewStep} tabIndex={-1} className="space-y-4 outline-none">
         {out || busy ? (
           // Side-by-side Before / After — both states visible at once, no toggle
           // to interpret. The "After" frame doubles as the eraser surface.
@@ -853,7 +870,7 @@ function Body({
               </PreviewFrame>
             )}
           </div>
-        ) : (
+        ) : processingError ? null : (
           <PreviewFrame checker={bgFormat === "png"}>
             <div className="py-20 text-sm text-muted-foreground">No preview available</div>
           </PreviewFrame>
@@ -866,12 +883,12 @@ function Body({
         )}
 
         {processingError && (
-          <p className="border-l-2 border-red-500 bg-red-50/60 p-2 text-xs text-red-900 leading-normal dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
+          <p role="alert" className="border-l-2 border-red-500 bg-red-50/60 p-2 text-xs text-red-900 leading-normal dark:border-red-700 dark:bg-red-900/20 dark:text-red-300">
             {processingError}
           </p>
         )}
         {connectionLost && (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAttempt((n) => n + 1)}>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={putRight(() => setAttempt((n) => n + 1))}>
             Try again
           </Button>
         )}
@@ -884,10 +901,10 @@ function Body({
         {notes && !notes.looksLikePhoto && (
           <>
             {notes.tall && !turned && requiredCopies === 1 && (
-              <Notice action="Turn it" onAction={onTurn}>Is your signature sideways?</Notice>
+              <Notice action="Turn it" onAction={putRight(onTurn)}>Is your signature sideways?</Notice>
             )}
             {notes.strayMarks && (
-              <Notice action={eraserEnabled ? undefined : "Rub it out"} onAction={eraseByHand}>
+              <Notice action={eraserEnabled ? undefined : "Rub it out"} onAction={putRight(eraseByHand)}>
                 Something besides your signature is in the picture. Rub it out here, or crop your photo to the paper and choose it again.
               </Notice>
             )}
@@ -973,7 +990,7 @@ function Body({
             )}
 
             {examNeeds && (
-              <Notice action={`Use ${examName} settings`} onAction={() => applyPreset(presetKey)}>
+              <Notice action={`Use ${examName} settings`} onAction={putRight(() => applyPreset(presetKey))}>
                 {examName}: the signature must be {examNeeds}. This file is different.
               </Notice>
             )}

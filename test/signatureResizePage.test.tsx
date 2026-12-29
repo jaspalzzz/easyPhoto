@@ -22,7 +22,7 @@ const h = vi.hoisted(() => ({
   box: { x: 0, y: 0, width: 300, height: 90 },
 }));
 vi.mock("@/components/tools/ImageToolShell", () => ({
-  ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(h.source)}</>,
+  ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{h.source ? children(h.source) : null}</>,
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => <p>next steps</p> }));
@@ -110,6 +110,12 @@ it("offers a white JPG first on the resize page, and a PNG one tap away", async 
   // The keyboard stays where it was while the new file is made.
   expect(document.activeElement).toBe(button(/^PNG/));
   expect(await saved()).toEqual({ name: "signature-processed.png", bytes: 19_988 });
+  // It may shrink to 200 px to meet the limit, however large the photo was.
+  h.box = { x: 0, y: 0, width: 2000, height: 300 };
+  h.source = photo(2);
+  await show();
+  await press(/^PNG/);
+  expect(h.png.mock.calls.at(-1)!.slice(1)).toEqual([20, 0.1]);
 });
 
 it("puts the exams between the picture and Download", async () => {
@@ -154,6 +160,9 @@ it("says so when the file no longer fits the exam, and puts it right in one tap"
   expect(box.textContent).toContain("SSC: the signature must be 10 to 20 KB. This file is different.");
   expect(button(/^Download/).disabled).toBe(false);
   await press(/^Use SSC settings/);
+  // The button is gone, the keyboard isn't back at the top of the page.
+  expect(document.activeElement!.contains(button(/^Download/))).toBe(true);
+  expect(document.activeElement).not.toBe(document.body);
   expect(box.textContent).not.toContain("This file is different");
   expect((await saved()).bytes).toBe(19_988);
 });
@@ -221,6 +230,9 @@ it("turns the picture, and asks only while it stands on end", async () => {
 it("keeps the exam for the next photo", async () => {
   await show();
   await press(/^RRB/);
+  // "New image" takes the picture away before the next one comes.
+  h.source = null;
+  await show();
   h.source = photo(2);
   await show();
   expect(button(/^RRB/).getAttribute("aria-pressed")).toBe("true");
@@ -233,6 +245,8 @@ it("tells a lost connection from a bad photo, and tries again", async () => {
   await show();
   expect(box.textContent).toContain("Check your connection and try again. Your file is fine.");
   expect(box.querySelector("#sig-download")).toBeNull();
+  // Said first, not under an empty frame that fills a phone.
+  expect(box.textContent).not.toContain("No preview available");
   await press(/^Try again$/);
   expect(box.textContent).not.toContain("Check your connection");
   expect(button(/^Download/).disabled).toBe(false);
