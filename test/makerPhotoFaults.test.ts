@@ -83,7 +83,7 @@ describe("the maker's sliders", () => {
   it("keep the crop set by hand until the automatic one is asked for", async () => {
     load();
     await useToolStore.getState().applyManualCrop(mine);
-    useToolStore.getState().setBrightness(90);
+    useToolStore.getState().setLight(90, 100);
     await settled();
     expect(useToolStore.getState().digital!.result.crop).toEqual(mine);
     await useToolStore.getState().recomputeAuto();
@@ -94,9 +94,9 @@ describe("the maker's sliders", () => {
     load();
     let release = () => {};
     resize.mockImplementationOnce(() => new Promise<void>((done) => { release = done; }));
-    useToolStore.getState().setBrightness(80);
+    useToolStore.getState().setLight(80, 100);
     await vi.waitFor(() => expect(resize).toHaveBeenCalledTimes(1));
-    useToolStore.getState().setBrightness(120);
+    useToolStore.getState().setLight(120, 100);
     await settled();
     const last = useToolStore.getState().digital;
     expect(last).not.toBeNull();

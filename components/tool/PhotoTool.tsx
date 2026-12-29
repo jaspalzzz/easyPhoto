@@ -88,8 +88,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     reset,
     brightness,
     contrast,
-    setBrightness,
-    setContrast,
+    setLight,
     manualCrop,
     rebuilding,
   } = useToolStore();
@@ -132,14 +131,13 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     },
     []
   );
-  const pushAdjust = (kind: "b" | "c", value: number) => {
-    if (kind === "b") setLiveBrightness(value);
-    else setLiveContrast(value);
+  // Always both values: with one of them, moving the second slider within the pause
+  // dropped the first, and Download waited for it for good.
+  const pushLight = (nextBrightness: number, nextContrast: number) => {
+    setLiveBrightness(nextBrightness);
+    setLiveContrast(nextContrast);
     if (adjustTimer.current) clearTimeout(adjustTimer.current);
-    adjustTimer.current = setTimeout(() => {
-      if (kind === "b") setBrightness(value);
-      else setContrast(value);
-    }, 180);
+    adjustTimer.current = setTimeout(() => setLight(nextBrightness, nextContrast), 180);
   };
 
   React.useEffect(() => {
@@ -366,7 +364,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                             min={80}
                             max={120}
                             value={liveBrightness}
-                            onChange={(e) => pushAdjust("b", Number(e.target.value))}
+                            onChange={(e) => pushLight(Number(e.target.value), liveContrast)}
                             className="w-full accent-brand cursor-pointer"
                           />
                         </label>
@@ -379,7 +377,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                             min={80}
                             max={120}
                             value={liveContrast}
-                            onChange={(e) => pushAdjust("c", Number(e.target.value))}
+                            onChange={(e) => pushLight(liveBrightness, Number(e.target.value))}
                             className="w-full accent-brand cursor-pointer"
                           />
                         </label>

@@ -88,8 +88,8 @@ interface ToolState {
 
   setSpec: (spec: CountrySpec) => void;
   setPendingFile: (file: File | null) => void;
-  setBrightness: (b: number) => void;
-  setContrast: (c: number) => void;
+  /** Both at once: one new photo for the two. */
+  setLight: (brightness: number, contrast: number) => void;
   processFile: (file: File) => Promise<void>;
   applyManualCrop: (cropRect: CropRect) => Promise<void>;
   cropAndRetry: (cropRect: CropRect) => Promise<void>;
@@ -124,13 +124,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
   setPendingFile: (file) => set({ pendingFile: file }),
 
-  setBrightness: (b) => {
-    set({ brightness: b });
-    void rebuildPresets(set, get);
-  },
-
-  setContrast: (c) => {
-    set({ contrast: c });
+  setLight: (brightness, contrast) => {
+    set({ brightness, contrast });
     void rebuildPresets(set, get);
   },
 
