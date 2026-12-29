@@ -210,6 +210,16 @@ describe("a picture that lies on its side", () => {
     expect([seen().width, seen().height]).toEqual([600, 800]);
   });
 
+  it("Turn stays under the finger: the file's facts keep their place while it is made again", async () => {
+    await open();
+    await tap("SSC");
+    await add();
+    h.signature.mockReturnValue(new Promise(() => {}));
+    await tap("Turn");
+    expect(text()).toContain("Making your signature…");
+    expect(text()).toContain("300×100px");
+  });
+
   it("asks about a signature much taller than wide, and says so on the receipt", async () => {
     h.signature.mockImplementation(signatureFor({ inkColour: "black", tall: true }));
     await open();

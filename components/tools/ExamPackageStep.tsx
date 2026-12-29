@@ -306,12 +306,15 @@ export function KitAssetCard({
           className={`max-h-full max-w-full object-contain ${busy ? "opacity-40" : ""}`}
         />
       </div>
-      {busy ? (
-        <p role="status" className="flex items-center gap-1.5 text-xs text-ink-soft">
-          <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2.25} /> {busy}
-        </p>
-      ) : (
-        <p className="font-mono text-xs text-ink-soft">
+      {/* One on top of the other: on a phone the facts are two lines and the progress one, and
+          a second tap on Turn missed the button. */}
+      <div className="grid text-xs text-ink-soft [&>*]:[grid-area:1/1]">
+        {busy && (
+          <p role="status" className="flex items-center gap-1.5 self-start">
+            <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2.25} /> {busy}
+          </p>
+        )}
+        <p className={`font-mono ${busy ? "invisible" : ""}`}>
           {asset.kind} · {formatKb(asset.bytes)} · {asset.width}×{asset.height}px{" "}
           {asset.compliant ? (
             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
@@ -323,7 +326,7 @@ export function KitAssetCard({
             </span>
           )}
         </p>
-      )}
+      </div>
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </div>
   );
