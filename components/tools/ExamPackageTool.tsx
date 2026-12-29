@@ -249,8 +249,8 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
-      const { cropWithHead, makeExamPhoto } = await import("@/lib/examFiles");
-      const made = await makeExamPhoto(await cropWithHead(await fileToCanvas(file), spec), spec);
+      const { cutExamPhoto, makeExamPhoto } = await import("@/lib/examFiles");
+      const made = await makeExamPhoto((await cutExamPhoto(await fileToCanvas(file), spec)).canvas, spec);
       if (photo?.url) URL.revokeObjectURL(photo.url);
       setPhoto(toAsset(made, "photo"));
       setPhotoSource(file);

@@ -61,4 +61,23 @@ describe("files the Exam Kit makes", () => {
     expect(h.compress.mock.calls[0][2].densityDpi).toBe(PORTAL_PRESETS.ibps.dpi);
     expect(PORTAL_PRESETS.ibps.dpi).toBeGreaterThan(0);
   });
+
+  it("tells what the visitor should know about a signature", async () => {
+    // A signature sheet photographed sideways became an upright squiggle in a wide box.
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      fillRect() {}, drawImage() {},
+      getImageData: (_x: number, _y: number, w: number, hh: number) => ({ data: new Uint8ClampedArray(w * hh * 4).fill(255), width: w, height: hh }),
+    } as never);
+    h.ink.mockImplementation(async (c: HTMLCanvasElement) => ({ canvas: c, faint: false, colour: "blue", looksLikePhoto: true }));
+    expect(await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.ibps)).toMatchObject({ tall: true, inkColour: "blue", looksLikePhoto: true });
+    expect((await makeExamSignature(sheet(600, 200), PORTAL_PRESETS.ibps)).tall).toBe(false);
+    // Three signatures one below another are tall by rule.
+    expect((await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.upsc)).tall).toBe(false);
+  });
+
+  it("can make the ink black, at the signature's own DPI", async () => {
+    await makeExamSignature(sheet(600, 250), PORTAL_PRESETS.pan, { dpi: 600, blackInk: true });
+    expect(h.ink.mock.calls[0][2]).toEqual({ inkColor: "black" });
+    expect(h.compress.mock.calls[0][2].densityDpi).toBe(600);
+  });
 });

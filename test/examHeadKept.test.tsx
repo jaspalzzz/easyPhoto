@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({ measure: vi.fn(), drawn: [] as unknown[][] }));
 vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
 
-import { cropWithHead, cutExamPhoto } from "@/lib/examFiles";
+import { cutExamPhoto } from "@/lib/examFiles";
 import { getPortalSpec } from "@/lib/specRegistry";
 
 const tall = () => Object.assign(document.createElement("canvas"), { width: 1000, height: 2000 });
@@ -21,7 +21,7 @@ beforeEach(() => {
 it.each(["ibps", "oci", "pan"])("keeps the whole head for %s", async (id) => {
   h.measure.mockResolvedValue({ state: "measured", faces: 1, head });
   const spec = getPortalSpec(id)!;
-  const cut = await cropWithHead(tall(), spec);
+  const { canvas: cut } = await cutExamPhoto(tall(), spec);
   const [, x, y, w, height] = h.drawn[0] as [unknown, number, number, number, number];
   expect(y).toBeLessThanOrEqual(head.top);
   expect(y + height).toBeGreaterThanOrEqual(head.bottom);
@@ -34,7 +34,7 @@ it.each(["ibps", "oci", "pan"])("keeps the whole head for %s", async (id) => {
 it("leaves the usual space above a head that is low in the picture", async () => {
   const low = { left: 350, right: 650, top: 760, bottom: 1160 };
   h.measure.mockResolvedValue({ state: "measured", faces: 1, head: low });
-  await cropWithHead(tall(), getPortalSpec("ibps")!);
+  await cutExamPhoto(tall(), getPortalSpec("ibps")!);
   const [, , y, , height] = h.drawn[0] as [unknown, number, number, number, number];
   // Shoulders below, not a chin on the bottom edge.
   expect((low.top - y) / height).toBeCloseTo(0.12, 1);
@@ -43,7 +43,7 @@ it("leaves the usual space above a head that is low in the picture", async () =>
 it("leaves the photo alone when there is no one face to keep", async () => {
   h.measure.mockResolvedValue({ state: "measured", faces: 2, head });
   const photo = tall();
-  expect(await cropWithHead(photo, getPortalSpec("ibps")!)).toBe(photo);
+  expect((await cutExamPhoto(photo, getPortalSpec("ibps")!)).canvas).toBe(photo);
 });
 
 describe("a sideways photo", () => {
@@ -128,6 +128,6 @@ describe("what the caller is told about the face", () => {
 it("frames head and shoulders for the driving licence, as its own page does", async () => {
   // The Exam Kit gave the whole upper body with a small face (30 Dec 2026).
   h.measure.mockReset().mockResolvedValue({ state: "measured", faces: 1, head: { left: 400, right: 600, top: 300, bottom: 580 } });
-  const cut = await cropWithHead(tall(), getPortalSpec("driving-licence")!);
+  const { canvas: cut } = await cutExamPhoto(tall(), getPortalSpec("driving-licence")!);
   expect(280 / cut.height).toBeCloseTo(0.6, 1);
 });

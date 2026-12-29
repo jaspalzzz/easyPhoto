@@ -1,6 +1,6 @@
 import { ensureDecodable } from "@/lib/heic";
 import { loadImageFromFile } from "@/lib/pipeline";
-import { signatureUploadTrim, trimToContent } from "@/lib/signature";
+import { signatureUploadTrim, trimToContent, type TransparentOptions } from "@/lib/signature";
 import type { InkColour } from "@/lib/inkColour";
 import { NoSignatureError } from "@/lib/signatureErrors";
 
@@ -31,6 +31,7 @@ export interface CleanSignature {
 export async function signatureInk(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
+  cut?: TransparentOptions,
 ): Promise<CleanSignature> {
   // Loaded on demand: people who draw their signature never need it.
   const { readSignature } = await import("@/lib/signatureRead");
@@ -38,7 +39,7 @@ export async function signatureInk(
   const width = Math.max(1, Math.round(size.width * k));
   const height = Math.max(1, Math.round(size.height * k));
   const reading = readSignature(image, { width, height });
-  const ink = reading.cut();
+  const ink = reading.cut(cut);
   const { canvas, bbox } = trimToContent(ink, signatureUploadTrim(width, height));
   if (!bbox) throw new NoSignatureError();
   const { faint, looksLikePhoto } = reading;
