@@ -18,6 +18,8 @@ vi.mock("@/lib/pipeline", async (orig) => ({
   loadImageFromFile: async () => ({ image: new Image(), size: { width: 30, height: 40 }, url: "blob:x" }),
 }));
 
+// Loaded when it is needed; ready here, so no test waits for it.
+import "@/components/site/LastPhoto";
 import { ImageToolShell } from "@/components/tools/ImageToolShell";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { PhotoTool } from "@/components/tool/PhotoTool";
@@ -32,7 +34,7 @@ import {
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot> | null = null;
-const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+const wait = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 const button = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent?.includes(name));
 const tap = async (name: string) => { act(() => button(name)!.click()); await wait(); };
 const leave = () => { act(() => root?.unmount()); root = null; };
@@ -69,7 +71,8 @@ const AGAIN = "Use your last photo again";
 
 beforeEach(async () => {
   discardWorkflowPayload();
-  Element.prototype.scrollIntoView = vi.fn();
+  // As in today's Chrome: an effect that returned this promise crashed the tool.
+  Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as never;
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
@@ -90,13 +93,32 @@ describe("back after Continue editing", () => {
 
     await visit("/tools/white-background/");
     expect(box.textContent).not.toContain("WORKING ON");
-    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(button(AGAIN)!.parentElement);
+    await vi.waitFor(() =>
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(button(AGAIN)!.parentElement));
     await tap(AGAIN);
     expect(box.textContent).toContain("WORKING ON me.jpg");
 
     // Used: a second visit starts empty.
     await visit("/tools/white-background/");
     expect(button(AGAIN)).toBeUndefined();
+  });
+
+  it("waits for the browser to put the page back where it was before it scrolls", async () => {
+    await visit("/tools/white-background/");
+    await choose("me.jpg");
+    await tap("Go on");
+    discardWorkflowPayload();
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+    try {
+      await visit("/tools/white-background/");
+      expect(button(AGAIN)).toBeDefined();
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+      frames.forEach((run) => run(0));
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers nothing on another page, on a first visit, or without Continue editing", async () => {

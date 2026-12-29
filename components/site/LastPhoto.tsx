@@ -17,7 +17,11 @@ export default function LastPhoto({ file, photo, onFile }: {
 }): React.ReactNode {
   const row = React.useRef<HTMLDivElement>(null);
   // Back leaves the page as far down as it was, and without the photo it is shorter.
-  React.useEffect(() => row.current?.scrollIntoView({ block: "nearest" }), []);
+  // A frame later, because the browser restores that place after React has drawn.
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => { row.current?.scrollIntoView({ block: "nearest" }); });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   return (
     <div ref={row} className="mb-3 flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-hairline bg-card p-3">
