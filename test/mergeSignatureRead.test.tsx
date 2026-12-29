@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close: () => {} }));
   URL.createObjectURL = () => "blob:result";
   URL.revokeObjectURL = () => {};
+  Element.prototype.scrollIntoView = () => {};
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   act(() => root.render(<PhotoSignatureMergeTool />));

@@ -129,15 +129,17 @@ describe("the size beside Download", () => {
     h.size = { width: 900, height: 1200 };
     await mount();
     expect(row().nextElementSibling).toBe(download());
-    expect(row().textContent).toMatch(/^Size: APPSC, 413 × 531 pxChange/);
+    expect(row().textContent).toMatch(/^Size: APPSC413 × 531 pxChange/);
     await pick("kerala-psc");
-    expect(row().textContent).toMatch(/^Size: Kerala PSC, 150 × 200 px/);
+    expect(row().textContent).toMatch(/^Size: Kerala PSC150 × 200 px/);
     await pick("tnpsc");
-    expect(row().textContent).toMatch(/^Size: TNPSC, 130 × 170 px/);
+    expect(row().textContent).toMatch(/^Size: TNPSC130 × 170 px/);
     await pick("passport-35x45");
-    expect(row().textContent).toMatch(/^Size: Passport, 413 × 531 px/);
+    expect(row().textContent).toMatch(/^Size: Passport413 × 531 px/);
     await pick("whole");
     expect(row().textContent).toMatch(/^Size: Whole photoChange/);
+    await pick("custom");
+    expect(row().textContent).toMatch(/^Size: CustomChange/);
     expect(size().getAttribute("aria-label")).toBe("Exam or photo size");
   });
 

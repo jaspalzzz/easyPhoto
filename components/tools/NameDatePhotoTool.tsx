@@ -106,11 +106,8 @@ function offeredPresets(workflowExamId?: string) {
   return own.length > 0 ? own : PRESETS.filter((p) => p.id !== "whole" && p.id !== "custom");
 }
 
-/** "APPSC, 413 × 531 px": the size in a line short enough for a phone. */
-function shortSize({ name, width, height }: (typeof PRESETS)[number]): string {
-  const short = name.split(/ size,| \(|, /)[0];
-  return width && height ? `${short}, ${width} × ${height} px` : short;
-}
+/** "APPSC", without the figures and the free sizes' explanations. */
+const shortName = (name: string) => name.split(/ size,| \(|, | \/ /)[0];
 
 /**
  * The exam whose page the visitor was on just before this one, when its size is offered
@@ -790,7 +787,7 @@ function Body({
       tabIndex={-1}
       role="group"
       aria-label="Photo with name and date"
-      className="grid grid-cols-1 gap-6 outline-none lg:grid-cols-12 lg:grid-rows-[auto_1fr]"
+      className="grid grid-cols-1 gap-6 outline-none max-lg:[@media(max-height:700px)]:gap-2 lg:grid-cols-12 lg:grid-rows-[auto_1fr]"
     >
       <div className="space-y-4 lg:col-span-7">
         <div>
@@ -805,7 +802,7 @@ function Body({
           {/* One height before and after the photo is drawn, and for every size. Smaller on
               a short phone, so the head shows with Download (28 Dec 2026). */}
           <PreviewFrame>
-            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-20 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
+            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-20 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-32 lg:h-60">
               {previewUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -821,7 +818,7 @@ function Body({
 
       {/* Right Column: Customization Controls */}
       <div className="space-y-6 lg:col-span-5 lg:row-span-2">
-        <div className="panel space-y-3 p-4 sm:space-y-4 sm:p-5">
+        <div className="panel space-y-3 p-4 sm:space-y-4 sm:p-5 max-lg:[@media(max-height:700px)]:space-y-2 max-lg:[@media(max-height:700px)]:py-3">
           {/* Name Input */}
           <div hidden={stripText === "date"}>
             <label htmlFor="name-date-candidate" className="block text-sm font-semibold mb-1.5 flex items-center gap-1.5">
@@ -891,7 +888,15 @@ function Body({
             {/* The list lies over the line, so one tap opens it. It used to be above the photo,
                 off a phone's screen: a Kerala PSC visitor could save an APPSC file unaware. */}
             <div className="relative flex h-10 items-center justify-between gap-2 rounded-md border border-hairline-strong bg-background px-3 text-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand">
-              <span aria-hidden="true" className="truncate">Size: {shortSize(activePreset)}</span>
+              {/* On two lines: beside the photo on a laptop the figures were cut off. */}
+              <span aria-hidden="true" className="min-w-0 leading-tight">
+                <span className="block truncate">Size: {shortName(activePreset.name)}</span>
+                {activePreset.width && (
+                  <span className="block text-xs leading-tight text-muted-foreground">
+                    {activePreset.width} × {activePreset.height} px
+                  </span>
+                )}
+              </span>
               {sizes.length > 1 && (
                 <span aria-hidden="true" className="shrink-0 font-medium text-brand underline underline-offset-2">Change</span>
               )}

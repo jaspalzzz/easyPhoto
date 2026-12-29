@@ -234,6 +234,9 @@ function SlotUploader({
   );
 }
 
+/** An error can start under the ad. Runs once, as it appears. */
+const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
+
 export function PhotoSignatureMergeTool() {
   const [photo, setPhoto] = React.useState<Slot | null>(null);
   const [signature, setSignature] = React.useState<Slot | null>(null);
@@ -662,6 +665,12 @@ export function PhotoSignatureMergeTool() {
               "Merging…"
             )}
           </p>
+          {/* Why there is no file: in the box below, a small phone's screen ended above it. */}
+          {notice && !resultBlob && (
+            <p ref={revealNote} role="alert" className="scroll-mb-40 scroll-mt-20 text-sm text-amber-700 dark:text-amber-300">
+              {notice}
+            </p>
+          )}
           <div className="flex min-h-10 flex-wrap items-center gap-3">
             {resultBlob ? (
               <>
@@ -692,7 +701,7 @@ export function PhotoSignatureMergeTool() {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={resultUrl} alt="" className="min-h-0 max-w-full flex-1 object-contain opacity-30" />
             ) : null}
-            {notice && (
+            {notice && resultBlob && (
               <p role="alert" className="shrink-0 text-center text-sm text-amber-700">
                 {notice}
               </p>

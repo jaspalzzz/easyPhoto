@@ -318,8 +318,9 @@ export function SignaturePad({ onSignatureReady, onCancel }: SignaturePadProps) 
 
           {/* Stacked on phones: "Use Drawn Signature" plus Cancel needs ~268px but a
               360px viewport leaves only ~248px inside the card, and both buttons are
-              whitespace-nowrap so they overflow the card instead of shrinking. */}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              whitespace-nowrap so they overflow the card instead of shrinking. On laptops
+              the signing tool's column is as narrow, so there they wrap. */}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap-reverse sm:justify-end">
             {onCancel && (
               <Button
                 id="sig-pad-cancel-btn"
