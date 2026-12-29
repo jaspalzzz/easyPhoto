@@ -4,7 +4,7 @@ import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 import { WORKFLOW_SIGNATURE_KINDS } from "@/lib/workflowHandoff";
-import { Download, ShieldCheck, Eraser, Crop, Maximize2, Info, FileStack } from "lucide-react";
+import { Download, Eraser, Crop, Maximize2, FileStack, RotateCw } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
 import { useShowOnce } from "@/components/tool/useShowOnce";
@@ -18,9 +18,6 @@ import {
   signatureTrimAttach,
   alphaRowHits,
   countStackedSignatures,
-  getContentBBox,
-  signatureUploadTrim,
-  whiteToTransparent,
   trimToContent,
   padToAspect,
   padCanvas,
@@ -30,6 +27,11 @@ import {
 import { downloadBlob } from "@/lib/download";
 import { cn, formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
+import { outsideExam } from "@/lib/signatureExam";
+import { allowedInk, type InkColour } from "@/lib/inkColour";
+import type { SignatureReading } from "@/lib/signatureRead";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 
 /** The exams people search signature sizes for most (GSC, Oct 2026). */
 const QUICK_EXAMS: ReadonlyArray<{ key: string; label: string }> = [
@@ -39,7 +41,6 @@ const QUICK_EXAMS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "upsc", label: "UPSC" },
 ];
 import { NoSignatureError } from "@/lib/signatureErrors";
-import { cutPaleInk, FAINT_ALPHA, findPaleInk, type PaleInk } from "@/lib/signatureInk";
 import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
 import { track, deviceClass } from "@/lib/analytics";
@@ -52,8 +53,55 @@ import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 
 type Tab = "clean" | "crop" | "resize";
 
+/** The picture worked on: the visitor's own, or a turned copy of it. */
+type WorkSource = Omit<ToolSource, "image"> & { image: HTMLImageElement | HTMLCanvasElement };
+
+/** What the visitor should know about the signature in the finished file. */
+interface SignatureNotes {
+  looksLikePhoto: boolean;
+  /** Something besides the signature is left in it. */
+  strayMarks: boolean;
+  strokesLost: boolean;
+  faint: boolean;
+  /** One signature, much taller than wide. */
+  tall: boolean;
+  /** Null when it isn't clear. */
+  inkColour: InkColour | null;
+}
+
+/** The ink cut out of the photo with one set of settings, whatever size it is then made. */
+interface CleanedInk {
+  source: WorkSource;
+  settings: string;
+  /** The whole picture: what the eraser works on. */
+  full: HTMLCanvasElement;
+  canvas: HTMLCanvasElement;
+  cropped: boolean;
+  notes: SignatureNotes;
+}
+
 /** Largest KB target the size slider offers. */
 const SIGNATURE_MAX_KB = 150;
+
+/** Exams that take a signature file; the rest have no size to apply. */
+const SIGNATURE_EXAMS = Object.keys(PORTAL_PRESETS).filter((key) => PORTAL_PRESETS[key].sigLimitKb);
+
+const NOTICE =
+  "border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300";
+
+/** One thing to know about the file, with the way to put it right. It never stops the download. */
+function Notice({ children, action, onAction }: { children: React.ReactNode; action?: string; onAction?: () => void }) {
+  return (
+    <div role="status" className={cn(NOTICE, "flex flex-wrap items-center justify-between gap-2")}>
+      <span className="min-w-0 flex-1 basis-44">{children}</span>
+      {action && (
+        <Button type="button" variant="outline" size="sm" onClick={onAction}>
+          {action}
+        </Button>
+      )}
+    </div>
+  );
+}
 
 interface SignatureWorkflowProps {
   defaultTab?: Tab;
@@ -124,9 +172,12 @@ function Body({
   densityDpi,
   defaultInkColor,
   lockLimits = false,
-  onSourceChange,
+  chosenExam,
+  onExamChange,
+  turned,
+  onTurn,
 }: {
-  source: ToolSource;
+  source: WorkSource;
   defaultTab?: Tab;
   defaultKb?: number;
   autoCropDefault?: boolean;
@@ -138,21 +189,23 @@ function Body({
   densityDpi?: number;
   defaultInkColor?: SignatureInkColor;
   lockLimits?: boolean;
-  onSourceChange?: (source: ToolSource | null) => void;
+  /** The exam picked for the last photo; "" when it was taken off, undefined when none was touched. */
+  chosenExam?: string;
+  onExamChange: (key: string) => void;
+  /** The visitor has turned the picture. */
+  turned: boolean;
+  onTurn: () => void;
 }) {
-  React.useEffect(() => {
-    onSourceChange?.(source);
-    return () => onSourceChange?.(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source]);
-
   // Tabs & Navigation
   const [activeTab, setActiveTab] = React.useState<Tab>(defaultTab);
 
   // Background Settings (PNG vs JPEG)
-  const initialPreset = defaultPresetKey ? PORTAL_PRESETS[defaultPresetKey] : undefined;
+  const pagePreset = defaultPresetKey ? PORTAL_PRESETS[defaultPresetKey] : undefined;
+  const pageFormat = defaultFormat ?? signatureExportFormat(pagePreset);
+  const initialKey = chosenExam ?? defaultPresetKey ?? "";
+  const initialPreset = initialKey ? PORTAL_PRESETS[initialKey] : undefined;
   const [bgFormat, setBgFormat] = React.useState<"png" | "jpeg">(
-    defaultFormat ?? signatureExportFormat(initialPreset)
+    chosenExam ? signatureExportFormat(initialPreset) : pageFormat
   );
 
   // Clean Settings
@@ -165,12 +218,14 @@ function Body({
   const [padding, setPadding] = React.useState(12);
 
   // Resize Settings
-  const [presetKey, setPresetKey] = React.useState<string>(defaultPresetKey ?? "");
+  const [presetKey, setPresetKey] = React.useState<string>(initialKey);
   const selectedPreset = presetKey ? PORTAL_PRESETS[presetKey] : undefined;
   const minKb = signatureKbFloor(selectedPreset, pageMinKb);
   // Lowest target the slider allows: above the band floor far enough that the
   // padded file still fits the cap when 1 KB is counted as 1000 bytes.
   const minTargetKb = minKb ? minCapKbForFloor(minKb) : 5;
+  // OCI and HPSC allow more than the slider's usual end.
+  const maxTargetKb = Math.max(SIGNATURE_MAX_KB, selectedPreset?.sigLimitKb ?? 0);
   // Some exams want the signature several times on one image (UPSC: three,
   // one below another). Checked after cleaning; see countStackedSignatures.
   const requiredCopies = selectedPreset?.sigCopies ?? 1;
@@ -197,19 +252,17 @@ function Body({
   // Smoothing Settings
   const [smoothing, setSmoothing] = React.useState(0);
 
-  // White-paper copy of the current upload (see Step 1 of the pipeline).
-  const whitenedRef = React.useRef<{
-    image: ToolSource["image"];
-    canvas: HTMLCanvasElement;
-    /** Set when the ink is too pale for the usual cut; undefined until measured. */
-    pale?: PaleInk | null;
-  } | null>(null);
+  // The photo is read once, and its ink cut out once per clean and crop setting:
+  // a tap on another exam or size only makes the file again.
+  const readingRef = React.useRef<{ source: WorkSource; reading: SignatureReading } | null>(null);
+  const cleanedRef = React.useRef<CleanedInk | null>(null);
 
   // Output Result State
   const [busy, setBusy] = React.useState(false);
   const [processingError, setProcessingError] = React.useState<string | null>(null);
-  const [cropWarning, setCropWarning] = React.useState(false);
-  const [faint, setFaint] = React.useState(false);
+  /** The tool itself could not load: the photo is fine, so offer to try again. */
+  const [connectionLost, setConnectionLost] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
   // Pre-crop cleaned canvas URL — used as eraser drawing surface so coordinates stay in source space
   const [cleanedUrl, setCleanedUrl] = React.useState<string | null>(null);
   const [out, setOut] = React.useState<{
@@ -221,6 +274,9 @@ function Body({
     underCap: boolean;
     /** Signatures found stacked in the image; set only when the exam needs more than one. */
     stacked?: number;
+    /** False when auto-crop found no ink to crop to. */
+    cropped: boolean;
+    notes: SignatureNotes;
     /** The settings it was made with. */
     settings: string;
   } | null>(null);
@@ -365,100 +421,98 @@ function Body({
     dThreshold, dSoftness, dPadding, dSmoothing, dTargetKb, dWidth, dHeight,
     inkControls.processedInkContrast, inkControls.processedStrokeWidth,
   ].join();
+  const settled = settings === settledSettings;
   const outdated = busy || out?.settings !== settings;
 
   React.useEffect(() => {
+    // Still being changed: it runs once they rest, not once before and once after.
+    if (!settled) return;
     let cancelled = false;
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
 
     const processCanvas = async () => {
       setBusy(true);
       setProcessingError(null);
-      setCropWarning(false);
+      setConnectionLost(false);
       try {
-        // Step 1: Initialize canvas from a white-paper copy of the upload.
-        // Phone photos of a signature have grey paper (luma ~150–200), darker
-        // than the clean threshold, so without this the whole sheet read as
-        // ink: auto-crop kept it all and the JPG came out grey with a tiny
-        // signature. Built once per image; option changes reuse it.
-        let paper = whitenedRef.current?.image === source.image ? whitenedRef.current : null;
-        const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
-        if (cancelled) return;
-        if (!paper) {
-          paper = { image: source.image, canvas: whitenedPaperCopy(source.image, source.size.width, source.size.height) };
-          whitenedRef.current = paper;
+        // Step 1: read the photo. Phone photos of a signature have grey paper,
+        // shadows and often the table round it, which all read as ink; see
+        // lib/signatureRead.ts.
+        let reading = readingRef.current?.source === source ? readingRef.current.reading : null;
+        if (!reading) {
+          const { readSignature } = await import("@/lib/signatureRead");
+          if (cancelled) return;
+          reading = readSignature(source.image, source.size);
+          readingRef.current = { source, reading };
         }
-        const base = imageToCanvas(paper.canvas, source.size.width, source.size.height);
-        
-        // Step 2: Clean background & adjust ink
-        const cut = {
-          threshold: dThreshold,
-          softness: dSoftness,
-          inkColor: inkControls.inkColor,
-          customInkColor: inkControls.customInkColor,
-          inkContrast: inkControls.processedInkContrast,
-          strokeWidth: inkControls.processedStrokeWidth,
-        };
-        let cleaned = whiteToTransparent(base, cut);
-        // Pencil and thin pale ink faded or vanished in that cut, so it is done
-        // again more carefully. Not once the person sets the strength themself.
-        if (dThreshold === SIGNATURE_CLEAN_DEFAULTS.threshold && dSoftness === SIGNATURE_CLEAN_DEFAULTS.softness) {
-          if (paper.pale === undefined) {
-            paper.pale = findPaleInk(cleaned, (opts) =>
-              whitenedPaperCopy(source.image, source.size.width, source.size.height, opts));
+
+        // Step 2: cut the ink out, and crop to it.
+        const cleanSettings = [
+          dThreshold, dSoftness, dSmoothing, autoCrop, dPadding, eraserVersion,
+          inkControls.inkColor, inkControls.customInkColor,
+          inkControls.processedInkContrast, inkControls.processedStrokeWidth,
+        ].join();
+        let clean = cleanedRef.current;
+        if (clean?.source !== source || clean.settings !== cleanSettings) {
+          if (
+            reading.empty &&
+            dThreshold === SIGNATURE_CLEAN_DEFAULTS.threshold &&
+            dSoftness === SIGNATURE_CLEAN_DEFAULTS.softness
+          ) {
+            throw new NoSignatureError();
           }
-          if (paper.pale) cleaned = cutPaleInk(paper.pale, cut);
-        }
-        if (
-          paper.pale &&
-          !getContentBBox(cleaned, { ...signatureUploadTrim(cleaned.width, cleaned.height) })
-        ) {
-          throw new NoSignatureError();
-        }
-        setFaint(!!paper.pale && paper.pale.strength < FAINT_ALPHA);
-
-        // Apply Eraser Mask if it exists
-        if (eraserCanvasRef.current && eraserVersion > 0) {
-          const cctx = cleaned.getContext("2d");
-          if (cctx) {
-            cctx.save();
-            cctx.globalCompositeOperation = "destination-out";
-            cctx.drawImage(eraserCanvasRef.current, 0, 0);
-            cctx.restore();
+          let full = reading.cut({
+            threshold: dThreshold,
+            softness: dSoftness,
+            inkColor: inkControls.inkColor,
+            customInkColor: inkControls.customInkColor,
+            inkContrast: inkControls.processedInkContrast,
+            strokeWidth: inkControls.processedStrokeWidth,
+          });
+          // Apply Eraser Mask if it exists
+          const ctx = eraserVersion > 0 ? full.getContext("2d") : null;
+          if (ctx && eraserCanvasRef.current) {
+            ctx.save();
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.drawImage(eraserCanvasRef.current, 0, 0);
+            ctx.restore();
           }
-        }
+          // Apply Ink Smoothing if specified
+          if (dSmoothing > 0) full = smoothCanvas(full, dSmoothing);
 
-        // Apply Ink Smoothing if specified
-        let finalCleaned = cleaned;
-        if (dSmoothing > 0) {
-          finalCleaned = smoothCanvas(cleaned, dSmoothing);
-        }
-
-        // Capture pre-crop cleaned URL for eraser coordinate alignment
-        if (!cancelled) {
-          setCleanedUrl(finalCleaned.toDataURL("image/png"));
-        }
-
-        // Step 3: Trim / Crop
-        let finalCanvas = finalCleaned;
-        let cropOk = true;
-        if (autoCrop) {
           // Ignore sparse margin noise (specks, scanner dust, faint texture) so
           // the box snaps to the real ink, but keep every thin stroke attached
           // to the signature — the density floor alone cut ascenders and
           // lead-in strokes off phone photos. All thresholds scale with size.
-          const { canvas: trimmed, bbox } = trimToContent(finalCleaned, {
+          const { canvas: trimmed, bbox } = trimToContent(full, {
             mode: "alpha",
             padding: dPadding,
-            ...signatureTrimAttach(finalCleaned.width, finalCleaned.height),
+            ...signatureTrimAttach(full.width, full.height),
           });
-          if (bbox) {
-            finalCanvas = trimmed;
-          } else {
-            cropOk = false;
-            if (!cancelled) setCropWarning(true);
-          }
+          const canvas = autoCrop && bbox ? trimmed : full;
+          clean = {
+            source,
+            settings: cleanSettings,
+            full,
+            canvas,
+            cropped: !autoCrop || !!bbox,
+            notes: {
+              looksLikePhoto: reading.looksLikePhoto,
+              strayMarks:
+                !!bbox &&
+                reading.strayMarksIn(full, autoCrop ? bbox : { x: 0, y: 0, width: full.width, height: full.height }),
+              strokesLost: reading.strokesLost,
+              faint: reading.faint,
+              tall:
+                !!bbox &&
+                bbox.height > bbox.width * 1.4 &&
+                countStackedSignatures(alphaRowHits(trimmed), signatureStackParams(trimmed.width, trimmed.height)) === 1,
+              inkColour: reading.colourOf(trimmed),
+            },
+          };
+          cleanedRef.current = clean;
         }
+        let finalCanvas = clean.canvas;
 
         // "Lock Aspect Ratio" keeps this shape. The uploaded photo's own shape
         // left wide white bands around a cropped signature.
@@ -594,6 +648,8 @@ function Body({
           h: resultCanvas.height,
           underCap: isUnderCap,
           stacked,
+          cropped: clean.cropped,
+          notes: clean.notes,
           settings: settledSettings,
         });
 
@@ -609,8 +665,14 @@ function Body({
         if (!cancelled) {
           // Nothing to save: an empty picture must not look like a result.
           setOut(null);
+          const lost = isConnectionError(err);
+          setConnectionLost(lost);
           setProcessingError(
-            err instanceof NoSignatureError ? err.message : "Processing failed — try a different image or adjust the settings."
+            err instanceof NoSignatureError
+              ? err.message
+              : lost
+                ? CONNECTION_LOST
+                : "Processing failed — try a different image or adjust the settings."
           );
           track({
             name: "tool_failure",
@@ -646,7 +708,9 @@ function Body({
     dHeight,
     eraserVersion,
     dSmoothing,
+    settled,
     settledSettings,
+    attempt,
     bgFormat,
     toolName,
     minKb,
@@ -657,30 +721,29 @@ function Body({
     selectedPreset?.sigSidePx,
   ]);
 
-  // Handle preset selections
-  const applyPreset = (key: string) => {
-    setPresetKey(key);
-    if (!key) return;
+  // The eraser needs the uncropped picture, so what is touched and what is erased line up.
+  React.useEffect(() => {
+    if (eraserEnabled && out && cleanedRef.current) setCleanedUrl(cleanedRef.current.full.toDataURL("image/png"));
+  }, [eraserEnabled, out]);
 
-    const preset = PORTAL_PRESETS[key];
-    if (preset) {
-      if (preset.sigLimitKb) {
-        setResizeMode("kb");
-        setTargetKb(preset.sigLimitKb);
-        setNoLimit(false);
-      }
-      setBgFormat(signatureExportFormat(preset));
-      
-      // If portal specifies preset dimensions, we lock those dimensions
-      if (preset.sigWidthPx && preset.sigHeightPx) {
-        setResizeMode("pixels");
-        setWidth(preset.sigWidthPx);
-        setHeight(preset.sigHeightPx);
-      }
-      
-      // Auto-enable crop for portals to keep it clean
-      setAutoCrop(true);
-    }
+  // Every setting an exam can publish is set, so none is left from the exam before.
+  const applyPreset = (key: string) => {
+    const preset = key ? PORTAL_PRESETS[key] : undefined;
+    setPresetKey(key);
+    onExamChange(key);
+    setResizeMode(preset?.sigWidthPx && preset.sigHeightPx ? "pixels" : "kb");
+    setWidth(preset?.sigWidthPx ?? 0);
+    setHeight(preset?.sigHeightPx ?? 0);
+    setTargetKb(preset?.sigLimitKb ?? defaultKb);
+    setNoLimit(keepFullSize && !preset?.sigLimitKb);
+    setBgFormat(preset ? signatureExportFormat(preset) : pageFormat);
+    // Auto-enable crop for portals to keep it clean
+    if (preset) setAutoCrop(true);
+  };
+
+  const eraseByHand = () => {
+    setActiveTab("clean");
+    setEraserEnabled(true);
   };
 
   const handleWidthChange = (val: number) => {
@@ -717,8 +780,15 @@ function Body({
     if (!out) return;
     const ext = bgFormat === "jpeg" ? "jpg" : "png";
     // The authority's own file name when it names one (UPSC: "signature").
-    downloadBlob(out.blob, `${selectedPreset?.sigFileName ?? "signature-processed"}.${ext}`, toolName);
+    const name = selectedPreset ? selectedPreset.sigFileName ?? `${presetKey}-signature` : "signature-processed";
+    downloadBlob(out.blob, `${name}.${ext}`, toolName);
   };
+
+  const examName = selectedPreset?.name.split(" (")[0] ?? "this form";
+  const notes = out?.notes;
+  const examInk = allowedInk(selectedPreset?.signatureInk);
+  const inkColour = notes?.inkColour ?? null;
+  const examNeeds = out && selectedPreset && !lockLimits ? outsideExam({ ...out, format: bgFormat }, selectedPreset) : null;
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
@@ -740,8 +810,11 @@ function Body({
                   draggable={false}
                 />
               </PreviewFrame>
-              <figcaption className="text-center font-mono text-xs text-ink-soft">
+              <figcaption className="flex items-center justify-center gap-3 font-mono text-xs text-ink-soft">
                 Before · {source.size.width}×{source.size.height}px
+                <Button type="button" variant="outline" size="sm" onClick={onTurn}>
+                  <RotateCw className="h-4 w-4" strokeWidth={1.75} /> Turn
+                </Button>
               </figcaption>
             </figure>
             {out ? (
@@ -770,7 +843,7 @@ function Body({
                     <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
                   )}
                 </PreviewFrame>
-                <figcaption className="text-center font-mono text-xs text-ink-soft">
+                <figcaption className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono text-xs text-ink-soft">
                   {busy ? "Processing signature…" : `After · ${out.w}×${out.h}px`}
                 </figcaption>
               </figure>
@@ -797,24 +870,86 @@ function Body({
             {processingError}
           </p>
         )}
-
-        {faint && out && (
-          <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-            Your signature looks faint. For a clearer one, sign with a dark pen.
-          </p>
+        {connectionLost && (
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
         )}
 
-        {cropWarning && autoCrop && (
-          <p className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-            Auto-crop found no ink content — check your threshold settings.
-          </p>
+        {notes?.looksLikePhoto && (
+          <Notice>
+            This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.
+          </Notice>
+        )}
+        {notes && !notes.looksLikePhoto && (
+          <>
+            {notes.tall && !turned && requiredCopies === 1 && (
+              <Notice action="Turn it" onAction={onTurn}>Is your signature sideways?</Notice>
+            )}
+            {notes.strayMarks && (
+              <Notice action={eraserEnabled ? undefined : "Rub it out"} onAction={eraseByHand}>
+                Something besides your signature is in the picture. Rub it out here, or crop your photo to the paper and choose it again.
+              </Notice>
+            )}
+            {notes.strokesLost && (
+              <Notice>Some thin strokes are missing. Take a closer photo of your signature.</Notice>
+            )}
+            {notes.faint && <Notice>Your signature looks faint. For a clearer one, sign with a dark pen.</Notice>}
+            {examInk && inkColour && !examInk.includes(inkColour) && (
+              <Notice>
+                {examName}: sign in {[...examInk].reverse().join(" or ")} ink. This looks {inkColour}. Sign again with a{" "}
+                {examInk[0]} pen.
+              </Notice>
+            )}
+            {examInk && !inkColour && (
+              <p className="text-xs text-muted-foreground">
+                {examName}: sign in {[...examInk].reverse().join(" or ")} ink.
+              </p>
+            )}
+          </>
+        )}
+
+        {out && !out.cropped && (
+          <p className={NOTICE}>Auto-crop found no ink content — check your threshold settings.</p>
+        )}
+
+        {/* One-tap settings for the most-searched exams, right above Download, so
+            the new file is on the screen after a tap. One line, which scrolls
+            sideways on a phone: a second one pushed Download off it. Same
+            applyPreset as the full list under Resize. */}
+        {!lockLimits && (out || busy) && (
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto p-1">
+              {QUICK_EXAMS.map(({ key, label }) => {
+                const p = PORTAL_PRESETS[key];
+                if (!p?.sigLimitKb) return null;
+                const kb = p.sigMinKb ? `${p.sigMinKb}–${p.sigLimitKb} KB` : `≤ ${p.sigLimitKb} KB`;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyPreset(key)}
+                    aria-pressed={presetKey === key}
+                    className={`shrink-0 rounded-md border px-2.5 py-2 text-xs font-medium transition-colors ${
+                      presetKey === key
+                        ? "border-brand bg-brand text-white"
+                        : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
+                    }`}
+                  >
+                    {label} <span className={presetKey === key ? "opacity-80" : "text-muted-foreground"}>{kb}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         {/* Holds the place of the box below, so the settings don't move when it comes. */}
         {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
 
         {out && (
-          <div inert={outdated} className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
+          <div className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>File size: <strong className="text-foreground text-sm">{formatKb(out.bytes)}</strong></span>
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
@@ -837,13 +972,39 @@ function Body({
               </p>
             )}
 
+            {examNeeds && (
+              <Notice action={`Use ${examName} settings`} onAction={() => applyPreset(presetKey)}>
+                {examName}: the signature must be {examNeeds}. This file is different.
+              </Notice>
+            )}
+
             <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
               <Button id="sig-download" variant="cta" disabled={outdated} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>
             </div>
             {!lockLimits && (
+              <div role="group" aria-label="File type" className="grid grid-cols-2 gap-2">
+                {(["jpeg", "png"] as const).map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    aria-pressed={bgFormat === format}
+                    onClick={() => setBgFormat(format)}
+                    className={`rounded-md border px-2 py-2 text-xs font-medium transition-colors ${
+                      bgFormat === format
+                        ? "bg-brand/10 border-brand text-brand"
+                        : "bg-background border-hairline hover:bg-accent/40"
+                    }`}
+                  >
+                    {format === "jpeg" ? "JPG, white paper" : "PNG, no background"}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!lockLimits && (
               <WorkflowNextSteps
+                outOfDate={outdated}
                 getBlob={async () => out.blob}
                 filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
                 assetKind="signature"
@@ -869,38 +1030,6 @@ function Body({
 
       {/* Right: Controls Panel with Tabs */}
       <div className={`space-y-4 ${busy ? "pointer-events-none opacity-50" : ""}`}>
-        {/* One-tap settings for the most-searched exams, ahead of the tabs:
-            sites ranking for "signature resize 20kb" / "ssc signature size"
-            lead with exam buttons (SERP research, 13 Oct 2026). Same
-            applyPreset as the full list under Resize. */}
-        {!lockLimits && (
-          <div>
-            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_EXAMS.map(({ key, label }) => {
-                const p = PORTAL_PRESETS[key];
-                if (!p?.sigLimitKb) return null;
-                const kb = p.sigMinKb ? `${p.sigMinKb}–${p.sigLimitKb} KB` : `≤ ${p.sigLimitKb} KB`;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => applyPreset(key)}
-                    aria-pressed={presetKey === key}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      presetKey === key
-                        ? "border-brand bg-brand text-white"
-                        : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
-                    }`}
-                  >
-                    {label} <span className={presetKey === key ? "opacity-80" : "text-muted-foreground"}>{kb}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
         {/* Navigation Tabs */}
         <div className="flex overflow-x-auto border-b border-hairline">
           <button
@@ -1168,7 +1297,7 @@ function Body({
                     className="w-full h-9 rounded-md border border-hairline-strong bg-background px-3 text-xs focus:border-brand"
                   >
                     <option value="">-- Choose Preset Specs --</option>
-                    {Object.keys(PORTAL_PRESETS).map((k) => (
+                    {SIGNATURE_EXAMS.map((k) => (
                       <option key={k} value={k}>
                         {PORTAL_PRESETS[k].name}
                       </option>
@@ -1250,8 +1379,8 @@ function Body({
                     id="sig-resize-target-kb"
                     type="range"
                     min={minTargetKb}
-                    max={SIGNATURE_MAX_KB}
-                    value={noLimit ? SIGNATURE_MAX_KB : targetKb}
+                    max={maxTargetKb}
+                    value={noLimit ? maxTargetKb : targetKb}
                     onChange={(e) => {
                       setNoLimit(false);
                       setTargetKb(Math.max(minTargetKb, Number(e.target.value)));
@@ -1266,6 +1395,34 @@ function Body({
       </div>
     </div>
   );
+}
+
+/** Holds the picture the way up the visitor turned it, always from the original. */
+function TurnableBody({
+  source,
+  onSourceChange,
+  ...body
+}: { source: ToolSource; onSourceChange?: (source: ToolSource | null) => void } & Omit<
+  React.ComponentProps<typeof Body>,
+  "source" | "turned" | "onTurn"
+>) {
+  const [turns, setTurns] = React.useState<QuarterTurns>(0);
+  React.useEffect(() => {
+    onSourceChange?.(source);
+    return () => onSourceChange?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source]);
+
+  const work = React.useMemo<WorkSource>(() => {
+    if (!turns) return source;
+    const image = turnImage(source.image, source.size, turns);
+    const size = { width: image.width, height: image.height };
+    const k = Math.min(1, 480 / Math.max(size.width, size.height));
+    const small = imageToCanvas(image, Math.round(size.width * k), Math.round(size.height * k), "#ffffff");
+    return { ...source, image, size, url: small.toDataURL("image/jpeg", 0.85) };
+  }, [source, turns]);
+
+  return <Body {...body} source={work} turned={turns > 0} onTurn={() => setTurns(nextTurn)} />;
 }
 
 export function SignatureWorkflowTool({
@@ -1286,6 +1443,8 @@ export function SignatureWorkflowTool({
   React.useEffect(() => {
     track({ name: "tool_view", tool: toolName });
   }, [toolName]);
+  // Kept when a new photo is chosen: it is the same form.
+  const [chosenExam, setChosenExam] = React.useState<string>();
   // Body mounts only after a file is loaded, by which point this has resolved.
   const urlKb = useUrlKbTarget(targetFromUrl, minKb ? minCapKbForFloor(minKb) : 5, SIGNATURE_MAX_KB);
 
@@ -1296,7 +1455,8 @@ export function SignatureWorkflowTool({
       uploaderHint="Sign in dark ink on plain white paper, then photograph or scan it straight on"
     >
       {(source) => (
-        <Body
+        <TurnableBody
+          key={source.pickedAt}
           source={source}
           defaultTab={defaultTab}
           defaultKb={urlKb ?? defaultKb}
@@ -1309,6 +1469,8 @@ export function SignatureWorkflowTool({
           densityDpi={densityDpi}
           defaultInkColor={defaultInkColor}
           lockLimits={lockLimits}
+          chosenExam={chosenExam}
+          onExamChange={setChosenExam}
           onSourceChange={onSourceChange}
         />
       )}

@@ -29,6 +29,7 @@ export default function Page() {
       <SignatureWorkflowTool
         defaultTab="resize"
         autoCropDefault={true}
+        defaultFormat="jpeg"
         targetFromUrl
       />
       <AdSlot placement="tool-result" />
