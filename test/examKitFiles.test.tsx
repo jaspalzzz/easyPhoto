@@ -58,7 +58,8 @@ let root: ReturnType<typeof createRoot>;
 const text = () => box.textContent!;
 const button = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(name));
 const settle = (ms = 60) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
-const tap = async (name: string) => { await act(async () => button(name)!.click()); await settle(); };
+/** As a click does in a browser, it takes the focus along. */
+const tap = async (name: string) => { await act(async () => { button(name)!.focus(); button(name)!.click(); }); await settle(); };
 const add = async (name = "me.jpg") => {
   const input = box.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], name, { type: "image/jpeg" })] });
@@ -369,6 +370,63 @@ describe("a lost connection", () => {
     await add();
     expect(text()).toContain("Could not process that photo.");
     expect(button("Try again")).toBeUndefined();
+  });
+});
+
+describe("the last step", () => {
+  const finish = async () => {
+    await open();
+    await tap("IBPS");
+    await add();
+    await tap("Next: signature");
+    await add();
+    await tap("Finish");
+  };
+  const before = (a: string, b: string) => text().indexOf(a) < text().indexOf(b);
+
+  it("puts Download above the receipt when nothing is marked, with each file by itself", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    await finish();
+    expect(before("Download all as ZIP", "No measurable issues")).toBe(true);
+    await tap("Photo only");
+    await tap("Signature only");
+    expect(h.save.mock.calls.map((call) => call[1])).toEqual(["ibps-photo.jpg", "ibps-signature.jpg"]);
+  });
+
+  it("is shown from its top, though Finish is pressed far down the page", async () => {
+    await finish();
+    await tap("Back");
+    const nav = box.querySelector<HTMLElement>('nav[aria-label="Progress"]')!;
+    nav.getBoundingClientRect = () => ({ top: -300 }) as DOMRect;
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await tap("Finish");
+    expect(scroll.mock.contexts).toEqual([nav]);
+  });
+
+  it("puts a marked line above Download", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "blue" }));
+    await finish();
+    expect(before("looks blue", "Download all as ZIP")).toBe(true);
+  });
+});
+
+describe("a keyboard", () => {
+  it("goes on from the new step, not from the top of the page", async () => {
+    await open();
+    const stepName = () => document.activeElement?.textContent?.trim();
+    await tap("IBPS");
+    expect(stepName()).toBe("Photo step");
+    await act(async () => box.querySelector<HTMLElement>('[role="button"]')!.focus());
+    await add();
+    expect(document.activeElement?.querySelector('img[alt="photo"]')).not.toBeNull();
+    await tap("Next: signature");
+    expect(stepName()).toBe("Signature step");
+    await add();
+    await tap("Finish");
+    expect(stepName()).toBe("Done step");
+    await tap("Prepare another exam");
+    expect(stepName()).toBe("Exam step");
   });
 });
 

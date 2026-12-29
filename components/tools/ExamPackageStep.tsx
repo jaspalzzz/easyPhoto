@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Crop, Download, FileUp, Loader2, RotateCw } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Crop, FileUp, Loader2, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { KitAsset, KitKind } from "@/lib/examPackage";
 import type { CropRect } from "@/lib/faceCoverage";
@@ -123,10 +123,15 @@ export function KitUploadStep({
 
   // "Crop closer" and the like go away while the file is made again. Keyboard and screen
   // reader users go on from the picture they changed, not from the top of the page.
+  // The same when the first file is ready and takes the place of the upload box.
   const remaking = !!asset && !!busy && !cropping;
+  const hasFile = !!asset;
+  const hadFile = React.useRef(hasFile);
   React.useEffect(() => {
-    if (remaking && document.activeElement === document.body) card.current?.focus({ preventScroll: true });
-  }, [remaking]);
+    const added = hasFile && !hadFile.current;
+    hadFile.current = hasFile;
+    if ((remaking || added) && document.activeElement === document.body) card.current?.focus({ preventScroll: true });
+  }, [remaking, hasFile]);
 
   const input = (
     <input
@@ -277,7 +282,6 @@ export function KitAssetCard({
   busy,
   large,
   children,
-  onDownload,
   ref,
 }: {
   asset: KitAsset;
@@ -286,7 +290,6 @@ export function KitAssetCard({
   /** Large enough to see whether the head is whole. */
   large?: boolean;
   children?: React.ReactNode;
-  onDownload?: () => void;
   ref?: React.Ref<HTMLDivElement>;
 }) {
   return (
@@ -322,11 +325,6 @@ export function KitAssetCard({
         </p>
       )}
       {children && <div className="flex flex-wrap gap-2">{children}</div>}
-      {onDownload && (
-        <Button size="sm" className="w-full" onClick={onDownload}>
-          <Download className="h-4 w-4" /> Download {asset.kind}
-        </Button>
-      )}
     </div>
   );
 }

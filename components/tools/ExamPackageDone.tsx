@@ -13,6 +13,11 @@ import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { KitAssetCard, KitBack, KitNotice } from "./ExamPackageStep";
 
+/** One file, under the name its form uses. */
+export function saveKitFile(form: KitForm, asset: KitAsset) {
+  downloadBlob(asset.blob, kitFileName(form, asset), "exam-package");
+}
+
 /** The last step: what the files measure, and Download. */
 export function KitDone({
   form,
@@ -33,15 +38,17 @@ export function KitDone({
   onReset: () => void;
 }) {
   const { spec, livePhoto, shortName, route } = form;
+  const checks = kitChecks(form, { photo, signature, face });
+  // With nothing to look at, Download comes first: it was off a small phone's screen. Decided
+  // once, so that a check that ends later doesn't move the button under the finger.
+  const [downloadFirst] = React.useState(() => checks.every(({ ok }) => ok) && !photo?.qualityReduced);
   const assets = [photo, signature].filter((asset) => asset !== null);
   const [zipping, setZipping] = React.useState(false);
   const [zipError, setZipError] = React.useState<string | null>(null);
 
-  const save = (asset: KitAsset) => downloadBlob(asset.blob, kitFileName(form, asset), "exam-package");
-
   /** Every file under the name its form uses, with a README of the rules they were sized to. */
   const saveAll = async () => {
-    if (assets.length === 1) return save(assets[0]);
+    if (assets.length === 1) return saveKitFile(form, assets[0]);
     setZipping(true);
     setZipError(null);
     try {
@@ -62,25 +69,9 @@ export function KitDone({
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <KitBack onClick={onBack} />
-      <h3 className="flex items-center gap-2 text-sm font-semibold">
-        <Check className="h-4 w-4 text-brand" /> Your {form.title} prepared files
-      </h3>
-
-      {/* The verdict the applicant came for. */}
-      <ComplianceReceipt requirement={shortName} checks={kitChecks(form, { photo, signature, face })} />
-
-      {photo?.qualityReduced && (
-        <KitNotice>
-          Photo quality was reduced to fit {spec.photoLimitKb} KB at the required size. Zoom in and check your face is still
-          sharp — if it looks blurry, crop closer or retake the photo in brighter light.
-        </KitNotice>
-      )}
-
-      {/* Above the pictures: under them it was off a phone's screen. It wraps, or the
-          longer text ran past the button's edge on a narrow phone. */}
+  const downloads = (
+    <div className="space-y-3">
+      {/* It wraps, or the longer text ran past the button's edge on a narrow phone. */}
       <Button
         variant="cta"
         className="h-auto w-full whitespace-normal py-3 text-center leading-snug"
@@ -99,10 +90,50 @@ export function KitDone({
           {zipError}
         </p>
       )}
+      {/* Forms take the files one by one, and not every phone opens a ZIP. */}
+      {assets.length > 1 && (
+        <div className="grid grid-cols-2 gap-2">
+          {assets.map((asset) => (
+            <Button
+              key={asset.kind}
+              variant="outline"
+              className="border-brand px-2 text-brand"
+              aria-label={`Download ${asset.kind} only`}
+              onClick={() => saveKitFile(form, asset)}
+            >
+              <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} />{" "}
+              {asset.kind === "photo" ? "Photo only" : "Signature only"}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <KitBack onClick={onBack} />
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <Check className="h-4 w-4 text-brand" /> Your {form.title} prepared files
+      </h3>
+
+      {downloadFirst && downloads}
+
+      {/* The verdict the applicant came for. */}
+      <ComplianceReceipt requirement={shortName} checks={checks} />
+
+      {photo?.qualityReduced && (
+        <KitNotice>
+          Photo quality was reduced to fit {spec.photoLimitKb} KB at the required size. Zoom in and check your face is still
+          sharp — if it looks blurry, crop closer or retake the photo in brighter light.
+        </KitNotice>
+      )}
+
+      {!downloadFirst && downloads}
 
       <div className="grid gap-4 sm:grid-cols-2">
         {assets.map((asset) => (
-          <KitAssetCard key={asset.kind} asset={asset} onDownload={assets.length > 1 ? () => save(asset) : undefined} />
+          <KitAssetCard key={asset.kind} asset={asset} />
         ))}
       </div>
 

@@ -158,20 +158,32 @@ export function ExamPackageTool() {
     signature.clear();
     setExamId("");
     setOnAltRoute(false);
-    setStep("exam");
+    goTo("exam");
     handoffHydratedRef.current = false;
     clearExamWorkflowDraft();
   };
 
   const goTo = (next: Step) => {
     moved.current = true;
+    revealStep.current = true;
     setStep(next);
   };
+
+  // The button that was pressed goes away with its step. Without this the next Tab
+  // started again from the top of the page.
+  const stepName = React.useRef<HTMLDivElement>(null);
+  const namedStep = React.useRef(step);
+  React.useEffect(() => {
+    if (namedStep.current === step) return;
+    namedStep.current = step;
+    if (document.activeElement === document.body) stepName.current?.focus({ preventScroll: true });
+  }, [step]);
 
   // The exam list is several phone screens long. Choosing one far down it
   // swaps the list for the much shorter photo step, and the page was left at
   // its new bottom, showing the footer (owner on an iPhone, Driving Licence
-  // and Voter ID, 12 Dec 2026). Bring the step's top into view instead.
+  // and Voter ID, 12 Dec 2026). Bring the step's top into view instead. The
+  // same after Finish, when Download was above the screen, and for the next exam.
   const stepsTop = React.useRef<HTMLElement>(null);
   const revealStep = React.useRef(false);
   // Files carried over from another tool: the next step is below the page's
@@ -191,7 +203,7 @@ export function ExamPackageTool() {
     if (carriedOver && !touched.current) stepsTop.current?.scrollIntoView({ block: "start" });
   }, [carriedOver]);
   React.useEffect(() => {
-    if (!revealStep.current || step === "exam") return;
+    if (!revealStep.current) return;
     revealStep.current = false;
     const top = stepsTop.current;
     if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start" });
@@ -200,7 +212,6 @@ export function ExamPackageTool() {
   const chooseExam = (id: string) => {
     const chosen = kitForm(id);
     if (!chosen) return;
-    revealStep.current = true;
     track({ name: "exam_select", exam: id });
     // Files made, or still being made, for another exam were sized to its limits.
     if (id !== examId) {
@@ -371,7 +382,7 @@ export function ExamPackageTool() {
             ))}
           </ol>
         </nav>
-        <div aria-live="polite" aria-atomic="true" className="sr-only">
+        <div ref={stepName} tabIndex={-1} aria-live="polite" aria-atomic="true" className="sr-only">
           {STEPS[stepIndex]?.label} step
         </div>
 
