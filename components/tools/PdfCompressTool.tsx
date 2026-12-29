@@ -12,6 +12,7 @@ import { assertPdfDecryptable, PdfEncryptedError, PdfTooLargeError } from "@/lib
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 import { PdfCompressResultPanel } from "./PdfCompressResultPanel";
 import { downloadBlob } from "@/lib/download";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useNumericField } from "@/components/tool/useNumericField";
@@ -40,6 +41,8 @@ export function PdfCompressTool({
   const [dragging, setDragging] = React.useState(false);
   const [progress, setProgress] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  /** A PDF that couldn't be opened because the connection dropped, for "Try again". */
+  const [waiting, setWaiting] = React.useState<File | null>(null);
   const [result, setResult] = React.useState<PdfCompressResult | null>(null);
   const [resultBlob, setResultBlob] = React.useState<Blob | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -111,6 +114,7 @@ export function PdfCompressTool({
 
   const pick = async (f: File) => {
     setPickedAt(performance.now());
+    setWaiting(null);
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
       setError("Please select a valid PDF file.");
       return;
@@ -126,6 +130,10 @@ export function PdfCompressTool({
     } catch (err) {
       console.error(err);
       if (err instanceof PdfEncryptedError) setError("encrypted");
+      else if (isConnectionError(err)) {
+        setError(CONNECTION_LOST);
+        setWaiting(f);
+      }
       else setError("Could not read this PDF. Make sure it is a valid, unencrypted file.");
     } finally {
       setChecking(false);
@@ -164,10 +172,12 @@ export function PdfCompressTool({
         setError(
           `This PDF has ${e.totalPages} pages. To reach ${wantedKb} KB its pages would have to become pictures, and this tool can do that for up to ${e.maxPages} pages. Choose a larger size, or use a PDF with only the pages the form asks for.`
         );
+      } else if (isConnectionError(e)) {
+        setError(CONNECTION_LOST);
       } else {
         setError("Couldn't compress this PDF. If it's password-protected, unlock it first; otherwise re-saving it from the original source as a plain PDF usually fixes it.");
       }
-      track({ name: "tool_failure", tool: "pdf-compress", device: deviceClass(), reason: "compress-error" });
+      track({ name: "tool_failure", tool: "pdf-compress", device: deviceClass(), reason: isConnectionError(e) ? "load-error" : "compress-error" });
     } finally {
       setBusy(false);
       setProgress(null);
@@ -222,6 +232,9 @@ export function PdfCompressTool({
               <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
                 {error}
               </p>
+            )}
+            {waiting && (
+              <Button variant="outline" className="mt-3 h-11" onClick={() => void pick(waiting)}>Try again</Button>
             )}
           </div>
         )}

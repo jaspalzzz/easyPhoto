@@ -7,7 +7,7 @@ export const CONNECTION_LOST =
   "The tool couldn't finish loading. Check your connection and try again. Your file is fine.";
 
 const LOAD_FAILURE =
-  /ChunkLoadError|Loading (CSS )?chunk|dynamically imported module|Importing a module script failed|Failed to fetch|NetworkError|Load failed|network error/i;
+  /ChunkLoadError|Loading (CSS )?chunk|dynamically imported module|Importing a module script failed|Failed to fetch|NetworkError|Load failed|network error|load the HEIC converter/i;
 
 export function isConnectionError(error: unknown): boolean {
   if (error instanceof Error) return LOAD_FAILURE.test(`${error.name} ${error.message}`);

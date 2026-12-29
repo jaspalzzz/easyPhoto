@@ -11,6 +11,7 @@ import { useShowOnce } from "@/components/tool/useShowOnce";
 import { deviceClass, track } from "@/lib/analytics";
 import { downloadBlob } from "@/lib/download";
 import { ensureDecodable } from "@/lib/heic";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { READABLE_DPI } from "@/lib/pdfCompress";
 import type { PhotosPdfResult } from "@/lib/photosToPdf";
 import { DropCorners, dropBox } from "@/components/tool/DropFace";
@@ -43,6 +44,8 @@ const chip = (on: boolean) =>
 export function JpgToPdfTool() {
   const [items, setItems] = React.useState<Item[]>([]);
   const [notAdded, setNotAdded] = React.useState<string[]>([]);
+  /** A HEIC photo needed a part of the tool that didn't load. */
+  const [lostWhileAdding, setLostWhileAdding] = React.useState(false);
   const [limited, setLimited] = React.useState(false);
   const [limitKb, setLimitKb] = React.useState<number>(LIMITS[1]);
   const [blackWhite, setBlackWhite] = React.useState(false);
@@ -106,7 +109,9 @@ export function JpgToPdfTool() {
     const chosenAt = performance.now();
     const failed = picked.filter((f) => !isPhoto(f)).map((f) => f.name);
     const next: Item[] = [];
+    let lost = false;
     setAdding(true);
+    setLostWhileAdding(false);
     try {
       for (const f of picked.filter(isPhoto)) {
         try {
@@ -114,13 +119,15 @@ export function JpgToPdfTool() {
           next.push({ id: nextId.current++, file, url: URL.createObjectURL(file) });
         } catch (e) {
           console.error("[jpg-to-pdf] could not open a photo", e);
-          failed.push(f.name);
+          if (isConnectionError(e)) lost = true;
+          else failed.push(f.name);
         }
       }
     } finally {
       setAdding(false);
     }
     setNotAdded(failed);
+    setLostWhileAdding(lost);
     if (next.length) {
       setItems((prev) => [...prev, ...next]);
       setPickedAt(chosenAt);
@@ -174,8 +181,9 @@ export function JpgToPdfTool() {
     } catch (e) {
       if (controller.signal.aborted) return;
       console.error("[jpg-to-pdf] failed", e);
-      setError("Something went wrong while making the PDF. Close other tabs and try again, or try fewer photos.");
-      track({ name: "tool_failure", tool: TOOL, device, reason: "crash" });
+      const lost = isConnectionError(e);
+      setError(lost ? CONNECTION_LOST : "Something went wrong while making the PDF. Close other tabs and try again, or try fewer photos.");
+      track({ name: "tool_failure", tool: TOOL, device, reason: lost ? "load-error" : "crash" });
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -236,6 +244,10 @@ export function JpgToPdfTool() {
           <p className={`text-sm ${NOTICE}`} role="alert">
             Not added, because they aren&apos;t photos this browser can open: {notAdded.join(", ")}
           </p>
+        )}
+
+        {lostWhileAdding && (
+          <p className={`text-sm ${NOTICE}`} role="alert">{CONNECTION_LOST}</p>
         )}
 
         {items.length > 0 && (
