@@ -47,7 +47,7 @@ import {
   setWorkflowPayload,
   type WorkflowPayload,
 } from "@/lib/workflowHandoff";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { SupportInline } from "@/components/site/SupportInline";
 
 type Step = "exam" | "photo" | "signature" | "done";
@@ -116,6 +116,17 @@ async function fileToCanvas(file: File): Promise<HTMLCanvasElement> {
     };
   });
   return imageToCanvas(img, img.naturalWidth, img.naturalHeight, "#ffffff");
+}
+
+/** `?exam=gate`: site search opens the Kit on the exam that was searched for. */
+function ExamFromAddress({ onExam }: { onExam: (id: string) => void }) {
+  const exam = useSearchParams().get("exam");
+  React.useEffect(() => {
+    if (exam && Object.hasOwn(PORTAL_PRESETS, exam)) onExam(exam);
+    // Once for each address: the visitor may go back and pick another exam.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exam]);
+  return null;
 }
 
 export function ExamPackageTool() {
@@ -409,6 +420,14 @@ export function ExamPackageTool() {
 
   return (
     <ToolCard className="min-w-0">
+      <React.Suspense fallback={null}>
+        <ExamFromAddress
+          onExam={(id) => {
+            chooseExam(id);
+            stepsTop.current?.scrollIntoView({ block: "start" });
+          }}
+        />
+      </React.Suspense>
       <CardContent className="min-w-0 space-y-6 p-4 sm:p-6">
         {/* Stepper — premium progress bar with connecting fill */}
         <nav ref={stepsTop} aria-label="Progress" className="scroll-mt-20">
