@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
+import { CommandPalette } from "@/components/site/CommandPalette";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -93,5 +94,29 @@ describe("arriving from the site search", () => {
     await act(async () => [...box.querySelectorAll("button")].find((b) => /back|change/i.test(b.textContent ?? ""))!.click());
     await pick("SSC");
     expect(heading()).toBe("SSC");
+  });
+
+  // The address said gate all along, so searching for it again changed nothing (30 Dec 2026).
+  it("opens the same exam again from the search, after another was picked", async () => {
+    window.history.replaceState(null, "", "/tools/exam-package/?exam=gate");
+    await search("?exam=gate");
+    // Drawing the search beside the Kit starts the Kit anew, on gate.
+    await act(async () => root.render(<><ExamPackageTool /><CommandPalette /></>));
+    await act(async () => [...box.querySelectorAll("button")].find((b) => /back/i.test(b.textContent ?? ""))!.click());
+    await pick("SSC");
+    expect(heading()).toBe("SSC");
+
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true })); });
+    const field = box.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "gate");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await vi.waitFor(() => expect(box.querySelector('[role="dialog"]')!.textContent).toContain("GATE"));
+    scrolled.length = 0;
+    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(heading()).toBe("GATE");
+    expect(scrolled).toContain(box.querySelector('nav[aria-label="Progress"]'));
+    window.history.replaceState(null, "", "/");
   });
 });

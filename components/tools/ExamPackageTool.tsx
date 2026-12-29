@@ -49,6 +49,7 @@ import {
 } from "@/lib/workflowHandoff";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SupportInline } from "@/components/site/SupportInline";
+import { SAME_EXAM } from "@/components/site/useToolSearch";
 
 type Step = "exam" | "photo" | "signature" | "done";
 
@@ -121,10 +122,17 @@ async function fileToCanvas(file: File): Promise<HTMLCanvasElement> {
 /** `?exam=gate`: site search opens the Kit on the exam that was searched for. */
 function ExamFromAddress({ onExam }: { onExam: (id: string) => void }) {
   const exam = useSearchParams().get("exam");
+  // Always the newest one: it knows which exam and photo are open.
+  const latest = React.useRef(onExam);
+  latest.current = onExam;
   React.useEffect(() => {
-    if (exam && Object.hasOwn(PORTAL_PRESETS, exam)) onExam(exam);
-    // Once for each address: the visitor may go back and pick another exam.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!exam || !Object.hasOwn(PORTAL_PRESETS, exam)) return;
+    // Once for each address: the visitor may go back and pick another exam, then
+    // search for this one again.
+    const open = () => latest.current(exam);
+    open();
+    window.addEventListener(SAME_EXAM, open);
+    return () => window.removeEventListener(SAME_EXAM, open);
   }, [exam]);
   return null;
 }
