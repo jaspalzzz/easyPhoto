@@ -7,6 +7,7 @@ import { Loader2, Download, Share2, Crop, FileStack, Ruler, PenLine, ScanSearch 
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ScanOverlay } from "@/components/site/ScanProgress";
+import { CutoutDownloadWords } from "@/components/tool/CutoutProgress";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { OutputSizeFields } from "./OutputSizeFields";
@@ -29,7 +30,6 @@ import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
 import { cutRoundHead, findHead, type HeadSearch } from "@/lib/headBox";
 import { savingData } from "@/lib/savingData";
-import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { lastSizeKb, rememberLastSize } from "@/lib/lastSize";
@@ -46,12 +46,6 @@ import {
 type FaceCheckComponent = typeof import("./FaceCoverageCheck").FaceCoverageCheck;
 
 type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
-
-/**
- * Longest wait for a white background. Includes a download of about 100 MB the
- * first time, so it has to be generous; there is a Cancel button meanwhile.
- */
-const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
 
 /**
  * How long the head is looked for in the background, on a slow line too. A press waits
@@ -881,7 +875,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     // and replaces it in the same place when the white one is made.
     if (!keepResult) setResult(null);
     try {
-      const canvas = await withTimeout(withWhiteBackground(source), WHITE_BACKGROUND_TIMEOUT_MS);
+      // No clock of its own: the cut-out gives up when its download stops coming
+      // or its work takes too long, and there is Cancel meanwhile.
+      const canvas = await withWhiteBackground(source);
       if (whiteRun.current !== thisRun) return;
       setWhiteFor({ source, canvas });
     } catch (err) {
@@ -1249,13 +1245,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         Cancel
       </Button>
       <Loader2 className="mr-2 inline h-4 w-4 animate-spin align-[-3px]" strokeWidth={1.75} />
-      Making the background white, about 100 MB the first time.
+      <CutoutDownloadWords>Making the background white…</CutoutDownloadWords>
       {result && " You can download your photo now, on its own background."}
     </div>
   ) : (
     <div ref={whiteWait} role="status" className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-      <span>Making the background white… The first time can take a few minutes.</span>
+      <span><CutoutDownloadWords>Making the background white…</CutoutDownloadWords></span>
       <Button variant="ghost" size="sm" onClick={cancelWhite}>
         Cancel
       </Button>
@@ -1383,8 +1379,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           // Its space is kept, but the wait by Download already says it (autoMake).
           <p className={`text-sm text-muted-foreground${whitening ? " invisible" : ""}`}>
             {!autoMake && whiteStoppedText}
-            Making the background white downloads about 100 MB the first time, sometimes more, so
-            use Wi-Fi if you can.
+            Making the background white downloads about 50 MB the first time, or 100 MB on some
+            devices, so use Wi-Fi if you can.
           </p>
         )}
         {!autoMake && whiteningStatus}

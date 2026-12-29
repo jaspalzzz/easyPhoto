@@ -23,6 +23,11 @@ export function CutoutDownloadNote() {
   return words && <p>{words}</p>;
 }
 
+/** The same words inside a tool's own line; `children` while nothing is downloading. */
+export function CutoutDownloadWords({ children }: { children: React.ReactNode }) {
+  return <>{downloadWords(useCutoutStage()) ?? children}</>;
+}
+
 /** The wait for a cut-out, with the size and progress of the first download. */
 export function CutoutProgress({
   label,
