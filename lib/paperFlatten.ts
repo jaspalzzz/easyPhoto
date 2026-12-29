@@ -125,11 +125,19 @@ const PAPER_STEP = 16;
 /**
  * Whiten the paper of `canvas` in place (browser only): builds the paper map
  * from a small copy, then flattens every pixel against it. Grey phone-photo
- * paper and soft shadows become white; ink keeps its colour.
+ * paper and soft shadows become white; ink keeps its colour. Empty pixels of a
+ * transparent image count as white paper.
  */
 export function whitenPaperOnCanvas(canvas: HTMLCanvasElement, opts: WhitenOptions = {}): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  // Put white under any empty pixels first. A transparent PNG's empty pixels
+  // read as black, so the "paper" would look dark and the ink be washed out.
+  ctx.save();
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
   const small = document.createElement("canvas");
   small.width = Math.max(1, Math.round(canvas.width / PAPER_STEP));
   small.height = Math.max(1, Math.round(canvas.height / PAPER_STEP));

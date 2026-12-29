@@ -7,8 +7,8 @@ import { ScanProgress } from "@/components/site/ScanProgress";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
-import { removeBgSmart, compositeFull } from "@/lib/segmentation";
-import { canvasToBlob } from "@/lib/imaging";
+import { compositeFull, CUTOUT_FAILED, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
+import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { withTimeout } from "@/lib/withTimeout";
 import { track, deviceClass } from "@/lib/analytics";
@@ -36,15 +36,17 @@ function Body({ source }: { source: ToolSource }) {
       setError(null);
       cutoutRef.current = null;
       try {
-        const cutout = await withTimeout(
-          removeBgSmart(source.image, source.file, source.size),
-          120000
-        );
+        // From Remove Background the picture is cut out already. Cutting it
+        // again took as long as the first time and brought old background back.
+        const cutout = isAlreadyCutOut(source.image, source.size)
+          ? imageToCanvas(source.image, source.size.width, source.size.height)
+          : await withTimeout(removeBgSmart(source.image, source.file, source.size), 120000);
         if (cancelled) return;
         cutoutRef.current = cutout;
-      } catch {
+      } catch (e) {
+        console.error("[white-background]", e);
         if (!cancelled) {
-          setError("Background removal failed. Try another image.");
+          setError(CUTOUT_FAILED);
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {

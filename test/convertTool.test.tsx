@@ -56,9 +56,12 @@ describe("FormatConverterTool", () => {
     await vi.waitFor(() => expect(container.querySelector("#bulk-output")).not.toBeNull());
     expect(container.textContent).toContain("2 images");
     expect(container.querySelector("#converter-dropzone")).toBeNull();
-    // Save as comes before Size in the page itself, so Tab and screen readers meet it first.
-    const ids = Array.from(container.querySelectorAll("select")).map((el) => el.id);
-    expect(ids.indexOf("bulk-output")).toBeLessThan(ids.indexOf("bulk-size"));
+    // Save as is the one question; Size and the rest wait under More options.
+    const ids = () => Array.from(container.querySelectorAll("select")).map((el) => el.id);
+    expect(ids()).toEqual(["bulk-output"]);
+    act(() => Array.from(container.querySelectorAll("button")).find((b) => b.textContent!.includes("More options"))!.click());
+    expect(ids()[0]).toBe("bulk-output");
+    expect(ids()).toContain("bulk-size");
     // Exam presets stay on the resizer.
     expect(container.querySelector('optgroup[label="Exam and ID forms"]')).toBeNull();
   });
