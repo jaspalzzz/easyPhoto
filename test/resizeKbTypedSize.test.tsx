@@ -259,6 +259,8 @@ describe("the size of the last visit", () => {
     await visit();
     expect(localStorage.getItem("ep:last-kb")).toBe("30");
     expect(chosen()).toEqual([]);
+    // With large text its words need two lines.
+    expect(button("Same as last time").className).toContain("whitespace-normal");
     await tap("Same as last time: 30 KB");
     expect(asked()[0]).toBe(30);
     expect(button("Same as last time: 30 KB")).toBeDefined();

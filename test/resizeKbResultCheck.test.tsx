@@ -76,6 +76,7 @@ it("puts the four sizes in pairs that can go under each other", async () => {
   const pairs = button("20 KB").parentElement!.parentElement!;
   expect(pairs.className).toContain("flex-wrap");
   expect([...pairs.children].map((pair) => pair.querySelectorAll("button").length)).toEqual([2, 2]);
+  expect(button("Compress to size").className).toContain("whitespace-normal");
 });
 
 describe("when it can't be made", () => {

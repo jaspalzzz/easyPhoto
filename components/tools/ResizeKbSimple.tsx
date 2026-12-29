@@ -117,7 +117,7 @@ export function SizeQuestion({
         ))}
       </div>
       {!!lastTime && (
-        <Button type="button" variant="outline" className="mt-2 h-11 w-full px-1" disabled={disabled} onClick={() => onPick(lastTime)}>
+        <Button type="button" variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal px-1" disabled={disabled} onClick={() => onPick(lastTime)}>
           Same as last time: {lastTime} KB
         </Button>
       )}

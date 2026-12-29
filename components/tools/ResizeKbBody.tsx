@@ -1131,7 +1131,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // The label stays (hidden) under the spinner, so the button keeps its width
   // and the row doesn't re-wrap while it runs.
   const compressButton = (
-    <Button variant={simple || autoMake ? "outline" : "cta"} onClick={() => press()} disabled={busy || held || (whitening && !autoMake)} className="relative">
+    <Button variant={simple || autoMake ? "outline" : "cta"} onClick={() => press()} disabled={busy || held || (whitening && !autoMake)} className="relative h-auto min-h-10 max-w-full whitespace-normal">
       <span className={busy || held ? "invisible" : undefined}>{actionLabel}</span>
       {(busy || held) && (
         <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
@@ -1524,7 +1524,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           <Button
             variant="cta"
             size={autoMake ? "lg" : "sm"}
-            className={autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : undefined}
+            className={autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : "h-auto min-h-8 max-w-full whitespace-normal"}
             onClick={handleDownload}
           >
             <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG ·{" "}
@@ -1837,7 +1837,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           {!autoMake && downloadButtons}
 
           {onSignature && !asDocument && (
-            <Button variant="outline" className="w-full sm:w-auto" onClick={onSignature}>
+            <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal sm:w-auto" onClick={onSignature}>
               <PenLine className="h-4 w-4" strokeWidth={1.75} /> Now your signature
             </Button>
           )}
