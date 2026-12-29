@@ -359,6 +359,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   React.useEffect(() => {
     // One look is enough for every size typed.
     if (!looksForHead || (!editAspect && lookedAt.current === source)) return;
+    lookedAt.current = null;
     const search = new AbortController();
     untouched.current = true;
     setHeadSearch("looking");
@@ -824,6 +825,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   React.useEffect(() => {
     if (!looksForHead || headDoneFor === source || !(held || autoMake)) return;
     const timer = setTimeout(() => {
+      // The look itself can hold the page past the limit: then it has answered already.
+      if (lookedAt.current === source) return;
       // The search goes on, and a head it still finds is offered.
       setHeadSearch("unknown");
       setHeadDoneFor(source);
@@ -1316,7 +1319,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       <p role="status" className="text-ink">
         If this is an ID card or another document, the photo shape cuts off its sides.
       </p>
-      <Button variant="outline" onClick={() => switchDocument(true)} disabled={busy || held || whitening}>
+      <Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={() => switchDocument(true)} disabled={busy || held || whitening}>
         Keep it whole, under {targetKb} KB
       </Button>
     </div>

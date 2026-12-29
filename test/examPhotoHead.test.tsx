@@ -127,6 +127,25 @@ describe("a photo cut to the exam's shape", () => {
     expect(text()).toContain("No measurable issues");
   });
 
+  // Seen on a slow run: the photo was framed, with "couldn't check" beside it.
+  it("believes a face found just as the seven seconds end", async () => {
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    await open();
+    vi.useFakeTimers();
+    await act(async () => button("Compress to size")!.click());
+    // Both in one go, as when the look itself holds the page up.
+    await act(async () => {
+      found(face({ left: 300, right: 700, top: 200, bottom: 760 }));
+      await vi.advanceTimersByTimeAsync(7_100);
+    });
+    vi.useRealTimers();
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(text()).toContain("No measurable issues");
+    expect(text()).not.toContain("We couldn't check");
+  });
+
   it("finds a small face in a sideways photo on the driving licence page too", async () => {
     h.size = { width: 2400, height: 1080 };
     // Seen only in the last square, which starts at x = 1320.
