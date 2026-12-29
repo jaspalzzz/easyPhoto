@@ -42,6 +42,14 @@ const PHOTO_NOT_LOOKED: PhotoCheck = {
   fix: "Check your connection, then choose the photo again.",
 };
 
+/** The same for a HEIC photo that can't be opened here: only the file itself was checked. */
+const HEIC_NOT_LOOKED: PhotoCheck = {
+  label: "Photo",
+  status: "warn",
+  detail: "The face and background were not checked, because this HEIC photo can't be opened here.",
+  fix: "Save it as JPG, then check that file.",
+};
+
 /** The picture, also from a HEIC photo this browser can't open by itself. */
 async function openPicture(file: File, heic: boolean): Promise<ImageBitmap | null> {
   const direct = await createImageBitmap(file).catch(() => null);
@@ -148,6 +156,7 @@ export function ComplianceCheckerTool() {
 
       // Automated photo-quality analysis (face geometry + background/lighting). Photo
       // only; runs on a downscaled copy to keep mobile memory low.
+      if (kind === "photo" && !bmp) setPhotoChecks([HEIC_NOT_LOOKED]);
       if (kind === "photo" && bmp) {
         try {
           const cap = 1024;

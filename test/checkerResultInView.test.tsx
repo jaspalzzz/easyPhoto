@@ -10,7 +10,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const quality = vi.hoisted(() => vi.fn());
+const type = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/imageType", async (orig) => ({ ...(await orig<object>()), realImageType: type }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
+vi.mock("@/lib/heic", () => ({ ensureDecodable: async () => { throw new Error("damaged"); } }));
 vi.mock("@/lib/photoCheck", () => ({ checkPhotoQuality: quality }));
 
 import { ComplianceCheckerTool } from "@/components/tools/ComplianceCheckerTool";
@@ -22,6 +25,7 @@ const scrolled = vi.fn();
 beforeEach(() => {
   scrolled.mockReset();
   quality.mockReset();
+  type.mockReset().mockResolvedValue("image/jpeg");
   discardWorkflowPayload();
   vi.stubGlobal("createImageBitmap", async () => ({ width: 200, height: 230, close() {} }));
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
@@ -81,4 +85,15 @@ it("says so when the photo could not be looked at, instead of a clean result", a
   await act(async () => root.render(<ComplianceCheckerTool />));
   await settled("were not checked");
   expect(host.textContent).not.toContain("100/100");
+});
+
+it("says so for a HEIC photo that can't be opened here", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubGlobal("createImageBitmap", async () => { throw new Error("cannot decode"); });
+  type.mockResolvedValue("image/heic");
+  setWorkflowPayload(new Blob([new Uint8Array(30 * 1024)], { type: "image/heic" }), "me.heic", { kind: "photo", examId: "ibps" });
+  await act(async () => root.render(<ComplianceCheckerTool />));
+  await settled("were not checked");
+  expect(host.textContent).toContain("HEIC photo can't be opened here");
+  expect(quality).not.toHaveBeenCalled();
 });
