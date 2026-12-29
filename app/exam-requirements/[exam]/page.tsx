@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDown } from "lucide-react";
 import { PORTAL_KEYS, type PortalSpec } from "@/lib/portalPresets";
 import {
+  formatIsoDate,
   getPortalSpec,
   specProvenance,
   relatedPortals,
@@ -30,6 +31,7 @@ import { examGuideLinks } from "@/lib/examGuides";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { SupportCard } from "@/components/site/SupportCard";
 import { AdSlot } from "@/components/site/AdSlot";
+import { ExamNoticesTable } from "@/components/site/ExamNoticesTable";
 import { SideAdFrame } from "@/components/site/SideAdFrame";
 import { examPageLastModified } from "@/lib/examPageDates";
 import { EXAM_GUIDES } from "@/components/site/exam";
@@ -490,6 +492,10 @@ export default async function Page({
         {/* Below the resizer and its result, never inside it. */}
         <AdSlot placement="exam-mid" className="!my-0" />
 
+        {!guide && spec.notices && spec.notices.length > 0 && (
+          <ExamNoticesTable authority={spec.name.split(" (")[0]} intro={spec.noticesIntro} notices={spec.notices} />
+        )}
+
         {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
           <section className="space-y-3 border-t border-hairline pt-8">
             <h2 className="text-lg font-semibold">
@@ -512,6 +518,20 @@ export default async function Page({
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
               {spec.context}
             </p>
+            {spec.contextSources && (
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                {spec.contextSources.about}:{" "}
+                {spec.contextSources.links.map((link, i) => (
+                  <Fragment key={link.url}>
+                    {i > 0 && " and "}
+                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-brand underline">
+                      {link.label}
+                    </a>
+                  </Fragment>
+                ))}
+                , checked {formatIsoDate(spec.contextSources.checkedOn)}.
+              </p>
+            )}
           </section>
         )}
 

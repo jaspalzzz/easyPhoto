@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Plus, Camera } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { buttonVariants } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
 import { CameraCapture } from "./CameraCapture";
 
@@ -30,6 +31,8 @@ interface UploaderProps {
    * and a choice of two or more goes here; a single file still goes to onFile.
    */
   onFiles?: (files: File[]) => void;
+  /** Words for a solid button in place of the plus sign, so the box reads as something to tap. */
+  buttonLabel?: string;
 }
 
 /** Images, plus HEIC by extension: phones often send HEIC with no image/* type. */
@@ -55,6 +58,7 @@ export function Uploader({
   allowCamera = false,
   onCameraCancel,
   onFiles,
+  buttonLabel,
 }: UploaderProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
@@ -125,9 +129,16 @@ export function Uploader({
             dragging ? "opacity-100" : "opacity-60 group-hover:opacity-100"
           )}
         />
-        <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-hairline-strong bg-paper text-ink-soft">
-          <Plus className="h-5 w-5" strokeWidth={1.75} />
-        </span>
+        {/* A span: the whole box is already the button. */}
+        {buttonLabel ? (
+          <span className={cn(buttonVariants({ variant: "cta" }), "h-12 px-6 text-base")}>
+            <Plus className="h-5 w-5" strokeWidth={1.75} /> {buttonLabel}
+          </span>
+        ) : (
+          <span className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-hairline-strong bg-paper text-ink-soft">
+            <Plus className="h-5 w-5" strokeWidth={1.75} />
+          </span>
+        )}
         <div>
           <p className="text-[15px] font-medium text-foreground">{title}</p>
           <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>

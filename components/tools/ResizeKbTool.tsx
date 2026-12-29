@@ -28,6 +28,7 @@ export function ResizeKbTool({
   densityDpi,
   requirementLabel,
   examWorkflow,
+  hideNextSteps,
   onSourceChange,
   targetFromUrl = false,
   allowCamera = false,
@@ -94,6 +95,8 @@ export function ResizeKbTool({
   requirementLabel?: string;
   /** Registry-derived workflow routing for an embedded portal tool. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** See ResizeKbBodyProps.hideNextSteps. */
+  hideNextSteps?: boolean;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
 }) {
@@ -112,6 +115,8 @@ export function ResizeKbTool({
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
       ownSize={simple}
+      uploaderButton={bulk ? "Choose photos" : undefined}
+      uploaderTitle={bulk ? "Pick one photo or many, or drop them here" : undefined}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
       bulk={
         bulk
@@ -156,6 +161,7 @@ export function ResizeKbTool({
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
+          hideNextSteps={hideNextSteps}
           onSourceChange={onSourceChange}
         />
       )}

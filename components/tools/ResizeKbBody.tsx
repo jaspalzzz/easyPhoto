@@ -156,6 +156,8 @@ export interface ResizeKbBodyProps {
   requirementLabel?: string;
   /** Registry-derived routing for an embedded exam photo result. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** No next-step card: it would lead to a tool set to other sizes. */
+  hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -185,7 +187,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -1122,7 +1124,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     </>
   );
 
-  const nextStepCards = result && (
+  const nextStepCards = result && !hideNextSteps && (
     <WorkflowNextSteps
       getBlob={async () => result.blob}
       filename="resized-photo.jpg"
