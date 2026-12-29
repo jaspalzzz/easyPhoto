@@ -56,6 +56,8 @@ export function photoFaults(
   if (look.dark) faults.push("The face is very dark. Take the photo again facing a window or a lamp.");
   if (look.blurred && look.widthPx >= MIN_FACE_PX)
     faults.push("The face is blurred. Take the photo again with the phone held still and the face in focus.");
+  if (look.eyesCovered)
+    faults.push("The eyes look covered or very dark. Take off dark glasses and use a photo where both eyes can be seen.");
   return faults;
 }
 

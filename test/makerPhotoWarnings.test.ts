@@ -98,6 +98,19 @@ describe("what the visitor is told", () => {
     expect(faults()).toMatch(/very dark/);
   });
 
+  it("dark glasses, on light and deep skin, but not plain ones", () => {
+    const glasses = (skin: Grey, lens: number): Grey => (x, y) => ([40, 88].some((cx) => Math.hypot((x - cx) / 1.4, y - 60) < 15) ? lens : skin(x, y));
+    // The eyes where the drawn face has them: at 40 and 88 of 128 across, 60 of 160 down.
+    const eyes = { leftEyeCenter: { x: 350 + (40 / 128) * 300, y: 440 }, rightEyeCenter: { x: 350 + (88 / 128) * 300, y: 440 } };
+    for (const skin of [light, deep]) {
+      expect(faults(eyes)).toBe("");
+      pixels = rgba(glasses(skin, 15));
+      expect(faults(eyes)).toMatch(/^The eyes look covered.*Take off dark glasses/);
+      pixels = rgba(skin);
+      expect(faults(eyes)).toBe("");
+    }
+  });
+
   it("reaches both downloads of the maker, beside what the crop has to say", async () => {
     detect.mockResolvedValue(face({ rollDeg: 14, faceCount: 2 }));
     useToolStore.getState().setSpec(COUNTRY_SPECS.india!);
