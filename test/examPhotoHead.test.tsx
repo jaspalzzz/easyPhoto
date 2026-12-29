@@ -20,12 +20,14 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
 vi.mock("@/lib/faceDetection", () => ({ loadFaceFinder: h.loadFinder }));
 vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap: h.compress }));
+vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn(), shareFile: vi.fn() }));
 vi.mock("@/lib/imaging", async (orig) => ({
   ...(await orig<object>()),
   imageToCanvas: vi.fn(() => document.createElement("canvas")),
   cropToAspectRatio: vi.fn((c: unknown) => c),
   cropAndResizeToExact: h.exact,
 }));
+vi.mock("@/components/tools/SignatureWorkflowTool", () => ({ SignatureWorkflowTool: () => <p>signature step</p> }));
 vi.mock("@/components/tools/ImageToolShell", () => {
   const source = { image: {}, get size() { return h.size; }, url: "blob:x", file: new File(["x"], "a.jpg"), pickedAt: 0 };
   return {
@@ -35,6 +37,7 @@ vi.mock("@/components/tools/ImageToolShell", () => {
 });
 
 import { PortalResizer } from "@/components/tools/PortalResizer";
+import { downloadBlob } from "@/lib/download";
 import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 
 let box: HTMLDivElement;
@@ -185,6 +188,38 @@ describe("a document on a photo's page", () => {
     h.measure.mockResolvedValue(face(head));
     await open("voter-id");
     expect(text()).not.toContain("ID card");
+  });
+});
+
+describe("a finished exam photo", () => {
+  const saved = async () => { await tap("Download JPG"); return vi.mocked(downloadBlob).mock.calls.at(-1)![1]; };
+
+  it("is saved under the exam's name, or the authority's own", async () => {
+    await open("ibps");
+    await tap("Compress to size");
+    expect(await saved()).toBe("ibps-photo.jpg");
+    await open("upsc");
+    await tap("Compress to size");
+    expect(await saved()).toBe("photo.jpg");
+  });
+
+  it("leads to the signature step on the same page, brought into view", async () => {
+    await open("ibps");
+    expect(button("Now your signature")).toBeUndefined();
+    await tap("Compress to size");
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await tap("Now your signature");
+    expect(text()).toContain("signature step");
+    const shown = vi.mocked(Element.prototype.scrollIntoView).mock.instances.at(-1) as unknown as HTMLElement;
+    expect(shown.textContent).toContain("signature step");
+    expect(document.activeElement).toBe(shown);
+  });
+
+  it("has no signature step where the form asks for none", async () => {
+    await open("voter-id");
+    await tap("Compress to size");
+    expect(button("Download JPG")).toBeDefined();
+    expect(button("Now your signature")).toBeUndefined();
   });
 });
 

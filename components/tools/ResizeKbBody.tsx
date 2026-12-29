@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { touchedSince, useShowOnce } from "@/components/tool/useShowOnce";
-import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
+import { Loader2, Download, Share2, Crop, FileStack, Ruler, PenLine, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ScanOverlay } from "@/components/site/ScanProgress";
@@ -196,6 +196,8 @@ export interface ResizeKbBodyProps {
   lastUsed?: { kb: number; min: string };
   /** Hears the size of each file made, so the next photo starts from it. */
   onUsed?: (used: { kb: number; min: string }) => void;
+  /** Opens this exam's signature step, when it asks for one: offered once the photo is made. */
+  onSignature?: () => void;
   /** No next-step card: it would lead to a tool set to other sizes. */
   hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
@@ -227,7 +229,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSourceChange, ...form }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSignature, onSourceChange, ...form }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -909,7 +911,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       {remakeLabel}
     </Button>
   );
-  const fileName = (kb: number) => (asDocument ? `document-${kb}kb` : downloadName ?? `resized-${kb}kb`);
+  const fileName = (kb: number) => (asDocument ? `${form.examWorkflow?.examId ?? "my"}-document` : downloadName ?? `resized-${kb}kb`);
   const handleDownload = () => {
     if (!result) return;
     downloadBlob(result.blob, `${fileName(result.target)}.jpg`, toolName);
@@ -1805,6 +1807,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           />
           {resultNotes}
           {!autoMake && downloadButtons}
+
+          {onSignature && !asDocument && (
+            <Button variant="outline" className="w-full sm:w-auto" onClick={onSignature}>
+              <PenLine className="h-4 w-4" strokeWidth={1.75} /> Now your signature
+            </Button>
+          )}
 
           {afterDownload && result.full && afterDownload(result.full)}
 

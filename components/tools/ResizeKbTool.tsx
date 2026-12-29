@@ -37,6 +37,7 @@ export function ResizeKbTool({
   requirementLabel,
   examWorkflow,
   hideNextSteps,
+  onSignature,
   onSourceChange,
   targetFromUrl = false,
   allowCamera = false,
@@ -110,6 +111,8 @@ export function ResizeKbTool({
   examWorkflow?: ExamPhotoWorkflowFlags;
   /** See ResizeKbBodyProps.hideNextSteps. */
   hideNextSteps?: boolean;
+  /** See ResizeKbBodyProps.onSignature. */
+  onSignature?: () => void;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
   /** Style only. See ImageToolShell. */
@@ -191,6 +194,7 @@ export function ResizeKbTool({
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
           hideNextSteps={hideNextSteps}
+          onSignature={onSignature}
           onSourceChange={onSourceChange}
         />
       )}
