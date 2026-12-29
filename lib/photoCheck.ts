@@ -1,15 +1,18 @@
 /**
  * AI photo-quality checks — the "is this photo actually usable?" analysis that
  * a file-size/dimension check can't do. Reuses the MediaPipe FaceLandmarker
- * (lib/faceDetection.ts) for face geometry, plus lightweight pixel sampling of
- * the background region for plainness and even lighting. Each result carries a
- * concrete fix. 100% in-browser; nothing is uploaded.
+ * (lib/faceDetection.ts) for face geometry, the face's own pixels for a nearly
+ * black, blurred or covered face (lib/faceLook.ts), plus lightweight pixel
+ * sampling beside the head for the background and even lighting. Each result
+ * carries a concrete fix. 100% in-browser; nothing is uploaded.
  *
  * Honesty: face geometry (present / single / centred / size / in-frame) is
  * reliable. Background + lighting are HEURISTICS and only ever "warn".
  */
 
-import { detectFace } from "./faceDetection";
+import { backgroundCheck, type BackgroundLook } from "./compliance";
+import { detectFace, type DetectionResult } from "./faceDetection";
+import { lookAtFace } from "./faceLook";
 
 export interface PhotoCheck {
   label: string;
@@ -41,9 +44,68 @@ function sampleCanvas(
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
+/**
+ * Most of the background has to look alike: 0.81 and more in 60 photos on white, hair
+ * reaching into it included, and at most 0.56 with a shadow over half of it (30 Dec 2026).
+ */
+const MOST = 0.7;
+
+/**
+ * The background as seen on both sides of the head, from the top down to the eyes.
+ * Below that are hair and shoulders, which used to count as a dark background.
+ */
+function readBackground(
+  { data, w, h }: NonNullable<ReturnType<typeof sampleCanvas>>,
+  size: { width: number },
+  face: DetectionResult | null,
+): { look: BackgroundLook; oneSideDarker: boolean } {
+  const k = w / size.width;
+  // Room for hair and ears beside the face.
+  const beside = face ? 0.45 * (face.faceXSpan.max - face.faceXSpan.min) : 0;
+  const left = face ? (face.faceXSpan.min - beside) * k : w * 0.2;
+  const right = face ? (face.faceXSpan.max + beside) * k : w * 0.8;
+  // A head that fills the picture still leaves a strip at each side.
+  const leftEnd = Math.ceil(Math.max(left, w * 0.06));
+  const rightStart = Math.floor(Math.min(right, w * 0.94));
+  const top = Math.round(h * 0.02);
+  const bottom = Math.min(h, Math.max(top + 1, Math.round(face?.eyeCenterY != null ? face.eyeCenterY * k : h * 0.4)));
+
+  let white = 0;
+  let light = 0;
+  const sides: [number[], number[]] = [[], []];
+  for (let y = top; y < bottom; y++) {
+    for (let x = 0; x < w; x++) {
+      if (x >= leftEnd && x < rightStart) continue;
+      const i = (y * w + x) * 4;
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+      const bright = (r + g + b) / 3;
+      if (bright >= 215 && Math.max(r, g, b) - Math.min(r, g, b) <= 20) white++;
+      if (bright >= 185) light++;
+      sides[x < leftEnd ? 0 : 1].push(luma(r, g, b));
+    }
+  }
+  const all = sides[0].length + sides[1].length;
+  const [onLeft, onRight] = sides.map((values) => values.sort((a, b) => a - b)[values.length >> 1] ?? 0);
+  return {
+    look: white >= all * MOST ? "white" : light >= all * MOST ? "light" : "other",
+    oneSideDarker: Math.abs(onLeft - onRight) > 35,
+  };
+}
+
+/** A face narrower than this has too few pixels to tell blur from size. */
+const MIN_FACE_PX = 40;
+
+/** The face finder is a download: without it nothing is known about the face. */
+const NOT_LOOKED: PhotoCheck = {
+  label: "Face detected",
+  status: "warn",
+  detail: "The face check couldn't load, so the face was not checked.",
+  fix: "Check your connection, then choose the photo again.",
+};
+
 export interface PhotoRules {
-  /** The form asks for a coloured background, so a light one isn't the aim. */
-  colouredBackground?: boolean;
+  /** The background this form asks for, in its own words. */
+  background?: string;
   /** A name and date strip fills the bottom, so the head is a smaller share. */
   nameStrip?: boolean;
 }
@@ -51,19 +113,23 @@ export interface PhotoRules {
 export async function checkPhotoQuality(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
-  { colouredBackground = false, nameStrip = false }: PhotoRules = {}
+  { background, nameStrip = false }: PhotoRules = {}
 ): Promise<PhotoCheck[]> {
   const checks: PhotoCheck[] = [];
 
   // ── Face geometry (reliable) ───────────────────────────────────────────
-  let det: Awaited<ReturnType<typeof detectFace>> | null = null;
+  let det: DetectionResult | null = null;
+  let looked = true;
   try {
     det = await detectFace(image, size, 2);
-  } catch {
-    det = null;
+  } catch (e) {
+    // By name: a photo is not at fault when the finder could not be loaded.
+    looked = !(e instanceof Error && e.name === "FaceModelLoadError");
   }
 
-  if (!det) {
+  if (!looked) {
+    checks.push(NOT_LOOKED);
+  } else if (!det) {
     checks.push({
       label: "Face detected",
       status: "fail",
@@ -74,7 +140,7 @@ export async function checkPhotoQuality(
     checks.push({
       label: "Face detected",
       status: "pass",
-      detail: "A clear, front-facing face was found.",
+      detail: "A face was found.",
     });
 
     checks.push(
@@ -87,6 +153,42 @@ export async function checkPhotoQuality(
             fix: "Crop the photo so only the applicant is visible.",
           }
     );
+
+    const look = lookAtFace(image, size, det);
+    if (look) {
+      checks.push(
+        look.dark
+          ? {
+              label: "Face brightness",
+              status: "fail",
+              detail: "The face is so dark that it is hard to see.",
+              fix: "Take the photo again facing a window or a lamp.",
+            }
+          : { label: "Face brightness", status: "pass", detail: "The face is not too dark." }
+      );
+      if (look.widthPx >= MIN_FACE_PX) {
+        checks.push(
+          look.blurred
+            ? {
+                label: "Sharpness",
+                status: "fail",
+                detail: "The face is blurred.",
+                fix: "Take the photo again with the phone held still and the face in focus.",
+              }
+            : { label: "Sharpness", status: "pass", detail: "No strong blur on the face." }
+        );
+      }
+      checks.push(
+        look.eyesCovered
+          ? {
+              label: "Dark glasses",
+              status: "fail",
+              detail: "The eyes look covered or very dark.",
+              fix: "Take off dark glasses and use a photo where both eyes can be seen.",
+            }
+          : { label: "Dark glasses", status: "pass", detail: "None seen over the eyes." }
+      );
+    }
 
     const offset = Math.abs(det.faceCenterX / size.width - 0.5);
     checks.push(
@@ -188,45 +290,14 @@ export async function checkPhotoQuality(
   // ── Background + lighting (heuristic — warn only) ──────────────────────
   const sample = sampleCanvas(image, size);
   if (sample) {
-    const { data, w, h } = sample;
-    // Background region = top strip (above the head for most portraits).
-    const y0 = Math.round(h * 0.02);
-    const y1 = Math.max(y0 + 1, Math.round(h * 0.14));
-    let sum = 0;
-    let n = 0;
-    let leftSum = 0;
-    let leftN = 0;
-    let rightSum = 0;
-    let rightN = 0;
-    for (let y = y0; y < y1; y++) {
-      for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4;
-        const L = luma(data[i], data[i + 1], data[i + 2]);
-        sum += L;
-        n++;
-        if (x < w / 3) {
-          leftSum += L;
-          leftN++;
-        } else if (x > (w * 2) / 3) {
-          rightSum += L;
-          rightN++;
-        }
-      }
-    }
-    const avg = n ? sum / n : 0;
-    if (!colouredBackground) checks.push(
-      avg >= 200
-        ? { label: "Plain light background", status: "pass", detail: "The background looks plain and light." }
-        : {
-            label: "Plain light background",
-            status: "warn",
-            detail: "The background looks dark or busy.",
-            fix: "Use a plain white or light-grey wall behind you — or use the white-background tool.",
-          }
-    );
-    const leftAvg = leftN ? leftSum / leftN : 0;
-    const rightAvg = rightN ? rightSum / rightN : 0;
-    if (Math.abs(leftAvg - rightAvg) > 35) {
+    const { look, oneSideDarker } = readBackground(sample, size, det);
+    checks.push({
+      ...backgroundCheck(look, background),
+      fix: /not white|colour/i.test(background ?? "")
+        ? "Use a plain wall in the colour the form asks for."
+        : "Use a plain white wall behind you — or use the white-background tool.",
+    });
+    if (oneSideDarker) {
       checks.push({
         label: "Even lighting",
         status: "warn",

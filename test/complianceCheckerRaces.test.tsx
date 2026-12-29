@@ -40,7 +40,7 @@ const bitmap = () => ({ ...BMP, close: vi.fn() }) as unknown as ImageBitmap;
 /** The "File size" line the checker shows for this file against an exam. */
 const sizeLine = (s: PortalSpec, kind: "photo" | "signature" = "photo") =>
   checkCompliance(
-    { bytes: FILE_BYTES, ...BMP, type: "image/jpeg", background: "other" },
+    { bytes: FILE_BYTES, ...BMP, type: "image/jpeg" },
     s,
     kind
   ).checks.find((c) => c.label === "File size")!.detail;
@@ -65,6 +65,7 @@ beforeEach(() => {
   vi.stubGlobal("createImageBitmap", createImageBitmap);
   (globalThis.HTMLCanvasElement.prototype as unknown as { getContext: unknown }).getContext =
     () => null;
+  Element.prototype.scrollIntoView = vi.fn();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

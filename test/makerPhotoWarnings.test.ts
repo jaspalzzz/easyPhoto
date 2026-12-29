@@ -20,7 +20,8 @@ vi.mock("@/lib/pipeline", () => {
   };
 });
 
-import { photoFaults, readFace } from "@/lib/makerChecks";
+import { readFace } from "@/lib/faceLook";
+import { photoFaults } from "@/lib/makerChecks";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import { useToolStore } from "@/store/useToolStore";
 

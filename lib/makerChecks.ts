@@ -4,6 +4,7 @@
  */
 import type { DetectionResult } from "@/lib/faceDetection";
 import type { CountrySpec } from "@/lib/countrySpecs";
+import { lookAtFace } from "@/lib/faceLook";
 import { cutSides, HAND_CROP, type CropRect, type FaceMeasurements, type PersonEdges } from "@/lib/headPositioning";
 
 /** Opaque enough to be the person and not a soft edge. */
@@ -34,43 +35,8 @@ export function personEdges(cutout: HTMLCanvasElement): PersonEdges | null {
 
 /** The same limit as the photo checker: up to here a head counts as straight. */
 const MAX_TILT_DEG = 5;
-/** Width at which every face is looked at, so that one limit fits all photo sizes. */
-const LOOK_PX = 128;
 /** A face smaller than this in the photo is soft for lack of pixels, which is said elsewhere. */
 const MIN_FACE_PX = 90;
-
-/**
- * Limits on what `readFace` measures, set on 23 photos of light and dark skin and on
- * copies of them made darker and softer (30 Dec 2026). The good ones had bright parts
- * of 155 to 255 and edges of 0.19 to 0.51. At 30% of the light the brightest parts were
- * 46 to 76; with a blur of 2% of the face width the edges were 0.03 to 0.05.
- */
-const DARK_BRIGHT_PARTS = 65;
-const DARK_BRIGHTEST = 90;
-const BLURRED_EDGES = 0.055;
-
-/**
- * Light and sharpness of a face, from its own pixels. Dark skin is not a dark photo, so
- * only the brightest parts count: in enough light the forehead, nose and eyes shine.
- */
-export function readFace(data: Uint8ClampedArray, w: number, h: number): { dark: boolean; blurred: boolean } {
-  const grey = new Float32Array(w * h);
-  for (let i = 0; i < grey.length; i += 1) grey[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-  const at = (values: Float32Array, share: number) => values[Math.floor(share * (values.length - 1))];
-  const sorted = grey.slice().sort();
-  const contrast = at(sorted, 0.98) - at(sorted, 0.02);
-  const edges = new Float32Array((w - 2) * (h - 2));
-  for (let y = 1, k = 0; y < h - 1; y += 1) {
-    for (let x = 1; x < w - 1; x += 1, k += 1) {
-      const i = y * w + x;
-      edges[k] = Math.abs(4 * grey[i] - grey[i - 1] - grey[i + 1] - grey[i - w] - grey[i + w]);
-    }
-  }
-  return {
-    dark: at(sorted, 0.9) < DARK_BRIGHT_PARTS && at(sorted, 0.98) < DARK_BRIGHTEST,
-    blurred: contrast > 0 && at(edges.sort(), 0.98) / contrast < BLURRED_EDGES,
-  };
-}
 
 /** What an office could refuse in the photo itself, one plain sentence each. */
 export function photoFaults(
@@ -85,21 +51,10 @@ export function photoFaults(
   if (tilt > MAX_TILT_DEG)
     faults.push(`The head is tilted by about ${Math.round(tilt)}°. Use a photo with the head straight and the eyes level.`);
 
-  const x = Math.max(0, face.faceXSpan.min);
-  const y = Math.max(0, face.faceYSpan.min);
-  const width = Math.min(size.width, face.faceXSpan.max) - x;
-  const height = Math.min(size.height, face.faceYSpan.max) - y;
-  if (width < 1 || height < 1) return faults;
-  const look = document.createElement("canvas");
-  look.width = LOOK_PX;
-  look.height = Math.max(3, Math.round((LOOK_PX * height) / width));
-  const ctx = look.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return faults;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(image, x, y, width, height, 0, 0, look.width, look.height);
-  const { dark, blurred } = readFace(ctx.getImageData(0, 0, look.width, look.height).data, look.width, look.height);
-  if (dark) faults.push("The face is very dark. Take the photo again facing a window or a lamp.");
-  if (blurred && width >= MIN_FACE_PX)
+  const look = lookAtFace(image, size, face);
+  if (!look) return faults;
+  if (look.dark) faults.push("The face is very dark. Take the photo again facing a window or a lamp.");
+  if (look.blurred && look.widthPx >= MIN_FACE_PX)
     faults.push("The face is blurred. Take the photo again with the phone held still and the face in focus.");
   return faults;
 }

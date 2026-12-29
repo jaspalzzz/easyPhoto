@@ -2,10 +2,10 @@
  * Pre-submission checker for measurable exam-upload requirements.
  * ------------------------------------------------------------
  * Pure (no DOM, no model) so it is fully unit-testable. The UI decodes the file
- * (bytes, pixel size, format, an optional white-background heuristic) and passes
- * the facts here; this returns a per-criterion report checked against the
- * verified PortalSpec. Deterministic checks (size/dimensions/aspect/format) are
- * definitive; the background check is a heuristic and only ever warns.
+ * (bytes, pixel size, format) and passes the facts here; this returns a
+ * per-criterion report checked against the verified PortalSpec. The background
+ * wording is here too, for the look at the photo itself (lib/photoCheck.ts); it
+ * is a heuristic and only ever warns.
  */
 import type { PortalSpec } from "./portalPresets";
 
@@ -21,6 +21,8 @@ export interface ComplianceCheck {
 export interface ComplianceReport {
   verdict: CheckStatus;
   checks: ComplianceCheck[];
+  /** What could not be checked because the form says nothing about it: no fault of the file. */
+  note?: string;
 }
 
 export interface FileFacts {
@@ -31,8 +33,6 @@ export interface FileFacts {
   height: number | null;
   /** MIME type or extension-derived hint, lowercased (e.g. "image/jpeg", "heic"). */
   type: string;
-  /** What the photo's corners look like (photo only). undefined = not checked. */
-  background?: BackgroundLook;
 }
 
 /** "white" is plain and near-white, "light" is plain and pale, "other" is the rest. */
@@ -40,8 +40,8 @@ export type BackgroundLook = "white" | "light" | "other";
 
 const round = (n: number) => Math.round(n);
 
-/** Background check against what THIS form asks for. A guess from the corners, so it only ever warns. */
-function backgroundCheck(look: BackgroundLook, asked?: string): ComplianceCheck {
+/** Background check against what THIS form asks for. A guess from a few parts of the photo, so it only ever warns. */
+export function backgroundCheck(look: BackgroundLook, asked?: string): ComplianceCheck {
   const label = "Background";
   if (!asked) {
     return look === "white"
@@ -54,7 +54,7 @@ function backgroundCheck(look: BackgroundLook, asked?: string): ComplianceCheck 
   if (look === "white") {
     return notWhite ? warn("The background looks white.") : { label, status: "pass", detail: `Looks plain and light. ${wants}` };
   }
-  // A colour can't be told apart from a busy room by its corners alone.
+  // A colour can't be told apart from a busy room that way.
   if (/solid colour|plain colour/i.test(asked)) return warn("Check the background colour yourself: we can't judge it here.");
   if (look === "other") return warn("The background looks dark or coloured.");
   // Pale grey, cream or sky blue: right for "light", wrong for "white".
@@ -150,14 +150,10 @@ export function checkCompliance(
         ? `Correct shape (${actual.toFixed(2)}).`
         : `${actual.toFixed(2)} — expected ${ar.toFixed(2)}. Crop to the right shape.`,
     });
-  } else if (!(w && h) && !ar && !sides) {
-    checks.push({
-      label: "Dimensions",
-      status: "warn",
-      detail:
-        "No pixel dimensions are published for this workflow, so dimensions were not checked. Confirm the current application instructions.",
-    });
   }
+  // A warning here kept a faultless file for 23 forms from ever being clean.
+  const note =
+    !(w && h) && !ar && !sides ? "This form publishes no pixel size, so the size in pixels was not checked." : undefined;
 
   // --- Format ---
   const isJpg = /jpe?g/.test(f.type);
@@ -173,16 +169,12 @@ export function checkCompliance(
       : `${f.type || "unknown"} — most portals require JPG/JPEG. Convert it first.`,
   });
 
-  // --- Background (photo only, heuristic) ---
-  if (kind === "photo" && f.background) {
-    checks.push(backgroundCheck(f.background, spec.photoBackground));
-  }
-
   const hasFail = checks.some((c) => c.status === "fail");
   const hasWarn = checks.some((c) => c.status === "warn");
   return {
     verdict: hasFail ? "fail" : hasWarn ? "warn" : "pass",
     checks,
+    ...(note ? { note } : {}),
   };
 }
 
@@ -202,4 +194,16 @@ export function overallVerdict(
     (worst, c) => (STATUS_RANK[c.status] > STATUS_RANK[worst] ? c.status : worst),
     fileVerdict,
   );
+}
+
+const WARN_COST = 10;
+const FAIL_COST = 40;
+
+/**
+ * The score out of 100. Counted off for each problem and not as a share of the rows: among
+ * a dozen green rows a nearly black face still scored 96, the same as a good photo.
+ */
+export function readinessScore(checks: readonly { status: CheckStatus }[]): number {
+  const off = checks.reduce((sum, c) => sum + (c.status === "fail" ? FAIL_COST : c.status === "warn" ? WARN_COST : 0), 0);
+  return Math.max(0, 100 - off);
 }
