@@ -14,7 +14,12 @@
  * Lazy-loaded so the (heavy) model never blocks first paint.
  */
 
+import { removeMatteSpecks } from "@/lib/matteSpecks";
 import { withTimeout } from "./withTimeout";
+
+/** What the visitor reads when the cut-out engine gave up. Not "try another image": the photo is not the cause. */
+export const CUTOUT_FAILED =
+  "Background removal didn't finish — the first run can take a little longer on a slow connection. Wait a moment and try again; your photo is safe on your device.";
 
 /**
  * Remove the background from a source image, returning an RGBA cutout canvas
@@ -639,9 +644,10 @@ export async function removeBgWebGPU(
     const { output } = await model({ input: pixel_values });
     if (!output) throw new Error("RMBG-1.4 produced no output tensor.");
     stage.at = "compose";
-    const maskImg = await RawImage.fromTensor(
-      output[0].mul(255).to("uint8")
-    ).resize(size.width, size.height);
+    const matte = RawImage.fromTensor(output[0].mul(255).to("uint8"));
+    // The small model leaves specks of wall and pinholes in hair; the full one doesn't.
+    if (dtype === "q8") removeMatteSpecks(matte.data as Uint8ClampedArray, matte.width, matte.height);
+    const maskImg = await matte.resize(size.width, size.height);
     // Compose at SOURCE resolution from the ORIGINAL image (full RGB quality)
     // with the mask upscaled to match — only here do we touch full dimensions.
     const cutout = await finishCutout(source, maskImg, size);
@@ -767,7 +773,9 @@ async function finishCutout(
   for (let start = 0; start < total; start += CHUNK) {
     const end = Math.min(total, start + CHUNK);
     for (let i = start; i < end; i++) {
-      d[i * 4 + 3] = md[i * ch]; // mask value -> alpha (foreground opaque)
+      // Mask value -> alpha (foreground opaque). What was already see-through
+      // stays so: its hidden pixels are old background.
+      d[i * 4 + 3] = Math.min(d[i * 4 + 3], md[i * ch]);
     }
     if (end < total) await new Promise((r) => setTimeout(r, 0));
   }
@@ -778,4 +786,22 @@ async function finishCutout(
   cleanCutoutData(d, size.width, size.height);
   ctx.putImageData(imgData, 0, 0);
   return canvas;
+}
+
+/**
+ * Has the background of this picture been removed already? True when a good
+ * part of it is fully see-through; a rounded corner or a soft shadow is not.
+ */
+export function isAlreadyCutOut(source: CanvasImageSource, size: { width: number; height: number }): boolean {
+  const scale = Math.min(1, 200 / Math.max(size.width, size.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(size.width * scale));
+  canvas.height = Math.max(1, Math.round(size.height * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 8) clear += 1;
+  return clear > (data.length / 4) * 0.05;
 }
