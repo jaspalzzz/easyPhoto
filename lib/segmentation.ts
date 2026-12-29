@@ -14,7 +14,7 @@
  * Lazy-loaded so the (heavy) model never blocks first paint.
  */
 
-import { removeMatteSpecks } from "@/lib/matteSpecks";
+import { grainPlainWall, removeMatteSpecks } from "@/lib/matteSpecks";
 import { withTimeout } from "./withTimeout";
 
 /** What the visitor reads when the cut-out engine gave up. Not "try another image": the photo is not the cause. */
@@ -635,7 +635,10 @@ export async function removeBgWebGPU(
     const mctx = modelCanvas.getContext("2d");
     if (!mctx) throw new Error("Could not acquire 2D canvas context.");
     mctx.drawImage(source, 0, 0, inputSize, inputSize);
-    const rawImg = RawImage.fromCanvas(modelCanvas);
+    const { data: pixels } = mctx.getImageData(0, 0, inputSize, inputSize);
+    // The small model needs help on an even wall. Only its own copy is changed.
+    if (dtype === "q8") grainPlainWall(pixels, inputSize, inputSize);
+    const rawImg = new RawImage(pixels, inputSize, inputSize, 4);
 
     // Preprocess → infer → model returns a single-channel alpha matte (0..1).
     stage.at = "preprocess";
