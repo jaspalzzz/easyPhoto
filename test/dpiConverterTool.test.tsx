@@ -77,6 +77,9 @@ it("does not call a PNG named .jpg tagged: it says what the file is and where to
   expect(button(/DPI & download/)).toBeUndefined();
   expect(box.textContent).toContain("This file is really a PNG, even though its name ends in .jpg.");
   expect(box.querySelector('a[href^="/convert"]')).toBeTruthy();
+  // And a way on: this screen had no button at all.
+  await act(async () => button("Different file")!.click());
+  expect(box.querySelector('input[type="file"]')).toBeTruthy();
 });
 
 it("takes a JPG whatever its name says", async () => {

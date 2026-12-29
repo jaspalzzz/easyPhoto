@@ -85,5 +85,6 @@ it("JPG to PDF says it is the connection, while making and while adding a HEIC p
   expect(box.querySelector('[role="status"]')!.textContent).toContain("Check your connection");
   await choose(new File(["x"], "b.heic", { type: "image/heic" }));
   expect(box.querySelector('[role="alert"]')!.textContent).toContain("Check your connection");
+  expect(box.querySelector('[role="alert"]')!.textContent).toContain("Not added: b.heic");
   expect(box.textContent).not.toContain("aren't photos");
 });

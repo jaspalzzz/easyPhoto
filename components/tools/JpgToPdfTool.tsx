@@ -47,8 +47,8 @@ const chip = (on: boolean) =>
 export function JpgToPdfTool() {
   const [items, setItems] = React.useState<Item[]>([]);
   const [notAdded, setNotAdded] = React.useState<string[]>([]);
-  /** A HEIC photo needed a part of the tool that didn't load. */
-  const [lostWhileAdding, setLostWhileAdding] = React.useState(false);
+  /** HEIC photos left out because a part of the tool didn't load. */
+  const [lostWhileAdding, setLostWhileAdding] = React.useState<string[]>([]);
   const [limited, setLimited] = React.useState(false);
   const [limitKb, setLimitKb] = React.useState<number>(LIMITS[1]);
   const [blackWhite, setBlackWhite] = React.useState(false);
@@ -121,15 +121,21 @@ export function JpgToPdfTool() {
   });
   const typedSmall = () => smallLimit(limitField.value, MIN_LIMIT_KB, MAX_LIMIT_KB);
 
+  const answerSmall = (kb: number) => {
+    setLimit(kb);
+    // The question leaves with its buttons: the keyboard goes on to the next step.
+    makeRow.current?.querySelector("button")?.focus({ preventScroll: true });
+  };
+
   const add = async (list: FileList | null) => {
     if (running || adding) return;
     const picked = Array.from(list ?? []);
     const chosenAt = performance.now();
     const failed = picked.filter((f) => !isPhoto(f)).map((f) => f.name);
     const next: Item[] = [];
-    let lost = false;
+    const lost: string[] = [];
     setAdding(true);
-    setLostWhileAdding(false);
+    setLostWhileAdding([]);
     try {
       for (const f of picked.filter(isPhoto)) {
         try {
@@ -137,8 +143,7 @@ export function JpgToPdfTool() {
           next.push({ id: nextId.current++, file, url: URL.createObjectURL(file) });
         } catch (e) {
           console.error("[jpg-to-pdf] could not open a photo", e);
-          if (isConnectionError(e)) lost = true;
-          else failed.push(f.name);
+          (isConnectionError(e) ? lost : failed).push(f.name);
         }
       }
     } finally {
@@ -270,8 +275,8 @@ export function JpgToPdfTool() {
           </p>
         )}
 
-        {lostWhileAdding && (
-          <p className={`text-sm ${NOTICE}`} role="alert">{CONNECTION_LOST}</p>
+        {lostWhileAdding.length > 0 && (
+          <p className={`text-sm ${NOTICE}`} role="alert">{CONNECTION_LOST} Not added: {lostWhileAdding.join(", ")}</p>
         )}
 
         {items.length > 0 && (
@@ -373,7 +378,7 @@ export function JpgToPdfTool() {
               </Button>
               {running && <Button variant="ghost" className="h-11" onClick={cancel}>Cancel</Button>}
             </div>
-            {limited && small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_LIMIT_KB} onChoose={setLimit} />}
+            {limited && small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_LIMIT_KB} onChoose={answerSmall} />}
           </>
         )}
 

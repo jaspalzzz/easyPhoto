@@ -256,6 +256,12 @@ export function DpiConverterTool() {
     );
   }
 
+  const differentFile = (
+    <Button variant="outline" size="sm" onClick={reset}>
+      <RefreshCcw className="h-4 w-4" strokeWidth={1.75} /> Different file
+    </Button>
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex items-start gap-4">
@@ -280,11 +286,14 @@ export function DpiConverterTool() {
       </div>
 
       {!loaded.isJpeg ? (
-        <ConvertFirst>
-          {loaded.misnamed
-            ? `This file is really a ${loaded.misnamed}, even though its name ends in .jpg.`
-            : "DPI metadata editing applies to JPG files."}
-        </ConvertFirst>
+        <>
+          <ConvertFirst>
+            {loaded.misnamed
+              ? `This file is really a ${loaded.misnamed}, even though its name ends in .jpg.`
+              : "DPI metadata editing applies to JPG files."}
+          </ConvertFirst>
+          {differentFile}
+        </>
       ) : (
         <>
           <fieldset>
@@ -324,9 +333,7 @@ export function DpiConverterTool() {
               <Download className="h-4 w-4" strokeWidth={1.75} /> Set to {targetDpi}{" "}
               DPI &amp; download
             </Button>
-            <Button variant="outline" size="sm" onClick={reset}>
-              <RefreshCcw className="h-4 w-4" strokeWidth={1.75} /> Different file
-            </Button>
+            {differentFile}
           </div>
 
           {failed && (

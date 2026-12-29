@@ -92,6 +92,7 @@ describe.each(tools)("$name", ({ run, made, open }) => {
     expect(box.textContent).toContain("The smallest limit here is 20 KB. Did you mean 2 MB?");
     await tap("Yes, 2 MB");
     expect(box.textContent).not.toContain("Did you mean");
+    expect(document.activeElement).toBe(button(run));
     await tap(run);
     expect(made()).toEqual([2000]);
   });

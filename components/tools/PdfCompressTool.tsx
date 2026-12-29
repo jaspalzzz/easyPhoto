@@ -122,6 +122,12 @@ export function PdfCompressTool({
   });
   const typedSmall = () => smallLimit(kbField.value, MIN_TARGET_KB, MAX_TARGET_KB);
 
+  const answerSmall = (kb: number) => {
+    chooseTarget(kb);
+    // The question leaves with its buttons: the keyboard goes on to the next step.
+    runRow.current?.querySelector("button")?.focus({ preventScroll: true });
+  };
+
   React.useEffect(() => {
     const payload = consumeWorkflowPayload(WORKFLOW_PDF_KINDS);
     if (payload) {
@@ -310,7 +316,7 @@ export function PdfCompressTool({
               </Button>
             </div>
 
-            {small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_TARGET_KB} onChoose={chooseTarget} />}
+            {small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_TARGET_KB} onChoose={answerSmall} />}
 
             <p className="text-xs leading-snug text-muted-foreground">
               Typed text stays as text when the size allows. If it doesn&apos;t, the
