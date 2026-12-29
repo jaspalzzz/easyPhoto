@@ -23,6 +23,8 @@ export interface ToolSource extends LoadedImage {
    * 12MP phone photo. This downscaled copy is a few KB and avoids that spike.
    */
   thumbUrl: string;
+  /** Came straight from another tool of ours, not from the visitor's files. */
+  handedOver?: boolean;
 }
 
 /** Downscaled JPEG data URL of a loaded image — cheap preview, tiny memory. */
@@ -91,14 +93,14 @@ export function ImageToolShell({
   const [bulkFiles, setBulkFiles] = React.useState<File[] | null>(null);
   const manyRef = React.useRef<HTMLInputElement>(null);
 
-  const loadFile = React.useCallback(async (file: File) => {
+  const loadFile = React.useCallback(async (file: File, handedOver = false) => {
     setLoading(true);
     setError(null);
     try {
       const decodable = await ensureDecodable(file);
       const loaded = await loadImageFromFile(decodable);
       const thumbUrl = makeThumbDataUrl(loaded.image, loaded.size);
-      setSource({ ...loaded, file: decodable, thumbUrl });
+      setSource({ ...loaded, file: decodable, thumbUrl, handedOver });
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -116,10 +118,10 @@ export function ImageToolShell({
     const payload = consumeWorkflowPayload(acceptedWorkflowKinds);
     if (!payload) return;
     const file = new File([payload.blob], payload.filename, { type: payload.blob.type });
-    void loadFile(file);
+    void loadFile(file, true);
   }, [acceptedWorkflowKinds, loadFile]);
 
-  const onFile = loadFile;
+  const onFile = (file: File) => loadFile(file);
 
   const reset = () => {
     if (source?.url) URL.revokeObjectURL(source.url);

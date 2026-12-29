@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const h = vi.hoisted(() => ({ cut: vi.fn(), clear: (() => false) as (x: number, y: number) => boolean, dark: (() => true) as (x: number, y: number) => boolean }));
+const h = vi.hoisted(() => ({ cut: vi.fn(), drawnFrom: null as unknown, clear: (() => false) as (x: number, y: number) => boolean, dark: (() => true) as (x: number, y: number) => boolean }));
 vi.mock("@/components/tools/ImageToolShell", () => ({
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
     <>{children(SOURCE)}</>
@@ -17,16 +17,25 @@ vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => null }));
-vi.mock("@/lib/segmentation", async (orig) => ({ ...(await orig<object>()), removeBgSmart: h.cut }));
+vi.mock("@/lib/segmentation", async (orig) => {
+  const real = await orig<typeof import("@/lib/segmentation")>();
+  const compositeFull = (from: HTMLCanvasElement, hex: string) => {
+    h.drawnFrom = from;
+    return real.compositeFull(from, hex);
+  };
+  return { ...real, compositeFull, removeBgSmart: h.cut };
+});
 
-const SOURCE = { image: {}, file: new File(["x"], "p.png"), size: { width: 100, height: 100 }, url: "blob:p", thumbUrl: "" };
+const SOURCE = { image: {}, file: new File(["x"], "p.png"), size: { width: 100, height: 100 }, url: "blob:p", thumbUrl: "", handedOver: true };
 import { WhiteBackgroundTool } from "@/components/tools/WhiteBackgroundTool";
 import { CUTOUT_FAILED } from "@/lib/segmentation";
+import "@/lib/plainBackground"; // loaded on demand by the tool; here first, so no test waits for it
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   h.dark = () => true;
+  SOURCE.handedOver = true;
   h.cut.mockReset().mockImplementation(async () => Object.assign(document.createElement("canvas"), { width: 100, height: 100 }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     fillRect() {}, drawImage() {}, putImageData() {},
@@ -67,6 +76,12 @@ describe("WhiteBackgroundTool", () => {
     expect(h.cut).toHaveBeenCalledTimes(1);
   });
 
+  it("cuts out the visitor's own see-through files: their room may still be there", async () => {
+    SOURCE.handedOver = false;
+    await open((x) => x < 0.2 || x > 0.8);
+    expect(h.cut).toHaveBeenCalledTimes(1);
+  });
+
   it("cuts out a round profile picture: the room is still inside the circle", async () => {
     await open((x, y) => Math.hypot(x - 0.5, y - 0.5) > 0.5);
     expect(h.cut).toHaveBeenCalledTimes(1);
@@ -82,6 +97,15 @@ describe("WhiteBackgroundTool", () => {
       await new Promise((r) => setTimeout(r, 30));
     });
     expect(h.cut).toHaveBeenCalledTimes(1);
+    // Back to white: the photo itself again, not the cut-out with its holes.
+    const cutOut = await h.cut.mock.results[0].value;
+    expect(h.drawnFrom).toBe(cutOut);
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('button[aria-label="#FFFFFF"]')!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(h.cut).toHaveBeenCalledTimes(1);
+    expect(h.drawnFrom).not.toBe(cutOut);
   });
 
   it("says so when the finished picture can't be drawn, and tries again", async () => {
