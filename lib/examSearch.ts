@@ -5,6 +5,7 @@
 const ALSO_CALLED: Record<string, string> = {
   ssc: "cgl chsl mts gd constable cpo steno stenographer je junior engineer delhi police",
   upsc: "ias ips ifs cse civil services",
+  ds160: "usa american",
   rrb: "railway railways ntpc group d alp je junior engineer technician",
   ibps: "bank po clerk so rrb officer assistant",
   sbi: "state bank of india po clerk so",
@@ -12,8 +13,11 @@ const ALSO_CALLED: Record<string, string> = {
   rbi: "reserve bank of india grade b assistant",
   lic: "aao ado insurance",
   cuet: "ug",
+  ctet: "tet",
+  pan: "pancard",
+  "airforce-agniveer": "agniveer vayu",
   "driving-licence": "dl driving license learner learning sarathi",
-  "voter-id": "voter card epic form 6 election",
+  "voter-id": "voterid voter card epic form 6 election",
   "passport-seva": "passport india",
 };
 
@@ -28,7 +32,7 @@ const FILLER = new Set(
   (
     "exam exams examination form forms online apply application registration recruitment vacancy notification bharti " +
     "photo photos photograph pic picture signature sign image size resize resizer kb mb cm mm px pixel in for the of and to " +
-    "new correction renewal card ug pre prelim prelims main mains tier cbt paper constable tool maker"
+    "group new correction renewal card ug pre prelim prelims main mains tier cbt paper constable tool maker"
   ).split(" "),
 );
 /** Years and sizes: 2026, 50kb, 4x5. */
@@ -36,7 +40,7 @@ const isFiller = (word: string) => FILLER.has(word) || /^\d+(x\d+)?(kb|mb|cm|mm|
 
 /** These name a kind of exam, not one exam: Bihar Police isn't BPSC, and not UP Police either. */
 const KIND = new Set(
-  "police state psc bank india indian board force security selection staff national assistant officer".split(" "),
+  "police state psc bank india indian board force security selection staff national assistant officer visa".split(" "),
 );
 
 const words = (text: string) =>
@@ -53,8 +57,8 @@ interface Exam {
 
 const known = (exam: Exam) => ` ${words(`${exam.name} ${exam.id} ${ALSO_CALLED[exam.id] ?? ""}`)}`;
 
-/** One or two letters must start a word. */
-const has = (names: string, word: string) => names.includes(word.length < 3 ? ` ${word}` : word);
+/** From the start of a word: "rpf" isn't CRPF, and "ssc" isn't UPSSSC. */
+const has = (names: string, word: string) => names.includes(` ${word}`);
 
 /**
  * The exams for what was typed. Every word has to fit; words that go with any exam ("neet ug
@@ -83,7 +87,7 @@ export function findExams<T extends Exam>(exams: T[], query: string): { exams: T
   const scored = candidates.map((exam) => {
     const names = known(exam);
     const sameKind = kinds.every((word) => has(names, word));
-    return { exam, score: sameKind ? naming.filter((word) => names.includes(` ${word}`)).length : 0 };
+    return { exam, score: sameKind ? naming.filter((word) => has(names, word)).length : 0 };
   });
   const best = Math.max(0, ...scored.map(({ score }) => score));
   return { exams: best ? scored.filter(({ score }) => score === best).map(({ exam }) => exam) : [], closest: best > 0 };

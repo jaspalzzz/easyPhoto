@@ -24,12 +24,13 @@ it.each([
   ["ssc cgl 2026", ["ssc"]], ["voter card", ["voter-id"]], ["learning licence", ["driving-licence"]],
   ["up police constable", ["up-police"]], ["ibps po photo", ["ibps"]], ["ssc gd constable", ["ssc"]],
   ["delhi police constable", ["ssc"]], ["pan card photo size 20 kb", ["pan"]], ["neet application form", ["nta"]],
-  ["rajasthan public service commission", ["rpsc"]],
+  ["rajasthan public service commission", ["rpsc"]], ["ssc 2026-27", ["ssc"]], ["agniveer vayu", ["airforce-agniveer"]],
+  ["pancard", ["pan"]], ["usa visa", ["ds160"]], ["tnpsc group 4", ["tnpsc"]],
 ])("%s finds the exam and no other", (query, ids) => {
   expect(found(query)).toEqual(ids);
 });
 
-it.each(["neet pg", "neet pg 2026 photo", "cuet pg", "jee advanced", "bihar police", "mp police constable", "photo size 50kb"])(
+it.each(["neet pg", "neet pg 2026 photo", "cuet pg", "jee advanced", "bihar police", "mp police constable", "rpf", "rpf constable", "uk visa", "photo size 50kb"])(
   "doesn't send %s to another exam's sizes",
   (query) => {
     expect(found(query)).toEqual([]);
