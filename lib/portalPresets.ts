@@ -1070,6 +1070,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
   },
   lic: {
     id: "lic",
+    // "200 x 230 pixels (preferred)", "140 x 60 pixels (preferred)": the notice under source, opened 29 Dec 2026.
+    sizeIsPreference: true,
     name: "LIC (AAO / ADO)",
     photoLimitKb: 50,
     photoMinKb: 20,
@@ -1146,6 +1148,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
   },
   irdai: {
     id: "irdai",
+    // "200 x 230 pixels (preferred)", "140 x 60 pixels (preferred)": the notice under source, opened 29 Dec 2026.
+    sizeIsPreference: true,
     name: "IRDAI (Assistant Manager)",
     photoLimitKb: 50,
     photoMinKb: 20,
