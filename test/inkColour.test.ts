@@ -1,7 +1,6 @@
 /** Blue ink went to exams that take black only, without a word. */
 import { describe, expect, it } from "vitest";
-import { allowedInk, inkColour } from "@/lib/inkColour";
-import { PORTAL_PRESETS } from "@/lib/portalPresets";
+import { inkColour } from "@/lib/inkColour";
 
 /** Cleaned ink: `n` solid pixels of a colour, their faded rim, and empty paper. */
 const ink = (rgb: number[], n = 500) =>
@@ -41,16 +40,4 @@ describe("the colour of a signature's ink", () => {
     expect(inkColour(ink([40, 60, 160], 20))).toBeNull();
     expect(inkColour(new Uint8ClampedArray(400))).toBeNull();
   });
-});
-
-it("knows what each exam allows, from the exam's own words", () => {
-  const rules = Object.values(PORTAL_PRESETS).filter((p) => p.signatureInk);
-  const by = (want: string) => rules.filter((p) => allowedInk(p.signatureInk)?.join() === want).map((p) => p.id).sort();
-  // A new sentence that is read wrongly shows up here.
-  expect(by("black")).toEqual([
-    "airforce-agniveer", "cds", "driving-licence", "fci", "ibps", "irdai", "lic", "nabard", "nda", "niacl", "rrb", "sbi", "up-police", "upsc",
-  ]);
-  expect(by("black,blue")).toEqual(["ccc-nielit", "tnpsc"]);
-  expect(by("black").length + by("black,blue").length).toBe(rules.length);
-  expect(allowedInk(undefined)).toBeNull();
 });

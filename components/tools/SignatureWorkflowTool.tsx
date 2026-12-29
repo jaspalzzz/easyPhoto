@@ -27,8 +27,8 @@ import {
 import { downloadBlob } from "@/lib/download";
 import { cn, formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
-import { outsideExam } from "@/lib/signatureExam";
-import { allowedInk, type InkColour } from "@/lib/inkColour";
+import { allowedInk, outsideExam } from "@/lib/signatureExam";
+import type { InkColour } from "@/lib/inkColour";
 import type { SignatureReading } from "@/lib/signatureRead";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
@@ -810,9 +810,9 @@ function Body({
                   draggable={false}
                 />
               </PreviewFrame>
-              <figcaption className="flex items-center justify-center gap-3 font-mono text-xs text-ink-soft">
+              <figcaption className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 font-mono text-xs text-ink-soft">
                 Before · {source.size.width}×{source.size.height}px
-                <Button type="button" variant="outline" size="sm" onClick={onTurn}>
+                <Button type="button" variant="outline" size="sm" className="font-sans" onClick={onTurn}>
                   <RotateCw className="h-4 w-4" strokeWidth={1.75} /> Turn
                 </Button>
               </figcaption>

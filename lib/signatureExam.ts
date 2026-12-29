@@ -1,3 +1,4 @@
+import type { InkColour } from "@/lib/inkColour";
 import type { PortalSpec } from "@/lib/portalPresets";
 import { kbCapBytes, kbFloorBytes } from "@/lib/utils";
 
@@ -22,4 +23,10 @@ export function outsideExam(
   const wanted = file.format === "png" ? /\bPNG\b/i : /\bJPE?G\b/i;
   if (sigFormat && !wanted.test(sigFormat)) needs.push(file.format === "png" ? "JPG" : "PNG");
   return needs.length ? needs.join(", ") : null;
+}
+
+/** The ink an exam allows, from its own words (`signatureInk`); null when it doesn't say. */
+export function allowedInk(signatureInk: string | undefined): InkColour[] | null {
+  const allowed = (["black", "blue"] as const).filter((c) => new RegExp(`\\b${c}\\b`, "i").test(signatureInk ?? ""));
+  return allowed.length ? allowed : null;
 }

@@ -55,9 +55,3 @@ export function inkColourOf(ink: HTMLCanvasElement, paper?: PaperColour): InkCol
   const ctx = ink.getContext("2d");
   return ctx ? inkColour(ctx.getImageData(0, 0, ink.width, ink.height).data, paper) : null;
 }
-
-/** The ink an exam allows, from its own words (`signatureInk`); null when it doesn't say. */
-export function allowedInk(signatureInk: string | undefined): InkColour[] | null {
-  const allowed = (["black", "blue"] as const).filter((c) => new RegExp(`\\b${c}\\b`, "i").test(signatureInk ?? ""));
-  return allowed.length ? allowed : null;
-}
