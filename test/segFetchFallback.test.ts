@@ -68,7 +68,7 @@ describe("segmentation model fetch", () => {
 
     await vi.advanceTimersByTimeAsync(1);
     expect(await (run.value as Response).text()).toBe("mirror");
-    expect(fetchFn).toHaveBeenLastCalledWith(MIRROR, undefined);
+    expect(fetchFn).toHaveBeenLastCalledWith(MIRROR, expect.anything());
   });
 
   it("keeps a primary response that starts in time, without cutting its download short", async () => {

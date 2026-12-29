@@ -20,6 +20,8 @@ function retakeReason(warnings: string[]): string | null {
 interface CompliancePanelProps {
   spec: CountrySpec;
   result: CropResult;
+  /** The cut-out failed: the photo still has the background it came with. */
+  backgroundKept?: boolean;
 }
 
 /**
@@ -27,7 +29,7 @@ interface CompliancePanelProps {
  * achieved head-size readout. Warnings come straight from computeCrop() —
  * this panel never invents its own pass/fail logic.
  */
-export function CompliancePanel({ spec, result }: CompliancePanelProps) {
+export function CompliancePanel({ spec, result, backgroundKept = false }: CompliancePanelProps) {
   const { achieved, warnings } = result;
   const band = spec.headPercentOfFrame;
   const headInBand =
@@ -73,23 +75,29 @@ export function CompliancePanel({ spec, result }: CompliancePanelProps) {
           </span>
         </CheckItem>
 
-        <li className="flex items-start gap-2.5">
-          <span
-            className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-[3px] border border-hairline-strong"
-            style={{ backgroundColor: spec.background.hex }}
-            aria-hidden
-          />
-          <span>
-            Background{" "}
-            <span className="font-mono text-[14px] uppercase">
-              {spec.background.hex}
+        {backgroundKept ? (
+          <CheckItem ok={false}>
+            Background not changed <span className="text-muted-foreground">(needed: {spec.background.description})</span>
+          </CheckItem>
+        ) : (
+          <li className="flex items-start gap-2.5">
+            <span
+              className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-[3px] border border-hairline-strong"
+              style={{ backgroundColor: spec.background.hex }}
+              aria-hidden
+            />
+            <span>
+              Background{" "}
+              <span className="font-mono text-[14px] uppercase">
+                {spec.background.hex}
+              </span>
+              <span className="text-muted-foreground">
+                {": "}
+                {spec.background.description}
+              </span>
             </span>
-            <span className="text-muted-foreground">
-              {": "}
-              {spec.background.description}
-            </span>
-          </span>
-        </li>
+          </li>
+        )}
       </ul>
 
       {otherWarnings.length > 0 && (
@@ -103,7 +111,7 @@ export function CompliancePanel({ spec, result }: CompliancePanelProps) {
         </div>
       )}
 
-      {warnings.length === 0 && (
+      {warnings.length === 0 && !backgroundKept && (
         <p className="flex items-center gap-2 border-l-2 border-success bg-success-soft py-2 pl-3 pr-2 text-xs text-success">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
           Head size, framing and resolution look good.
@@ -127,7 +135,7 @@ function CheckItem({ ok, children }: { ok: boolean; children: React.ReactNode })
       ) : (
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
       )}
-      <span className={cn(!ok && "text-amber-900")}>{children}</span>
+      <span className={cn(!ok && "text-amber-900 dark:text-amber-200")}>{children}</span>
     </li>
   );
 }

@@ -4,16 +4,15 @@ import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Palette, Crop, Minimize2, Loader2 } from "lucide-react";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { ScanProgress } from "@/components/site/ScanProgress";
+import { CutoutProgress } from "@/components/tool/CutoutProgress";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
-import { CUTOUT_FAILED, removeBgSmart } from "@/lib/segmentation";
+import { cutoutFailedWords, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
-import { withTimeout } from "@/lib/withTimeout";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "background-removal";
@@ -44,19 +43,17 @@ function Body({ source }: { source: ToolSource }) {
       setBusy(true);
       setError(null);
       try {
-        const cutout = await withTimeout(
-          removeBgSmart(source.image, source.file, source.size),
-          120000
-        );
+        const cutout = await removeBgSmart(source.image, source.file, source.size);
         if (cancelled) return;
         canvasRef.current = cutout;
         const blob = await canvasToBlob(cutout, "image/png");
         if (cancelled) return;
         setUrl(URL.createObjectURL(blob));
         track({ name: "tool_success", tool: TOOL, device: deviceClass() });
-      } catch {
+      } catch (e) {
+        console.error("[background-removal]", e);
         if (!cancelled) {
-          setError(CUTOUT_FAILED);
+          setError(cutoutFailedWords(e));
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -76,11 +73,7 @@ function Body({ source }: { source: ToolSource }) {
 
   if (busy)
     return (
-      <ScanProgress
-        label="Removing background…"
-        hint="The first run downloads the cut-out software — a few seconds."
-        thumbnailUrl={source.thumbUrl || source.url}
-      />
+      <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
     );
 
   if (error)

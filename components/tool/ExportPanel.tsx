@@ -26,6 +26,8 @@ interface ExportPanelProps {
   updating?: boolean;
   /** The photo check. Below the main download, or above it when it has a warning. */
   check: React.ReactNode;
+  /** What must be known before this photo is used, in the row of the main download. */
+  notice?: React.ReactNode;
   /** The main download, for bringing it onto the screen. */
   mainDownload?: React.Ref<HTMLDivElement>;
 }
@@ -33,7 +35,7 @@ interface ExportPanelProps {
 /** The DPI at which the picture prints at the document's own size. */
 const printDpiOf = (canvas: HTMLCanvasElement, heightMm: number) => Math.round((canvas.height / heightMm) * 25.4);
 
-export function ExportPanel({ spec, print, digital, updating = false, check, mainDownload }: ExportPanelProps) {
+export function ExportPanel({ spec, print, digital, updating = false, check, notice, mainDownload }: ExportPanelProps) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [digitalInfo, setDigitalInfo] = React.useState<
     { text: string; warn: boolean } | null
@@ -183,6 +185,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
             {digitalDpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
           </p>
           <div ref={mainDownload} className="flex scroll-mb-40 flex-wrap items-center gap-2">
+            {notice}
             <Button
               id="digital-jpg-download-btn"
               variant="cta"
