@@ -86,10 +86,12 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     contrast,
     setBrightness,
     setContrast,
+    manualCrop,
+    rebuilding,
   } = useToolStore();
+  const manual = manualCrop !== null;
 
   const [editing, setEditing] = React.useState(false);
-  const [manual, setManual] = React.useState(false);
   // Toggles the inline cropper inside the no-face recovery panel.
   const [recovering, setRecovering] = React.useState(false);
 
@@ -148,13 +150,11 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
   const handleApply = async (crop: Parameters<typeof applyManualCrop>[0]) => {
     await applyManualCrop(crop);
-    setManual(true);
     setEditing(false);
   };
 
   const handleResetAuto = async () => {
     await recomputeAuto();
-    setManual(false);
   };
 
   return (
@@ -373,7 +373,13 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
               <div className="space-y-6">
                 <CompliancePanel spec={spec} result={print!.result} />
-                <ExportPanel spec={spec} print={print!} digital={digital!} />
+                <ExportPanel
+                  spec={spec}
+                  print={print!}
+                  digital={digital!}
+                  // A slider that was just moved hasn't reached the photo yet.
+                  updating={rebuilding || liveBrightness !== brightness || liveContrast !== contrast}
+                />
               </div>
             </div>
           </div>

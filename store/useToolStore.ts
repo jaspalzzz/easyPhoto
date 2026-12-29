@@ -124,6 +124,10 @@ interface ToolState {
   pendingFile: File | null;
   brightness: number;
   contrast: number;
+  /** The frame the person set by hand; null while the automatic one is used. */
+  manualCrop: CropRect | null;
+  /** The finished photo is being made again: what is on screen is out of date. */
+  rebuilding: boolean;
 
   setSpec: (spec: CountrySpec) => void;
   setPendingFile: (file: File | null) => void;
@@ -156,6 +160,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
   pendingFile: null,
   brightness: 100,
   contrast: 100,
+  manualCrop: null,
+  rebuilding: false,
 
   setPendingFile: (file) => set({ pendingFile: file }),
 
@@ -171,7 +177,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
   setSpec: (spec) => {
     const prev = get();
-    set({ spec });
+    // Another country has another shape.
+    set({ spec, manualCrop: null });
     if (prev.sourceImage && prev.measurements) {
       // Re-composite the cutout over the new country's background, then rerun.
       if (prev.cutout) {
@@ -213,9 +220,11 @@ export const useToolStore = create<ToolState>((set, get) => ({
       compositeUrl: null,
       segmented: false,
       segmentationFailed: false,
+      manualCrop: null,
       sourceFile: file,
       brightness: 100,
       contrast: 100,
+      rebuilding: false,
     });
 
     // Privacy-safe analytics: anonymous outcome only — no file/photo data.
@@ -433,50 +442,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
   },
 
   applyManualCrop: async (cropRect) => {
-    const { spec, sourceImage, sourceSize, measurements, composite, print, digital, brightness, contrast } =
-      get();
-    if (!spec || !sourceImage || !sourceSize || !measurements) return;
-
-    const renderSource = composite ?? sourceImage;
-    const rspec = toRenderSpec(spec);
-    const printDpi = rspec.dpiMin ?? 300;
-    const digitalDpi = recommendedDigitalDpi(rspec);
-
-    if (print?.previewUrl) URL.revokeObjectURL(print.previewUrl);
-    if (digital?.previewUrl) URL.revokeObjectURL(digital.previewUrl);
-
-    const printPreset = await buildPresetFromCrop(
-      renderSource,
-      sourceSize,
-      cropRect,
-      measurements,
-      rspec,
-      printDpi,
-      { brightness, contrast }
-    );
-    const digitalPreset = await buildPresetFromCrop(
-      renderSource,
-      sourceSize,
-      cropRect,
-      measurements,
-      rspec,
-      digitalDpi,
-      { brightness, contrast },
-      rspec.digital?.px
-    );
-
-    set({
-      print: {
-        ...printPreset,
-        dpi: printDpi,
-        previewUrl: await canvasToObjectURL(printPreset.canvas),
-      },
-      digital: {
-        ...digitalPreset,
-        dpi: digitalDpi,
-        previewUrl: await canvasToObjectURL(digitalPreset.canvas),
-      },
-    });
+    set({ manualCrop: cropRect });
+    await rebuildPresets(set, get);
   },
 
   cropAndRetry: async (cropRect) => {
@@ -529,11 +496,13 @@ export const useToolStore = create<ToolState>((set, get) => ({
   },
 
   recomputeAuto: async () => {
+    set({ manualCrop: null });
     await rebuildPresets(set, get);
   },
 
   reset: () => {
     const { sourceUrl, compositeUrl, print, digital } = get();
+    rebuildRun += 1; // a rebuild still running must not bring the old photo back
     if (sourceUrl) URL.revokeObjectURL(sourceUrl);
     if (compositeUrl) URL.revokeObjectURL(compositeUrl);
     if (print?.previewUrl) URL.revokeObjectURL(print.previewUrl);
@@ -552,6 +521,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       compositeUrl: null,
       segmented: false,
       segmentationFailed: false,
+      manualCrop: null,
       print: null,
       digital: null,
       brightness: 100,
@@ -560,65 +530,71 @@ export const useToolStore = create<ToolState>((set, get) => ({
   },
 }));
 
-/** Build (or rebuild) the print + digital presets from current measurements. */
+/** Counts rebuilds, so one that was overtaken by a newer one is dropped. */
+let rebuildRun = 0;
+
+/**
+ * Build (or rebuild) the print + digital presets from current measurements,
+ * with the frame set by hand when there is one.
+ */
 async function rebuildPresets(
   set: (partial: Partial<ToolState>) => void,
   get: () => ToolState
 ) {
-  const { spec, sourceImage, sourceSize, measurements, composite, print, digital, brightness, contrast } =
+  const { spec, sourceImage, sourceSize, measurements, cutout, composite, manualCrop, brightness, contrast } =
     get();
   if (!spec || !sourceImage || !sourceSize || !measurements) return;
 
-  if (print?.previewUrl) URL.revokeObjectURL(print.previewUrl);
-  if (digital?.previewUrl) URL.revokeObjectURL(digital.previewUrl);
+  const run = ++rebuildRun;
+  set({ rebuilding: true });
+  try {
+    // The cut-out, not the composite: brightness must not touch the new background.
+    const renderSource = cutout ?? composite ?? sourceImage;
+    const rspec = toRenderSpec(spec);
 
-  const renderSource = composite ?? sourceImage;
-  const rspec = toRenderSpec(spec);
-  const printDpi = rspec.dpiMin ?? 300;
-  const digitalDpi = recommendedDigitalDpi(rspec);
+    const build = async (
+      dpi: number,
+      exactOutput?: { width: number; height: number },
+      digitalUploadHint?: string
+    ): Promise<Preset> => {
+      const preset = manualCrop
+        ? await buildPresetFromCrop(
+            renderSource, sourceSize, manualCrop, measurements, rspec, dpi, { brightness, contrast }, exactOutput
+          )
+        : await buildPreset(renderSource, sourceSize, measurements, rspec, {
+            dpi,
+            source: sourceSize,
+            brightness,
+            contrast,
+            plainBackground: !!cutout,
+            digitalUploadHint,
+            exactOutput,
+          });
+      return { ...preset, dpi, previewUrl: await canvasToObjectURL(preset.canvas) };
+    };
 
-  const printPreset = await buildPreset(
-    renderSource,
-    sourceSize,
-    measurements,
-    rspec,
-    {
-      dpi: printDpi,
-      source: sourceSize,
-      brightness,
-      contrast,
+    const print = await build(
+      rspec.dpiMin ?? 300,
+      undefined,
       // Names ExportPanel's online-upload button; keep the two in step.
-      digitalUploadHint: "For online portals, use the “JPG for upload” download.",
-    }
-  );
-  const digitalPreset = await buildPreset(
-    renderSource,
-    sourceSize,
-    measurements,
-    rspec,
-    {
-      dpi: digitalDpi,
-      source: sourceSize,
-      brightness,
-      contrast,
-      // Authorities that require an exact upload size (Singapore 400x514,
-      // Saudi eVisa 200x200) cannot be satisfied by any integer DPI.
-      exactOutput: rspec.digital?.px,
-    }
-  );
+      "For online portals, use the “JPG for upload” download."
+    );
+    // Authorities that require an exact upload size (Singapore 400x514,
+    // Saudi eVisa 200x200) cannot be satisfied by any integer DPI.
+    const digital = await build(recommendedDigitalDpi(rspec), rspec.digital?.px);
 
-  set({
-    print: {
-      ...printPreset,
-      dpi: printDpi,
-      previewUrl: await canvasToObjectURL(printPreset.canvas),
-    },
-    digital: {
-      ...digitalPreset,
-      dpi: digitalDpi,
-      previewUrl: await canvasToObjectURL(digitalPreset.canvas),
-    },
-  });
+    if (run !== rebuildRun) {
+      URL.revokeObjectURL(print.previewUrl);
+      URL.revokeObjectURL(digital.previewUrl);
+      return;
+    }
+    const old = get();
+    if (old.print?.previewUrl) URL.revokeObjectURL(old.print.previewUrl);
+    if (old.digital?.previewUrl) URL.revokeObjectURL(old.digital.previewUrl);
+    set({ print, digital });
+  } finally {
+    if (run === rebuildRun) set({ rebuilding: false });
+  }
 }
 
 // A photo loaded in a maker, or picked on the homepage and waiting for one,
