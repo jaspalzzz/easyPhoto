@@ -29,6 +29,7 @@ vi.mock("@/lib/imaging", () => ({
 import { padToExact } from "@/lib/imaging";
 import { buildPdf, oneAtATime, processFiles, stopAfterFailuresInARow } from "@/lib/bulkProcess";
 import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS, type BulkSettings } from "@/lib/bulk";
+import { readJpegDensityDpi, setJpegDensityDpi } from "@/lib/jpegDensity";
 
 const png: BulkSettings = { ...DEFAULT_BULK_SETTINGS, format: "png" };
 const file = (name: string) => new File([new Uint8Array(4)], name, { type: "image/jpeg" });
@@ -223,5 +224,42 @@ describe('"Fit inside" exact pixels', () => {
     expect(padToExact).toHaveBeenCalledWith(expect.anything(), 400, 300, "");
     await processFiles([file("a.png")], { ...inside, format: "jpeg" }, () => {});
     expect(padToExact).toHaveBeenLastCalledWith(expect.anything(), 400, 300, "#ffffff");
+  });
+});
+
+/** jsdom's Blob has no arrayBuffer(); the browser's does. */
+function withArrayBuffer() {
+  Blob.prototype.arrayBuffer ??= function (this: Blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(this);
+    });
+  };
+}
+
+// The option said "Leave as is" and dropped it (30 Dec 2026).
+describe("a photo's own DPI", () => {
+  const jpg = { ...DEFAULT_BULK_SETTINGS, maxKb: 50 };
+  const bytes = (dpi?: number) => {
+    const plain = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    return dpi ? setJpegDensityDpi(plain, dpi) : plain;
+  };
+  const photo = (dpi?: number) => new File([bytes(dpi) as BlobPart], "a.jpg", { type: "image/jpeg" });
+  beforeEach(withArrayBuffer);
+
+  it("is kept, photo by photo, unless one is chosen", async () => {
+    await processFiles([photo(300), photo(96), photo()], jpg, () => {});
+    expect(compressToCap.mock.calls.map((c) => c[2].densityDpi)).toEqual([300, 96, undefined]);
+    compressToCap.mockClear();
+    await processFiles([photo(300)], { ...jpg, dpi: 200 }, () => {});
+    expect(compressToCap.mock.calls[0][2].densityDpi).toBe(200);
+  });
+
+  it("is kept when only the format changes", async () => {
+    canvasToBlob.mockResolvedValue(new Blob([bytes() as BlobPart], { type: "image/jpeg" }));
+    const [made] = await processFiles([photo(300)], DEFAULT_BULK_SETTINGS, () => {});
+    expect(readJpegDensityDpi(new Uint8Array(await made.blob!.arrayBuffer()))?.x).toBe(300);
   });
 });

@@ -32,7 +32,7 @@ export interface BulkSettings {
   maxKb: number | null;
   /** Smallest file allowed, in KB (JPG files only: padded up, pixels untouched). */
   minKb: number | null;
-  /** DPI written into each JPG (JFIF header). Null: leave as the encoder writes it. */
+  /** DPI written into each JPG (JFIF header). Null: the photo's own. */
   dpi: number | null;
   naming: BulkNaming;
 }

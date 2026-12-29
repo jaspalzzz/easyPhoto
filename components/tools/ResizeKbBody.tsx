@@ -21,6 +21,7 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap, smallestScale } from "@/lib/compress";
+import { originalDpi } from "@/lib/jpegDensity";
 import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
@@ -737,7 +738,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             : smallestScale(canvas),
         minDimensions,
         minKb: floorKb,
-        densityDpi: densityDpi ?? typed?.dpi,
+        densityDpi: densityDpi ?? typed?.dpi ?? (await originalDpi(source.file)),
         // A fixed pixel frame can't shrink to reach the cap, so let quality
         // drop further there (e.g. Driving Licence 420×525 ≤ 20 KB). Resizable
         // photos keep the normal floor and report "could not fit" instead.
@@ -950,6 +951,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     result.quality >= 0.999 &&
     result.bytes < kbCapBytes(result.target) * 0.95;
 
+  /** The size the visitor's gallery shows, not that of our JPG copy of an iPhone photo. */
+  const originalBytes = source.pickedBytes ?? source.file.size;
   const croppedAlt = photoEdit ? "Your photo, ready to resize" : "Original, cropped closer";
   // autoMake has a result almost at once, so "Before" is the photo as it was
   // added; showing the crop on white there made Before and After look the
@@ -1491,7 +1494,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         </Button>
       )}
       <span className="spec normal-case tracking-[0.06em] text-ink-faint">
-        was {formatKb(source.file.size)} · quality {result.quality.toFixed(2)}
+        was {formatKb(originalBytes)} · quality {result.quality.toFixed(2)}
       </span>
     </>
   );
@@ -1616,7 +1619,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           <SimplePhoto
             before={before}
             after={shown && { url: shown.url, alt: "Compressed result" }}
-            details={`${original.width} × ${original.height} px, ${formatKb(source.file.size)}`}
+            details={`${original.width} × ${original.height} px, ${formatKb(originalBytes)}`}
             view={phoneView}
             onView={setPhoneView}
             working={busy || held || whitening}
@@ -1670,7 +1673,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                   <div ref={resultBlock} className={`scroll-mb-40 scroll-mt-20 space-y-3${busy || held ? " invisible" : ""}`}>
                     <SimpleResultLine
                       file={shown}
-                      original={{ ...original, bytes: source.file.size }}
+                      original={{ ...original, bytes: originalBytes }}
                     />
                     {/* Before Download, so nobody saves the file without seeing them. */}
                     {resultNotes}

@@ -16,13 +16,14 @@ import {
   outputNames,
   pdfPageBudgetKb,
   prescaleForCap,
+  supportsDpi,
   type BulkItemResult,
   type BulkSettings,
 } from "./bulk";
 import { compressToCap, smallestScale } from "./compress";
 import { ensureDecodable } from "./heic";
 import { canvasToBlob, cropAndResizeToExact, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
-import { setBlobDensityDpi } from "./jpegDensity";
+import { originalDpi, setBlobDensityDpi } from "./jpegDensity";
 import { loadImageFromFile } from "./pipeline";
 import { kbCapBytes } from "./utils";
 import { withTimeout } from "@/lib/withTimeout";
@@ -175,10 +176,10 @@ interface Encoded {
   qualityReduced: boolean;
 }
 
-/** Encode one framed image to the format and limits asked for. */
-async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, maxKb: number | null): Promise<Encoded> {
+/** Encode one framed image to the format and limits asked for, with its own DPI unless one was asked for. */
+async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, maxKb: number | null, ownDpi?: number): Promise<Encoded> {
   const fixed = settings.frame.kind !== "original";
-  const dpi = effectiveDpi(settings);
+  const dpi = effectiveDpi(settings) ?? ownDpi;
 
   if (settings.format === "png" && settings.output === "files") {
     if (maxKb === null) {
@@ -292,7 +293,8 @@ export async function processFiles(
     let result: BulkItemResult;
     try {
       const { canvas, shrunkFrom } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare);
-      const encoded = await encodeImage(canvas, settings, settings.maxKb);
+      const ownDpi = supportsDpi(settings) ? await originalDpi(file) : undefined;
+      const encoded = await encodeImage(canvas, settings, settings.maxKb, ownDpi);
       const thumbUrl = encoded.blob ? await makeThumbUrl(canvas) : null;
       canvas.width = 0; // release the pixels now, not at the next GC
       result = {
