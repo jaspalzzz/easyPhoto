@@ -9,7 +9,7 @@ vi.mock("@/lib/heic", () => ({ ensureDecodable: vi.fn(async (file: File) => file
 vi.mock("@/lib/pipeline", () => ({
   loadImageFromFile: vi.fn(async () => ({ image: { tag: "loaded" }, size: { width: 40, height: 30 }, url: "blob:x" })),
 }));
-vi.mock("@/lib/compress", () => ({ compressToCap }));
+vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap }));
 vi.mock("jspdf", () => ({
   jsPDF: class {
     addPage() {}

@@ -20,7 +20,7 @@ import {
   picaResizeTo,
   sideRangeScale,
 } from "@/lib/imaging";
-import { compressToCap } from "@/lib/compress";
+import { compressToCap, smallestScale } from "@/lib/compress";
 import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
@@ -734,7 +734,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           ? 1
           : sides
             ? Math.min(1, sides.min / Math.min(canvas.width, canvas.height))
-            : 0.1,
+            : smallestScale(canvas),
         minDimensions,
         minKb: floorKb,
         densityDpi: densityDpi ?? typed?.dpi,

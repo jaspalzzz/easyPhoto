@@ -19,7 +19,7 @@ import {
   type BulkItemResult,
   type BulkSettings,
 } from "./bulk";
-import { compressToCap } from "./compress";
+import { compressToCap, smallestScale } from "./compress";
 import { ensureDecodable } from "./heic";
 import { canvasToBlob, cropAndResizeToExact, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
 import { setBlobDensityDpi } from "./jpegDensity";
@@ -29,8 +29,8 @@ import { withTimeout } from "@/lib/withTimeout";
 
 /** Quality for a JPG or WebP with no size limit: visually lossless, about a third of PNG. */
 const UNCAPPED_QUALITY = 0.92;
-/** Smallest share of its own size an image may shrink to, to meet a KB limit. */
-const MIN_SCALE_FREE = 0.1;
+/** Smallest share of its own size a PDF page may shrink to, to meet a KB limit: it has to stay readable. */
+const MIN_SCALE_PDF = 0.1;
 /** PNG has no quality knob; it shrinks pixels down to this share at most. */
 const MIN_SCALE_PNG = 0.2;
 /** PDF pages: the longest edge each image is drawn at, before any KB squeeze. */
@@ -216,8 +216,9 @@ async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, ma
       ? await picaResizeTo(canvas, Math.max(1, Math.round(canvas.width * prescale)), Math.max(1, Math.round(canvas.height * prescale)))
       : canvas;
   // Same options as the single-file resizer (components/tools/ResizeKbTool.tsx).
+  const minScale = settings.output === "pdf" ? MIN_SCALE_PDF : smallestScale(canvas);
   const res = await compressToCap(start, maxKb, {
-    minScale: fixed ? 1 : Math.min(1, MIN_SCALE_FREE / prescale),
+    minScale: fixed ? 1 : Math.min(1, minScale / prescale),
     minKb: settings.output === "files" ? (settings.minKb ?? undefined) : undefined,
     densityDpi: settings.output === "files" ? (dpi ?? undefined) : undefined,
     allowLowQualityFallback: fixed,
