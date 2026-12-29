@@ -40,6 +40,7 @@ import { touchedSince } from "@/components/tool/useShowOnce";
 import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
 import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
 import { downloadBlob } from "@/lib/download";
+import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 import { plainDigits, readKb } from "@/lib/readNumber";
@@ -521,7 +522,11 @@ export function BulkTool({
 
   // One photo is saved as it is: an upload form doesn't take a ZIP.
   const onlyFile = results.length === 1 && results[0].ok && results[0].blob ? results[0] : null;
-  const download = () => (onlyFile ? downloadBlob(onlyFile.blob!, onlyFile.outputName, TOOL) : void downloadZip());
+  const download = () => {
+    if (simple && madeWith?.maxKb) rememberLastSize(madeWith.maxKb);
+    if (onlyFile) downloadBlob(onlyFile.blob!, onlyFile.outputName, TOOL);
+    else void downloadZip();
+  };
   const onlyFileLabel = onlyFile && `Download ${onlyFile.outputName.split(".").pop()!.toUpperCase()}`;
 
   const minAllowed = supportsMinKb(typedSettings);

@@ -77,6 +77,7 @@ export function SizeQuestion({
   sizes,
   chosen,
   disabled,
+  lastTime,
   onPick,
 }: {
   question?: string;
@@ -84,6 +85,8 @@ export function SizeQuestion({
   /** The size the file on screen was made for. */
   chosen?: number;
   disabled: boolean;
+  /** The size downloaded on an earlier visit, offered as one tap. */
+  lastTime?: number | null;
   onPick: (kb: number) => void;
 }) {
   const id = React.useId();
@@ -113,6 +116,11 @@ export function SizeQuestion({
           </div>
         ))}
       </div>
+      {!!lastTime && (
+        <Button type="button" variant="outline" className="mt-2 h-11 w-full px-1" disabled={disabled} onClick={() => onPick(lastTime)}>
+          Same as last time: {lastTime} KB
+        </Button>
+      )}
     </div>
   );
 }

@@ -74,6 +74,7 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
   window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
   window.history.replaceState(null, "", "/");
+  localStorage.clear();
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
@@ -214,5 +215,50 @@ describe("the size already chosen", () => {
     root = createRoot(box);
     await mount();
     expect(field().value).toBe("50");
+  });
+});
+
+describe("the size of the last visit", () => {
+  const visit = async (address = "/") => {
+    act(() => root.unmount());
+    root = createRoot(box);
+    // A new visit: nothing is left in memory.
+    vi.resetModules();
+    window.history.replaceState(null, "", address);
+    await mount({ minField: true, quickSizes: true, simple: true, targetFromUrl: true });
+  };
+
+  it("is one tap once it was downloaded, and stays in its place after the tap", async () => {
+    await mount();
+    await tap("50 KB");
+    await visit();
+    expect(text()).not.toContain("Same as last time"); // Made, never downloaded.
+    await type("30");
+    await enter();
+    await tap("Download JPG");
+    await visit();
+    expect(localStorage.getItem("ep:last-kb")).toBe("30");
+    expect(chosen()).toEqual([]);
+    await tap("Same as last time: 30 KB");
+    expect(asked()[0]).toBe(30);
+    expect(button("Same as last time: 30 KB")).toBeDefined();
+  });
+
+  it("isn't offered when the link brings a size, or the photo before did", async () => {
+    localStorage.setItem("ep:last-kb", "30");
+    await visit("/?target=50");
+    expect(text()).not.toContain("Same as last time");
+    await visit();
+    await tap("100 KB");
+    await tap("New image");
+    await settle();
+    expect(field().value).toBe("100");
+    expect(text()).not.toContain("Same as last time");
+  });
+
+  it.each(["", "abc", "4", "20.5", "-50"])("ignores a stored %j", async (stored) => {
+    localStorage.setItem("ep:last-kb", stored);
+    await visit();
+    expect(text()).not.toContain("Same as last time");
   });
 });

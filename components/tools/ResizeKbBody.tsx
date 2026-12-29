@@ -32,6 +32,7 @@ import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
+import { lastSizeKb, rememberLastSize } from "@/lib/lastSize";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
@@ -264,6 +265,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
   const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
   const targetId = React.useId();
+  // Not beside a size that is chosen already, by the link or by the photo before. Read once,
+  // with the photo: it stays while the size is made, so nothing moves under the finger.
+  const [lastTime] = React.useState(() => (simple && !lastUsed ? lastSizeKb() : null));
   // What the user typed in the optional Minimum box, or as the lower end of a range
   // ("20-50") in the target box.
   const [minText, setMinText] = React.useState(lastUsed?.min ?? "");
@@ -928,6 +932,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const handleDownload = () => {
     if (!result) return;
     downloadBlob(result.blob, `${fileName(result.target)}.jpg`, toolName);
+    if (simple) rememberLastSize(result.target);
   };
 
   const handleShare = async () => {
@@ -1632,6 +1637,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                   sizes={QUICK_SIZES_KB}
                   chosen={busy || held || stale || (!shown && lastUsed) ? targetKb : shown?.target}
                   disabled={busy || held || whitening}
+                  lastTime={lastTime}
                   onPick={press}
                 />
               )}

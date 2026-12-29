@@ -358,6 +358,18 @@ describe("BulkTool: simple", () => {
     expect(box.querySelector('img[src="blob:t"]')!.parentElement!.className).toContain("h-24");
   });
 
+  it("remembers the size downloaded for the next visit, as a number only", async () => {
+    localStorage.clear();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    finish([made(0)]);
+    await mount({ simple: true, files: [photos[0]] });
+    await tap(buttons("100 KB")[0]);
+    expect(localStorage.getItem("ep:last-kb")).toBeNull();
+    await tap(buttons("Download JPG")[0]);
+    expect(localStorage.getItem("ep:last-kb")).toBe("100");
+    vi.restoreAllMocks();
+  });
+
   it("is not used by the converter or the background page", async () => {
     await mount({ formatFirst: true });
     expect(box.textContent).not.toContain("What size do you need");
