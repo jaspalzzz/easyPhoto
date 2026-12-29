@@ -999,7 +999,7 @@ function Body({
 
         {out && (
           <div className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs text-muted-foreground">
               <span>File size: <strong className="text-foreground text-sm">{formatKb(out.bytes)}</strong></span>
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
             </div>
@@ -1033,14 +1033,14 @@ function Body({
               </Button>
             </div>
             {!lockLimits && (
-              <div role="group" aria-label="File type" className="grid grid-cols-2 gap-2">
+              <div role="group" aria-label="File type" className="flex flex-wrap gap-2">
                 {(["jpeg", "png"] as const).map((format) => (
                   <button
                     key={format}
                     type="button"
                     aria-pressed={bgFormat === format}
                     onClick={() => setBgFormat(format)}
-                    className={`rounded-md border px-2 py-2 text-xs font-medium transition-colors ${
+                    className={`flex-1 basis-24 rounded-md border px-2 py-2 text-xs font-medium transition-colors ${
                       bgFormat === format
                         ? "bg-brand/10 border-brand text-brand"
                         : "bg-background border-hairline hover:bg-accent/40"

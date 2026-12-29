@@ -887,7 +887,7 @@ function Body({
           <div ref={downloadRow} className="scroll-mb-40 scroll-mt-20 space-y-2 lg:scroll-mb-56">
             {/* The list lies over the line, so one tap opens it. It used to be above the photo,
                 off a phone's screen: a Kerala PSC visitor could save an APPSC file unaware. */}
-            <div className="relative flex h-10 items-center justify-between gap-2 rounded-md border border-hairline-strong bg-background px-3 text-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand">
+            <div className="relative flex min-h-10 flex-wrap items-center justify-between gap-x-2 rounded-md border border-hairline-strong bg-background px-3 text-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand">
               {/* On two lines: beside the photo on a laptop the figures were cut off. */}
               <span aria-hidden="true" className="min-w-0 leading-tight">
                 <span className="block truncate">Size: {shortName(activePreset.name)}</span>
@@ -915,7 +915,7 @@ function Body({
               </select>
             </div>
             {/* Not disabled while it saves: that threw the keyboard to the top of the page. */}
-            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" aria-disabled={busy} disabled={!ready}>
+            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="h-auto min-h-11 w-full whitespace-normal" aria-disabled={busy} disabled={!ready}>
               {busy || waiting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
