@@ -218,6 +218,20 @@ export function SignImageTool() {
     const sideBySide = window.matchMedia("(min-width: 768px)").matches;
     if (hidden) (sideBySide ? workRef.current : frame)?.scrollIntoView({ block: "start" });
   };
+  // The panel's buttons give way to others when pressed: the drawing box opened below a
+  // small phone's screen, and the keyboard was thrown to the top of the page.
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const panelMode = showPad ? "pad" : choosing;
+  const shownModeRef = React.useRef(panelMode);
+  React.useEffect(() => {
+    if (shownModeRef.current === panelMode) return;
+    shownModeRef.current = panelMode;
+    // A signature that has just landed is shown below, with its photo.
+    if (showPhotoRef.current) return;
+    panelRef.current?.focus({ preventScroll: true });
+    panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [panelMode]);
+
   const pickedAtRef = React.useRef(0);
   useTouchWatch();
   React.useEffect(() => {
@@ -570,8 +584,14 @@ export function SignImageTool() {
   // Save keeps one place above this box, and the box is as tall with a signature
   // as without one, so nothing jumps when the signature lands.
   const signaturePanel = (
-    <div className="min-h-[13.5rem] space-y-3 rounded-md border border-hairline bg-paper p-4">
-      <span className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      role="group"
+      aria-labelledby="image-signer-panel-title"
+      className="min-h-[13.5rem] scroll-mb-28 scroll-mt-20 space-y-3 rounded-md border border-hairline bg-paper p-4 outline-none"
+    >
+      <span id="image-signer-panel-title" className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
         {placements.length === 0 ? "Add your signature" : "Your signature"}
       </span>
       {signatureError && (
