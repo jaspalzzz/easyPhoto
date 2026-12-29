@@ -108,10 +108,12 @@ function offeredPresets(workflowExamId?: string) {
 
 /**
  * Cropper puts its box in the middle. In a photo much taller than the size that can be
- * the chest, with the head cut off, and the crop box that shows it is below Download.
- * For any other photo the middle is right, and nobody waits for the face finder.
+ * the chest, with the head cut off; in a much wider one, an empty wall beside a person
+ * at one side. The crop box that shows it is below Download. When the box takes at least
+ * this share of the photo both ways the middle is right, and nobody waits for the face
+ * finder.
  */
-const TALL_PHOTO_BOX_SHARE = 0.6;
+const MIDDLE_BOX_SHARE = 0.6;
 
 /** A press sooner than this after a question appears was not an answer to it. */
 const TIME_TO_READ_MS = 500;
@@ -320,7 +322,7 @@ function Body({
   const spec = activePreset.specId ? getPortalSpec(activePreset.specId) : undefined;
   const provenance = spec ? specProvenance(spec) : undefined;
 
-  // Where the head is, looked for once and only when a tall photo needs it, with code
+  // Where the head is, looked for once and only when a long photo needs it, with code
   // that loads only then. Gives a function that moves a crop box to it.
   const headLook = React.useRef<Promise<((box: CropRect) => CropRect | null) | null> | null>(null);
   const findHead = () =>
@@ -368,8 +370,9 @@ function Body({
     setHeadState((state) => state && "done");
     const cropper = cropperRef.current?.cropper;
     if (!cropper) return;
-    const { naturalHeight } = cropper.getImageData();
-    if (cropper.getData().height >= naturalHeight * TALL_PHOTO_BOX_SHARE) return;
+    const { naturalWidth, naturalHeight } = cropper.getImageData();
+    const { width, height } = cropper.getData();
+    if (width >= naturalWidth * MIDDLE_BOX_SHARE && height >= naturalHeight * MIDDLE_BOX_SHARE) return;
     setHeadState("looking");
     void findHead().then((around) => {
       if (placing.current !== run) return;

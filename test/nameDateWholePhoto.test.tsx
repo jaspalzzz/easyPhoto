@@ -456,6 +456,38 @@ describe("what the file must have", () => {
       expect(h.measure).not.toHaveBeenCalled();
     });
 
+    // A person at the side of a wide photo: the file was an empty wall, without a word (30 Dec 2026).
+    describe("or at one side of a wide one", () => {
+      const wall = { x: 810, y: 135, width: 780, height: 1080 };
+      beforeEach(() => {
+        h.size = { width: 2400, height: 1350 };
+        h.cropper.getData.mockReturnValue(wall);
+      });
+      const chooseExam = async () => {
+        await mount();
+        await pick("appsc");
+        await tap("cropper ready");
+        await settle();
+        await type("#name-date-candidate", "Asha");
+      };
+
+      it("moves the box to the person", async () => {
+        h.measure.mockResolvedValue(found({ left: 400, right: 800, top: 200, bottom: 700 }));
+        await chooseExam();
+        const moved = (h.cropper.setData.mock.calls.at(-1) as unknown as [typeof wall])[0];
+        expect(moved.x).toBeLessThan(400);
+        expect(moved.x + moved.width).toBeGreaterThan(800);
+      });
+
+      it("asks to check the crop when nobody is found, and saves nothing by itself", async () => {
+        h.measure.mockResolvedValue({ state: "noFace" });
+        await chooseExam();
+        expect(line()).toContain("Check that your whole head shows.");
+        expect(h.cropper.setData).not.toHaveBeenCalled();
+        expect(h.saved).not.toHaveBeenCalled();
+      });
+    });
+
     it("never moves a box the visitor has moved, and Download waits for the head", async () => {
       let end: (value: unknown) => void = () => {};
       const slowly = () => h.measure.mockReturnValue(new Promise((done) => { end = done; }));
