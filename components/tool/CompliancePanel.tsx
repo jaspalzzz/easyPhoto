@@ -2,20 +2,8 @@
 
 import { CheckCircle2, AlertTriangle, Info, Camera } from "lucide-react";
 import type { CountrySpec } from "@/lib/countrySpecs";
-import {
-  DEFAULT_MAX_UPSCALE,
-  LOW_RESOLUTION_WARNING,
-  PAST_EDGES_WARNING,
-  type CropResult,
-} from "@/lib/headPositioning";
+import { DEFAULT_MAX_UPSCALE, needsNewPhoto, type CropResult } from "@/lib/headPositioning";
 import { cn } from "@/lib/utils";
-
-/** Warnings serious enough that a fresh photo beats a hand-fix, most serious first. */
-const RETAKE_WARNINGS = [LOW_RESOLUTION_WARNING, PAST_EDGES_WARNING];
-
-function retakeReason(warnings: string[]): string | null {
-  return RETAKE_WARNINGS.find((w) => warnings.includes(w)) ?? null;
-}
 
 interface CompliancePanelProps {
   spec: CountrySpec;
@@ -36,20 +24,22 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
     !band ||
     (achieved.headPercentOfFrame >= band.min &&
       achieved.headPercentOfFrame <= band.max);
-  const retake = retakeReason(warnings);
-  // The retake box already says this one; listing it again would repeat it.
-  const otherWarnings = warnings.filter((w) => w !== retake);
+  const retake = warnings.filter(needsNewPhoto);
+  // The retake box already says those; listing them again would repeat them.
+  const otherWarnings = warnings.filter((w) => !needsNewPhoto(w));
 
   return (
     <div className="space-y-3.5">
       <h3 className="eyebrow">Pre-submission photo check</h3>
 
-      {retake && (
-        <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-900">
+      {retake.length > 0 && (
+        <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
           <span className="inline-flex items-center gap-1.5 font-semibold">
             <Camera className="h-3.5 w-3.5" /> Retake recommended
           </span>
-          <p className="mt-0.5">{retake}</p>
+          {retake.map((w) => (
+            <p key={w} className="mt-0.5">{w}</p>
+          ))}
         </div>
       )}
 
@@ -101,9 +91,9 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
       </ul>
 
       {otherWarnings.length > 0 && (
-        <div className="space-y-1.5 border-l-2 border-amber-400 bg-amber-50/60 py-2 pl-3 pr-2">
+        <div className="space-y-1.5 border-l-2 border-amber-400 bg-amber-50/60 py-2 pl-3 pr-2 dark:bg-amber-950/30">
           {otherWarnings.map((w, i) => (
-            <p key={i} className="flex items-start gap-2 text-xs text-amber-900">
+            <p key={i} className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{w}</span>
             </p>

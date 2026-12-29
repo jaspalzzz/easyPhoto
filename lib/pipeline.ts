@@ -15,12 +15,15 @@ import type { CountrySpec } from "./countrySpecs";
 import {
   computeCrop,
   DEFAULT_MAX_UPSCALE,
+  frameWarnings,
+  HAND_CROP,
   LOW_RESOLUTION_WARNING,
   mmToPx,
   type CropResult,
   type CropRect,
   type FaceMeasurements,
   type ComputeCropOpts,
+  type PersonEdges,
 } from "./headPositioning";
 import { fillBackground } from "./background";
 import { UNREADABLE_PICTURE } from "./imageType";
@@ -244,7 +247,8 @@ export async function buildPresetFromCrop(
   dpi: number,
   adjustments?: { brightness: number; contrast: number },
   /** See ComputeCropOpts.exactOutput — required upload sizes no DPI reproduces. */
-  exactOutput?: { width: number; height: number }
+  exactOutput?: { width: number; height: number },
+  personEdges?: PersonEdges
 ): Promise<{ result: CropResult; canvas: HTMLCanvasElement }> {
   const output = {
     width: exactOutput?.width ?? mmToPx(spec.printMm.width, dpi),
@@ -269,10 +273,11 @@ export async function buildPresetFromCrop(
       headPct < spec.headPercentOfFrame.min - 0.5)
   )
     warnings.push(
-      `Manual crop puts the head at ${headPct.toFixed(1)}% of frame, outside ` +
-        `the ${spec.headPercentOfFrame.min}-${spec.headPercentOfFrame.max}% ` +
-        `target band. Adjust the crop so the head fills the right amount.`
+      `${HAND_CROP} makes the head ${headPct.toFixed(0)}% of the photo's height, and the rule is ` +
+        `${spec.headPercentOfFrame.min} to ${spec.headPercentOfFrame.max}%. ` +
+        `Make the box ${headPct < spec.headPercentOfFrame.min ? "smaller" : "larger"}.`
     );
+  warnings.push(...frameWarnings(crop, measurements, spec, source, personEdges, true));
 
   const result: CropResult = {
     crop,

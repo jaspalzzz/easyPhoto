@@ -7,7 +7,7 @@
 
 import { create } from "zustand";
 import { renderSpec as toRenderSpec, type CountrySpec } from "@/lib/countrySpecs";
-import type { CropRect, CropResult } from "@/lib/headPositioning";
+import type { CropRect, CropResult, PersonEdges } from "@/lib/headPositioning";
 import { recommendedDigitalDpi } from "@/lib/headPositioning";
 import {
   detectFace,
@@ -63,6 +63,8 @@ interface ToolState {
 
   /** Raw RGBA person cutout at source dims — re-composited when bg changes. */
   cutout: HTMLCanvasElement | null;
+  /** Where the person reaches the photo's own sides; null when it isn't known. */
+  personEdges: PersonEdges | null;
   /** Person cutout over the spec background, at source dims (Phase 2). */
   composite: HTMLCanvasElement | null;
   compositeUrl: string | null;
@@ -104,6 +106,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
   sourceSize: null,
   measurements: null,
   cutout: null,
+  personEdges: null,
   composite: null,
   compositeUrl: null,
   segmented: false,
@@ -169,6 +172,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       digital: null,
       measurements: null,
       cutout: null,
+      personEdges: null,
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -190,6 +194,12 @@ export const useToolStore = create<ToolState>((set, get) => ({
     const dev = deviceClass();
     let usedEngine: EngineLabel = "none";
     track({ name: "tool_start", tool: "passport-photo", device: dev });
+
+    // Its code comes with the first photo. Without it the general warning stays.
+    const checks = import("@/lib/makerChecks").catch((err: unknown) => {
+      console.warn("[maker] could not load the photo checks", err);
+      return null;
+    });
 
     try {
       // iPhone HEIC → JPEG (no-op for already-decodable formats).
@@ -229,7 +239,9 @@ export const useToolStore = create<ToolState>((set, get) => ({
         const composite = compositeFull(cutout, get().spec!.background.hex);
         const compositeUrl = await canvasToObjectURL(composite);
         if (overtaken()) return URL.revokeObjectURL(compositeUrl);
-        set({ measurements, cutout, composite, compositeUrl, segmented: true });
+        const personEdges = (await checks)?.personEdges(cutout) ?? null;
+        if (overtaken()) return URL.revokeObjectURL(compositeUrl);
+        set({ measurements, cutout, personEdges, composite, compositeUrl, segmented: true });
       } catch (segErr) {
         if (overtaken()) return;
         // Graceful fallback: crop the original (correct sizing), keep the
@@ -356,6 +368,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       sourceSize: null,
       measurements: null,
       cutout: null,
+      personEdges: null,
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -383,7 +396,7 @@ async function rebuildPresets(
   set: (partial: Partial<ToolState>) => void,
   get: () => ToolState
 ) {
-  const { spec, sourceImage, sourceSize, measurements, cutout, composite, manualCrop, brightness, contrast } =
+  const { spec, sourceImage, sourceSize, measurements, cutout, personEdges, composite, manualCrop, brightness, contrast } =
     get();
   if (!spec || !sourceImage || !sourceSize || !measurements) return;
 
@@ -401,7 +414,8 @@ async function rebuildPresets(
     ): Promise<Preset> => {
       const preset = manualCrop
         ? await buildPresetFromCrop(
-            renderSource, sourceSize, manualCrop, measurements, rspec, dpi, { brightness, contrast }, exactOutput
+            renderSource, sourceSize, manualCrop, measurements, rspec, dpi, { brightness, contrast }, exactOutput,
+            personEdges ?? undefined
           )
         : await buildPreset(renderSource, sourceSize, measurements, rspec, {
             dpi,
@@ -409,6 +423,7 @@ async function rebuildPresets(
             brightness,
             contrast,
             plainBackground: !!cutout,
+            personEdges: personEdges ?? undefined,
             digitalUploadHint,
             exactOutput,
           });

@@ -58,6 +58,8 @@ export interface ComputeCropOpts {
    * centred. Only the bottom may not: the body must reach it.
    */
   plainBackground?: boolean;
+  /** Where the person reaches the photo's own sides, measured on the cut-out. */
+  personEdges?: PersonEdges;
   /**
    * User-facing sentence appended to the "smaller than the online-upload
    * minimum" warning, naming the download in the calling tool that does meet
@@ -65,6 +67,15 @@ export interface ComputeCropOpts {
    * upload-size file omit it and the warning says to print this file instead.
    */
   digitalUploadHint?: string;
+}
+
+/**
+ * The row from which the person reaches the photo's left and right side; Infinity when
+ * they don't. Beyond that side there is nothing more of them to show.
+ */
+export interface PersonEdges {
+  left: number;
+  right: number;
 }
 
 export interface CropRect {
@@ -95,8 +106,9 @@ const SIZE_UNAVAILABLE_MESSAGE =
 /** Scaling the source up past this factor makes the result visibly soft. */
 export const DEFAULT_MAX_UPSCALE = 1.15;
 
-// Crop warnings are shown to applicants verbatim. CompliancePanel lifts the
-// first two into its "Retake recommended" box, so each says the whole fact once.
+// Crop warnings are shown to applicants verbatim. CompliancePanel puts
+// the ones that need a new photo (needsNewPhoto) into its "Retake recommended" box, so
+// each says the whole fact once.
 export const LOW_RESOLUTION_WARNING =
   "This photo is lower-resolution than ideal, so the result may look soft " +
   "when printed. A higher-resolution photo will look sharper.";
@@ -104,11 +116,22 @@ export const PAST_EDGES_WARNING =
   "The head is too close to the photo edges to leave the required margin, " +
   "so it may not sit centred in the result. Retake from a bit further back " +
   "so there's space above the head and around the shoulders.";
+export const PERSON_CUT_WARNING =
+  "Your photo cuts the body off at the side, so there is an empty strip " +
+  "beside it. Use a photo that shows both shoulders and some space around them.";
+export const HEAD_CUT_WARNING =
+  "The top of the head is cut off in your photo. Use a photo with space above the head.";
+/** The start of what is said about a frame set by hand: moving it helps, a new photo doesn't. */
+export const HAND_CROP = "Your crop";
 // Fires only when a size's own head-height and head-percentage rules
 // disagree; test/headPositioning.test.ts keeps every shipped size clear of it.
 export const CONFLICTING_HEAD_RULES_WARNING =
   "The official rules for this photo give two head sizes that don't match. " +
   "We sized the head to the height in millimetres.";
+
+/** Whether a fresh photo beats another crop of this one. */
+export const needsNewPhoto = (warning: string): boolean =>
+  !isPrintSizeNote(warning) && !warning.startsWith(HAND_CROP) && warning !== CONFLICTING_HEAD_RULES_WARNING;
 
 export const mmToPx = (mm: number, dpi: number): number =>
   Math.round((mm / 25.4) * dpi);
@@ -116,6 +139,64 @@ export const mmToPx = (mm: number, dpi: number): number =>
 /** Aim for the CENTRE of the allowed head-height band — maximum error margin. */
 export const targetHeadMm = (spec: CountrySpec): number =>
   (spec.headHeightMm.min + spec.headHeightMm.max) / 2;
+
+/**
+ * How far from the middle of an official range we go by choice. The rest is left for
+ * the error in finding the eyes, the chin and the top of the hair.
+ */
+const RANGE_USED = 0.75;
+
+/** The largest head we make when the photo is too short or narrow for the middle of the range. */
+function largestHeadMm(spec: CountrySpec): number {
+  const middle = targetHeadMm(spec);
+  const byShare = ((spec.headPercentOfFrame?.max ?? 100) / 100) * spec.printMm.height;
+  return middle + Math.max(0, Math.min(spec.headHeightMm.max, byShare) - middle) * RANGE_USED;
+}
+
+/** An empty strip narrower than this share of the picture is not worth a new photo. */
+const NARROW_STRIP = 0.015;
+
+/** The sides at which this frame shows the person cut off by the photo's own edge. */
+function cutSides(crop: CropRect, edges: PersonEdges, photoWidth: number, strip: number) {
+  const bottom = crop.sy + crop.sh;
+  const seen = (from: number) => bottom - Math.max(from, crop.sy) > crop.sh * 0.02;
+  return {
+    left: crop.sx < -crop.sw * strip && seen(edges.left),
+    right: crop.sx + crop.sw > photoWidth + crop.sw * strip && seen(edges.right),
+  };
+}
+
+/** What is wrong with a frame that a green tick for the head size would hide. */
+export function frameWarnings(
+  crop: CropRect,
+  face: FaceMeasurements,
+  spec: CountrySpec,
+  photo?: { width: number; height: number },
+  edges?: PersonEdges,
+  byHand = false,
+): string[] {
+  const warnings: string[] = [];
+  const rule = spec.eyeHeightFromBottomMm;
+  if (rule && face.eyeCenterY != null) {
+    const mm = Math.round(((crop.sy + crop.sh - face.eyeCenterY) / crop.sh) * spec.printMm.height);
+    if (mm < rule.min || mm > rule.max) {
+      const low = mm < rule.min;
+      const fact = `${mm} mm from the bottom, and the rule is ${rule.min} to ${rule.max} mm.`;
+      warnings.push(
+        byHand
+          ? `${HAND_CROP} puts the eyes ${fact} Move the box ${low ? "down" : "up"}.`
+          : `The eyes are too ${low ? "low" : "high"}: ${fact} Use a photo ` +
+              (low ? "that shows more of the shoulders and chest." : "with more space above the head."),
+      );
+    }
+  }
+  if (!edges || !photo) return warnings;
+  // The hair starts in the photo's first rows: there was more of it.
+  if (face.crownY <= photo.height * 0.004 && crop.sy < 0) warnings.push(HEAD_CUT_WARNING);
+  const cut = cutSides(crop, edges, photo.width, NARROW_STRIP);
+  if (cut.left || cut.right) warnings.push(PERSON_CUT_WARNING);
+  return warnings;
+}
 
 /**
  * DPI needed so a print-sized photo also satisfies the country's DIGITAL
@@ -173,40 +254,63 @@ export function computeCrop(
   if (tgtHeadPx <= 0 || outH <= 0) throw new Error(SIZE_UNAVAILABLE_MESSAGE);
 
   // Source-space crop height so the head fills the right fraction of OUTPUT.
-  const cropH = (srcHeadPx * outH) / tgtHeadPx;
-  const cropW = cropH * (outW / outH);
+  let cropH = (srcHeadPx * outH) / tgtHeadPx;
+  let cropW = cropH * (outW / outH);
 
   // Vertical anchor: prefer the eye line when the spec defines it (most
   // precise), otherwise place the crown by the top-margin ratio.
-  let cropTopY: number;
-  if (spec.eyeHeightFromBottomMm && face.eyeCenterY != null) {
-    const tgtEyePx = mmToPx(
-      (spec.eyeHeightFromBottomMm.min + spec.eyeHeightFromBottomMm.max) / 2,
-      geomDpi
-    );
-    const outEyeFromTop = outH - tgtEyePx;
-    cropTopY = face.eyeCenterY - cropH * (outEyeFromTop / outH);
-  } else {
-    const outCrownFromTop = (outH - tgtHeadPx) * topMarginRatio;
-    cropTopY = face.crownY - cropH * (outCrownFromTop / outH);
-  }
-
+  const eyeRule = face.eyeCenterY != null ? spec.eyeHeightFromBottomMm : undefined;
+  const topFor = (height: number): number => {
+    if (eyeRule) {
+      const tgtEyePx = mmToPx((eyeRule.min + eyeRule.max) / 2, geomDpi);
+      const outEyeFromTop = outH - tgtEyePx;
+      return face.eyeCenterY! - height * (outEyeFromTop / outH);
+    }
+    return face.crownY - (height - srcHeadPx) * topMarginRatio;
+  };
+  let cropTopY = topFor(cropH);
   let cropLeftX = face.faceCenterX - cropW / 2;
+
+  // The photo ends below the chin, or at a shoulder: a larger head, still inside the
+  // official range, needs less of what isn't there.
+  const src = opts.source;
+  const edges = opts.personEdges;
+  if (opts.plainBackground && src) {
+    const wanted = [cropH];
+    if (eyeRule && cropTopY + cropH > src.height) {
+      const middle = (eyeRule.min + eyeRule.max) / 2;
+      const lowest = middle - (middle - eyeRule.min) * RANGE_USED;
+      wanted.push(((src.height - face.eyeCenterY!) * spec.printMm.height) / lowest);
+    }
+    if (edges) {
+      const top = Math.min(cropTopY, src.height - cropH);
+      const cut = cutSides({ sx: cropLeftX, sy: top, sw: cropW, sh: cropH }, edges, src.width, 0);
+      if (cut.left) wanted.push((2 * face.faceCenterX * outH) / outW);
+      if (cut.right) wanted.push((2 * (src.width - face.faceCenterX) * outH) / outW);
+    }
+    const closest = (srcHeadPx * spec.printMm.height) / largestHeadMm(spec);
+    const height = Math.min(cropH, Math.max(closest, Math.min(...wanted)));
+    if (height < cropH) {
+      cropH = height;
+      cropW = cropH * (outW / outH);
+      cropTopY = topFor(cropH);
+      cropLeftX = face.faceCenterX - cropW / 2;
+    }
+  }
 
   // --- Quality / compliance checks -------------------------------------
   const upscale = outH / cropH;
   if (upscale > maxUpscale) warnings.push(LOW_RESOLUTION_WARNING);
 
   // Cross-check the achieved head fraction against the percentage band.
-  const headPct = (tgtHeadPx / outH) * 100;
+  const tgtPct = (tgtHeadPx / outH) * 100;
   if (
     spec.headPercentOfFrame &&
-    (headPct > spec.headPercentOfFrame.max + 0.5 ||
-      headPct < spec.headPercentOfFrame.min - 0.5)
+    (tgtPct > spec.headPercentOfFrame.max + 0.5 ||
+      tgtPct < spec.headPercentOfFrame.min - 0.5)
   )
     warnings.push(CONFLICTING_HEAD_RULES_WARNING);
 
-  const src = opts.source;
   if (src?.width && src?.height) {
     const outOfBounds =
       cropLeftX < 0 ||
@@ -214,7 +318,8 @@ export function computeCrop(
       cropLeftX + cropW > src.width ||
       cropTopY + cropH > src.height;
     if (outOfBounds) {
-      warnings.push(PAST_EDGES_WARNING);
+      // With the person's own outline known, plain background past the edge is no fault.
+      if (!edges) warnings.push(PAST_EDGES_WARNING);
       if (opts.plainBackground) {
         cropTopY = Math.min(cropTopY, src.height - cropH);
       } else {
@@ -235,17 +340,20 @@ export function computeCrop(
         (opts.digitalUploadHint ?? "Use it for printing only.")
     );
 
+  const crop: CropRect = {
+    sx: Math.round(cropLeftX),
+    sy: Math.round(cropTopY),
+    sw: Math.round(cropW),
+    sh: Math.round(cropH),
+  };
+  warnings.push(...frameWarnings(crop, face, spec, src, edges));
+
   return {
-    crop: {
-      sx: Math.round(cropLeftX),
-      sy: Math.round(cropTopY),
-      sw: Math.round(cropW),
-      sh: Math.round(cropH),
-    },
+    crop,
     output: { width: outW, height: outH },
     dpi,
     achieved: {
-      headPercentOfFrame: +headPct.toFixed(1),
+      headPercentOfFrame: +((srcHeadPx / cropH) * 100).toFixed(1),
       upscale: +upscale.toFixed(3),
     },
     warnings,
