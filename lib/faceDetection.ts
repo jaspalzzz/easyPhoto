@@ -87,13 +87,14 @@ async function loadLandmarker() {
       runningMode: "IMAGE",
       numFaces: facesSought,
     });
-  // GPU is faster, but its delegate fails to init on some browsers/older
-  // Android (no WebGL2, blocked GPU). Fall back to CPU so detection still
-  // works instead of throwing and failing the whole photo flow.
+  // CPU first. For one photo, setting up the GPU costs far more than it saves: it
+  // froze the page for 6 to 10 s where the GPU is emulated in software, and longer
+  // than the CPU does even on a real one (366-498 ms against 0-343 ms, 29 Dec 2026).
+  // A browser that can't build the CPU one still gets the other.
   try {
-    return await create("GPU");
-  } catch {
     return await create("CPU");
+  } catch {
+    return await create("GPU");
   }
 }
 

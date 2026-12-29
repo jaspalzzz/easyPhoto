@@ -111,12 +111,13 @@ describe("face model load", () => {
     expect(late.close).toHaveBeenCalled();
   });
 
-  it("keeps the GPU → CPU fallback and the no-face verdict", async () => {
+  it("tries the CPU first, then the GPU, and keeps the no-face verdict", async () => {
     vision.createFromOptions
-      .mockRejectedValueOnce(new Error("GPU delegate unavailable"))
+      .mockRejectedValueOnce(new Error("CPU delegate unavailable"))
       .mockResolvedValueOnce(landmarker(0));
     await expect(detectFace(IMAGE, SIZE)).rejects.toBeInstanceOf(NoFaceError);
-    expect(vision.createFromOptions).toHaveBeenCalledTimes(2);
+    // GPU first froze the page for 6 to 10 s on a device without a real one.
+    expect(vision.createFromOptions.mock.calls.map(([, o]) => o.baseOptions.delegate)).toEqual(["CPU", "GPU"]);
   });
 });
 
