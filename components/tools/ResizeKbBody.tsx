@@ -840,21 +840,23 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     }, autoMake ? AUTO_HEAD_WAIT_MS : FIND_HEAD_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [looksForHead, headDoneFor, source, held, autoMake]);
+  // Makes the file once a change to the crop, just asked for, is on the page.
+  const [makeNext, setMakeNext] = React.useState<{ kb?: number } | null>(null);
   React.useEffect(() => {
     if (heldFor !== source || headDoneFor !== source) return;
     setHeldFor(null);
-    void run(heldKb.current);
-    // run is new each render; it reads the crop this search has just set.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // From here a face still found is offered, not swapped in: a crop that moved under the
+    // running file dropped it, and the press did nothing (30 Dec 2026).
+    untouched.current = false;
+    setMakeNext({ kb: heldKb.current });
   }, [heldFor, headDoneFor, source]);
-  // Makes the file again once a button's own change to the crop is on the page.
-  const [makeAgain, setMakeAgain] = React.useState(false);
   React.useEffect(() => {
-    if (!makeAgain) return;
-    setMakeAgain(false);
-    void run();
+    if (!makeNext) return;
+    setMakeNext(null);
+    void run(makeNext.kb);
+    // run is new each render; this one has the new crop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [makeAgain]);
+  }, [makeNext]);
 
   const backgroundButton = React.useRef<HTMLButtonElement>(null);
   // The button was disabled, and Cancel goes away, so the keyboard lost its place.
@@ -1297,7 +1299,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             setHeadFor({ source, rect: lateCrop });
             setHeadSearch("framed");
             // autoMake makes it again by itself after a new crop.
-            if (!autoMake) setMakeAgain(true);
+            if (!autoMake) setMakeNext({});
           }}
         >
           Crop to the face
@@ -1315,7 +1317,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     setWhiteFor(null);
     setResult(null);
     // Back to a photo, the face is looked for again first.
-    setMakeAgain(on);
+    setMakeNext(on ? {} : null);
   };
   const documentNote = asDocument ? (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">

@@ -7,7 +7,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean };
+env.IS_REACT_ACT_ENVIRONMENT = true;
 
 const h = vi.hoisted(() => ({
   measure: vi.fn(),
@@ -144,6 +145,34 @@ describe("a photo cut to the exam's shape", () => {
     expect(h.compress).toHaveBeenCalledTimes(1);
     expect(text()).toContain("No measurable issues");
     expect(text()).not.toContain("We couldn't check");
+  });
+
+  // The search moved the crop between the end of the wait and the start of the file, which was
+  // then dropped as out of date: 5 presses in 41 did nothing (PAN page, 30 Dec 2026).
+  it("still makes the file when the face turns up while it is about to start", async () => {
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    const make = h.compress.getMockImplementation()!;
+    h.compress.mockImplementation(async (c: object) => {
+      // Long enough for the page to change meanwhile, as the real work is.
+      for (let turn = 0; turn < 2; turn++) await new Promise((r) => setImmediate(r));
+      return make(c);
+    });
+    await open();
+    // Without act(), effects run after the page has changed, as in a browser.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      button("Compress to size")!.click();
+      await vi.waitFor(() => expect(text()).toContain("Finding your face…"));
+      const waitOver = new MutationObserver(() => found(face({ left: 300, right: 700, top: 1300, bottom: 1860 })));
+      waitOver.observe(box, { childList: true, subtree: true, characterData: true, attributes: true });
+      vi.advanceTimersByTime(7_100);
+      await vi.waitFor(() => expect(button("Download JPG")).toBeDefined());
+      waitOver.disconnect();
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
   });
 
   it("finds a small face in a sideways photo on the driving licence page too", async () => {
