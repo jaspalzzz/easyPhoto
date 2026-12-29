@@ -14,6 +14,7 @@ import { generatePrintSheet, getSheetLayout, maxCopiesPerSheet } from "@/lib/pri
 import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { downloadBlob as download, shareFile } from "@/lib/download";
 import { setBlobDensityDpi } from "@/lib/jpegDensity";
+import { setPngBlobDensityDpi } from "@/lib/pngDensity";
 import { formatKb } from "@/lib/utils";
 import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
@@ -79,7 +80,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
   const onPrintPng = async () => {
     setBusy("print-png");
     try {
-      const blob = await encode(print.canvas, "image/png");
+      const blob = await setPngBlobDensityDpi(await encode(print.canvas, "image/png"), print.dpi);
       download(blob, `${base}-print-${print.dpi}dpi.png`, "passport-photo");
     } finally {
       setBusy(null);
