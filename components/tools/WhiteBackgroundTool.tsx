@@ -70,8 +70,8 @@ function Body({ source }: { source: ToolSource }) {
           if (onWhiteRef.current) {
             // The photo on white is still good: keep it and its Download.
             setHex("#FFFFFF");
-            setColourProblem(`The colour was not changed: your photo is still on white. ${cutoutFailedWords()}`);
-          } else setError(cutoutFailedWords());
+            setColourProblem(`The colour was not changed: your photo is still on white. ${cutoutFailedWords(e)}`);
+          } else setError(cutoutFailedWords(e));
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -104,7 +104,7 @@ function Body({ source }: { source: ToolSource }) {
       console.error("[white-background]", e);
       if (cancelled) return;
       cutoutRef.current = onWhiteRef.current = null; // "Try again" starts from the photo
-      setError(cutoutFailedWords());
+      setError(cutoutFailedWords(e));
       track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "draw" });
     });
     return () => {

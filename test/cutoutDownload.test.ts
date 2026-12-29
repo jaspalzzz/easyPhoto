@@ -179,3 +179,12 @@ describe("the size of the download", () => {
     expect(h.dtypes).toEqual(["q8"]);
   });
 });
+
+describe("the words after a failure on a phone that is offline", () => {
+  it("name the connection only when a download needed it", () => {
+    vi.stubGlobal("navigator", { userAgent: ANDROID, onLine: false });
+    expect(segmentation.cutoutFailedWords(new download.CutoutDownloadError())).toContain("You are offline");
+    expect(segmentation.cutoutFailedWords(new Error("[model-load] ChunkLoadError: Loading chunk 12 failed."))).toContain("You are offline");
+    expect(segmentation.cutoutFailedWords(new Error("Out of memory"))).toBe(segmentation.CUTOUT_FAILED);
+  });
+});

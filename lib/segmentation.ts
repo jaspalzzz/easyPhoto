@@ -26,9 +26,9 @@ export const CUTOUT_FAILED =
 const CUTOUT_OFFLINE =
   "You are offline, and the cut-out software still has to be downloaded. Connect to the internet and try again; your photo is safe on your device.";
 
-/** Why there is no cut-out, for the visitor. */
-export const cutoutFailedWords = (): string =>
-  typeof navigator !== "undefined" && navigator.onLine === false ? CUTOUT_OFFLINE : CUTOUT_FAILED;
+/** Why there is no cut-out, for the visitor. Offline is the reason only when something had to be downloaded. */
+export const cutoutFailedWords = (error: unknown): string =>
+  navigator.onLine === false && (error instanceof CutoutDownloadError || isConnectionError(error)) ? CUTOUT_OFFLINE : CUTOUT_FAILED;
 
 /**
  * Remove the background from a source image, returning an RGBA cutout canvas

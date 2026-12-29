@@ -53,7 +53,7 @@ function Body({ source }: { source: ToolSource }) {
       } catch (e) {
         console.error("[background-removal]", e);
         if (!cancelled) {
-          setError(cutoutFailedWords());
+          setError(cutoutFailedWords(e));
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
