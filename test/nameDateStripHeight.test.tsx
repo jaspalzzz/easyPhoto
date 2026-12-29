@@ -69,13 +69,15 @@ const set = (selector: string, value: string, event = "input") => act(async () =
 });
 const strip = (percent: number) => set('[aria-label="White Strip Height"]', String(percent));
 const pick = (id: string) => set("#name-date-preset", id, "change");
+const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+/** The part of the photo drawn last, and where on the canvas. */
+const drawnPart = () => h.drawn.findLast(([from]) => from === h.image)?.slice(1) as number[] | undefined;
 /** Presses Download. Gives the file's pixels, and what was drawn from the photo itself. */
 const made = async () => {
   h.drawn.length = 0;
   await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent?.includes("Download"))!.click());
   const file = h.compress.mock.calls.at(-1)![0] as HTMLCanvasElement;
-  const part = h.drawn.find(([from]) => from === h.image)?.slice(1) as number[] | undefined;
-  return { size: [file.width, file.height], part };
+  return { size: [file.width, file.height], part: drawnPart() };
 };
 
 beforeEach(async () => {
@@ -112,7 +114,8 @@ it.each([
     await strip(percent);
     const { size, part } = await made();
     expect(size, `${percent}%`).toEqual([width, height]);
-    const [x, y, w, tall, , , outW, outH] = part!;
+    const [x, y, w, tall, outX, outY, outW, outH] = part!;
+    expect([outX, outY], `${percent}%`).toEqual([0, 0]);
     expect(outW / outH, `${percent}%`).toBeCloseTo(w / tall, 6);
     expect(outH).toBe(height - Math.round((height * percent) / 100));
     expect(x).toBeLessThanOrEqual(crop.x);
@@ -132,26 +135,49 @@ it("leaves the 15% strip, and a strip the form fixes, as they were", async () =>
   }
 });
 
-it("asks to check the head only while the strip takes some of the crop's foot", async () => {
-  const asks = () => box.textContent!.includes("Check that your whole head shows above the strip.");
-  const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+it("shows in the preview the same part of the photo as in the file", async () => {
   await pick("kerala-psc");
-  await strip(25);
+  for (const percent of [10, 24]) {
+    h.drawn.length = 0;
+    await strip(percent);
+    await settled();
+    const shown = drawnPart();
+    expect(shown, `${percent}%`).toBeDefined();
+    expect((await made()).part).toEqual(shown);
+  }
+});
+
+// A clean crop got the table around a printed photo into the file (review, 29 Dec 2026).
+it("says so while the file shows more than the crop, or less of its foot", async () => {
+  const says = () => box.querySelector('[aria-label="White Strip Height"] ~ [role="status"]')!.textContent;
+  const MORE = "The photo now shows a little more than your crop. Check the preview.";
+  await pick("kerala-psc");
   await settled();
-  expect(asks()).toBe(false); // it grew to the sides
+  expect(says()).toBe("");
+  for (const percent of [10, 16, 25]) {
+    await strip(percent);
+    await settled();
+    expect(says(), `${percent}%`).toBe(MORE);
+  }
   h.photo.height = 1200;
   h.state.box = { x: 0, y: 50, width: 900, height: 1020 }; // as wide as the photo
   await strip(24);
   await settled();
-  expect(asks()).toBe(true);
+  expect(says()).toBe("Check that your whole head shows above the strip.");
   await strip(15);
   await settled();
-  expect(asks()).toBe(false);
+  expect(says()).toBe("");
+  await strip(24);
+  await pick("tnpsc"); // the form fixes this strip
+  await settled();
+  expect(says()).toBe("");
   h.photo.height = 870;
 });
 
 it("grows a crop inside the photo only", () => {
   const photo = { width: 900, height: 1200 };
+  // To both sides alike.
+  expect(reshapeCrop({ x: 200, y: 0, width: 400, height: 500 }, 1, photo)).toEqual({ x: 150, y: 0, width: 500, height: 500 });
   // No room below: it moves up.
   expect(reshapeCrop({ x: 60, y: 520, width: 600, height: 680 }, 600 / 720, photo)).toEqual({ x: 60, y: 480, width: 600, height: 720 });
   // No room at the side: it moves in.

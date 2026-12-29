@@ -30,6 +30,8 @@ interface Props {
   assetKind: WorkflowAssetKind;
   rememberForExamKit?: boolean;
   examId?: string;
+  /** The file was made before the visitor's last change, so it must not go on. */
+  outOfDate?: boolean;
 }
 
 export function WorkflowNextSteps({
@@ -39,6 +41,7 @@ export function WorkflowNextSteps({
   assetKind,
   rememberForExamKit,
   examId,
+  outOfDate,
 }: Props) {
   // Never send a visitor on to a tool that has been taken out of the index
   // (e.g. the PDF tools after the scanner): it is a page we no longer list.
@@ -81,8 +84,8 @@ export function WorkflowNextSteps({
               <button
                 key={step.slug}
                 onClick={() => handleStep(step.slug)}
-                disabled={!!loading}
-                className="group flex items-start gap-3 rounded-lg border border-hairline bg-accent/40 px-3.5 py-3 text-left transition-colors hover:border-brand/25 hover:bg-accent disabled:cursor-wait disabled:opacity-60"
+                disabled={!!loading || outOfDate}
+                className={`group flex items-start gap-3 rounded-lg border border-hairline bg-accent/40 px-3.5 py-3 text-left transition-colors hover:border-brand/25 hover:bg-accent disabled:opacity-60 ${outOfDate ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"}`}
               >
                 <span className="mt-0.5 shrink-0 text-brand">
                   {busy

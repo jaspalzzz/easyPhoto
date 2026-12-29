@@ -57,6 +57,12 @@ function isoToDmy(iso: string, sep: DateSeparator = "/"): string {
  *  (about 16.7 megapixels on iPhone) can still make it with its strip. */
 const MAX_FREE_SIDE_PX = 3600;
 
+/** Said by the strip slider when the file shows another part of the photo than the crop box. */
+const STRIP_NOTES = {
+  foot: "Check that your whole head shows above the strip.",
+  more: "The photo now shows a little more than your crop. Check the preview.",
+};
+
 /** 35 × 45 mm at 300 DPI, the strip inside the frame as studios print it. */
 const PASSPORT_W = 413;
 const PASSPORT_H = 531;
@@ -277,12 +283,12 @@ function Body({
   const minTargetKb = activePreset.minKb ? minCapKbForFloor(activePreset.minKb) : 15;
   
   const [busy, setBusy] = React.useState(false);
+  const [savedAnyway, setSavedAnyway] = React.useState(false);
   const [exportError, setExportError] = React.useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   // The name/date only fits this preset's width below a readable font size.
   const [textTooSmall, setTextTooSmall] = React.useState(false);
-  // A crop as wide as the photo cannot grow for a taller strip, and loses some of its foot.
-  const [footCut, setFootCut] = React.useState(false);
+  const [stripNote, setStripNote] = React.useState<keyof typeof STRIP_NOTES | null>(null);
   const [result, setResult] = React.useState<{
     url: string;
     bytes: number;
@@ -338,14 +344,25 @@ function Body({
   const [waiting, setWaiting] = React.useState(false);
   // Goes up with every change to the file: one made before the last change isn't saved.
   const edits = React.useRef(0);
-  const stopPlacing = React.useCallback(() => {
-    placing.current += 1;
+  // The file in the summary was made before the last change: "Download anyway" and the next
+  // step must not hand on the old name.
+  const [outOfDate, setOutOfDate] = React.useState(false);
+  const changed = React.useCallback(() => {
     edits.current += 1;
     setWaiting(false);
+    setOutOfDate(true);
+  }, []);
+  const stopPlacing = React.useCallback(() => {
+    placing.current += 1;
+    changed();
     // Stopped before the head was found, so nobody has checked it yet.
     setHeadState((state) => (state === "looking" ? "check" : state));
+  }, [changed]);
+  // Leaving the photo takes back a file that is still being made of it.
+  React.useEffect(() => () => {
+    placing.current += 1;
+    edits.current += 1;
   }, []);
-  React.useEffect(() => () => { placing.current += 1; }, []);
   const placeBox = () => {
     const run = (placing.current += 1);
     setHeadState((state) => state && "done");
@@ -425,6 +442,15 @@ function Body({
     return canvas;
   };
 
+  // What the strip height does to the crop on the screen, which stays as it was drawn.
+  const stripEffect = (percent: number): keyof typeof STRIP_NOTES | null => {
+    const crop = cropperRef.current?.cropper?.getData();
+    if (whole || !crop || !activePreset.width) return null;
+    const part = reshapeCrop(crop, photoShape(activePreset, percent), source.size);
+    if (part.height < crop.height - 1) return "foot";
+    return part.width > crop.width + 1 || part.height > crop.height + 1 ? "more" : null;
+  };
+
   // Generate live preview when crop boundaries or text options change
   const updatePreview = React.useCallback(() => {
     const cropper = cropperRef.current?.cropper;
@@ -454,8 +480,7 @@ function Body({
         stripHeightPx: previewStripPx,
         onPhoto,
       });
-      const crop = whole || !activePreset.width ? undefined : cropper?.getData();
-      setFootCut(!!crop && reshapeCrop(crop, photoShape(activePreset, dStripHeight), source.size).height < crop.height - 1);
+      setStripNote(stripEffect(dStripHeight));
       // Judge the text at the size the file is made, not at this small preview.
       const { width, height } = whole ? source.size : (cropper?.getData() ?? source.size);
       const exportWidth = activePreset.width ?? width * Math.min(1, MAX_FREE_SIDE_PX / Math.max(width, height));
@@ -473,7 +498,7 @@ function Body({
     } catch (e) {
       console.error("Preview render failed:", e);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas and reshapedPhoto read source
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas, reshapedPhoto and stripEffect read source
   }, [dName, dDate, dStripHeight, activePreset, ready, stripText, dateSep, onPhoto, source]);
 
   React.useEffect(() => {
@@ -658,6 +683,8 @@ function Body({
 
       // Previous result URL is revoked by the cleanup effect on result change.
       const downloadUrl = URL.createObjectURL(res.blob);
+      setOutOfDate(false);
+      setSavedAnyway(false);
       setResult({
         url: downloadUrl,
         bytes: res.bytes,
@@ -702,23 +729,24 @@ function Body({
     }
   };
 
-  React.useEffect(() => {
-    edits.current += 1;
-    setWaiting(false);
-  }, [name, date, dateSep, stripText, stripHeight, targetKb, onPhoto]);
+  React.useEffect(changed, [changed, name, date, dateSep, stripText, stripHeight, targetKb, onPhoto]);
   const askedAt = React.useRef(0);
   React.useLayoutEffect(() => {
     if (headState === "check") askedAt.current = performance.now();
   }, [headState]);
   React.useEffect(() => {
-    if (!waiting || findingHead) return;
+    if (findingHead) return;
+    // The strip was made taller during the search, and cuts the box that was then placed.
+    const cut = headState === "done" && stripEffect(stripHeight) === "foot";
+    if (cut) setHeadState("check");
+    if (!waiting) return;
     setWaiting(false);
     // Not a file that may have no head in it: the line under Download asks first.
-    if (headState === "done") void onDownload();
+    if (headState === "done" && !cut) void onDownload();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search ends, with that render's values
   }, [waiting, findingHead]);
 
-  const overLimit = result && !result.underCap;
+  const overLimit = result && !result.underCap && !outOfDate && !savedAnyway;
 
   return (
     // On a phone: the size, the photo with its strip, the name and date, then
@@ -937,7 +965,7 @@ function Body({
         {/* Compression statistics */}
         {result && (
           <div ref={resultNote} className="scroll-mb-40 scroll-mt-20 rounded-md border border-hairline bg-paper p-4 text-xs space-y-2">
-            <p className="font-semibold text-ink">Export Summary:</p>
+            <p className="font-semibold text-ink">Export Summary{outOfDate && ", before your last change"}:</p>
             <ul className="space-y-1 text-ink-soft font-mono">
               <li>· Actual Size: {formatKb(result.bytes)}</li>
               <li>· Dimensions: {result.width}×{result.height}px</li>
@@ -970,8 +998,12 @@ function Body({
                 <Button
                   size="sm"
                   variant="outline"
+                  // Wider than its card at 1,024 px, it came within 14 px of the ad.
+                  className="h-auto min-h-9 w-full whitespace-normal py-1.5"
+                  disabled={outOfDate}
                   onClick={() => {
                     downloadBlob(result.blob, "photo-with-name-date.jpg");
+                    setSavedAnyway(true);
                     track({ name: "download", tool: "photo-with-name-date", format: "jpg" });
                   }}
                 >
@@ -991,6 +1023,7 @@ function Body({
             assetKind="photo"
             rememberForExamKit={!!workflowExamId}
             examId={workflowExamId}
+            outOfDate={outOfDate}
             steps={workflowExamId
               ? [
                   {
@@ -1081,11 +1114,9 @@ function Body({
               aria-valuenow={stripHeight}
             />
             {/* Under the slider, which must not move under a finger. */}
-            {footCut && (
-              <span role="status" className="mt-1 block text-xs font-medium text-amber-700 dark:text-amber-400">
-                Check that your whole head shows above the strip.
-              </span>
-            )}
+            <span role="status" className="block text-xs font-medium text-amber-700 dark:text-amber-400">
+              {stripNote && <span className="mt-1 block">{STRIP_NOTES[stripNote]}</span>}
+            </span>
             {activePreset.stripHeightPx && (
               <span className="mt-1 block text-xs text-muted-foreground">
                 Fixed by the selected preset and included inside the final {activePreset.height}px frame.

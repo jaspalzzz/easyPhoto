@@ -349,6 +349,65 @@ describe("what the file must have", () => {
     expect(alerts()).toBe(said);
   });
 
+  describe("a file made before the last change", () => {
+    const over = { blob: new Blob(["x"]), bytes: 90_000, width: 413, height: 531, underCap: false };
+    const open = async () => {
+      await mount({ defaultPresetId: "passport-35x45" });
+      await tap("cropper ready");
+      await type("#name-date-candidate", "Asha");
+    };
+    const LINE = "isn't saved yet. See below.";
+
+    // It saved the old name after a new one was typed (review, 29 Dec 2026).
+    it.each([
+      ["the name", () => type("#name-date-candidate", "Ravi")],
+      ["what to print", () => tap("Date only")],
+      ["the date", () => type("#name-date-photo-date", "2026-01-02")],
+      ["how the date is printed", () => choose('[aria-label="Print settings"] select', "-")],
+      ["the strip height", () => type('[aria-label="White Strip Height"]', "20")],
+      ["the KB limit", () => type('[aria-label="Target File Size in KB"]', "300")],
+      ["the crop", () => tap("drag the box")],
+    ])("can't be saved or sent on after a change of %s", async (_, change) => {
+      h.compress.mockResolvedValue(over);
+      await open();
+      await press();
+      expect(button("Download anyway").disabled).toBe(false);
+      expect(button("Compress to KB").disabled).toBe(false);
+      expect(box.textContent).toContain(LINE);
+      await change();
+      expect(button("Download anyway").disabled).toBe(true);
+      expect(button("Compress to KB").disabled).toBe(true);
+      expect(box.textContent).not.toContain(LINE);
+      expect(box.textContent).toContain("Export Summary, before your last change:");
+      await press();
+      expect(button("Download anyway").disabled).toBe(false);
+      expect(button("Compress to KB").disabled).toBe(false);
+      expect(box.textContent).toContain("Export Summary:");
+    });
+
+    it("isn't called unsaved once it is saved anyway", async () => {
+      h.compress.mockResolvedValue(over);
+      await open();
+      await press();
+      await tap(" Download anyway (over limit)");
+      expect(h.saved).toHaveBeenCalledTimes(1);
+      expect(box.textContent).not.toContain(LINE);
+      await press();
+      expect(box.textContent).toContain(LINE);
+    });
+
+    it("isn't saved when the visitor has left the photo", async () => {
+      let finish: (value: unknown) => void = () => {};
+      h.compress.mockReturnValueOnce(new Promise((done) => { finish = done; }));
+      await open();
+      await press();
+      act(() => root.unmount());
+      await act(async () => finish({ ...over, underCap: true }));
+      expect(h.saved).not.toHaveBeenCalled();
+      root = createRoot(box);
+    });
+  });
+
   describe("the head in a tall photo", () => {
     // It loads when first needed, which takes longer than `settle` on a busy machine.
     beforeAll(async () => { await import("@/lib/headBox"); });
@@ -511,6 +570,25 @@ describe("what the file must have", () => {
       expect(h.saved).toHaveBeenCalledTimes(1);
     });
 
+    // The strip was made taller while the head was looked for, out of sight of the line by
+    // the slider: a chin was cut, and the page said "Saved" (review, 29 Dec 2026).
+    it("asks first when the strip will cut the box that was found", async () => {
+      let end: (value: unknown) => void = () => {};
+      h.measure.mockReturnValue(new Promise((done) => { end = done; }));
+      h.cropper.getData.mockReturnValue({ x: 0, y: 500, width: 900, height: 1020 }); // no room at the sides
+      await open();
+      await pick("kerala-psc");
+      await type('[aria-label="White Strip Height"]', "24");
+      await press();
+      await act(async () => end(found({ ...HEAD, top: 700, bottom: 1300 })));
+      await settle();
+      expect(h.compress).not.toHaveBeenCalled();
+      expect(line()).toContain("Check that your whole head shows.");
+      await press();
+      await settle();
+      expect(h.saved).toHaveBeenCalledTimes(1);
+    });
+
     it("asks to check when a tap on the crop stops the search, until Done", async () => {
       h.measure.mockReturnValue(new Promise(() => {}));
       await open();
@@ -544,8 +622,16 @@ describe("what the file must have", () => {
       const drawn: number[] = [];
       HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage: (...at: number[]) => drawn.push(at[2]) })) as never;
       const { headBoxMover } = await import("@/lib/headBox");
-      h.measure.mockReset().mockResolvedValue({ state: "noFace" });
+      // Each look holds the page still, so a tap must get its turn before the next one.
+      let [taps, answered] = [0, 0];
+      h.measure.mockReset().mockImplementation(async () => {
+        expect(answered).toBe(taps);
+        taps += 1;
+        setTimeout(() => { answered += 1; });
+        return { state: "noFace" };
+      });
       await headBoxMover({} as HTMLImageElement, { width: 1000, height: 3000 });
+      expect(taps).toBeGreaterThan(3);
       expect(drawn[0]).toBe(0);
       expect(drawn.at(-1)).toBe(2000);
       drawn.slice(1).forEach((y, i) => expect(y - drawn[i]).toBeLessThanOrEqual(625));
@@ -582,6 +668,18 @@ describe("what the file must have", () => {
       expect(h.cropper.setData).toHaveBeenCalledTimes(1);
       expect(h.cropper.setData).toHaveBeenCalledWith(chosen);
       expect(download().disabled).toBe(false);
+    });
+
+    it("keeps a crop as large as the photo under Cropper's limit when the phone is turned", async () => {
+      await open();
+      h.cropper.setData.mockClear();
+      h.cropper.getData.mockReturnValue({ x: 0, y: 0, width: 900, height: 2000 });
+      await act(async () => h.resized());
+      await tap("cropper ready");
+      const { width, height } = h.cropper.setData.mock.calls[0][0];
+      expect(width).toBeLessThan(900);
+      expect(height).toBeLessThan(2000);
+      expect(height).toBeGreaterThan(1999.9);
     });
   });
 });
