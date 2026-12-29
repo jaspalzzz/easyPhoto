@@ -14,6 +14,7 @@ import { CROP_H } from "./cropHeight";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
+  drawPart,
   imageToCanvas,
   matchesAspectRatio,
   padToExact,
@@ -1849,19 +1850,6 @@ function ResultThumb({ url }: { url: string }) {
     // eslint-disable-next-line @next/next/no-img-element
     <img src={url} alt="" className="h-28 w-auto max-w-32 shrink-0 rounded border border-hairline object-contain" />
   );
-}
-
-/** One part of a picture, at its own size, on the white a JPG needs behind it. */
-function drawPart(image: HTMLImageElement | HTMLCanvasElement, part: CropRect): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(part.width);
-  canvas.height = Math.round(part.height);
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not acquire 2D canvas context.");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(image, part.x, part.y, part.width, part.height, 0, 0, canvas.width, canvas.height);
-  return canvas;
 }
 
 /** A small JPEG of a large canvas, for showing on screen. */

@@ -19,7 +19,7 @@ export type BulkFrame =
   | { kind: "pixels"; width: number; height: number; fit: BulkFit }
   | { kind: "physical"; width: number; height: number; unit: PhysicalUnit; dpi: number; fit: BulkFit };
 
-/** crop: fill the frame, trimming the edges (centred). pad: fit inside, no cropping. */
+/** crop: fill the frame, trimming the edges (see frameCut in bulkProcess.ts). pad: fit inside, no cropping. */
 export type BulkFit = "crop" | "pad";
 export type PhysicalUnit = "cm" | "mm";
 
@@ -242,6 +242,8 @@ export interface BulkItemResult {
   problem: string | null;
   /** The size limit was met only by lowering quality a lot: worth a look. */
   qualityReduced: boolean;
+  /** Edges were cut off to reach the width and height asked for: worth a look. */
+  cropped: boolean;
   /**
    * The image's own size, when it was too large for this device and was made
    * smaller on load while "keep each image's size" was chosen (CLAUDE.md §4:

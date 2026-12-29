@@ -24,7 +24,7 @@ let root: ReturnType<typeof createRoot>;
 const photos = ["a.jpg", "b.jpg", "c.jpg"].map((n) => new File(["x"], n, { type: "image/jpeg" }));
 const made = (index: number, patch: Partial<BulkItemResult> = {}): BulkItemResult => ({
   index, sourceName: photos[index].name, outputName: photos[index].name, blob: new Blob(["x"]), bytes: 40_000,
-  width: 600, height: 800, ok: true, problem: null, qualityReduced: false, shrunkFrom: null, thumbUrl: null, ...patch,
+  width: 600, height: 800, ok: true, problem: null, qualityReduced: false, cropped: false, shrunkFrom: null, thumbUrl: null, ...patch,
 });
 const finish = (results: BulkItemResult[]) =>
   h.files.mockImplementation(async (_files, _settings, onProgress) => {
@@ -347,6 +347,17 @@ describe("BulkTool: simple", () => {
     expect(text.indexOf("1 has fewer pixels")).toBeLessThan(text.indexOf("Download all as ZIP"));
   });
 
+  it("says before the download that edges were cut, and shows those photos larger", async () => {
+    finish([made(0, { cropped: true, thumbUrl: "blob:t" }), made(1), made(2, { cropped: true })]);
+    await mount();
+    await tap(buttons("50 KB")[0]);
+    const text = box.textContent!;
+    expect(text).toContain("2 photos had their edges cut to make this shape. Check them before you use them. If a head is cut");
+    expect(text.indexOf("edges cut to make")).toBeLessThan(text.indexOf("Download all as ZIP"));
+    expect(text.match(/ · edges cut/g)).toHaveLength(2);
+    expect(box.querySelector('img[src="blob:t"]')!.parentElement!.className).toContain("h-24");
+  });
+
   it("is not used by the converter or the background page", async () => {
     await mount({ formatFirst: true });
     expect(box.textContent).not.toContain("What size do you need");
@@ -383,6 +394,13 @@ describe("BulkTool: the converter", () => {
     expect(box.textContent).toContain("You changed something after these files were made");
     await tap(buttons("Process 3 images")[0]);
     expect(box.textContent).not.toContain("You changed something");
+  });
+
+  it("says when edges were cut", async () => {
+    finish([made(0, { cropped: true })]);
+    await convert([photos[0]]);
+    await tap(buttons("Process 1 image")[0]);
+    expect(box.textContent).toContain("1 photo had its edges cut to make this shape. Check it before you use it.");
   });
 
   it("saves one photo as a photo, not a ZIP", async () => {

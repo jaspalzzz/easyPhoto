@@ -123,7 +123,7 @@ describe("summarize", () => {
       ok,
       problem: ok ? null : "x",
       qualityReduced: false,
-      shrunkFrom: null,
+      shrunkFrom: null, cropped: false,
       thumbUrl: null,
     });
     expect(summarize([row(true, 100), row(false, 50), row(false, 999, false)])).toEqual({

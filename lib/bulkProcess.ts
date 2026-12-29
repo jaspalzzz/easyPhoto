@@ -22,8 +22,9 @@ import {
 } from "./bulk";
 import { compressToCap, smallestScale } from "./compress";
 import { ensureDecodable } from "./heic";
-import { canvasToBlob, cropAndResizeToExact, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
+import { canvasToBlob, cropAndResizeToExact, drawPart, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
 import { originalDpi, setBlobDensityDpi } from "./jpegDensity";
+import { startingCrop } from "./photoEdit";
 import { loadImageFromFile } from "./pipeline";
 import { kbCapBytes } from "./utils";
 import { withTimeout } from "@/lib/withTimeout";
@@ -109,6 +110,19 @@ interface FramedImage {
   canvas: HTMLCanvasElement;
   /** Set when the file was larger than this device can handle and was scaled down on load. */
   shrunkFrom: { width: number; height: number } | null;
+  /** Edges were cut off to reach the shape asked for. */
+  cropped: boolean;
+}
+
+/**
+ * What stays of a photo cut to `aspect`, or null when it has that shape. A tall photo keeps its
+ * top: cut from the middle, a phone portrait made to 200 × 230 px lost the forehead (30 Dec
+ * 2026), and looking for each face would need the face finder's download. A wide frame is a
+ * signature's or a banner's, and is cut from the middle.
+ */
+function frameCut(size: { width: number; height: number }, aspect: number) {
+  const cut = startingCrop(size, aspect);
+  return cut && { ...cut, y: aspect <= 1 ? 0 : Math.round((size.height - cut.height) / 2) };
 }
 
 function background(settings: BulkSettings): string | undefined {
@@ -146,10 +160,16 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, 
     const frame = framePixels(settings.frame);
     if (frame && settings.frame.kind !== "original") {
       if (settings.frame.fit === "crop") {
-        return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
+        const from = image instanceof HTMLCanvasElement ? image : size;
+        const cut = frameCut(from, frame.width / frame.height);
+        if (!cut) return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null, cropped: false };
+        const part = drawPart(image, cut, bg ?? "");
+        const canvas = await picaResizeTo(part, frame.width, frame.height);
+        part.width = 0;
+        return { canvas, shrunkFrom: null, cropped: true };
       }
       const whole = imageToCanvas(image, size.width, size.height);
-      return { canvas: await padToExact(whole, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
+      return { canvas: await padToExact(whole, frame.width, frame.height, bg ?? ""), shrunkFrom: null, cropped: false };
     }
     let { width, height } = size;
     if (maxEdge && Math.max(width, height) > maxEdge) {
@@ -158,7 +178,7 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, 
       height = Math.max(1, Math.round(height * scale));
     }
     const shrunkFrom = preShrunk ? (originalSize ?? loadedSize) : maxEdge ? null : (originalSize ?? null);
-    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom };
+    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom, cropped: false };
   } finally {
     URL.revokeObjectURL(url);
     // The prepared copy has been drawn into the frame: free its pixels now.
@@ -244,17 +264,18 @@ function aborted(signal?: AbortSignal): boolean {
   return signal?.aborted === true;
 }
 
-/** Longest edge of a result's preview in the list. */
+/** Longest edge of a result's preview in the list, and of one shown larger because its edges were cut. */
 const THUMB_EDGE = 96;
+const CROPPED_THUMB_EDGE = 192;
 
 /**
  * A small PNG preview made from the canvas while it is still in memory, so
  * the list never decodes 100 full-size outputs (MakeAdsenseTool review,
  * 7 Dec 2026). PNG keeps transparency visible on the checkerboard.
  */
-async function makeThumbUrl(canvas: HTMLCanvasElement): Promise<string | null> {
+async function makeThumbUrl(canvas: HTMLCanvasElement, edge: number): Promise<string | null> {
   try {
-    const scale = Math.min(1, THUMB_EDGE / Math.max(canvas.width, canvas.height));
+    const scale = Math.min(1, edge / Math.max(canvas.width, canvas.height));
     const small = imageToCanvas(canvas, Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale)));
     return URL.createObjectURL(await canvasToBlob(small, "image/png"));
   } catch (error) {
@@ -292,10 +313,10 @@ export async function processFiles(
     const file = files[index];
     let result: BulkItemResult;
     try {
-      const { canvas, shrunkFrom } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare);
+      const { canvas, shrunkFrom, cropped } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare);
       const ownDpi = supportsDpi(settings) ? await originalDpi(file) : undefined;
       const encoded = await encodeImage(canvas, settings, settings.maxKb, ownDpi);
-      const thumbUrl = encoded.blob ? await makeThumbUrl(canvas) : null;
+      const thumbUrl = encoded.blob ? await makeThumbUrl(canvas, cropped ? CROPPED_THUMB_EDGE : THUMB_EDGE) : null;
       canvas.width = 0; // release the pixels now, not at the next GC
       result = {
         index,
@@ -308,6 +329,7 @@ export async function processFiles(
         ok: encoded.ok,
         problem: encoded.problem,
         qualityReduced: encoded.qualityReduced,
+        cropped,
         // With a KB limit the image is made smaller to fit anyway; say so only
         // when the visitor asked for each image's own size with no limit.
         shrunkFrom: settings.maxKb === null ? shrunkFrom : null,
@@ -327,6 +349,7 @@ export async function processFiles(
         ok: false,
         problem,
         qualityReduced: false,
+        cropped: false,
         shrunkFrom: null,
         thumbUrl: null,
       };
@@ -364,6 +387,8 @@ export interface PdfResult {
   qualityReduced: boolean;
   /** Sharpness of the least sharp page, from its pixels and printed size. */
   lowestDpi?: number;
+  /** Pages whose edges were cut off to reach the width and height asked for. */
+  cropped?: number;
 }
 
 const A4 = { w: 210, h: 297 };
@@ -457,12 +482,13 @@ export async function buildPdf(
     let pages = 0;
     let qualityReduced = false;
     let lowestDpi = Infinity;
+    let cut = 0;
     onProgress({ done: 0, total, latest: null });
     for (let index = 0; index < total; index++) {
       if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, prepareFailed, qualityReduced };
       await yieldToBrowser();
       try {
-        const { canvas } = await frameImage(sources[index], settings, PDF_MAX_EDGE);
+        const { canvas, cropped } = await frameImage(sources[index], settings, PDF_MAX_EDGE);
         const encoded = await encodeImage(canvas, settings, budget);
         canvas.width = 0;
         if (!encoded.blob) throw new Error("page could not be encoded");
@@ -488,6 +514,7 @@ export async function buildPdf(
         );
         lowestDpi = Math.min(lowestDpi, encoded.width / (drawW / 25.4));
         pages++;
+        if (cropped) cut++;
       } catch (error) {
         console.error("[bulk] could not add a page", error);
         skipped.push(sources[index].name);
@@ -506,6 +533,7 @@ export async function buildPdf(
       prepareFailed,
       qualityReduced,
       lowestDpi,
+      cropped: cut,
     };
     if (fits) return last;
     tightening *= PDF_TIGHTENING;

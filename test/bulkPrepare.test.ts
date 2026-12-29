@@ -21,12 +21,14 @@ vi.mock("@/lib/imaging", () => ({
   imageToCanvas,
   canvasToBlob,
   cropAndResizeToExact: vi.fn(),
+  drawPart: vi.fn(() => ({})),
   padToExact: vi.fn(),
   picaResizeTo: vi.fn(),
   pngUnderKb: vi.fn(),
 }));
 
-import { padToExact } from "@/lib/imaging";
+import { cropAndResizeToExact, drawPart, padToExact, picaResizeTo } from "@/lib/imaging";
+import { loadImageFromFile } from "@/lib/pipeline";
 import { buildPdf, oneAtATime, processFiles, stopAfterFailuresInARow } from "@/lib/bulkProcess";
 import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS, type BulkSettings } from "@/lib/bulk";
 import { readJpegDensityDpi, setJpegDensityDpi } from "@/lib/jpegDensity";
@@ -261,5 +263,34 @@ describe("a photo's own DPI", () => {
     canvasToBlob.mockResolvedValue(new Blob([bytes() as BlobPart], { type: "image/jpeg" }));
     const [made] = await processFiles([photo(300)], DEFAULT_BULK_SETTINGS, () => {});
     expect(readJpegDensityDpi(new Uint8Array(await made.blob!.arrayBuffer()))?.x).toBe(300);
+  });
+});
+
+// Many photos made to 200 × 230 px: a phone portrait came out cut across the eyebrows, as "Done".
+describe("photos cut to a width and height", () => {
+  const cut = async (from: { width: number; height: number }, to: { width: number; height: number }) => {
+    const frame = { width: 200, height: 230 } as HTMLCanvasElement;
+    vi.mocked(loadImageFromFile).mockResolvedValueOnce({ image: document.createElement("img"), size: from, url: "blob:x" });
+    vi.mocked(picaResizeTo).mockResolvedValueOnce(frame);
+    vi.mocked(cropAndResizeToExact).mockResolvedValueOnce(frame);
+    const [made] = await processFiles([file("a.jpg")], { ...DEFAULT_BULK_SETTINGS, maxKb: 50, frame: { kind: "pixels", ...to, fit: "crop" } }, () => {});
+    return { made, part: vi.mocked(drawPart).mock.calls.at(-1)?.[1] };
+  };
+
+  it("keep the top of a tall photo, and say that edges went", async () => {
+    const { made, part } = await cut({ width: 1080, height: 1920 }, { width: 200, height: 230 });
+    expect(part).toEqual({ x: 0, y: 0, width: 1080, height: 1242 });
+    expect(made).toMatchObject({ ok: true, cropped: true });
+  });
+
+  it("lose both sides equally when the photo is wide, and both edges for a signature's shape", async () => {
+    expect((await cut({ width: 1600, height: 1000 }, { width: 200, height: 250 })).part).toEqual({ x: 400, y: 0, width: 800, height: 1000 });
+    expect((await cut({ width: 700, height: 1000 }, { width: 140, height: 60 })).part).toEqual({ x: 0, y: 350, width: 700, height: 300 });
+  });
+
+  it("aren't called cut when they had the shape already", async () => {
+    const { made, part } = await cut({ width: 2000, height: 2300 }, { width: 200, height: 230 });
+    expect(part).toBeUndefined();
+    expect(made.cropped).toBe(false);
   });
 });

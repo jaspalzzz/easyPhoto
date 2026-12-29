@@ -43,7 +43,7 @@ import { downloadBlob } from "@/lib/download";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 import { plainDigits, readKb } from "@/lib/readNumber";
-import { BulkSummaryLine, PhotoTiles, describeBulk } from "./BulkSimple";
+import { BulkSummaryLine, PhotoTiles, cropNote, describeBulk } from "./BulkSimple";
 import { MoreOptions, ResultSpace, SizeQuestion } from "./ResizeKbSimple";
 
 /** Analytics name when the page doesn't give one (the resizer, where bulk began). */
@@ -405,7 +405,7 @@ export function BulkTool({
       return;
     }
     if (simple && settings.maxKb === null && settings.minKb !== null) {
-      // The minimum is only applied together with a limit (lib/bulkProcess.ts).
+      // This page asks one question, and it hasn't been answered.
       clearOutput();
       setErrorCount((n) => n + 1);
       setError("A minimum needs a target size too. Type one above, or tap one of the sizes.");
@@ -699,6 +699,7 @@ export function BulkTool({
       </span>
     </p>
   );
+  const cropped = results.filter((r) => r.ok && r.cropped).length;
   const pdfResult = pdf && pdf.blob && (
     <div className="space-y-3 rounded-md border border-hairline p-4">
       <p className={`flex items-center gap-2 text-sm ${pdf.ok ? "text-foreground" : "text-amber-900 dark:text-amber-200"}`}>
@@ -711,6 +712,7 @@ export function BulkTool({
           Quality had to drop a lot on some pages to fit. Open the PDF and check every page is still clear.
         </p>
       )}
+      {!!pdf.cropped && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(pdf.cropped)}</p>}
       {pdf.skipped.length > 0 && (
         <p className="text-sm text-amber-900 dark:text-amber-200">
           Left out because they couldn&apos;t be read: {pdf.skipped.join(", ")}
@@ -730,7 +732,8 @@ export function BulkTool({
     <ul className="divide-y divide-hairline rounded-md border border-hairline">
       {results.map((r) => (
         <li key={r.index} className="flex items-center gap-3 p-3">
-          <div className="checkerboard flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-hairline">
+          {/* Large enough to see whether a head was cut. */}
+          <div className={`checkerboard flex ${r.cropped ? "h-24 w-24" : "h-12 w-12"} shrink-0 items-center justify-center overflow-hidden rounded border border-hairline`}>
             {r.thumbUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={r.thumbUrl} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
@@ -739,7 +742,7 @@ export function BulkTool({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{r.outputName}</p>
             <p className="spec normal-case tracking-[0.04em]">
-              {r.blob ? `${r.width}×${r.height}px · ${formatKb(r.bytes)}` : r.sourceName}
+              {r.blob ? `${r.width}×${r.height}px · ${formatKb(r.bytes)}${r.cropped ? " · edges cut" : ""}` : r.sourceName}
             </p>
             {r.problem && <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">{r.problem}</p>}
             {r.shrunkFrom && (
@@ -931,6 +934,7 @@ export function BulkTool({
                       chosen={files.length}
                       reduced={reduced}
                       shrunk={shrunk}
+                      cropped={cropped}
                       maxKb={madeWith?.maxKb ?? null}
                       minKb={madeWith?.minKb ?? null}
                     />
@@ -1068,6 +1072,7 @@ export function BulkTool({
               </Button>
             )}
           </div>
+          {cropped > 0 && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(cropped)}</p>}
           {resultList}
         </div>
       )}
