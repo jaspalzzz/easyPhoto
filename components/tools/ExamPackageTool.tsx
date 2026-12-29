@@ -69,6 +69,7 @@ const CATEGORY_ORDER: PortalCategory[] = [
   "state-psc",
   "national",
   "defence",
+  "police",
   "visa",
 ];
 
