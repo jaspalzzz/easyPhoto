@@ -100,6 +100,19 @@ export function PortalResizer({
     sourceByToolRef.current = { photo: null, signature: null };
   }, [defaultSubTool, portalId]);
 
+  // Exams that cut the photo round the head need the face finder. It starts loading with
+  // the tap that opens the photo picker, so people who only read the page don't pay for it.
+  const cutsPhoto =
+    !!spec && (!!spec.photoAspectRatio || !!(spec.photoWidthPx && spec.photoHeightPx) || !!route);
+  const finderAsked = React.useRef(false);
+  const readyFaceFinder = () => {
+    if (!cutsPhoto || finderAsked.current || activeSubTool !== "photo") return;
+    finderAsked.current = true;
+    import("@/lib/headBox")
+      .then(({ preloadFaceFinder }) => preloadFaceFinder())
+      .catch((err: unknown) => console.warn("[form-resizer] could not preload the face finder", err));
+  };
+
   if (!spec) {
     return (
       <div className="flex items-center gap-2 border-l-2 border-destructive bg-destructive/5 py-3 pl-4 text-sm text-destructive">
@@ -196,7 +209,7 @@ export function PortalResizer({
       )}
 
       {/* Tool Container */}
-      <div>
+      <div onClickCapture={readyFaceFinder}>
         {activeSubTool === "photo" ? (
           <div className="space-y-3">
             {!compact && (
@@ -227,7 +240,7 @@ export function PortalResizer({
               // The second route's square cuts a portrait photo most, so show the
               // cut and let it be moved: from the centre it took off foreheads.
               photoEdit={spec.photoEdit || !!route}
-              cropToFit={!!route || !!spec.photoAspectRatio || !!(spec.photoWidthPx && spec.photoHeightPx)}
+              cropToFit={cutsPhoto}
               frameHead={spec.photoFrameHead}
               backgroundNote={spec.photoBackgroundNote}
               densityDpi={route?.photo.dpi ?? spec.dpi}

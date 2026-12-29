@@ -21,10 +21,11 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
-import { FIND_HEAD_TIMEOUT_MS, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
+import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
-import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
+import { cutRoundHead, findHead, type HeadSearch } from "@/lib/headBox";
 import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
@@ -48,6 +49,14 @@ type CropPanelComponent = typeof import("./PhotoCropPanel").PhotoCropPanel;
 const WHITE_BACKGROUND_TIMEOUT_MS = 600_000;
 
 /**
+ * How long the head is looked for in the background, on a slow line too. A press waits
+ * FIND_HEAD_TIMEOUT_MS at most; a head found after that is offered, never swapped in.
+ */
+const HEAD_SEARCH_LIMIT_MS = 90_000;
+/** autoMake: how long the first photo waits for the head. */
+const AUTO_HEAD_WAIT_MS = 20_000;
+
+/**
  * The download row. Its scroll margins hold it below the 62 px header and
  * 160 px above the bottom of the screen: the anchor ad (about 110 px) plus
  * the 48 px kept clear between an ad and a tool's controls.
@@ -59,6 +68,21 @@ const READY_MARGINS_PX = 240;
 
 /** Brings a new error clear of the header and the anchor ad (same margins as DOWNLOAD_ROW). */
 const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
+
+/** What is said about the face beside a finished file. */
+const FACE_DOUBT = {
+  missing: "We couldn't find the face.",
+  cut: "The whole head doesn't fit in this shape.",
+  unknown: "We couldn't check where the face is.",
+  late: "The picture was cut before we found the face.",
+} as const;
+
+/** Whether a crop has the whole head inside, with some room above it. */
+const holdsHead = (crop: CropRect, head: Box) =>
+  head.left >= crop.x &&
+  head.right <= crop.x + crop.width &&
+  head.bottom <= crop.y + crop.height &&
+  head.top >= crop.y + crop.height * 0.04;
 
 /** Longest side of an edited photo's on-screen preview. */
 const EDIT_PREVIEW_PX = 1000;
@@ -245,69 +269,48 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   }, [photoEdit, loadCropPanel]);
   // Move to the head only until the person does something with the photo.
   const untouched = React.useRef(true);
-  // "missing": looked, and found no single whole head. "unknown": couldn't look,
-  // or the person had already started, so the crop was left alone.
-  const [headSearch, setHeadSearch] = React.useState<"looking" | "framed" | "missing" | "unknown">("looking");
-  // The photo the search last finished for, so autoMake waits for this one's.
+  // cropToFit: the starting crop, moved only as far as the head needs.
+  const keepHead = !!cropToFit && !frameHead && !!firstCrop;
+  const looksForHead = (!!frameHead && !!editAspect) || keepHead;
+  /**
+   * "missing": looked, and found no single face. "cut": the whole head doesn't fit in the
+   * shape. "unknown": couldn't look, or not in time. "late": found when the photo had been
+   * made or the person had started, so the crop was left alone (lateCrop has it).
+   */
+  const [headSearch, setHeadSearch] = React.useState<"looking" | "framed" | "missing" | "cut" | "unknown" | "late">("looking");
+  const [lateCrop, setLateCrop] = React.useState<CropRect | null>(null);
+  // The photo the search last finished for, or gave up on, so a press and autoMake
+  // wait for this one's.
   const [headDoneFor, setHeadDoneFor] = React.useState<ToolSource | null>(null);
   React.useEffect(() => {
-    if (!frameHead || !editAspect) return;
-    let cancelled = false;
+    if (!looksForHead || !editAspect) return;
+    const search = new AbortController();
     untouched.current = true;
     setHeadSearch("looking");
-    const finish = (state: "framed" | "missing" | "unknown") => {
-      setHeadSearch(state);
-      setHeadDoneFor(source);
-    };
-    const look = import("@/lib/measureFace").then(({ measureFace }) => measureFace(source.image, source.size));
-    withTimeout(look, FIND_HEAD_TIMEOUT_MS)
-      .then((found) => {
-        if (cancelled) return;
-        if (found.state === "unavailable") return finish("unknown");
-        const rect =
-          found.state === "measured" && found.faces === 1
-            ? headAndShouldersCrop(found.head, source.size, editAspect)
-            : null;
-        if (!rect) return finish("missing");
-        if (!untouched.current) return finish("unknown");
+    setLateCrop(null);
+    const settle = (look: HeadSearch): typeof headSearch => {
+      if (look.state === "missing") return "missing";
+      if (look.state !== "found") return "unknown";
+      const rect = cutRoundHead(look.head, source.size, editAspect, frameHead);
+      if (!rect) return frameHead ? "missing" : "cut";
+      if (untouched.current) {
         setHeadFor({ source, rect });
-        finish("framed");
-      })
-      .catch((err: unknown) => {
-        // Optional: the starting crop stays, and can be adjusted.
-        console.warn("[resize-kb] could not find the head", err);
-        if (!cancelled) finish("unknown");
-      });
-    return () => {
-      cancelled = true;
+        return "framed";
+      }
+      if (!frameHead && firstCrop && holdsHead(firstCrop, look.head)) return "framed";
+      setLateCrop(rect);
+      return "late";
     };
-  }, [frameHead, editAspect, source]);
-  // cropToFit: the same crop, moved only as far as the head needs.
-  const keepHead = !!cropToFit && !frameHead && !!firstCrop;
-  React.useEffect(() => {
-    if (!keepHead || !firstCrop) return;
-    let cancelled = false;
-    untouched.current = true;
-    import("@/lib/headBox")
-      .then(({ headBoxMover }) => headBoxMover(source.image, source.size, true))
-      .then((move) => {
-        const rect = move?.(firstCrop);
-        if (!cancelled && rect && untouched.current) setHeadFor({ source, rect });
-      })
-      .catch((err: unknown) => {
-        // Optional: the starting crop stays, and can be adjusted.
-        console.warn("[resize-kb] could not find the head", err);
-      })
-      .finally(() => {
-        if (!cancelled) setHeadDoneFor(source);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [keepHead, firstCrop, source]);
+    void findHead(source.image, source.size, { limitMs: HEAD_SEARCH_LIMIT_MS, signal: search.signal }).then((look) => {
+      if (search.signal.aborted) return;
+      setHeadSearch(settle(look));
+      setHeadDoneFor(source);
+    });
+    return () => search.abort();
+  }, [looksForHead, frameHead, editAspect, firstCrop, source]);
   // Nothing to say once the head is framed, or the person chose the crop.
   const headDoubt =
-    frameHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
+    looksForHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
   // autoMake: Download and what must be known about the file. After a tap further
   // down it comes back with as much of the photo as fits, or from Download on when
   // the words alone fill a small screen.
@@ -686,11 +689,18 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const [heldFor, setHeldFor] = React.useState<ToolSource | null>(null);
   const held = heldFor === source && headDoneFor !== source;
   const press = () => {
-    const faceComing =
-      buttonFirst && ((!!frameHead && !!editAspect) || keepHead) && headDoneFor !== source && untouched.current;
-    if (faceComing) setHeldFor(source);
+    if (buttonFirst && looksForHead && headDoneFor !== source && untouched.current) setHeldFor(source);
     else void run();
   };
+  React.useEffect(() => {
+    if (!looksForHead || headDoneFor === source || !(held || autoMake)) return;
+    const timer = setTimeout(() => {
+      // The search goes on, and a head it still finds is offered.
+      setHeadSearch("unknown");
+      setHeadDoneFor(source);
+    }, autoMake ? AUTO_HEAD_WAIT_MS : FIND_HEAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [looksForHead, headDoneFor, source, held, autoMake]);
   React.useEffect(() => {
     if (heldFor !== source || headDoneFor !== source) return;
     setHeldFor(null);
@@ -698,6 +708,14 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     // run is new each render; it reads the crop this search has just set.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heldFor, headDoneFor, source]);
+  // Makes the file again once a button's own change to the crop is on the page.
+  const [makeAgain, setMakeAgain] = React.useState(false);
+  React.useEffect(() => {
+    if (!makeAgain) return;
+    setMakeAgain(false);
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [makeAgain]);
 
   const backgroundButton = React.useRef<HTMLButtonElement>(null);
   // The button was disabled, and Cancel goes away, so the keyboard lost its place.
@@ -1099,11 +1117,36 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       ? "Stopped, so your photo keeps its own background. The download may carry on until you close this page. "
       : `Stopped. The download may carry on until you close this page. Press “${actionLabel}” to get your photo. `);
 
-  const missingHeadNote = headDoubt === "missing" && (
+  const missingHeadNote = frameHead && headDoubt === "missing" && (
     <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
       We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
       head shows.
     </p>
+  );
+
+  // Beside Download, in place of a green tick the tool can't back: a sideways photo once came
+  // out as a wall and a shoulder, with nothing said (30 Dec 2026).
+  const faceDoubtNote = headDoubt && headDoubt !== "looking" && !(frameHead && headDoubt === "missing") && (
+    <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+      <p role="status">
+        {FACE_DOUBT[headDoubt]} Check the picture before you use it.
+      </p>
+      {headDoubt === "late" && lateCrop && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy || whitening}
+          onClick={() => {
+            setHeadFor({ source, rect: lateCrop });
+            setHeadSearch("framed");
+            // autoMake makes it again by itself after a new crop.
+            if (!autoMake) setMakeAgain(true);
+          }}
+        >
+          Crop to the face
+        </Button>
+      )}
+    </div>
   );
 
   const photoEditControls = photoEdit && (
@@ -1135,8 +1178,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           The crop box couldn&apos;t open. Check your connection and try again.
         </p>
       )}
-      {headDoubt === "missing" ? !autoMake && missingHeadNote : crop && !cropFor && (
-        <p className={`text-sm text-muted-foreground${frameHead ? " min-h-[3.75rem]" : ""}`}>
+      {frameHead && headDoubt === "missing" ? !autoMake && missingHeadNote : crop && !cropFor && (
+        <p className={`text-sm text-muted-foreground${looksForHead ? " min-h-[3.75rem]" : ""}`}>
           {headDoubt === "looking" && "Finding your face… "}
           The edges are trimmed to the form&apos;s photo shape. If your whole head isn&apos;t
           showing, adjust the crop.
@@ -1222,6 +1265,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   );
   const resultNotes = result && (
     <>
+      {!autoMake && faceDoubtNote}
       {!autoMake && resultWarnings}
       {atFullFidelity && (
         <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
@@ -1300,6 +1344,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const readyNotes = autoMake && (
     <div className="min-h-36 space-y-2">
       {missingHeadNote}
+      {result && faceDoubtNote}
       {resultWarnings}
       {headDoubt === "looking" && !result && (
         <p role="status" className="text-sm text-muted-foreground">Finding your face…</p>
@@ -1549,7 +1594,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
                 ? [
                     headDoubt === "missing"
                       ? { label: "Face", value: "no single face found", ok: false }
-                      : { label: "Face", value: "not checked", ok: null },
+                      : headDoubt === "cut"
+                        ? { label: "Face", value: "the whole head doesn't fit", ok: false }
+                        : { label: "Face", value: "not checked", ok: null },
                   ]
                 : []),
               ...(frameHead && !white
