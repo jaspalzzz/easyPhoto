@@ -49,7 +49,7 @@ describe("PAN: UTIITSL sizes", () => {
       /result && !hideNextSteps && \(\s*<WorkflowNextSteps/,
     );
     const sig = fs.readFileSync("components/tools/SignatureWorkflowTool.tsx", "utf8");
-    // Exam Kit step, quick exam buttons, preset menu.
-    expect(sig.match(/\{!lockLimits && \(/g)).toHaveLength(3);
+    // Quick exam buttons, file type, Exam Kit step, preset menu.
+    expect(sig.match(/\{!lockLimits && \(/g)).toHaveLength(4);
   });
 });

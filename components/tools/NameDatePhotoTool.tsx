@@ -26,7 +26,7 @@ import "cropperjs/dist/cropper.css";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { getExamWorkflowDraft } from "@/lib/workflowHandoff";
+import { getExamWorkflowDraft, MERGED_PHOTO_FILE } from "@/lib/workflowHandoff";
 import { layoutStripText, MIN_LEGIBLE_FONT_PX, STRIP_LINE_HEIGHT } from "@/lib/nameDateLayout";
 
 // Returns today as YYYY-MM-DD (value format for type='date' inputs).
@@ -106,12 +106,35 @@ function offeredPresets(workflowExamId?: string) {
   return own.length > 0 ? own : PRESETS.filter((p) => p.id !== "whole" && p.id !== "custom");
 }
 
+/** "APPSC", without the figures and the free sizes' explanations. */
+const shortName = (name: string) => name.split(/ size,| \(|, | \/ /)[0];
+
+/**
+ * The exam whose page the visitor was on just before this one, when its size is offered
+ * here. Read from the browser's own history for this tab; nothing is kept.
+ */
+function examOfLastPage(): string | undefined {
+  // Not in TypeScript's DOM types yet, nor in every browser.
+  const { navigation } = window as {
+    navigation?: { currentEntry: { index: number } | null; entries(): Array<{ url: string | null }> };
+  };
+  const at = navigation?.currentEntry?.index ?? 0;
+  const last = (at > 0 && navigation?.entries()[at - 1]?.url) || document.referrer;
+  if (!last) return undefined;
+  const { origin, pathname } = new URL(last);
+  if (origin !== window.location.origin) return undefined;
+  const parts = pathname.split("/");
+  return NAME_DATE_PRESETS.find(({ id }) => parts.includes(id) || parts.includes(`${id}-photo-resizer`))?.id;
+}
+
 /**
  * Cropper puts its box in the middle. In a photo much taller than the size that can be
- * the chest, with the head cut off, and the crop box that shows it is below Download.
- * For any other photo the middle is right, and nobody waits for the face finder.
+ * the chest, with the head cut off; in a much wider one, an empty wall beside a person
+ * at one side. The crop box that shows it is below Download. When the box takes at least
+ * this share of the photo both ways the middle is right, and nobody waits for the face
+ * finder.
  */
-const TALL_PHOTO_BOX_SHARE = 0.6;
+const MIDDLE_BOX_SHARE = 0.6;
 
 /** A press sooner than this after a question appears was not an answer to it. */
 const TIME_TO_READ_MS = 500;
@@ -245,6 +268,9 @@ function Body({
   const cropperRef = React.useRef<ReactCropperElement>(null);
   
   const initialPreset = React.useMemo(() => {
+    // An exam's crop would cut the signature off under the photo.
+    const merged = source.handedOver && source.file.name === MERGED_PHOTO_FILE;
+    if (merged && !workflowExamId) return PRESETS.find((pr) => pr.id === "whole")!;
     if (defaultPresetId) {
       const p = PRESETS.find((pr) => pr.id === defaultPresetId);
       if (p) return p;
@@ -320,7 +346,7 @@ function Body({
   const spec = activePreset.specId ? getPortalSpec(activePreset.specId) : undefined;
   const provenance = spec ? specProvenance(spec) : undefined;
 
-  // Where the head is, looked for once and only when a tall photo needs it, with code
+  // Where the head is, looked for once and only when a long photo needs it, with code
   // that loads only then. Gives a function that moves a crop box to it.
   const headLook = React.useRef<Promise<((box: CropRect) => CropRect | null) | null> | null>(null);
   const findHead = () =>
@@ -368,8 +394,9 @@ function Body({
     setHeadState((state) => state && "done");
     const cropper = cropperRef.current?.cropper;
     if (!cropper) return;
-    const { naturalHeight } = cropper.getImageData();
-    if (cropper.getData().height >= naturalHeight * TALL_PHOTO_BOX_SHARE) return;
+    const { naturalWidth, naturalHeight } = cropper.getImageData();
+    const { width, height } = cropper.getData();
+    if (width >= naturalWidth * MIDDLE_BOX_SHARE && height >= naturalHeight * MIDDLE_BOX_SHARE) return;
     setHeadState("looking");
     void findHead().then((around) => {
       if (placing.current !== run) return;
@@ -614,6 +641,7 @@ function Body({
 
   // Run without an event when the search a press waited for has ended.
   const onDownload = async (press?: React.MouseEvent) => {
+    if (busy) return;
     const cropper = cropperRef.current?.cropper;
     if (!whole && !cropper) return;
 
@@ -746,10 +774,11 @@ function Body({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search ends, with that render's values
   }, [waiting, findingHead]);
 
+  const sizes = offeredPresets(workflowExamId);
   const overLimit = result && !result.underCap && !outOfDate && !savedAnyway;
 
   return (
-    // On a phone: the size, the photo with its strip, the name and date, then
+    // On a phone: the photo with its strip, the name and date, the size, then
     // Download, in one screen. Settings and the crop box come after. They used
     // to sit between, and Download was 2,290 px down a 390 px phone (28 Dec 2026).
     // On a laptop the name and Download stay beside the photo.
@@ -758,26 +787,9 @@ function Body({
       tabIndex={-1}
       role="group"
       aria-label="Photo with name and date"
-      className="grid grid-cols-1 gap-6 outline-none lg:grid-cols-12 lg:grid-rows-[auto_1fr]"
+      className="grid grid-cols-1 gap-6 outline-none max-lg:[@media(max-height:700px)]:gap-2 lg:grid-cols-12 lg:grid-rows-[auto_1fr]"
     >
       <div className="space-y-4 lg:col-span-7">
-        {/* Preset Selector */}
-        <div>
-          <label htmlFor="name-date-preset" className="block text-sm font-semibold mb-2">Exam or photo size</label>
-          <select
-            id="name-date-preset"
-            value={activePreset.id}
-            onChange={(e) => handlePresetChange(e.target.value)}
-            className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm focus:border-brand"
-          >
-            {offeredPresets(workflowExamId).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <div>
           <div className="mb-2 flex min-h-9 items-center justify-between gap-3">
             <h3 className="eyebrow">Real-time Result Preview</h3>
@@ -790,7 +802,7 @@ function Body({
           {/* One height before and after the photo is drawn, and for every size. Smaller on
               a short phone, so the head shows with Download (28 Dec 2026). */}
           <PreviewFrame>
-            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-20 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-36 lg:h-60">
+            <div className="flex h-52 items-center justify-center max-lg:[@media(max-height:600px)]:h-20 max-lg:[@media(min-height:601px)_and_(max-height:700px)]:h-32 lg:h-60">
               {previewUrl && (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -806,7 +818,7 @@ function Body({
 
       {/* Right Column: Customization Controls */}
       <div className="space-y-6 lg:col-span-5 lg:row-span-2">
-        <div className="panel space-y-3 p-4 sm:space-y-4 sm:p-5">
+        <div className="panel space-y-3 p-4 sm:space-y-4 sm:p-5 max-lg:[@media(max-height:700px)]:space-y-2 max-lg:[@media(max-height:700px)]:py-3">
           {/* Name Input */}
           <div hidden={stripText === "date"}>
             <label htmlFor="name-date-candidate" className="block text-sm font-semibold mb-1.5 flex items-center gap-1.5">
@@ -873,7 +885,37 @@ function Body({
 
           {/* Actions */}
           <div ref={downloadRow} className="scroll-mb-40 scroll-mt-20 space-y-2 lg:scroll-mb-56">
-            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
+            {/* The list lies over the line, so one tap opens it. It used to be above the photo,
+                off a phone's screen: a Kerala PSC visitor could save an APPSC file unaware. */}
+            <div className="relative flex min-h-10 flex-wrap items-center justify-between gap-x-2 rounded-md border border-hairline-strong bg-background px-3 text-sm focus-within:border-brand focus-within:ring-2 focus-within:ring-brand">
+              {/* On two lines: beside the photo on a laptop the figures were cut off. */}
+              <span aria-hidden="true" className="min-w-0 leading-tight">
+                <span className="block truncate">Size: {shortName(activePreset.name)}</span>
+                {activePreset.width && (
+                  <span className="block text-xs leading-tight text-muted-foreground">
+                    {activePreset.width} × {activePreset.height} px
+                  </span>
+                )}
+              </span>
+              {sizes.length > 1 && (
+                <span aria-hidden="true" className="shrink-0 font-medium text-brand underline underline-offset-2">Change</span>
+              )}
+              <select
+                id="name-date-preset"
+                aria-label="Exam or photo size"
+                value={activePreset.id}
+                onChange={(e) => handlePresetChange(e.target.value)}
+                className="absolute inset-0 h-full w-full cursor-pointer bg-background text-base text-foreground opacity-0"
+              >
+                {sizes.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {/* Not disabled while it saves: that threw the keyboard to the top of the page. */}
+            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="h-auto min-h-11 w-full whitespace-normal" aria-disabled={busy} disabled={!ready}>
               {busy || waiting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
@@ -1214,17 +1256,20 @@ function Body({
 
 export function NameDatePhotoTool({ defaultPresetId }: { defaultPresetId?: string }) {
   const [workflowExamId, setWorkflowExamId] = React.useState<string>();
+  const [lastPageExamId, setLastPageExamId] = React.useState<string>();
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "photo-with-name-date" });
     setWorkflowExamId(getExamWorkflowDraft()?.examId);
+    setLastPageExamId(examOfLastPage());
   }, []);
 
   const workflowPresetId =
     workflowExamId && NAME_DATE_PRESETS.some((preset) => preset.id === workflowExamId)
       ? workflowExamId
       : undefined;
-  const resolvedPresetId = defaultPresetId ?? workflowPresetId;
+  // In an Exam Kit visit the kit's exam decides, also when its size isn't one of these.
+  const resolvedPresetId = defaultPresetId ?? workflowPresetId ?? (workflowExamId ? undefined : lastPageExamId);
 
   return (
     <ImageToolShell

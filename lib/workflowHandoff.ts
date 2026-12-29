@@ -23,6 +23,9 @@ export interface WorkflowPayload {
   examId?: string;
 }
 
+/** A photo with its signature under it: a tool that cuts photos to a shape would cut the signature off. */
+export const MERGED_PHOTO_FILE = "photo-signature.jpg";
+
 export type WorkflowAssetKind = "image" | "photo" | "signature" | "pdf";
 export type WorkflowImageAssetKind = Exclude<WorkflowAssetKind, "pdf">;
 

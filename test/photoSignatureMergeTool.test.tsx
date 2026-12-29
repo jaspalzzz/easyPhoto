@@ -24,9 +24,9 @@ vi.mock("@/lib/pipeline", () => ({
     url: `blob:image-${++loads}`,
   })),
 }));
-vi.mock("@/lib/paperFlatten", () => ({ whitenPaperOnCanvas: vi.fn() }));
-vi.mock("@/lib/signature", () => ({
-  trimToContent: vi.fn((canvas: HTMLCanvasElement) => ({ canvas })),
+// The reading itself is tested on real pixels in test/mergeSignatureRead.test.tsx.
+vi.mock("@/lib/signatureUpload", () => ({
+  signatureInk: vi.fn(async (canvas: HTMLCanvasElement) => ({ canvas, faint: false, colour: null, looksLikePhoto: false })),
 }));
 vi.mock("@/lib/jpegDensity", () => ({ setBlobDensityDpi: vi.fn(async (b: Blob) => b) }));
 vi.mock("@/lib/compress", () => ({
@@ -149,6 +149,31 @@ describe("PhotoSignatureMergeTool", () => {
     expect(buttonByText(/Merge with these settings/)).toBeDefined();
   });
 
+  it("takes the keyboard from a Merge button to the result's Download, and brings it into view", async () => {
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    // The automatic merge leaves the keyboard where it was.
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => buttonByText(/Size in pixels/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    const width = container.querySelector('input[aria-label="Width (px)"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(width, "400");
+      width.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent!); };
+    const lower = buttonByText(/Merge with these settings/)!;
+    lower.focus();
+    await act(async () => lower.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(document.activeElement).toBe(buttonByText(/Download JPG/));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("Merge into one image");
+  });
+
   it("drops a merge that was running when a limit was chosen (no stale result)", async () => {
     // The automatic merge is still running when the visitor picks a KB limit:
     // its result, made with the old settings, must not appear as the answer.
@@ -234,6 +259,50 @@ describe("PhotoSignatureMergeTool", () => {
     expect(document.activeElement?.textContent).toContain("Crop signature");
   });
 
+  it("reads the signature once, not again for a layout or a limit", async () => {
+    const { signatureInk } = await import("@/lib/signatureUpload");
+    vi.mocked(signatureInk).mockClear();
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    await act(async () => buttonByText(/Side by side/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(signatureInk).toHaveBeenCalledTimes(1);
+    await pick(1, image("another.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(signatureInk).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when the signature looks faint or looks like a photo", async () => {
+    const { signatureInk } = await import("@/lib/signatureUpload");
+    const read = (extra: object) =>
+      vi.mocked(signatureInk).mockImplementationOnce(
+        async (canvas) => ({ canvas, faint: false, colour: null, looksLikePhoto: false, ...extra }) as never,
+      );
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    read({ faint: true });
+    await pick(1, image("pale.jpg"));
+    await vi.waitFor(() => expect(container.textContent).toContain("Your signature looks faint."));
+    read({ looksLikePhoto: true });
+    await pick(1, image("face.jpg"));
+    await vi.waitFor(() => expect(container.textContent).toContain("This looks like a photo, not a signature."));
+  });
+
+  it("blames the connection, not the images, when a part of the tool can't be fetched", async () => {
+    const { signatureInk } = await import("@/lib/signatureUpload");
+    vi.mocked(signatureInk).mockRejectedValueOnce(new Error("Loading chunk 12 failed."));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Check your connection"));
+    // And the next try reads it anew.
+    await act(async () => buttonByText(/Merge into one image/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+  });
+
   it("draws a box around the signature only when asked", async () => {
     act(() => root.render(<PhotoSignatureMergeTool />));
     await pick(0, image("photo.jpg"));
@@ -255,6 +324,7 @@ describe("PhotoSignatureMergeTool", () => {
     expect(status?.textContent).toBe("Merging…");
     // The preview box has a fixed height before and after the result.
     expect(container.querySelector(".h-60")).not.toBeNull();
+    await vi.waitFor(() => expect(createImageBitmap).toHaveBeenCalled());
     await act(async () => {
       finish({ width: 560, height: 692, close: () => {} });
       await new Promise((r) => setTimeout(r, 0));
@@ -272,6 +342,20 @@ describe("PhotoSignatureMergeTool", () => {
     await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
     expect(container.querySelector('[role="status"]')?.textContent).not.toMatch(/Merging/);
     expect(buttonByText(/Merge into one image/)).toBeDefined();
+  });
+
+  it("says why nothing was merged right above the button, not under it off a small screen", async () => {
+    vi.mocked(createImageBitmap).mockRejectedValueOnce(new Error("out of memory"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const seen: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+    const why = container.querySelector('[role="alert"]')!;
+    expect(why.nextElementSibling!.contains(buttonByText(/Merge into one image/)!)).toBe(true);
+    expect(seen).toEqual([why]);
   });
 
   it("says so when an image can't be opened", async () => {

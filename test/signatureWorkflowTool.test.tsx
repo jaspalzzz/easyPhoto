@@ -62,6 +62,7 @@ beforeEach(() => {
     } as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (() => {}), set: () => true });
   } as never);
   HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["x"], { type: "image/png" })); };
+  HTMLElement.prototype.scrollIntoView = () => {};
   HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,AA";
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 100 } as DOMRect);
   box = document.body.appendChild(document.createElement("div"));
@@ -141,7 +142,7 @@ it("keeps the full size until a KB size is asked for", async () => {
   expect(box.textContent).toContain("No limit");
   await type("#sig-resize-target-kb", "30");
   await wait(400);
-  expect(h.cap).toHaveBeenCalledWith(expect.anything(), 30);
+  expect(h.cap).toHaveBeenCalledWith(expect.anything(), 30, expect.any(Number));
   expect(box.textContent).toContain("Under 30 KB");
 });
 

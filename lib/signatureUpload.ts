@@ -1,13 +1,8 @@
 import { ensureDecodable } from "@/lib/heic";
 import { loadImageFromFile } from "@/lib/pipeline";
-import {
-  SIGNATURE_CLEAN_DEFAULTS,
-  signatureUploadTrim,
-  trimToContent,
-  whiteToTransparent,
-} from "@/lib/signature";
+import { signatureUploadTrim, trimToContent } from "@/lib/signature";
+import type { InkColour } from "@/lib/inkColour";
 import { NoSignatureError } from "@/lib/signatureErrors";
-import { cutPaleInk, FAINT_ALPHA, findPaleInk } from "@/lib/signatureInk";
 
 /** Longest side a signature photo is cleaned at; far more than it is placed at. */
 const MAX_SIDE = 2400;
@@ -18,6 +13,16 @@ export interface UploadedSignature {
   faint: boolean;
 }
 
+export interface CleanSignature {
+  canvas: HTMLCanvasElement;
+  /** The ink was pale; see {@link UploadedSignature}. */
+  faint: boolean;
+  /** Null when it isn't clear. */
+  colour: InkColour | null;
+  /** It shows a person or a thing, not ink on paper. */
+  looksLikePhoto: boolean;
+}
+
 /**
  * The ink of a signature photo or scan on a see-through background, trimmed.
  * The paper is whitened first: a fixed "lighter than this is paper" cut kept
@@ -26,18 +31,18 @@ export interface UploadedSignature {
 export async function signatureInk(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
-): Promise<{ canvas: HTMLCanvasElement; faint: boolean }> {
+): Promise<CleanSignature> {
   // Loaded on demand: people who draw their signature never need it.
-  const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
+  const { readSignature } = await import("@/lib/signatureRead");
   const k = Math.min(1, MAX_SIDE / Math.max(size.width, size.height));
   const width = Math.max(1, Math.round(size.width * k));
   const height = Math.max(1, Math.round(size.height * k));
-  let ink = whiteToTransparent(whitenedPaperCopy(image, width, height), SIGNATURE_CLEAN_DEFAULTS);
-  const pale = findPaleInk(ink, (opts) => whitenedPaperCopy(image, width, height, opts));
-  if (pale) ink = cutPaleInk(pale);
-  const { canvas, bbox } = trimToContent(ink, signatureUploadTrim(ink.width, ink.height));
+  const reading = readSignature(image, { width, height });
+  const ink = reading.cut();
+  const { canvas, bbox } = trimToContent(ink, signatureUploadTrim(width, height));
   if (!bbox) throw new NoSignatureError();
-  return { canvas, faint: !!pale && pale.strength < FAINT_ALPHA };
+  const { faint, looksLikePhoto } = reading;
+  return { canvas, faint, colour: reading.colourOf(canvas), looksLikePhoto };
 }
 
 /** A signature cut out of a photo of it on paper, as a PNG data URL. */

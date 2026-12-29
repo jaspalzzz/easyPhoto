@@ -148,6 +148,39 @@ describe("SignImageTool", () => {
     expect(container.textContent).toContain("Your signature looks faint");
   });
 
+  // On a 360 × 640 phone 9 px of the drawing box showed after "Draw signature" (30 Dec 2026).
+  it("brings the drawing box and its buttons onto the screen, and keeps the keyboard's place", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(new Proxy({}, { get: () => () => {}, set: () => true }) as never);
+    await photo();
+    const scrolls = vi.mocked(Element.prototype.scrollIntoView);
+    scrolls.mockClear();
+    await click(/^ ?Draw signature/);
+    const panel = scrolls.mock.contexts.at(-1) as HTMLElement;
+    expect(panel.querySelector("canvas")).not.toBeNull();
+    expect(panel.querySelector("#sig-pad-apply-btn")).not.toBeNull();
+    expect(scrolls).toHaveBeenLastCalledWith({ block: "nearest" });
+    // Room for the header and for the ad along the bottom.
+    expect(panel.className).toContain("scroll-mt-20");
+    expect(panel.className).toContain("scroll-mb-28");
+    expect(document.activeElement).toBe(panel);
+    await click(/^Cancel/);
+    expect(document.activeElement).toBe(panel);
+    expect(panel.textContent).toContain("Draw signature");
+  });
+
+  it("shows the photo, not the panel, when a signature lands in place of another", async () => {
+    await photo();
+    await signature();
+    await click(/^Change/);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await signature();
+    expect(document.activeElement).toBe(signatures()[0]);
+    for (const el of vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[]) {
+      expect(el.textContent).not.toContain("Your signature");
+    }
+  });
+
   it("can't save before the paper for signing across the edge is there", async () => {
     let finish: () => void = () => {};
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => {
@@ -191,6 +224,23 @@ describe("SignImageTool", () => {
     await signature();
     expect(container.querySelector('[role="alert"]')?.textContent).toMatch(/Couldn't find a signature/);
     expect(button(/Draw signature/)).toBeDefined();
+  });
+
+  it("keeps the keyboard on Save while it saves, and saves once", async () => {
+    await photo();
+    await signature();
+    const save = button(/Save Image/) as HTMLButtonElement;
+    save.focus();
+    let done: BlobCallback = () => {};
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => { done = cb; });
+    await click(/Save Image/);
+    expect(save.disabled).toBe(false);
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    await click(/Save Image/);
+    expect(toBlob).toHaveBeenCalledTimes(1);
+    await act(async () => done(new Blob(["x"], { type: "image/jpeg" })));
+    expect(document.activeElement).toBe(save);
+    expect(save.getAttribute("aria-disabled")).toBe("false");
   });
 
   it("says when the quality was cut to fit the KB limit", async () => {

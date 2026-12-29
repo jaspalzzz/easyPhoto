@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const h = vi.hoisted(() => ({
   size: { width: 1600, height: 1200 },
+  from: { name: "a.jpg", handedOver: false },
   draft: null as { examId: string } | null,
   cropper: {
     setAspectRatio: vi.fn(),
@@ -46,7 +47,7 @@ vi.mock("react-cropper", async () => {
 vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
-    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 })}</>
+    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], h.from.name), pickedAt: 0, handedOver: h.from.handedOver })}</>
   ),
 }));
 
@@ -76,6 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.size = { width: 1600, height: 1200 };
   h.draft = null;
+  h.from = { name: "a.jpg", handedOver: false };
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
@@ -115,6 +117,78 @@ describe("which size the tool opens with", () => {
     expect(download().disabled).toBe(false);
     await pick("passport-35x45");
     expect(download().disabled).toBe(true);
+  });
+});
+
+// The list was above the photo, off a phone's screen: a Kerala PSC visitor saved a
+// file of APPSC's size, and nothing on the screen said so (30 Dec 2026).
+describe("the size beside Download", () => {
+  const row = () => size().parentElement!;
+
+  it("says which size is being made, right above Download, and changes it there", async () => {
+    h.size = { width: 900, height: 1200 };
+    await mount();
+    expect(row().nextElementSibling).toBe(download());
+    expect(row().textContent).toMatch(/^Size: APPSC413 × 531 pxChange/);
+    await pick("kerala-psc");
+    expect(row().textContent).toMatch(/^Size: Kerala PSC150 × 200 px/);
+    await pick("tnpsc");
+    expect(row().textContent).toMatch(/^Size: TNPSC130 × 170 px/);
+    await pick("passport-35x45");
+    expect(row().textContent).toMatch(/^Size: Passport413 × 531 px/);
+    await pick("whole");
+    expect(row().textContent).toMatch(/^Size: Whole photoChange/);
+    await pick("custom");
+    expect(row().textContent).toMatch(/^Size: CustomChange/);
+    expect(size().getAttribute("aria-label")).toBe("Exam or photo size");
+  });
+
+  describe("starts on the exam the visitor came from", () => {
+    const cameFrom = (...urls: string[]) =>
+      vi.stubGlobal("navigation", {
+        currentEntry: { index: urls.length },
+        entries: () => [...urls, "/tools/photo-with-name-date/"].map((u) => ({ url: new URL(u, location.origin).href })),
+      });
+    beforeEach(() => { h.size = { width: 900, height: 1200 }; });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it.each([
+      ["/exam-requirements/kerala-psc/", "kerala-psc"],
+      ["/tools/form-resizer/tnpsc/", "tnpsc"],
+      ["/tnpsc-photo-resizer/", "tnpsc"],
+    ])("from %s", async (url, id) => {
+      cameFrom("/", url);
+      await mount();
+      expect(size().value).toBe(id);
+    });
+
+    it("also where the browser gives only the last address, and never from another site", async () => {
+      const referrer = vi.spyOn(document, "referrer", "get");
+      referrer.mockReturnValue(`${location.origin}/exam-requirements/kerala-psc/`);
+      await mount();
+      expect(size().value).toBe("kerala-psc");
+      act(() => root.unmount());
+      root = createRoot(box);
+      referrer.mockReturnValue("https://example.com/exam-requirements/kerala-psc/");
+      await mount();
+      expect(size().value).toBe("appsc");
+      referrer.mockRestore();
+    });
+
+    it("but the Exam Kit's exam comes first", async () => {
+      cameFrom("/exam-requirements/tnpsc/");
+      h.draft = { examId: "kerala-psc" };
+      await mount();
+      expect(size().value).toBe("kerala-psc");
+      expect(row().textContent).not.toContain("Change");
+    });
+  });
+
+  it("keeps a photo merged with its signature whole", async () => {
+    h.size = { width: 560, height: 886 };
+    h.from = { name: "photo-signature.jpg", handedOver: true };
+    await mount();
+    expect(size().value).toBe("whole");
   });
 });
 
@@ -316,6 +390,26 @@ describe("what the file must have", () => {
     expect(h.saved).toHaveBeenCalledTimes(1);
   });
 
+  // A disabled button drops the keyboard's place: after each save it was back at the top.
+  it("keeps Download in reach of the keyboard while it saves, and saves once", async () => {
+    let finish: (value: unknown) => void = () => {};
+    h.compress.mockReset().mockReturnValue(new Promise((done) => { finish = done; }));
+    await mount();
+    await tap("cropper ready");
+    await type("#name-date-candidate", "Asha");
+    download().focus();
+    const pressed = download();
+    await press();
+    expect(pressed.disabled).toBe(false);
+    expect(pressed.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => pressed.click());
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ blob: new Blob(["x"]), bytes: 40_000, width: 413, height: 531, underCap: true }));
+    expect(h.saved).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(download());
+    expect(download().getAttribute("aria-disabled")).toBe("false");
+  });
+
   it("saves the date alone when that is what the visitor chooses", async () => {
     await mount();
     await tap("cropper ready");
@@ -454,6 +548,38 @@ describe("what the file must have", () => {
       h.size = { width: 900, height: 1200 };
       await open();
       expect(h.measure).not.toHaveBeenCalled();
+    });
+
+    // A person at the side of a wide photo: the file was an empty wall, without a word (30 Dec 2026).
+    describe("or at one side of a wide one", () => {
+      const wall = { x: 810, y: 135, width: 780, height: 1080 };
+      beforeEach(() => {
+        h.size = { width: 2400, height: 1350 };
+        h.cropper.getData.mockReturnValue(wall);
+      });
+      const chooseExam = async () => {
+        await mount();
+        await pick("appsc");
+        await tap("cropper ready");
+        await settle();
+        await type("#name-date-candidate", "Asha");
+      };
+
+      it("moves the box to the person", async () => {
+        h.measure.mockResolvedValue(found({ left: 400, right: 800, top: 200, bottom: 700 }));
+        await chooseExam();
+        const moved = (h.cropper.setData.mock.calls.at(-1) as unknown as [typeof wall])[0];
+        expect(moved.x).toBeLessThan(400);
+        expect(moved.x + moved.width).toBeGreaterThan(800);
+      });
+
+      it("asks to check the crop when nobody is found, and saves nothing by itself", async () => {
+        h.measure.mockResolvedValue({ state: "noFace" });
+        await chooseExam();
+        expect(line()).toContain("Check that your whole head shows.");
+        expect(h.cropper.setData).not.toHaveBeenCalled();
+        expect(h.saved).not.toHaveBeenCalled();
+      });
     });
 
     it("never moves a box the visitor has moved, and Download waits for the head", async () => {

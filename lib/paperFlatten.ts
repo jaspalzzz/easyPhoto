@@ -170,7 +170,7 @@ export function whitenedPaperCopy(
   source: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   width: number,
   height: number,
-  opts: FlattenOptions = {},
+  opts: WhitenOptions = {},
 ): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -182,6 +182,6 @@ export function whitenedPaperCopy(
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, 0, 0, width, height);
   // A signature can be written with a thick marker; keep solid ink as ink.
-  whitenPaperOnCanvas(canvas, { ...opts, paperFloorShare: SIGNATURE_PAPER_FLOOR_SHARE });
+  whitenPaperOnCanvas(canvas, { paperFloorShare: SIGNATURE_PAPER_FLOOR_SHARE, ...opts });
   return canvas;
 }
