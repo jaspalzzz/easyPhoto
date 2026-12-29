@@ -6,6 +6,9 @@
  * matter, yet a portal that *reads* the JFIF header would see the wrong value —
  * so we patch the APP0 JFIF segment's units/density fields (or insert the
  * segment) post-encode. Pure bytes-in/bytes-out; pixels untouched.
+ *
+ * A camera's own JPEG states its resolution a second time, in its EXIF block,
+ * and some readers believe that one, so both are written.
  */
 
 /** True if the buffer starts with the JPEG SOI marker. */
@@ -28,8 +31,95 @@ function hasJfifApp0(b: Uint8Array): boolean {
   );
 }
 
+const EXIF_X_RESOLUTION = 0x011a;
+const EXIF_Y_RESOLUTION = 0x011b;
+const EXIF_RESOLUTION_UNIT = 0x0128;
+const TIFF_SHORT = 3;
+const TIFF_RATIONAL = 5;
+
+/** Where a JPEG's EXIF block keeps its resolution: byte offsets into the file. */
+interface ExifResolution {
+  view: DataView;
+  little: boolean;
+  /** Offset of the X / Y rational (two 32-bit numbers), or null. */
+  x: number | null;
+  y: number | null;
+  /** Offset of the unit (16-bit: 2 = per inch, 3 = per cm), or null. */
+  unit: number | null;
+}
+
+/** Find the main image's resolution in the EXIF block; null when there is none or it is damaged. */
+function findExifResolution(b: Uint8Array): ExifResolution | null {
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let at = 2;
+  while (at + 4 <= b.length && b[at] === 0xff) {
+    const marker = b[at + 1];
+    // The picture data starts here: no more header segments.
+    if (marker === 0xda || marker === 0xd9) return null;
+    const length = view.getUint16(at + 2);
+    const end = at + 2 + length;
+    if (length < 2 || end > b.length) return null;
+    const isExif =
+      marker === 0xe1 && length >= 16 &&
+      b[at + 4] === 0x45 && b[at + 5] === 0x78 && b[at + 6] === 0x69 && b[at + 7] === 0x66 && b[at + 8] === 0;
+    if (!isExif) {
+      at = end;
+      continue;
+    }
+    const tiff = at + 10;
+    const little = b[tiff] === 0x49 && b[tiff + 1] === 0x49;
+    if (!little && !(b[tiff] === 0x4d && b[tiff + 1] === 0x4d)) return null;
+    const ifd = tiff + view.getUint32(tiff + 4, little);
+    if (ifd + 2 > end) return null;
+    const found: ExifResolution = { view, little, x: null, y: null, unit: null };
+    const count = view.getUint16(ifd, little);
+    for (let i = 0; i < count; i += 1) {
+      const entry = ifd + 2 + i * 12;
+      if (entry + 12 > end) break;
+      const tag = view.getUint16(entry, little);
+      const type = view.getUint16(entry + 2, little);
+      if (type === TIFF_RATIONAL && (tag === EXIF_X_RESOLUTION || tag === EXIF_Y_RESOLUTION)) {
+        const value = tiff + view.getUint32(entry + 8, little);
+        if (value + 8 > end) continue;
+        if (tag === EXIF_X_RESOLUTION) found.x = value;
+        else found.y = value;
+      } else if (type === TIFF_SHORT && tag === EXIF_RESOLUTION_UNIT) {
+        found.unit = entry + 8;
+      }
+    }
+    return found;
+  }
+  return null;
+}
+
+/** Make the EXIF block of `out` say `dpi` too. In place; does nothing when it states no resolution. */
+function setExifDpi(out: Uint8Array, dpi: number): void {
+  const exif = findExifResolution(out);
+  if (!exif) return;
+  for (const at of [exif.x, exif.y]) {
+    if (at === null) continue;
+    exif.view.setUint32(at, dpi, exif.little);
+    exif.view.setUint32(at + 4, 1, exif.little);
+  }
+  if (exif.unit !== null) exif.view.setUint16(exif.unit, 2, exif.little);
+}
+
+/** The resolution the EXIF block states, in dots per inch; null when it states none. */
+function readExifDpi(src: Uint8Array): JpegDensity | null {
+  const exif = findExifResolution(src);
+  if (!exif || exif.x === null) return null;
+  const perCm = exif.unit !== null && exif.view.getUint16(exif.unit, exif.little) === 3;
+  const read = (at: number) => {
+    const value = exif.view.getUint32(at, exif.little) / exif.view.getUint32(at + 4, exif.little);
+    return Math.round(perCm ? value * 2.54 : value);
+  };
+  const x = read(exif.x);
+  const y = exif.y === null ? x : read(exif.y);
+  return Number.isFinite(x) && Number.isFinite(y) && x > 0 && y > 0 ? { x, y, units: 1 } : null;
+}
+
 /**
- * Return a copy of `src` whose JFIF header declares `dpi` dots-per-inch
+ * Return a copy of `src` that declares `dpi` dots-per-inch
  * (both axes). Patches the existing APP0 in place when present; otherwise
  * inserts a standard 18-byte JFIF APP0 right after SOI (where the JFIF spec
  * requires it). Non-JPEG input is returned unchanged.
@@ -45,6 +135,7 @@ export function setJpegDensityDpi(src: Uint8Array, dpi: number): Uint8Array {
     out[15] = dpi & 0xff;
     out[16] = (dpi >> 8) & 0xff;
     out[17] = dpi & 0xff;
+    setExifDpi(out, dpi);
     return out;
   }
 
@@ -63,6 +154,7 @@ export function setJpegDensityDpi(src: Uint8Array, dpi: number): Uint8Array {
   out.set(src.subarray(0, 2), 0);
   out.set(seg, 2);
   out.set(src.subarray(2), 2 + seg.length);
+  setExifDpi(out, dpi);
   return out;
 }
 
@@ -74,7 +166,7 @@ export async function setBlobDensityDpi(blob: Blob, dpi: number): Promise<Blob> 
   return new Blob([out as BlobPart], { type: blob.type });
 }
 
-/** The declared DPI of a JPEG's JFIF header. */
+/** The DPI a JPEG declares. */
 export interface JpegDensity {
   /** X density (dots per `unit`). */
   x: number;
@@ -85,15 +177,21 @@ export interface JpegDensity {
 }
 
 /**
- * Read the JFIF density a JPEG declares, normalised to dots-per-inch.
- * Returns null for non-JPEG input or a JPEG with no JFIF APP0 segment.
+ * Read the density a JPEG declares, normalised to dots-per-inch: the JFIF
+ * header, or a camera's EXIF block when the header gives no real DPI.
+ * Returns null for non-JPEG input or a JPEG that states neither.
  * When units = 2 (dots/cm) the value is converted to DPI (× 2.54);
  * when units = 0 the density fields are an aspect ratio, not a real DPI,
  * so `units` is surfaced for the caller to label it "not specified".
  */
 export function readJpegDensityDpi(src: Uint8Array): JpegDensity | null {
-  if (!isJpeg(src) || !hasJfifApp0(src) || src.length < 18) return null;
+  if (!isJpeg(src)) return null;
+  if (!hasJfifApp0(src) || src.length < 18) return readExifDpi(src);
   const units = src[13];
+  if (units === 0) {
+    const exif = readExifDpi(src);
+    if (exif) return exif;
+  }
   const xRaw = (src[14] << 8) | src[15];
   const yRaw = (src[16] << 8) | src[17];
   // Normalise dots/cm → dots/inch so callers always reason in DPI.
