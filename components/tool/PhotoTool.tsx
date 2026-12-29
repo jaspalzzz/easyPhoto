@@ -302,11 +302,13 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                       <img
                         src={print!.previewUrl}
                         alt={`${spec.label} passport photo preview`}
-                        className="max-h-[280px] w-auto ring-1 ring-hairline-strong sm:max-h-[360px]"
+                        className="h-auto w-[min(100%,calc(280px*var(--shape)))] ring-1 ring-hairline-strong sm:w-[min(100%,calc(360px*var(--shape)))]"
                         onLoad={showDownload}
+                        // Full height before the picture has loaded, or all below it jumps.
                         style={{
                           aspectRatio: `${photoMm.width} / ${photoMm.height}`,
-                        }}
+                          "--shape": photoMm.width / photoMm.height,
+                        } as React.CSSProperties}
                       />
                     </div>
 

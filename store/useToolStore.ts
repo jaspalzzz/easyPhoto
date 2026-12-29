@@ -9,7 +9,6 @@ import { create } from "zustand";
 import { renderSpec as toRenderSpec, type CountrySpec } from "@/lib/countrySpecs";
 import type { CropRect, CropResult } from "@/lib/headPositioning";
 import { recommendedDigitalDpi } from "@/lib/headPositioning";
-import { cutPlainBackground } from "@/lib/plainBackground";
 import {
   detectFace,
   disposeLandmarker,
@@ -299,6 +298,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
         await disposeLandmarker();
       }
       try {
+        const { cutPlainBackground } = await import("@/lib/plainBackground");
         let cutout = cutPlainBackground(image, size, get().spec!.background.hex);
         if (cutout) {
           // Already on this country's plain background: no engine needed.
