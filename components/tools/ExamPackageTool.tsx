@@ -16,17 +16,28 @@ import {
   type PortalCategory,
 } from "@/lib/specRegistry";
 import { findExams } from "@/lib/examSearch";
-import { kitForm, photoKbText, photoShape, sigKbText, type KitForm, type KitUpload } from "@/lib/examPackage";
-import { useExamSearch } from "@/components/tools/ExamSearch";
+import {
+  kitForm,
+  photoKbText,
+  photoNeedsLook,
+  photoShape,
+  sigKbText,
+  type KitForm,
+  type KitKind,
+  type KitUpload,
+} from "@/lib/examPackage";
+import { focusExamSearch, useExamSearch } from "@/components/tools/ExamSearch";
 import { track, deviceClass } from "@/lib/analytics";
 import {
   clearExamWorkflowDraft,
+  consumeWorkflowPayload,
   discardWorkflowPayload,
   getExamWorkflowDraft,
   setWorkflowPayload,
   type WorkflowPayload,
 } from "@/lib/workflowHandoff";
 import { useRouter } from "next/navigation";
+import { KitArrived } from "./ExamPackageArrived";
 import type { KitFace } from "./ExamPackageNotes";
 import { useKitFile } from "./useKitFile";
 import { useKitSteps } from "./useKitSteps";
@@ -55,6 +66,19 @@ function preloadMaker({ spec, livePhoto }: KitForm) {
 
 const uploadOf = (file: File): KitUpload => ({ file, turns: 0, crop: null });
 
+/**
+ * Files that came from another tool, also from one that didn't keep them for the Kit. An
+ * exam the Kit doesn't have is asked for again. Safe to call twice.
+ */
+function arrivedFiles() {
+  const sent = consumeWorkflowPayload(["photo", "signature"]);
+  if (sent && getExamWorkflowDraft()?.[sent.kind] !== sent) {
+    setWorkflowPayload(sent.blob, sent.filename, { kind: sent.kind, examId: sent.examId, rememberForExamKit: true });
+  }
+  const files = getExamWorkflowDraft();
+  return files && { ...files, examId: files.examId && kitForm(files.examId) ? files.examId : undefined };
+}
+
 /** Display order of exam categories in the picker. */
 const CATEGORY_ORDER: PortalCategory[] = [
   "central",
@@ -77,19 +101,25 @@ const GROUPED_EXAMS = CATEGORY_ORDER.map((cat) => ({
 const LISTED_EXAMS = GROUPED_EXAMS.flatMap((group) => group.items);
 
 export function ExamPackageTool() {
-  const [step, setStep] = React.useState<Step>("exam");
-  const [examId, setExamId] = React.useState<string>("");
+  // Nothing can have arrived in a document that has just loaded, so this matches the page's HTML.
+  const [arrived, setArrived] = React.useState(arrivedFiles);
+  const [step, setStep] = React.useState<Step>(() => {
+    const sentFor = kitForm(arrived?.examId ?? "");
+    return sentFor ? firstStep(sentFor) : "exam";
+  });
+  const [examId, setExamId] = React.useState<string>(arrived?.examId ?? "");
   // PAN: the same application can be filed with a second agency that sets its own sizes.
   const [onAltRoute, setOnAltRoute] = React.useState(false);
   const photo = useKitFile("photo");
   const signature = useKitFile("signature");
   const { steps, failed: stepsFailed, retry: retrySteps } = useKitSteps(step !== "exam");
   const { query: examQuery, setQuery: setExamQuery } = useExamSearch();
-  const handoffHydratedRef = React.useRef(false);
   /** Goes up with every other form or route: files carried in for the one before are dropped. */
   const formRun = React.useRef(0);
   /** The visitor went to another step: files carried in no longer choose it. */
   const moved = React.useRef(false);
+  /** Shows the file that came along beside the step for the other one. */
+  const [besideStep, setBesideStep] = React.useState(false);
 
   const form = React.useMemo(() => kitForm(examId, onAltRoute), [examId, onAltRoute]);
   const spec = form?.spec;
@@ -136,6 +166,12 @@ export function ExamPackageTool() {
     if (!from || !examId) return;
     const { uprightFile } = await import("@/lib/examPackageMake");
     const file = await uprightFile(from);
+    clearExamWorkflowDraft();
+    // The signature waits there too, or it would have to be chosen again afterwards.
+    if (signature.asset) {
+      const signed = await uprightFile(signature.asset.from);
+      setWorkflowPayload(signed, signed.name, { kind: "signature", examId, rememberForExamKit: true });
+    }
     setWorkflowPayload(file, file.name, {
       kind: "photo",
       examId,
@@ -147,8 +183,8 @@ export function ExamPackageTool() {
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "exam-package" });
-    // Exam Kit reads the longer-lived typed draft below; discard the generic
-    // consume-once copy so it cannot leak into a later unrelated image tool.
+    // What came for the Kit is in `arrived`; discard the generic consume-once
+    // copy so it cannot leak into a later unrelated image tool.
     discardWorkflowPayload();
   }, []);
 
@@ -158,14 +194,15 @@ export function ExamPackageTool() {
     signature.clear();
     setExamId("");
     setOnAltRoute(false);
+    setArrived(null);
     goTo("exam");
-    handoffHydratedRef.current = false;
     clearExamWorkflowDraft();
   };
 
   const goTo = (next: Step) => {
     moved.current = true;
     revealStep.current = true;
+    setBesideStep(false);
     setStep(next);
   };
 
@@ -186,10 +223,7 @@ export function ExamPackageTool() {
   // same after Finish, when Download was above the screen, and for the next exam.
   const stepsTop = React.useRef<HTMLElement>(null);
   const revealStep = React.useRef(false);
-  // Files carried over from another tool: the next step is below the page's
-  // heading and search box, and nothing on the first screen said they arrived.
-  const [carriedOver, setCarriedOver] = React.useState(false);
-  // Not under a finger: the list shown meanwhile has an ad in it.
+  // Not under a finger: the page above has an ad in it.
   const touched = React.useRef(false);
   React.useEffect(() => {
     const note = () => {
@@ -199,9 +233,14 @@ export function ExamPackageTool() {
     events.forEach((e) => window.addEventListener(e, note, { passive: true }));
     return () => events.forEach((e) => window.removeEventListener(e, note));
   }, []);
+  // Files from another tool: the steps are below the page's heading and search
+  // box, and nothing on the first screen said they arrived. Shown at once, and
+  // again when they are made, in case the page has grown above.
+  const [madeArrived, setMadeArrived] = React.useState(false);
+  const cameWithFiles = React.useRef(!!arrived);
   React.useEffect(() => {
-    if (carriedOver && !touched.current) stepsTop.current?.scrollIntoView({ block: "start" });
-  }, [carriedOver]);
+    if (cameWithFiles.current && !touched.current) stepsTop.current?.scrollIntoView({ block: "start" });
+  }, [madeArrived]);
   React.useEffect(() => {
     if (!revealStep.current) return;
     revealStep.current = false;
@@ -219,6 +258,8 @@ export function ExamPackageTool() {
       photo.clear();
       signature.clear();
       setOnAltRoute(false);
+      // So were files sent here for another exam. Others are made again for this one.
+      if (arrived?.examId) setArrived(null);
     }
     setExamId(id);
     goTo(firstStep(chosen));
@@ -240,26 +281,14 @@ export function ExamPackageTool() {
     if (uploads.signature) void signature.make(other, uploads.signature);
   };
 
+  // Makes the files that arrived, for the exam they came with or the one chosen here.
   React.useEffect(() => {
-    if (handoffHydratedRef.current) return;
-    const draft = getExamWorkflowDraft();
-    if (!draft) return;
-
-    // A portal result can preselect its exam. A generic signature result keeps
-    // the picker visible until the visitor chooses the relevant application.
-    if (!form) {
-      const known = draft.examId ? kitForm(draft.examId) : undefined;
-      if (known) {
-        setExamId(known.id);
-        setStep(firstStep(known));
-        preloadMaker(known);
-      }
-      return;
-    }
-    if (draft.examId && draft.examId !== examId) return;
-
-    handoffHydratedRef.current = true;
+    if (!form || !arrived) return;
     moved.current = false;
+    setBesideStep(true);
+    preloadMaker(form);
+    // They live in this component now: a later, separate visit starts empty.
+    clearExamWorkflowDraft();
     const run = formRun.current;
     const toUpload = (payload: WorkflowPayload) =>
       uploadOf(
@@ -269,28 +298,30 @@ export function ExamPackageTool() {
       );
 
     void (async () => {
-      try {
-        const [photoReady, signatureReady] = await Promise.all([
-          draft.photo ? photo.make(form, toUpload(draft.photo)) : false,
-          draft.signature && needsSignature ? signature.make(form, toUpload(draft.signature)) : false,
-        ]);
-        if (formRun.current !== run) return;
-
-        if (!moved.current) {
-          if (!photoReady && !form.livePhoto) setStep("photo");
-          else if (needsSignature && !signatureReady) setStep("signature");
-          else setStep("done");
-        }
-        setCarriedOver(true);
-      } finally {
-        // Assets now live in component state; do not surprise a later, separate
-        // Exam Kit visit by replaying this completed handoff.
-        clearExamWorkflowDraft();
+      const [photoMade, signatureMade] = await Promise.all([
+        arrived.photo ? photo.make(form, toUpload(arrived.photo)) : null,
+        arrived.signature && needsSignature ? signature.make(form, toUpload(arrived.signature)) : null,
+      ]);
+      if (formRun.current !== run) return;
+      if (!moved.current) {
+        // A photo with something to look at is shown large, with the ways to put it right.
+        const photoDone = photoMade ? !photoNeedsLook(photoMade) : form.livePhoto;
+        if (!photoDone && !form.livePhoto) setStep("photo");
+        else if (needsSignature && !signatureMade) setStep("signature");
+        else setStep("done");
       }
+      setMadeArrived(true);
     })();
-    // The files are intentionally made to the form of this render; the ref guarantees this hydration runs once per draft.
+    // Made to the form of this render, once for each exam.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examId]);
+
+  /** The visitor's own choice replaces a file that arrived. */
+  const choose = (kind: KitKind, file: File) => {
+    if (!form) return;
+    setArrived((files) => files && { ...files, [kind]: undefined });
+    void (kind === "photo" ? photo : signature).make(form, uploadOf(file));
+  };
 
   const finish = () => {
     goTo("done");
@@ -393,9 +424,26 @@ export function ExamPackageTool() {
             ...group,
             items: group.items.filter((s) => matching.includes(s)),
           })).filter((g) => g.items.length > 0);
+          const here = [arrived?.photo, arrived?.signature].filter((file) => !!file);
 
           return (
           <div className="min-w-0 space-y-6">
+            {here.length > 0 && (
+              <KitArrived files={here.map((file) => file.blob)}>
+                <p role="status">
+                  Your {here.map((file) => file.kind).join(" and ")} {here.length > 1 ? "are" : "is"} here. Choose your
+                  exam below.
+                </p>
+                <button
+                  type="button"
+                  onClick={focusExamSearch}
+                  className="py-1 font-semibold text-brand underline underline-offset-2"
+                >
+                  Search exams
+                </button>
+              </KitArrived>
+            )}
+
             <div className="flex items-start gap-3">
               <ToolIconTile name="FileStack" category="exam" />
               <div className="min-w-0">
@@ -554,6 +602,7 @@ export function ExamPackageTool() {
                 )}
               </div>
             )}
+            {besideStep && !photo.asset && !livePhoto && <steps.KitOtherFile kind="signature" form={form} file={signature} />}
             <steps.KitUploadStep
               kind="photo"
               label={livePhoto ? "Add a spare photo (optional)" : "Upload your passport-style photo"}
@@ -569,7 +618,7 @@ export function ExamPackageTool() {
                   <steps.PhotoNotes photo={photo.asset} rule={spec.faceCoverage} face={face} onCrop={photo.recrop} />
                 )
               }
-              onFile={(file) => void photo.make(form, uploadOf(file))}
+              onFile={(file) => choose("photo", file)}
               onNext={signatureNext ? () => goTo("signature") : finish}
               onBack={() => goTo(livePhoto && needsSignature ? "signature" : "exam")}
               nextLabel={signatureNext ? "Next: signature" : "Finish"}
@@ -594,6 +643,7 @@ export function ExamPackageTool() {
                 photograph or scan the whole sheet.
               </p>
             )}
+            {besideStep && !signature.asset && <steps.KitOtherFile kind="photo" form={form} file={photo} />}
             <steps.KitUploadStep
               kind="signature"
               label="Upload a scan/photo of your signature"
@@ -604,7 +654,7 @@ export function ExamPackageTool() {
                   <steps.SignatureNotes signature={signature.asset} form={form} onTurn={signature.turn} />
                 )
               }
-              onFile={(file) => void signature.make(form, uploadOf(file))}
+              onFile={(file) => choose("signature", file)}
               onNext={finish}
               onBack={() => goTo(livePhoto ? "exam" : "photo")}
               nextLabel="Finish"

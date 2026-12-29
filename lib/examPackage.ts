@@ -124,6 +124,10 @@ export function inkAdvice(spec: PortalSpec, signature: ExamFile): { asks: InkCol
 export const maybeSideways = (signature: KitFile) =>
   !!signature.tall && !signature.looksLikePhoto && signature.from.turns === 0;
 
+/** Something about the finished photo has to be looked at before going on. */
+export const photoNeedsLook = ({ compliant, face }: KitFile) =>
+  !compliant || face === "missing" || face === "unchecked" || face === "late";
+
 const sizeRow = (label: string, bytes: number, max: number, min?: number): ReceiptCheck => ({
   label,
   value: `${formatKb(bytes)} (needs ${kbText(max, min)})`,

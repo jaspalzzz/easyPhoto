@@ -19,9 +19,10 @@ const h = vi.hoisted(() => ({
   measure: vi.fn(),
   preload: vi.fn(async () => {}),
   save: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push() {}, replace() {} }),
+  useRouter: () => ({ push: h.push, replace() {} }),
   usePathname: () => "/tools/exam-package/",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -38,7 +39,12 @@ vi.mock("@/lib/examFiles", async (orig) => ({
 
 import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
 import { ExamSearchControls, ExamSearchProvider } from "@/components/tools/ExamSearch";
-import { clearExamWorkflowDraft, setWorkflowPayload } from "@/lib/workflowHandoff";
+import {
+  clearExamWorkflowDraft,
+  discardWorkflowPayload,
+  getExamWorkflowDraft,
+  setWorkflowPayload,
+} from "@/lib/workflowHandoff";
 
 /** 600 × 800 unless a test says otherwise. */
 let picture = { width: 600, height: 800 };
@@ -92,6 +98,8 @@ beforeEach(() => {
   h.preload.mockClear();
   h.save.mockClear();
   clearExamWorkflowDraft();
+  discardWorkflowPayload();
+  localStorage.clear();
   URL.createObjectURL = vi.fn(() => "blob:r");
   URL.revokeObjectURL = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
@@ -370,6 +378,77 @@ describe("a lost connection", () => {
     await add();
     expect(text()).toContain("Could not process that photo.");
     expect(button("Try again")).toBeUndefined();
+  });
+});
+
+const send = (kind: "photo" | "signature", more: { examId?: string; rememberForExamKit?: boolean } = { rememberForExamKit: true }) =>
+  setWorkflowPayload(new Blob([kind], { type: "image/jpeg" }), `${kind}.jpg`, { kind, ...more });
+
+describe("a file sent here by another tool", () => {
+  it("is seen at once, before an exam is chosen, and is made for that exam", async () => {
+    send("signature");
+    await open();
+    expect(text()).toContain("Your signature is here. Choose your exam below.");
+    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalled();
+    await tap("IBPS");
+    expect(text()).toMatch(/Your signature is here \([\d.]+ KB\)\. Now add your photo\./);
+    await tap("Download signature");
+    expect(h.save.mock.calls[0][1]).toBe("ibps-signature.jpg");
+  });
+
+  it("isn't lost when the first exam tapped was the wrong one", async () => {
+    send("signature");
+    await open();
+    await tap("IBPS");
+    await tap("Back");
+    expect(text()).toContain("Your signature is here. Choose your exam below.");
+    await tap("PAN Card");
+    expect(h.signature.mock.calls.at(-1)![1]).toMatchObject({ id: "pan" });
+    expect(text()).toContain("Now add your photo.");
+  });
+
+  it("opens its exam, without asking again", async () => {
+    send("photo", { examId: "gate", rememberForExamKit: true });
+    await act(async () => root.render(<ExamPackageTool />));
+    expect(text()).not.toContain("Which exam or form");
+    await settle();
+    expect(text()).toMatch(/Your photo is here \([\d.]+ KB\)\. Now add your signature\./);
+    expect(h.photo.mock.calls[0][1]).toMatchObject({ id: "gate" });
+  });
+
+  it("is shown large when there is something to look at", async () => {
+    h.cut.mockImplementation(async (canvas: Canvas) => ({ canvas, face: "missing", cut: null }));
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    expect(text()).toContain("We couldn't find one clear face.");
+    expect(button("Adjust crop")).toBeDefined();
+  });
+
+  it.each(["photo", "signature"] as const)("a %s sent without being kept for the Kit arrives too", async (kind) => {
+    send(kind, { examId: "gate" });
+    await open();
+    expect(text()).toContain(`Your ${kind} is here`);
+    expect(getExamWorkflowDraft()).toBeNull();
+  });
+
+  it("is asked an exam for when the Kit doesn't have the one it came with", async () => {
+    send("photo", { examId: "no-such-exam", rememberForExamKit: true });
+    await open();
+    expect(text()).toContain("Your photo is here. Choose your exam below.");
+    await tap("GATE");
+    expect(h.photo.mock.calls.at(-1)![1]).toMatchObject({ id: "gate" });
+  });
+
+  it("the signature waits while name and date are added to the photo", async () => {
+    await open();
+    await tap("TNPSC");
+    await add();
+    await tap("Next: signature");
+    await add("sign.jpg");
+    await tap("Back");
+    await tap("Add name & date to this photo");
+    expect(h.push).toHaveBeenCalledWith("/tools/photo-with-name-date/");
+    expect(getExamWorkflowDraft()).toMatchObject({ examId: "tnpsc", photo: { filename: "me.jpg" }, signature: { filename: "sign.jpg" } });
   });
 });
 

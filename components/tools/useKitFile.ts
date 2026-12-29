@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { deviceClass, track } from "@/lib/analytics";
-import type { KitAsset, KitForm, KitKind, KitUpload } from "@/lib/examPackage";
+import type { KitAsset, KitFile, KitForm, KitKind, KitUpload } from "@/lib/examPackage";
 import type { CropRect } from "@/lib/faceCoverage";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { nextPaint } from "@/lib/nextPaint";
@@ -52,9 +52,9 @@ export function useKitFile(kind: KitKind) {
     [],
   );
 
-  /** True when this file was made and is the one shown. */
+  /** The file, when it was made and is the one shown. */
   const make = React.useCallback(
-    async (form: KitForm, upload: KitUpload): Promise<boolean> => {
+    async (form: KitForm, upload: KitUpload): Promise<KitFile | null> => {
       work.current?.abort();
       const { signal } = (work.current = new AbortController());
       wanted.current = { form, upload };
@@ -63,7 +63,7 @@ export function useKitFile(kind: KitKind) {
       try {
         const { makeKitFile } = await import("@/lib/examPackageMake");
         await nextPaint();
-        if (signal.aborted) return false;
+        if (signal.aborted) return null;
         const made = await makeKitFile(kind, form, upload, {
           signal,
           say: (stage) => {
@@ -73,12 +73,12 @@ export function useKitFile(kind: KitKind) {
             if (shown.current) show({ ...shown.current, ...found });
           },
         });
-        if (signal.aborted) return false;
+        if (signal.aborted) return null;
         wanted.current = shownFrom.current = { form, upload: made.from };
         show({ ...made, url: URL.createObjectURL(made.blob) });
-        return true;
+        return made;
       } catch (err) {
-        if (signal.aborted) return false;
+        if (signal.aborted) return null;
         console.error(err);
         // The file on the screen is still the one before: a turn goes on from that.
         wanted.current = shownFrom.current;
@@ -90,7 +90,7 @@ export function useKitFile(kind: KitKind) {
           device: deviceClass(),
           reason: lost ? "load-error" : `${kind}-error`,
         });
-        return false;
+        return null;
       } finally {
         if (!signal.aborted) setBusy(null);
       }
