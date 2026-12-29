@@ -200,7 +200,8 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
               id="digital-jpg-download-btn"
               aria-describedby={cropping ? "crop-first-upload" : undefined}
               variant="cta"
-              className="w-full sm:w-auto"
+              // Grows with large text instead of cutting its words off.
+              className="h-auto min-h-10 w-full whitespace-normal py-2 sm:w-auto"
               onClick={onDigital}
               disabled={locked}
               aria-busy={busy === "digital"}
@@ -374,7 +375,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
               id="print-sheet-pdf-download-btn"
               aria-describedby={cropping ? "crop-first-print" : undefined}
               size="sm"
-              className="w-full flex items-center justify-center gap-1.5"
+              className="flex h-auto min-h-8 w-full items-center justify-center gap-1.5 whitespace-normal py-1.5"
               onClick={onSheet}
               disabled={locked}
               aria-busy={busy === "sheet"}
