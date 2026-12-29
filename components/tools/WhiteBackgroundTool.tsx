@@ -4,14 +4,13 @@ import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Minimize2, Crop, FileText } from "lucide-react";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { ScanProgress } from "@/components/site/ScanProgress";
+import { CutoutProgress } from "@/components/tool/CutoutProgress";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
-import { compositeFull, CUTOUT_FAILED, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
+import { compositeFull, cutoutFailedWords, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
-import { withTimeout } from "@/lib/withTimeout";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "white-background";
@@ -57,7 +56,7 @@ function Body({ source }: { source: ToolSource }) {
           // A see-through file of the visitor's own may still have its room in it.
           const cutout = source.handedOver && isAlreadyCutOut(source.image, source.size)
             ? imageToCanvas(source.image, source.size.width, source.size.height)
-            : await withTimeout(removeBgSmart(source.image, source.file, source.size), 120000);
+            : await removeBgSmart(source.image, source.file, source.size);
           if (cancelled) return;
           cutoutRef.current = cutout;
         }
@@ -65,7 +64,7 @@ function Body({ source }: { source: ToolSource }) {
       } catch (e) {
         console.error("[white-background]", e);
         if (!cancelled) {
-          setError(CUTOUT_FAILED);
+          setError(cutoutFailedWords());
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -98,7 +97,7 @@ function Body({ source }: { source: ToolSource }) {
       console.error("[white-background]", e);
       if (cancelled) return;
       cutoutRef.current = onWhiteRef.current = null; // "Try again" starts from the photo
-      setError(CUTOUT_FAILED);
+      setError(cutoutFailedWords());
       track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "draw" });
     });
     return () => {
@@ -118,11 +117,7 @@ function Body({ source }: { source: ToolSource }) {
   if (busy || (!url && !error))
     return (
       <div className="min-h-[40rem] sm:min-h-[30rem]">
-        <ScanProgress
-          label="Removing background…"
-          hint="The first run downloads the cut-out software — a few seconds."
-          thumbnailUrl={source.thumbUrl || source.url}
-        />
+        <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
       </div>
     );
   if (error)

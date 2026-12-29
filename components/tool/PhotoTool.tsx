@@ -10,7 +10,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
-import { ScanProgress, type ScanStep } from "@/components/site/ScanProgress";
+import { type ScanStep } from "@/components/site/ScanProgress";
+import { CutoutProgress } from "./CutoutProgress";
 import { Uploader } from "./Uploader";
 import { Editor } from "./Editor";
 import { useShowOnce } from "@/components/tool/useShowOnce";
@@ -187,9 +188,9 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
         {status === "idle" && <Uploader onFile={pick} disabled={busy} allowCamera />}
 
         {busy && (
-          <ScanProgress
+          <CutoutProgress
             label={STATUS_LABEL[status] ?? "Processing…"}
-            hint="The first run downloads the cut-out software — a few seconds."
+            cuttingOut={status === "segmenting"}
             thumbnailUrl={sourceUrl}
             steps={MAKER_STEPS}
             activeKey={status}

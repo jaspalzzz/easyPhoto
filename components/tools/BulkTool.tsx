@@ -35,7 +35,7 @@ import {
   type ImagePrepare,
   type PdfResult,
 } from "@/lib/bulkProcess";
-import { withTimeout } from "@/lib/withTimeout";
+import { CutoutDownloadNote } from "@/components/tool/CutoutProgress";
 import { touchedSince } from "@/components/tool/useShowOnce";
 import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
 import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
@@ -174,8 +174,6 @@ const CUTOUT_TIMEOUT_MS = 120_000;
 const CUTOUT_FAILURES_TO_STOP = 3;
 /** Background removal is slow on a phone: suggest a computer above this many photos. */
 const PHONE_SOFT_CAP_CUTOUT = 20;
-/** The first run downloads the model; give that its own, longer time. */
-const CUTOUT_WARMUP_TIMEOUT_MS = 180_000;
 /** Longest wait for a timed-out cut-out to finish before the next photo starts. */
 const CUTOUT_SETTLE_CAP_MS = 60_000;
 /** Photos are scaled to this long side before the cut-out (memory and time on weak devices). */
@@ -198,7 +196,8 @@ async function loadBackgroundRemover(): Promise<ImagePrepare> {
   const blob = await new Promise<Blob>((resolve, reject) =>
     probe.toBlob((b) => (b ? resolve(b) : reject(new Error("warm-up image failed"))), "image/png"),
   );
-  const warmed = await withTimeout(removeBgSmart(probe, blob, { width: WARMUP_EDGE, height: WARMUP_EDGE }), CUTOUT_WARMUP_TIMEOUT_MS);
+  // Has its own limits: a slow download goes on for as long as data comes in.
+  const warmed = await removeBgSmart(probe, blob, { width: WARMUP_EDGE, height: WARMUP_EDGE });
   warmed.width = 0;
   return oneAtATime(removeBgSmart, CUTOUT_TIMEOUT_MS, CUTOUT_SETTLE_CAP_MS);
 }
@@ -644,9 +643,12 @@ export function BulkTool({
     </p>
   );
   const runningNote = running && (
-    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> {progress.done} of {progress.total} done. Everything stays on this device.
-    </p>
+    <div className="space-y-1 text-sm text-muted-foreground">
+      <p className="flex items-center gap-2">
+        <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> {progress.done} of {progress.total} done. Everything stays on this device.
+      </p>
+      {removeBackground && <CutoutDownloadNote />}
+    </div>
   );
   const errorNote = error && (
     <p role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
