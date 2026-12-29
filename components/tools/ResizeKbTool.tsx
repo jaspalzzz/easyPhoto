@@ -13,6 +13,13 @@ import { track } from "@/lib/analytics";
 import type { ExamPhotoWorkflowFlags } from "@/lib/examWorkflow";
 import type { FaceCoverageRule } from "@/lib/faceCoverage";
 
+/**
+ * The size last made on the resizer page, kept while the site stays open: a second photo is
+ * for the same form, and the box was back at 200 (30 Dec 2026).
+ */
+type UsedSize = NonNullable<React.ComponentProps<typeof LazyResizeKbBody>["lastUsed"]>;
+let usedEarlier: UsedSize | undefined;
+
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
 
@@ -30,6 +37,7 @@ export function ResizeKbTool({
   requirementLabel,
   examWorkflow,
   hideNextSteps,
+  onSignature,
   onSourceChange,
   targetFromUrl = false,
   allowCamera = false,
@@ -103,6 +111,8 @@ export function ResizeKbTool({
   examWorkflow?: ExamPhotoWorkflowFlags;
   /** See ResizeKbBodyProps.hideNextSteps. */
   hideNextSteps?: boolean;
+  /** See ResizeKbBodyProps.onSignature. */
+  onSignature?: () => void;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
   /** Style only. See ImageToolShell. */
@@ -119,6 +129,13 @@ export function ResizeKbTool({
   // Body mounts only after a file is loaded, by which point this has resolved,
   // so the URL preset seeds its target field.
   const urlKb = useUrlKbTarget(targetFromUrl, minKb ? minCapKbForFloor(minKb) : 5, MAX_URL_TARGET_KB);
+
+  const [used, setUsed] = React.useState<UsedSize>();
+  const lastUsed = simple ? used ?? (urlKb ? { kb: urlKb, min: "" } : usedEarlier) : undefined;
+  const onUsed = React.useCallback((size: UsedSize) => {
+    usedEarlier = size;
+    setUsed(size);
+  }, []);
 
   return (
     <ImageToolShell
@@ -162,6 +179,8 @@ export function ResizeKbTool({
           minField={minField}
           quickSizes={quickSizes}
           simple={simple}
+          lastUsed={lastUsed}
+          onUsed={simple ? onUsed : undefined}
           sizeOptions={sizeOptions}
           photoEdit={photoEdit}
           cropToFit={cropToFit}
@@ -175,6 +194,7 @@ export function ResizeKbTool({
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
           hideNextSteps={hideNextSteps}
+          onSignature={onSignature}
           onSourceChange={onSourceChange}
         />
       )}

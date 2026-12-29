@@ -5,6 +5,7 @@ import {
   DEFAULT_MIN_QUALITY,
   LAST_RESORT_MIN_QUALITY,
   searchUnderCap,
+  smallestScale,
   type Encoder,
 } from "@/lib/compress";
 import { kbCapBytes } from "@/lib/utils";
@@ -27,6 +28,23 @@ describe("buildScales", () => {
     expect(s[0]).toBe(1);
     expect(s[s.length - 1]).toBe(0.5);
     for (let i = 1; i < s.length; i++) expect(s[i]).toBeLessThan(s[i - 1]);
+  });
+});
+
+describe("smallestScale", () => {
+  // Bytes that follow the pixels, as a real photo's do near its lowest quality: 0.96 bits each.
+  const photo = (width: number, height: number): Encoder<null> => async (scale, quality) => ({
+    bytes: Math.round(width * height * scale * scale * 0.3 * quality), payload: null,
+  });
+  // A 20 MP photo stopped at 12.5 KB for a 10 KB form that a 2 MP copy of it met.
+  it.each([[4096, 3297], [2500, 2012], [6000, 8000], [1333, 1656]])("lets a %i x %i photo reach 5 KB", async (width, height) => {
+    const res = await searchUnderCap(photo(width, height), { maxBytes: kbCapBytes(5), minScale: smallestScale({ width, height }) });
+    expect(res.underCap).toBe(true);
+  });
+
+  it("leaves ordinary photos at a tenth", () => {
+    expect(smallestScale({ width: 1200, height: 1600 })).toBe(0.1);
+    expect(smallestScale({ width: 300, height: 400 })).toBe(0.1);
   });
 });
 

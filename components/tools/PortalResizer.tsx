@@ -88,6 +88,16 @@ export function PortalResizer({
     setActiveSubTool(tool);
   };
 
+  // From a finished photo, far below the tabs: the signature step opens where it can be seen.
+  const toolBox = React.useRef<HTMLDivElement>(null);
+  const [toSignature, setToSignature] = React.useState(false);
+  React.useEffect(() => {
+    if (!toSignature) return;
+    setToSignature(false);
+    toolBox.current?.scrollIntoView({ block: "start" });
+    toolBox.current?.focus({ preventScroll: true });
+  }, [toSignature]);
+
   // Reset only when the portal actually changes. Running this on mount too
   // switched the tab right after the photo tab had consumed a handed-over
   // photo, unmounting it and losing the file.
@@ -99,6 +109,19 @@ export function PortalResizer({
     setUseAlt(false);
     sourceByToolRef.current = { photo: null, signature: null };
   }, [defaultSubTool, portalId]);
+
+  // Exams that cut the photo round the head need the face finder. It starts loading with
+  // the tap that opens the photo picker, so people who only read the page don't pay for it.
+  const cutsPhoto =
+    !!spec && (!!spec.photoAspectRatio || !!(spec.photoWidthPx && spec.photoHeightPx) || !!route);
+  const finderAsked = React.useRef(false);
+  const readyFaceFinder = () => {
+    if (!cutsPhoto || finderAsked.current || activeSubTool !== "photo") return;
+    finderAsked.current = true;
+    import("@/lib/headBox")
+      .then(({ preloadFaceFinder }) => preloadFaceFinder())
+      .catch((err: unknown) => console.warn("[form-resizer] could not preload the face finder", err));
+  };
 
   if (!spec) {
     return (
@@ -196,7 +219,7 @@ export function PortalResizer({
       )}
 
       {/* Tool Container */}
-      <div>
+      <div ref={toolBox} tabIndex={-1} className="scroll-mt-20 focus:outline-none" onClickCapture={readyFaceFinder}>
         {activeSubTool === "photo" ? (
           <div className="space-y-3">
             {!compact && (
@@ -222,12 +245,13 @@ export function PortalResizer({
               }
               sidePx={route ? undefined : spec.photoSidePx}
               faceCoverage={spec.faceCoverage}
-              downloadName={spec.photoFileName}
+              // The authority's own file name when it gives one, else the exam's.
+              downloadName={spec.photoFileName ?? `${portalId}-photo`}
               minKb={route ? undefined : spec.photoMinKb}
               // The second route's square cuts a portrait photo most, so show the
               // cut and let it be moved: from the centre it took off foreheads.
               photoEdit={spec.photoEdit || !!route}
-              cropToFit={!!route || !!spec.photoAspectRatio || !!(spec.photoWidthPx && spec.photoHeightPx)}
+              cropToFit={cutsPhoto}
               frameHead={spec.photoFrameHead}
               backgroundNote={spec.photoBackgroundNote}
               densityDpi={route?.photo.dpi ?? spec.dpi}
@@ -240,6 +264,14 @@ export function PortalResizer({
                 requiresNameDate: spec.requiresNameDate === true,
                 requiresSlateNameDate: spec.requiresSlateNameDate === true,
               }}
+              onSignature={
+                hasSignature
+                  ? () => {
+                      switchSubTool("signature");
+                      setToSignature(true);
+                    }
+                  : undefined
+              }
               onSourceChange={handlePhotoSourceChange}
             />
           </div>

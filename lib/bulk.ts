@@ -9,6 +9,8 @@
  * without a canvas.
  */
 
+import { minCapKbForFloor } from "./utils";
+
 export type BulkFormat = "jpeg" | "png" | "webp";
 
 /** What happens to each image's pixel size. */
@@ -17,7 +19,7 @@ export type BulkFrame =
   | { kind: "pixels"; width: number; height: number; fit: BulkFit }
   | { kind: "physical"; width: number; height: number; unit: PhysicalUnit; dpi: number; fit: BulkFit };
 
-/** crop: fill the frame, trimming the edges (centred). pad: fit inside, no cropping. */
+/** crop: fill the frame, trimming the edges (see frameCut in bulkProcess.ts). pad: fit inside, no cropping. */
 export type BulkFit = "crop" | "pad";
 export type PhysicalUnit = "cm" | "mm";
 
@@ -32,7 +34,7 @@ export interface BulkSettings {
   maxKb: number | null;
   /** Smallest file allowed, in KB (JPG files only: padded up, pixels untouched). */
   minKb: number | null;
-  /** DPI written into each JPG (JFIF header). Null: leave as the encoder writes it. */
+  /** DPI written into each JPG (JFIF header). Null: the photo's own. */
   dpi: number | null;
   naming: BulkNaming;
 }
@@ -82,6 +84,12 @@ export function framePixels(frame: BulkFrame): { width: number; height: number }
     width: physicalToPixels(frame.width, frame.unit, frame.dpi),
     height: physicalToPixels(frame.height, frame.unit, frame.dpi),
   };
+}
+
+/** Photos are cut to a person's frame. A wider one is a signature's or a banner's. */
+export function cutsPortraits({ frame }: BulkSettings): boolean {
+  const px = framePixels(frame);
+  return !!px && frame.kind !== "original" && frame.fit === "crop" && px.width > 0 && px.width <= px.height;
 }
 
 /** The DPI to write: the one asked for, else the one a printed size was converted at. */
@@ -136,6 +144,9 @@ export function validateBulkSettings(settings: BulkSettings): string[] {
       problems.push("Type the minimum as whole KB, or leave it empty.");
     } else if (settings.maxKb !== null && settings.minKb >= settings.maxKb) {
       problems.push("The minimum must be smaller than the maximum.");
+    } else if (settings.maxKb !== null && settings.maxKb < minCapKbForFloor(settings.minKb)) {
+      // No file is both: forms count 1 KB as 1000 or as 1024 bytes.
+      problems.push(`For a ${settings.minKb} KB minimum, set the maximum to ${minCapKbForFloor(settings.minKb)} KB or more.`);
     }
   }
   if (settings.dpi !== null) {
@@ -237,6 +248,8 @@ export interface BulkItemResult {
   problem: string | null;
   /** The size limit was met only by lowering quality a lot: worth a look. */
   qualityReduced: boolean;
+  /** Edges were cut off to reach the width and height asked for: worth a look. */
+  cropped: boolean;
   /**
    * The image's own size, when it was too large for this device and was made
    * smaller on load while "keep each image's size" was chosen (CLAUDE.md §4:

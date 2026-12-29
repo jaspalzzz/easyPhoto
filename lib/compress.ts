@@ -62,6 +62,18 @@ export const DEFAULT_MIN_QUALITY = 0.4;
  */
 export const LAST_RESORT_MIN_QUALITY = 0.2;
 
+/** Longest side, in pixels, a resizable photo may be brought down to for a small KB limit. */
+const SMALLEST_LONG_SIDE_PX = 160;
+
+/**
+ * The `minScale` for a photo whose pixels are free: a tenth of its size, or less for a large
+ * one. A tenth alone left a 20 MP photo at 330 × 410 px and 12.5 KB, over a 10 KB limit that
+ * a 2 MP copy of the same photo met (30 Dec 2026).
+ */
+export function smallestScale(size: { width: number; height: number }): number {
+  return Math.min(0.1, SMALLEST_LONG_SIDE_PX / Math.max(size.width, size.height));
+}
+
 export interface SearchResult<T> {
   payload: T;
   quality: number;

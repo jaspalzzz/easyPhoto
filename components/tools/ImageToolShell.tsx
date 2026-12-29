@@ -17,6 +17,8 @@ import { cn } from "@/lib/utils";
 
 export interface ToolSource extends LoadedImage {
   file: File;
+  /** Bytes of the file as it was chosen, when `file` is a JPG made from it (iPhone HEIC). */
+  pickedBytes?: number;
   /**
    * A small (~480px) JPEG data URL of the image, for the in-progress preview.
    * Showing the full-resolution `url` in an <img> during a heavy AI run forces
@@ -124,7 +126,7 @@ export function ImageToolShell({
       const decodable = await ensureDecodable(file);
       const loaded = await loadImageFromFile(decodable);
       const thumbUrl = makeThumbDataUrl(loaded.image, loaded.size);
-      setSource({ ...loaded, file: decodable, thumbUrl, pickedAt, handedOver });
+      setSource({ ...loaded, file: decodable, pickedBytes: decodable === file ? undefined : file.size, thumbUrl, pickedAt, handedOver });
     } catch (e) {
       setError(
         e instanceof Error && e.message

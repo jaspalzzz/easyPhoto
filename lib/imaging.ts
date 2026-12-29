@@ -150,6 +150,25 @@ export function cropToAspectRatio(
   return cropped;
 }
 
+/** One part of a picture, at its own size, on `background` ("" keeps it see-through). */
+export function drawPart(
+  source: CanvasImageSource,
+  part: { x: number; y: number; width: number; height: number },
+  background = "#ffffff"
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(part.width);
+  canvas.height = Math.round(part.height);
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(source, part.x, part.y, part.width, part.height, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
 /**
  * Centre-crop an image to the requested aspect ratio, then resize it to the
  * exact output dimensions. Portal fields such as 130x170 are output sizes, not

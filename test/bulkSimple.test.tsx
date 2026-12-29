@@ -24,7 +24,7 @@ let root: ReturnType<typeof createRoot>;
 const photos = ["a.jpg", "b.jpg", "c.jpg"].map((n) => new File(["x"], n, { type: "image/jpeg" }));
 const made = (index: number, patch: Partial<BulkItemResult> = {}): BulkItemResult => ({
   index, sourceName: photos[index].name, outputName: photos[index].name, blob: new Blob(["x"]), bytes: 40_000,
-  width: 600, height: 800, ok: true, problem: null, qualityReduced: false, shrunkFrom: null, thumbUrl: null, ...patch,
+  width: 600, height: 800, ok: true, problem: null, qualityReduced: false, cropped: false, shrunkFrom: null, thumbUrl: null, ...patch,
 });
 const finish = (results: BulkItemResult[]) =>
   h.files.mockImplementation(async (_files, _settings, onProgress) => {
@@ -58,6 +58,12 @@ const set = (id: string, value: string) =>
     Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
+const enter = (id: string) =>
+  act(async () => {
+    box.querySelector(`#${id}`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 5));
+  });
+const leave = (id: string) => act(async () => { box.querySelector(`#${id}`)!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
 const mount = (props: object = { simple: true }) => act(async () => root.render(<BulkTool files={photos} onExit={() => {}} {...props} />));
 const sent = () => h.files.mock.calls.at(-1)![1] as BulkSettings;
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -147,12 +153,71 @@ describe("BulkTool: simple", () => {
     expect(scrolled.at(-1)!.textContent).toMatch(/^Done.*lost a lot of quality.*Download 2 as ZIP$/);
   });
 
-  it("keeps saying what was made when another size is typed after it", async () => {
+  // With 20 in the box, the ZIP held 50 KB photos and Enter did nothing (30 Dec 2026).
+  it("doesn't offer the files under another size typed after them, and Enter makes that size", async () => {
     await mount();
     await tap(buttons("50 KB")[0]);
     await set("bulk-max", "20");
-    expect(box.textContent).toContain("Done: all 3 photos under 50 KB");
-    expect(buttons("50 KB")[0].getAttribute("aria-pressed")).toBe("true");
+    expect(buttons("as ZIP")).toHaveLength(0);
+    expect(box.querySelectorAll('[aria-label^="Download"]')).toHaveLength(0);
+    expect(box.textContent).not.toContain("Done");
+    expect(box.textContent).toContain("You changed the size, so the earlier files are out of date.");
+    expect(buttons("Make them 20 KB")).toHaveLength(1);
+    await enter("bulk-max");
+    expect(h.files).toHaveBeenCalledTimes(2);
+    expect(sent().maxKb).toBe(20);
+    expect(box.textContent).toContain("Done: all 3 photos under 20 KB");
+    // Typing the size of the files on screen brings them back.
+    await set("bulk-max", "200");
+    expect(buttons("as ZIP")).toHaveLength(0);
+    await set("bulk-max", "20");
+    expect(buttons("Download all as ZIP")).toHaveLength(1);
+    expect(h.files).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["2 MB", 2000, null],
+    ["49.5", 49, null],
+    ["1,000", 1000, null],
+    ["५० KB", 50, null],
+    ["20-50", 50, 20],
+    ["20 KB to 50 KB", 50, 20],
+  ])("reads the size typed as %j", async (typed, maxKb, minKb) => {
+    await mount();
+    await set("bulk-max", typed);
+    await enter("bulk-max");
+    expect(sent()).toMatchObject({ maxKb, minKb });
+    expect(box.querySelector<HTMLInputElement>("#bulk-max")!.value).toBe(String(maxKb));
+  });
+
+  it("drops a range's minimum with the range, and keeps one typed in its own box", async () => {
+    await mount();
+    await set("bulk-max", "20-50");
+    await leave("bulk-max");
+    expect(buttons("More options")[0].textContent).toContain("In use: minimum KB");
+    await tap(buttons("20 KB")[0]);
+    expect(sent()).toMatchObject({ maxKb: 20, minKb: null });
+    await tap(buttons("More options")[0]);
+    await set("bulk-min", "३०");
+    await tap(buttons("100 KB")[0]);
+    expect(sent()).toMatchObject({ maxKb: 100, minKb: 30 });
+  });
+
+  it("names a size it can't read instead of guessing", async () => {
+    await mount();
+    await set("bulk-max", "abc");
+    await enter("bulk-max");
+    expect(h.files).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("Type the maximum as whole KB");
+  });
+
+  it("runs on Enter from a box under More options", async () => {
+    await mount();
+    await tap(buttons("More options")[0]);
+    await set("bulk-max", "100");
+    await set("bulk-min", "30");
+    await enter("bulk-min");
+    expect(sent()).toMatchObject({ maxKb: 100, minKb: 30 });
   });
 
   it("warns about see-through photos without opening More options", async () => {
@@ -185,9 +250,8 @@ describe("BulkTool: simple", () => {
     expect(box.textContent).not.toContain("You changed something");
     // A size that can't work with that minimum takes them away as well.
     await set("bulk-max", "1");
-    expect(buttons("as ZIP")).toHaveLength(1); // Perhaps the start of 150.
-    await act(async () => { box.querySelector("#bulk-max")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
     expect(buttons("as ZIP")).toHaveLength(0);
+    expect(buttons("Make them")).toHaveLength(0);
   });
 
   it("says that a stopped PDF was not made, and keeps the keyboard's place", async () => {
@@ -283,6 +347,29 @@ describe("BulkTool: simple", () => {
     expect(text.indexOf("1 has fewer pixels")).toBeLessThan(text.indexOf("Download all as ZIP"));
   });
 
+  it("says before the download that edges were cut, and shows those photos larger", async () => {
+    finish([made(0, { cropped: true, thumbUrl: "blob:t" }), made(1), made(2, { cropped: true })]);
+    await mount();
+    await tap(buttons("50 KB")[0]);
+    const text = box.textContent!;
+    expect(text).toContain("2 photos had their edges cut to make this shape. Check them before you use them. If a head is cut");
+    expect(text.indexOf("edges cut to make")).toBeLessThan(text.indexOf("Download all as ZIP"));
+    expect(text.match(/ · edges cut/g)).toHaveLength(2);
+    expect(box.querySelector('img[src="blob:t"]')!.parentElement!.className).toContain("h-24");
+  });
+
+  it("remembers the size downloaded for the next visit, as a number only", async () => {
+    localStorage.clear();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    finish([made(0)]);
+    await mount({ simple: true, files: [photos[0]] });
+    await tap(buttons("100 KB")[0]);
+    expect(localStorage.getItem("ep:last-kb")).toBeNull();
+    await tap(buttons("Download JPG")[0]);
+    expect(localStorage.getItem("ep:last-kb")).toBe("100");
+    vi.restoreAllMocks();
+  });
+
   it("is not used by the converter or the background page", async () => {
     await mount({ formatFirst: true });
     expect(box.textContent).not.toContain("What size do you need");
@@ -319,6 +406,21 @@ describe("BulkTool: the converter", () => {
     expect(box.textContent).toContain("You changed something after these files were made");
     await tap(buttons("Process 3 images")[0]);
     expect(box.textContent).not.toContain("You changed something");
+  });
+
+  it("brings the download onto the screen when it is ready, and puts the keyboard there", async () => {
+    await act(async () => root.render(<BulkTool files={photos} onExit={() => {}} formatFirst pickedAt={performance.now()} />));
+    buttons("Process 3 images")[0].focus();
+    await tap(buttons("Process 3 images")[0]);
+    expect(scrolled.at(-1)!.textContent).toMatch(/^3 of 3 ready.*Download all as ZIP$/);
+    expect(document.activeElement).toBe(buttons("Download all as ZIP")[0]);
+  });
+
+  it("says when edges were cut", async () => {
+    finish([made(0, { cropped: true })]);
+    await convert([photos[0]]);
+    await tap(buttons("Process 1 image")[0]);
+    expect(box.textContent).toContain("1 photo had its edges cut to make this shape. Check it before you use it.");
   });
 
   it("saves one photo as a photo, not a ZIP", async () => {

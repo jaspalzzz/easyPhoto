@@ -1,64 +1,136 @@
 import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect } from "@/lib/faceCoverage";
 import { measureFace } from "@/lib/measureFace";
-import { boxAroundHead, fitWithin } from "@/lib/photoEdit";
+import { boxAroundHead, fitWithin, headAndShouldersCrop, startingCrop } from "@/lib/photoEdit";
 import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 
 type Size = { width: number; height: number };
 
-/** Longest side of the squares looked at in a tall photo. */
+/** Longest side of the squares looked at in a long photo. */
 const SQUARE_PX = 1024;
 
 /** Longest step between squares, in square sides: a head on one's edge is whole in the next. */
 const SQUARE_STEP = 0.625;
 
 /**
- * The one head in a tall photo, or null. The face finder misses a head that is small in
- * the picture (a person standing), so it then looks at squares from the top to the bottom
- * of the photo, where the same head is up to twice as large in view. The largest head
- * found is the person in front, not somebody behind them.
+ * What came of looking for the one head in a photo.
+ * "missing": looked everywhere, and there is no single face to be found.
+ * "unchecked": couldn't look (saving data, offline) or didn't finish in time.
  */
-async function findHead(image: HTMLImageElement | HTMLCanvasElement, size: Size): Promise<Box | null> {
+export type HeadSearch = { state: "found"; head: Box } | { state: "missing" } | { state: "unchecked" };
+
+/**
+ * The face finder misses a head that is small in the picture (a person standing, or to one
+ * side of a sideways photo), so after the whole photo it looks at squares along its long
+ * side, where the same head is larger in view. The largest head found is the person in
+ * front, not somebody behind them.
+ */
+async function lookForHead(
+  image: HTMLImageElement | HTMLCanvasElement,
+  size: Size,
+  stopped: () => boolean,
+): Promise<HeadSearch> {
   const whole = await measureFace(image, size);
-  if (whole.state === "measured") return whole.faces === 1 ? whole.head : null;
-  if (whole.state === "unavailable") return null;
+  if (whole.state === "measured") return whole.faces === 1 ? { state: "found", head: whole.head } : { state: "missing" };
+  if (whole.state === "unavailable") return { state: "unchecked" };
   const side = Math.min(size.width, size.height);
+  const rest = Math.max(size.width, size.height) - side;
+  if (!rest) return { state: "missing" };
+  const wide = size.width > size.height;
   const view = fitWithin({ width: side, height: side }, SQUARE_PX);
   const canvas = document.createElement("canvas");
   canvas.width = view.width;
   canvas.height = view.height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
+  if (!ctx) return { state: "unchecked" };
   const k = side / view.width;
   let largest: Box | null = null;
-  const down = size.height - side;
-  const steps = Math.max(2, Math.ceil(down / (side * SQUARE_STEP)));
+  let sawAll = true;
+  const steps = Math.max(2, Math.ceil(rest / (side * SQUARE_STEP)));
   for (let step = 0; step <= steps; step++) {
-    const y = (down * step) / steps;
+    const x = wide ? (rest * step) / steps : 0;
+    const y = wide ? 0 : (rest * step) / steps;
     // Each look holds the page still: let it answer a tap in between.
     await new Promise((next) => setTimeout(next));
-    ctx.drawImage(image, 0, y, side, side, 0, 0, view.width, view.height);
+    if (stopped()) return { state: "unchecked" };
+    ctx.drawImage(image, x, y, side, side, 0, 0, view.width, view.height);
     const part = await measureFace(canvas, view);
+    if (part.state === "unavailable") sawAll = false;
     if (part.state !== "measured") continue;
     const { left, right, top, bottom } = part.head;
-    // Cut by the square itself: the one above or below has it whole.
+    // Cut by the square itself: the one next to it has it whole.
     if ((top < 0 && y > 0) || (bottom > view.height && y + side < size.height)) continue;
+    if ((left < 0 && x > 0) || (right > view.width && x + side < size.width)) continue;
     if (largest && (bottom - top) * k <= largest.bottom - largest.top) continue;
-    largest = { left: left * k, right: right * k, top: y + top * k, bottom: y + bottom * k };
+    largest = { left: x + left * k, right: x + right * k, top: y + top * k, bottom: y + bottom * k };
   }
-  return largest;
+  if (largest) return { state: "found", head: largest };
+  return { state: sawAll ? "missing" : "unchecked" };
 }
 
 /**
- * Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly
- * one, or when the phone is saving data: the face finder is a download of about 15 MB.
+ * Finds the one head in a photo. Never throws, and answers within `limitMs`. Doesn't look
+ * while the phone is saving data: the face finder is a download of about 15 MB.
  */
+export async function findHead(
+  image: HTMLImageElement | HTMLCanvasElement,
+  size: Size,
+  { limitMs = FIND_HEAD_TIMEOUT_MS, signal }: { limitMs?: number; signal?: AbortSignal } = {},
+): Promise<HeadSearch> {
+  if (savingData()) return { state: "unchecked" };
+  let over = false;
+  try {
+    return await withTimeout(lookForHead(image, size, () => over || !!signal?.aborted), limitMs);
+  } catch (err) {
+    console.warn("[head] could not finish looking for the head", err);
+    return { state: "unchecked" };
+  } finally {
+    over = true;
+  }
+}
+
+/**
+ * Fetches the face finder before a photo is in, so that the search is not a wait. Call it
+ * when an exam or size that cuts the photo has been chosen, not for people who only read.
+ */
+export async function preloadFaceFinder(): Promise<void> {
+  if (savingData()) return;
+  try {
+    const { loadFaceFinder } = await import("@/lib/faceDetection");
+    await loadFaceFinder();
+  } catch (err) {
+    // The search itself tries again, and says when it couldn't look.
+    console.warn("[head] could not preload the face finder", err);
+  }
+}
+
+/**
+ * Where to cut a photo to `aspect` so that the whole head stays in, or null when it can't.
+ * With `closeUp`, head and shoulders; otherwise as much of the photo as the shape allows.
+ */
+export function cutRoundHead(head: Box, size: Size, aspect: number, closeUp = false): CropRect | null {
+  if (closeUp) return headAndShouldersCrop(head, size, aspect);
+  const box = startingCrop(size, aspect);
+  if (!box) return { x: 0, y: 0, ...size };
+  // Hair that is already past the edge of the photo can't be kept.
+  const inPhoto = {
+    left: Math.max(0, head.left),
+    right: Math.min(size.width, head.right),
+    top: Math.max(0, head.top),
+    bottom: Math.min(size.height, head.bottom),
+  };
+  return boxAroundHead(inPhoto, box, size, true);
+}
+
+/** Longest the name and date tool looks: nothing waits for it there until Download is pressed. */
+const MOVER_LIMIT_MS = 20_000;
+
+/** Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly one. */
 export async function headBoxMover(
   image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
   reframe = false,
 ): Promise<((box: CropRect) => CropRect | null) | null> {
-  if (savingData()) return null;
-  const head = await withTimeout(findHead(image, size), FIND_HEAD_TIMEOUT_MS);
-  return head && ((box) => boxAroundHead(head, box, size, reframe));
+  const found = await findHead(image, size, { limitMs: MOVER_LIMIT_MS });
+  return found.state === "found" ? (box) => boxAroundHead(found.head, box, size, reframe) : null;
 }

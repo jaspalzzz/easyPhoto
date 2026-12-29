@@ -23,8 +23,12 @@ export interface FaceCoverageRule {
   refusalsPublished?: boolean;
 }
 
-/** Longest wait for the face finder: it downloads about 15 MB the first time. */
-export const FIND_HEAD_TIMEOUT_MS = 20_000;
+/**
+ * Longest wait for the face finder. It downloads about 15 MB the first time, and at 20 s
+ * people on a slow line waited for nothing: the head still wasn't found (30 Dec 2026).
+ * Past it the photo is made without it, and the tool says the face wasn't checked.
+ */
+export const FIND_HEAD_TIMEOUT_MS = 7_000;
 
 export interface Box {
   left: number;

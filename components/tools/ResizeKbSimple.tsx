@@ -77,6 +77,7 @@ export function SizeQuestion({
   sizes,
   chosen,
   disabled,
+  lastTime,
   onPick,
 }: {
   question?: string;
@@ -84,6 +85,8 @@ export function SizeQuestion({
   /** The size the file on screen was made for. */
   chosen?: number;
   disabled: boolean;
+  /** The size downloaded on an earlier visit, offered as one tap. */
+  lastTime?: number | null;
   onPick: (kb: number) => void;
 }) {
   const id = React.useId();
@@ -92,21 +95,32 @@ export function SizeQuestion({
       <p id={id} className="text-base font-semibold text-ink">
         {question}
       </p>
-      <div className="mt-2 grid grid-cols-2 gap-2 min-[340px]:grid-cols-4">
-        {sizes.map((kb) => (
-          <Button
-            key={kb}
-            type="button"
-            variant={chosen === kb ? "default" : "outline"}
-            aria-pressed={chosen === kb}
-            className="h-12 px-1 font-semibold sm:text-[15px]"
-            disabled={disabled}
-            onClick={() => onPick(kb)}
-          >
-            {kb} KB
-          </Button>
+      {/* In pairs that share a row while the words fit: four across, or two and two on a
+          small phone or with large text, where the sizes ran into each other. */}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {sizes.map((_, i) => i).filter((i) => i % 2 === 0).map((i) => (
+          <div key={sizes[i]} className="grid min-w-[7.75rem] flex-1 grid-cols-2 gap-2">
+            {sizes.slice(i, i + 2).map((kb) => (
+              <Button
+                key={kb}
+                type="button"
+                variant={chosen === kb ? "default" : "outline"}
+                aria-pressed={chosen === kb}
+                className="h-12 px-1 font-semibold sm:text-[15px]"
+                disabled={disabled}
+                onClick={() => onPick(kb)}
+              >
+                {kb} KB
+              </Button>
+            ))}
+          </div>
         ))}
       </div>
+      {!!lastTime && (
+        <Button type="button" variant="outline" className="mt-2 h-auto min-h-11 w-full whitespace-normal px-1" disabled={disabled} onClick={() => onPick(lastTime)}>
+          Same as last time: {lastTime} KB
+        </Button>
+      )}
     </div>
   );
 }
@@ -244,7 +258,7 @@ export function ResultSpace({
   /** False closes the space, for when an error was just shown instead. */
   hold?: boolean;
   /** Shown in the space while it is empty. */
-  note: string | null;
+  note: React.ReactNode;
   className: string;
   spaceRef?: React.RefObject<HTMLDivElement | null>;
   children: React.ReactNode;
@@ -261,7 +275,7 @@ export function ResultSpace({
   if (!filled && (held === null || !hold)) return null;
   return (
     <div ref={box} className={className} style={filled ? undefined : { minHeight: held ?? undefined }}>
-      {filled ? children : <p role="status" className="text-sm text-muted-foreground">{note}</p>}
+      {filled ? children : <div role={typeof note === "string" ? "status" : undefined} className="text-sm text-muted-foreground">{note}</div>}
     </div>
   );
 }

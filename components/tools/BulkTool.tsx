@@ -16,6 +16,7 @@ import {
   DEFAULT_BULK_SETTINGS,
   DPI_CHOICES,
   FORMAT_LABEL,
+  cutsPortraits,
   summarize,
   supportsDpi,
   supportsMinKb,
@@ -40,9 +41,12 @@ import { touchedSince } from "@/components/tool/useShowOnce";
 import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
 import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
 import { downloadBlob } from "@/lib/download";
+import { preloadFaceFinder } from "@/lib/headBox";
+import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
-import { BulkSummaryLine, PhotoTiles, describeBulk } from "./BulkSimple";
+import { plainDigits, readKb } from "@/lib/readNumber";
+import { BulkSummaryLine, PhotoTiles, cropNote, describeBulk } from "./BulkSimple";
 import { MoreOptions, ResultSpace, SizeQuestion } from "./ResizeKbSimple";
 
 /** Analytics name when the page doesn't give one (the resizer, where bulk began). */
@@ -70,6 +74,8 @@ interface Form {
   output: OutputChoice;
   maxKb: string;
   minKb: string;
+  /** The minimum came from a range typed as the size ("20-50"): it goes when the size does. */
+  range: { min: string; max: number } | null;
   dpi: string;
   numbered: boolean;
   base: string;
@@ -85,15 +91,32 @@ const EMPTY_FORM: Form = {
   output: "jpeg",
   maxKb: "",
   minKb: "",
+  range: null,
   dpi: "",
   numbered: false,
   base: "photo",
 };
 
-const num = (text: string): number => (text.trim() === "" ? NaN : Number(text));
-const optional = (text: string): number | null => (text.trim() === "" ? null : Number(text));
+const num = (text: string): number => (text.trim() === "" ? NaN : Number(plainDigits(text)));
+const optional = (text: string): number | null => (text.trim() === "" ? null : num(text));
 
-function formToSettings(form: Form): BulkSettings {
+/** The form with its size read as the visitor meant it, as for one photo: "2 MB", "20-50", "५०". */
+function readSize(form: Form): Form {
+  const typed = readKb(form.maxKb);
+  // Not a size: left as typed, and named as the problem.
+  if (!typed && form.maxKb.trim()) return form;
+  const maxKb = typed ? String(typed.kb) : "";
+  if (typed?.minKb !== undefined && form.output === "jpeg") {
+    const min = String(typed.minKb);
+    return { ...form, maxKb, minKb: min, range: { min, max: typed.kb } };
+  }
+  if (!form.range || form.range.max === typed?.kb) return { ...form, maxKb };
+  // Another size than the range's: nobody who typed 20-50 and then taps 20 KB wants at least 20.
+  return { ...form, maxKb, minKb: form.minKb === form.range.min ? "" : form.minKb, range: null };
+}
+
+function formToSettings(typed: Form): BulkSettings {
+  const form = readSize(typed);
   const fit = form.fit;
   const frame: BulkSettings["frame"] =
     form.sizeMode === "pixels"
@@ -126,6 +149,7 @@ function settingsToForm(settings: BulkSettings, current: Form): Form {
     output: settings.output === "pdf" ? "pdf" : settings.format,
     maxKb: settings.maxKb === null ? "" : String(settings.maxKb),
     minKb: settings.minKb === null ? "" : String(settings.minKb),
+    range: null,
     dpi: settings.dpi === null ? "" : String(settings.dpi),
   };
 }
@@ -162,7 +186,10 @@ interface BulkToolProps {
    * every other setting under More options, like the single-photo screen.
    */
   simple?: boolean;
-  /** When the files were chosen (performance.now()). See touchedSince. */
+  /**
+   * When the files were chosen (performance.now()). See touchedSince. Given, the next step
+   * and then the result are brought onto the screen.
+   */
   pickedAt?: number;
   /** Settings to start from instead of the defaults. */
   initialSettings?: Partial<BulkSettings>;
@@ -234,12 +261,23 @@ export function BulkTool({
   const preset = presets.find((p) => p.id === presetId);
   const typedSettings = React.useMemo(() => formToSettings(form), [form]);
   const problems = React.useMemo(() => validateBulkSettings(typedSettings), [typedSettings]);
+  // Each photo is cut round its head (not beside the cut-out model, see lib/bulkProcess). What
+  // finds it loads while the rest of the options are filled in.
+  const findsHeads = !removeBackground && cutsPortraits(typedSettings);
+  React.useEffect(() => {
+    if (findsHeads) void preloadFaceFinder();
+  }, [findsHeads]);
   const [showProblems, setShowProblems] = React.useState(false);
   // The latest results, for revoking their previews on unmount.
   const resultsRef = React.useRef(results);
   resultsRef.current = results;
   const summary = summarize(results);
   const hasOutput = results.length > 0 || pdf !== null;
+  // Simple layout: a size was typed after the files were made. They can't be downloaded under
+  // it (20 in the box, 50 KB files in the ZIP, 30 Dec 2026), and come back with their own size.
+  const stale =
+    simple && hasOutput && !running && !!madeWith &&
+    (typedSettings.maxKb !== madeWith.maxKb || typedSettings.minKb !== madeWith.minKb);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: TOOL });
@@ -272,7 +310,7 @@ export function BulkTool({
     ...optionsInUse,
   ].filter((name): name is string => !!name);
   // The converter shows "Save as" itself and keeps the KB limit in there.
-  const converterInUse = form.maxKb.trim() ? [`under ${form.maxKb.trim()} KB`, ...optionsInUse] : optionsInUse;
+  const converterInUse = typedSettings.maxKb ? [`under ${typedSettings.maxKb} KB`, ...optionsInUse] : optionsInUse;
 
   const [moreOpen, setMoreOpen] = React.useState(false);
   const workRow = React.useRef<HTMLDivElement>(null);
@@ -302,6 +340,24 @@ export function BulkTool({
       next?.focus({ preventScroll: true });
     }
   }, [simple, running, pickedAt]);
+  // The converter: the format and its button come onto the screen with the photos, then the
+  // download. On a 360 px phone both were below it, with nothing to say what to do next.
+  const runRow = React.useRef<HTMLDivElement>(null);
+  const readyRow = React.useRef<HTMLDivElement>(null);
+  const runStarted = React.useRef(0);
+  const follows = !simple && pickedAt > 0;
+  React.useEffect(() => {
+    if (follows && !touchedSince(pickedAt)) runRow.current?.scrollIntoView({ block: "nearest" });
+  }, [follows, pickedAt]);
+  React.useEffect(() => {
+    if (!follows || running || !runStarted.current) return;
+    if (!touchedSince(runStarted.current)) readyRow.current?.scrollIntoView({ block: "nearest" });
+    // From the button that ran it, or from a box that was switched off meanwhile.
+    const now = document.activeElement;
+    if (now === document.body || runRow.current?.contains(now)) {
+      (readyRow.current?.querySelector("button") ?? runRow.current?.querySelector("button"))?.focus({ preventScroll: true });
+    }
+  }, [follows, running]);
   // An error sits by the sizes, also when the button pressed was further down.
   React.useEffect(() => {
     if (simple && error) sizeStep.current?.scrollIntoView({ block: "nearest" });
@@ -311,7 +367,7 @@ export function BulkTool({
     setForm((f) => ({ ...f, ...patch }));
     setPresetId("custom");
     // The simple layout says "In use: pixels" beside a big Download, so files made
-    // without them can't stay. Another KB is fine: the result names its own.
+    // without them can't stay. Another KB only sets them aside: see `stale`.
     if (!simple) markOutdated();
     else if (Object.keys(patch).some((key) => key !== "maxKb")) dropOutput();
   };
@@ -364,11 +420,12 @@ export function BulkTool({
   /** Run with the settings on screen, or with `sizeKb` in place of the size typed. */
   const run = async (sizeKb?: number) => {
     setShowProblems(true);
-    const settings = sizeKb === undefined ? typedSettings : { ...typedSettings, maxKb: sizeKb };
-    if (sizeKb !== undefined && String(sizeKb) !== form.maxKb) update({ maxKb: String(sizeKb) });
+    const next = readSize(sizeKb === undefined ? form : { ...form, maxKb: String(sizeKb) });
+    const settings = formToSettings(next);
+    if (next.maxKb !== form.maxKb) setPresetId("custom");
+    setForm(next);
     if (validateBulkSettings(settings).length || files.length === 0) {
-      // Not "Done" and a download beside the reason nothing was made.
-      if (simple) dropOutput();
+      if (simple) setError(null); // The problem list says why instead.
       return;
     }
     if (simple && settings.maxKb === null && inUse.length === 0) {
@@ -378,7 +435,7 @@ export function BulkTool({
       return;
     }
     if (simple && settings.maxKb === null && settings.minKb !== null) {
-      // The minimum is only applied together with a limit (lib/bulkProcess.ts).
+      // This page asks one question, and it hasn't been answered.
       clearOutput();
       setErrorCount((n) => n + 1);
       setError("A minimum needs a target size too. Type one above, or tap one of the sizes.");
@@ -391,6 +448,7 @@ export function BulkTool({
     const controller = new AbortController();
     abortRef.current = controller;
     const started = performance.now();
+    runStarted.current = started;
     const device = deviceClass();
     track({ name: "tool_start", tool: TOOL, device });
     let doneSoFar = 0;
@@ -449,6 +507,14 @@ export function BulkTool({
     }
   };
 
+  const runOnEnter = (e: React.KeyboardEvent) => {
+    const typing = e.target instanceof HTMLInputElement && e.target.type === "text";
+    if (e.key !== "Enter" || !typing || running || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void run();
+  };
+  const readTypedSize = () => setForm(readSize);
+
   const downloadZip = async () => {
     setZipping(true);
     try {
@@ -464,7 +530,11 @@ export function BulkTool({
 
   // One photo is saved as it is: an upload form doesn't take a ZIP.
   const onlyFile = results.length === 1 && results[0].ok && results[0].blob ? results[0] : null;
-  const download = () => (onlyFile ? downloadBlob(onlyFile.blob!, onlyFile.outputName, TOOL) : void downloadZip());
+  const download = () => {
+    if (simple && madeWith?.maxKb) rememberLastSize(madeWith.maxKb);
+    if (onlyFile) downloadBlob(onlyFile.blob!, onlyFile.outputName, TOOL);
+    else void downloadZip();
+  };
   const onlyFileLabel = onlyFile && `Download ${onlyFile.outputName.split(".").pop()!.toUpperCase()}`;
 
   const minAllowed = supportsMinKb(typedSettings);
@@ -634,6 +704,8 @@ export function BulkTool({
     <p className="sr-only" aria-live="polite">
       {running
         ? `${progress.done} of ${progress.total} done`
+        : stale
+          ? ""
         : results.length > 0
           ? simple
             ? describeBulk(summary, files.length, madeWith?.maxKb ?? null, madeWith?.minKb ?? null).text
@@ -662,6 +734,7 @@ export function BulkTool({
       </span>
     </p>
   );
+  const cropped = results.filter((r) => r.ok && r.cropped).length;
   const pdfResult = pdf && pdf.blob && (
     <div className="space-y-3 rounded-md border border-hairline p-4">
       <p className={`flex items-center gap-2 text-sm ${pdf.ok ? "text-foreground" : "text-amber-900 dark:text-amber-200"}`}>
@@ -674,6 +747,7 @@ export function BulkTool({
           Quality had to drop a lot on some pages to fit. Open the PDF and check every page is still clear.
         </p>
       )}
+      {!!pdf.cropped && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(pdf.cropped)}</p>}
       {pdf.skipped.length > 0 && (
         <p className="text-sm text-amber-900 dark:text-amber-200">
           Left out because they couldn&apos;t be read: {pdf.skipped.join(", ")}
@@ -693,7 +767,8 @@ export function BulkTool({
     <ul className="divide-y divide-hairline rounded-md border border-hairline">
       {results.map((r) => (
         <li key={r.index} className="flex items-center gap-3 p-3">
-          <div className="checkerboard flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-hairline">
+          {/* Large enough to see whether a head was cut. */}
+          <div className={`checkerboard flex ${r.cropped ? "h-24 w-24" : "h-12 w-12"} shrink-0 items-center justify-center overflow-hidden rounded border border-hairline`}>
             {r.thumbUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={r.thumbUrl} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
@@ -702,7 +777,7 @@ export function BulkTool({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{r.outputName}</p>
             <p className="spec normal-case tracking-[0.04em]">
-              {r.blob ? `${r.width}×${r.height}px · ${formatKb(r.bytes)}` : r.sourceName}
+              {r.blob ? `${r.width}×${r.height}px · ${formatKb(r.bytes)}${r.cropped ? " · edges cut" : ""}` : r.sourceName}
             </p>
             {r.problem && <p className="mt-0.5 text-sm text-amber-900 dark:text-amber-200">{r.problem}</p>}
             {r.shrunkFrom && (
@@ -818,6 +893,16 @@ export function BulkTool({
         {pdfOut ? "Make the PDF" : inUse.length > 0 ? `Make ${plural(files.length, "photo", "photos")}` : "Compress to size"}
       </Button>
     );
+    const staleNote = (
+      <div className="space-y-3">
+        <p role="status">You changed the size, so the earlier {pdfOut || files.length === 1 ? "file is" : "files are"} out of date.</p>
+        {problems.length === 0 && typedSettings.maxKb !== null && (
+          <Button variant="cta" size="lg" className="w-full" onClick={() => void run()}>
+            Make {pdfOut || files.length === 1 ? "it" : "them"} {typedSettings.maxKb} KB
+          </Button>
+        )}
+      </div>
+    );
     return (
       <div className="space-y-4">
         {header}
@@ -831,7 +916,7 @@ export function BulkTool({
               <SizeQuestion
                 question={pdfOut ? "What size do you need for the PDF?" : files.length === 1 ? undefined : "What size do you need for each photo?"}
                 sizes={pdfOut ? PDF_SIZES_KB : FILE_SIZES_KB}
-                chosen={(running || hasOutput) && madeWith?.maxKb != null ? madeWith.maxKb : undefined}
+                chosen={(stale ? typedSettings : running || hasOutput ? madeWith : null)?.maxKb ?? undefined}
                 disabled={running}
                 onPick={(kb) => void run(kb)}
               />
@@ -846,8 +931,8 @@ export function BulkTool({
                     value={form.maxKb}
                     disabled={running}
                     onChange={(e) => update({ maxKb: e.target.value })}
-                    // Not while typing: 150 starts as 1.
-                    onBlur={() => { if (problems.length > 0) dropOutput(); }}
+                    onKeyDown={runOnEnter}
+                    onBlur={readTypedSize}
                   />
                   {runButton}
                 </div>
@@ -860,9 +945,9 @@ export function BulkTool({
             {liveStatus}
             {/* One height for the wait and the result, so neither moves the page. */}
             <ResultSpace
-              filled={running || hasOutput}
+              filled={running || (hasOutput && !stale)}
               hold={!error}
-              note={nothingMade ?? (outdated ? "You changed something, so the earlier files are gone. Tap a size to make new ones." : null)}
+              note={nothingMade ?? (stale ? staleNote : outdated ? "You changed something, so the earlier files are gone. Tap a size to make new ones." : null)}
               className="min-h-[9rem] scroll-mb-40 scroll-mt-20 space-y-3"
               spaceRef={workRow}
             >
@@ -884,6 +969,7 @@ export function BulkTool({
                       chosen={files.length}
                       reduced={reduced}
                       shrunk={shrunk}
+                      cropped={cropped}
                       maxKb={madeWith?.maxKb ?? null}
                       minKb={madeWith?.minKb ?? null}
                     />
@@ -904,7 +990,7 @@ export function BulkTool({
           inUse={inUse}
           contents="Exam forms, one PDF, PNG, WebP, pixels, cm, minimum KB, DPI, file names"
         >
-          <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
+          <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)} onKeyDown={runOnEnter}>
             <legend className="sr-only">More options for every photo</legend>
             {presetField}
             <div className="grid gap-5 sm:grid-cols-2">{sizeField}{outputField}</div>
@@ -917,7 +1003,7 @@ export function BulkTool({
           {/* The first one is off the screen by the time these are filled in. */}
           {runButton}
         </MoreOptions>
-        {results.length > 0 && (
+        {results.length > 0 && !stale && (
           <div>
             <p className={LABEL}>Your files</p>
             {resultList}
@@ -928,7 +1014,7 @@ export function BulkTool({
   }
 
   const settingsFields = (
-    <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
+    <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)} onKeyDown={runOnEnter}>
       <legend className="sr-only">{formatFirst ? "More options for every image" : "What to do with every image"}</legend>
 
       {presetField}
@@ -940,7 +1026,7 @@ export function BulkTool({
       <div className="grid gap-5 sm:grid-cols-3">
         <div>
           <label htmlFor="bulk-max" className={LABEL}>{form.output === "pdf" ? "PDF under (KB)" : "Each under (KB)"}</label>
-          <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} />
+          <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} onBlur={readTypedSize} />
         </div>
         {minField}
         {dpiField}
@@ -972,7 +1058,7 @@ export function BulkTool({
       {problemList}
 
       {/* Run */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div ref={runRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3">
         {!running ? (
           // One orange action per screen: once there's something to download, that's it.
           <Button variant={hasOutput && !outdated ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
@@ -992,34 +1078,38 @@ export function BulkTool({
       {liveStatus}
       {runningNote}
 
-      {errorNote}
-
       {outdated && hasOutput && !running && (
         <p role="status" className="text-sm text-amber-900 dark:text-amber-200">
           You changed something after these files were made. Press the button above to make new ones.
         </p>
       )}
 
-      {/* PDF run that made no file */}
-      {pdfProblem}
-
-      {/* PDF result */}
-      {pdfResult}
+      {(errorNote || pdfProblem || pdfResult) && (
+        <div ref={results.length > 0 ? undefined : readyRow} className="scroll-mb-40 scroll-mt-20 space-y-6">
+          {errorNote}
+          {/* PDF run that made no file */}
+          {pdfProblem}
+          {pdfResult}
+        </div>
+      )}
 
       {/* Files result */}
       {results.length > 0 && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm">
-              <strong>{summary.passed} of {summary.total}</strong> ready · {formatKb(summary.bytes)} in all
-              {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
-            </p>
-            {!running && summary.passed > 0 && (
-              <Button variant={outdated ? "outline" : "cta"} onClick={download} disabled={zipping || summary.passed === 0}>
-                {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
-                {onlyFileLabel ?? (summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`)}
-              </Button>
-            )}
+          <div ref={readyRow} className="scroll-mb-40 scroll-mt-20 space-y-3">
+            {cropped > 0 && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(cropped)}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">
+                <strong>{summary.passed} of {summary.total}</strong> ready · {formatKb(summary.bytes)} in all
+                {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
+              </p>
+              {!running && summary.passed > 0 && (
+                <Button variant={outdated ? "outline" : "cta"} onClick={download} disabled={zipping || summary.passed === 0}>
+                  {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
+                  {onlyFileLabel ?? (summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`)}
+                </Button>
+              )}
+            </div>
           </div>
           {resultList}
         </div>

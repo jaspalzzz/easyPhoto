@@ -77,10 +77,17 @@ export function useNumericField(
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
       const raw = options.kb ? e.target.value : typedNumberText(e.target.value);
       setText(raw);
-      // An empty field is a legitimate mid-edit state; leave the committed
-      // value alone until blur decides what it should be.
       const got = read(raw);
-      if (!got) return;
+      if (!got) {
+        // An empty field is a legitimate mid-edit state, so the text stays. What is
+        // committed is what leaving it gives, not the last digit deleted: clearing "50"
+        // and pressing Enter made a 5 KB file (30 Dec 2026).
+        if (options.empty === undefined) {
+          typed.current = lastGood.current;
+          onCommit(lastGood.current);
+        }
+        return;
+      }
       // Cap only. Applying `min` here is what breaks typing.
       const next = Math.min(max, got.kb);
       typed.current = next;

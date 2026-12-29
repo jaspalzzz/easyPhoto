@@ -102,6 +102,15 @@ describe("useNumericField", () => {
     expect(committed()).toBe("50");
   });
 
+  // Enter, and an iPhone's tap on a button, come without a blur.
+  it("goes back to the last number as soon as the last digit is deleted", () => {
+    act(() => root.render(<Harness min={5} />));
+    typeInto(input(), "5");
+    typeInto(input(), "");
+    expect(committed()).toBe("50");
+    expect(input().value).toBe("");
+  });
+
   it("drops the part after a decimal point instead of joining it", () => {
     act(() => root.render(<Harness min={1} />));
     for (const next of ["3", "30", "300", "300.", "300.5"]) typeInto(input(), next);
