@@ -54,8 +54,11 @@ it("Compress PDF keeps the PDF and opens it on Try again", async () => {
   await choose(pdf);
   expect(box.querySelector('[role="alert"]')!.textContent).toContain("Check your connection");
   expect(box.textContent).not.toContain("valid, unencrypted");
+  // Without the button that was pressed, the keyboard's place goes on to the next step.
+  button("Try again")!.focus();
   await act(async () => button("Try again")!.click());
   expect(box.textContent).toContain("marks.pdf");
+  expect(document.activeElement).toBe(button("Compress to 100 KB"));
   expect(box.querySelector('[role="alert"]')).toBeNull();
 });
 

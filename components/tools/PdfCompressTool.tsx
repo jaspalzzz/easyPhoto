@@ -72,14 +72,16 @@ export function PdfCompressTool({
   }, [result, showResult]);
   // Switching the controls off takes the keyboard's place on the page with it. It goes
   // back to the button, so the next Tab is Download.
-  const wasBusy = React.useRef(false);
-  React.useEffect(() => {
-    if (wasBusy.current && !busy && document.activeElement === document.body) {
-      runRow.current?.querySelector("button")?.focus({ preventScroll: true });
-    }
-    wasBusy.current = busy;
-  }, [busy]);
+  // "Try again" leaves the page while the PDF opens too.
   const errorRow = React.useRef<HTMLDivElement>(null);
+  const wasBusy = React.useRef(false);
+  const working = busy || checking;
+  React.useEffect(() => {
+    if (wasBusy.current && !working && document.activeElement === document.body) {
+      (runRow.current ?? errorRow.current)?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    wasBusy.current = working;
+  }, [working]);
   const showError = useShowOnce(errorRow, Math.max(pickedAt, madeAt));
   React.useEffect(() => {
     if (error) showError();
