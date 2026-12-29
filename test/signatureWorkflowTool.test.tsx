@@ -173,6 +173,8 @@ it("keeps the last picture, with Download off, while a new setting is applied", 
   h.cap.mockImplementation(async (canvas: HTMLCanvasElement) => { await held; return { canvas, blob: new Blob(["xy"]), underCap: true }; });
   h.exact.mockImplementation(async (_c, width: number, height: number) => { await held; return Object.assign(document.createElement("canvas"), { width, height }); });
   await type("#sig-resize-target-kb", "30");
+  // From the first key press: the work itself starts a moment later.
+  expect(download().disabled).toBe(true);
   await wait(400);
   expect(box.contains(picture)).toBe(true);
   expect(download().disabled).toBe(true);

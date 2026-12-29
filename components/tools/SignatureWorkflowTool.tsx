@@ -354,6 +354,11 @@ function Body({
   const dTargetKb = useDebouncedValue(targetKb, 200);
   const dWidth = useDebouncedValue(width, 200);
   const dHeight = useDebouncedValue(height, 200);
+  // The file on offer is the one from before a change until the new one is made,
+  // and that starts only after the wait above.
+  const outdated =
+    busy || dThreshold !== threshold || dSoftness !== softness || dPadding !== padding || dSmoothing !== smoothing ||
+    dTargetKb !== targetKb || dWidth !== width || dHeight !== height;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -800,8 +805,7 @@ function Body({
         {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
 
         {out && (
-          // Off while busy: its file is still the one from before the change.
-          <div inert={busy} className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
+          <div inert={outdated} className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>File size: <strong className="text-foreground text-sm">{formatKb(out.bytes)}</strong></span>
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
@@ -825,7 +829,7 @@ function Body({
             )}
 
             <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
-              <Button id="sig-download" variant="cta" disabled={busy} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
+              <Button id="sig-download" variant="cta" disabled={outdated} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>
             </div>
