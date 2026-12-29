@@ -244,7 +244,7 @@ export function ResultSpace({
   /** False closes the space, for when an error was just shown instead. */
   hold?: boolean;
   /** Shown in the space while it is empty. */
-  note: string | null;
+  note: React.ReactNode;
   className: string;
   spaceRef?: React.RefObject<HTMLDivElement | null>;
   children: React.ReactNode;
@@ -261,7 +261,7 @@ export function ResultSpace({
   if (!filled && (held === null || !hold)) return null;
   return (
     <div ref={box} className={className} style={filled ? undefined : { minHeight: held ?? undefined }}>
-      {filled ? children : <p role="status" className="text-sm text-muted-foreground">{note}</p>}
+      {filled ? children : <div role={typeof note === "string" ? "status" : undefined} className="text-sm text-muted-foreground">{note}</div>}
     </div>
   );
 }

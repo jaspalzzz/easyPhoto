@@ -30,6 +30,7 @@ import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
+import { plainDigits, readKb } from "@/lib/readNumber";
 import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -109,7 +110,7 @@ export const QUICK_SIZES_KB = [20, 50, 100, 200] as const;
  * minCapKbForFloor), or no file could satisfy both.
  */
 export function parseMinKb(text: string, targetKb: number): { minKb: number | null; error: string | null } {
-  const raw = text.trim();
+  const raw = plainDigits(text).trim();
   if (!raw) return { minKb: null, error: null };
   if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1) {
     return { minKb: null, error: "Type the minimum as a whole number of KB, or leave it empty." };
@@ -190,6 +191,10 @@ export interface ResizeKbBodyProps {
   requirementLabel?: string;
   /** Registry-derived routing for an embedded exam photo result. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** The size last asked for on this page or in its link: it starts chosen. */
+  lastUsed?: { kb: number; min: string };
+  /** Hears the size of each file made, so the next photo starts from it. */
+  onUsed?: (used: { kb: number; min: string }) => void;
   /** No next-step card: it would lead to a tool set to other sizes. */
   hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
@@ -221,7 +226,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, hideNextSteps: noNextSteps, onSourceChange, ...form }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSourceChange, ...form }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -239,7 +244,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // the button come right under the photo, and the crop and background after them.
   // With autoMake the photo is made without a press, so Download comes there instead.
   const buttonFirst = !simple && !autoMake;
-  const [targetKb, setTargetKb] = React.useState(defaultKb);
+  const [targetKb, setTargetKb] = React.useState(lastUsed?.kb ?? defaultKb);
   // Shared numeric-field behaviour: the field holds what you type (including an
   // empty string) and only clamps on blur, so a target whose first digit is
   // below the floor stays typeable. See components/tool/useNumericField.
@@ -248,9 +253,32 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
   const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
   const targetId = React.useId();
-  const kbField = useNumericField(targetKb, setTargetKb, { min: minTarget });
-  // What the user typed in the optional Minimum box (standalone resizer only).
-  const [minText, setMinText] = React.useState("");
+  // What the user typed in the optional Minimum box, or as the lower end of a range
+  // ("20-50") in the target box.
+  const [minText, setMinText] = React.useState(lastUsed?.min ?? "");
+  // The range the minimum came from. It goes when another size is asked for: nobody who
+  // typed 20-50 and then taps 20 KB still wants at least 20.
+  const range = React.useRef<{ min: string; max: number } | null>(
+    lastUsed?.min ? { min: lastUsed.min, max: lastUsed.kb } : null,
+  );
+  /** The minimum that goes with a target, `min` being the one typed with it. */
+  const minimumFor = (kb: number, min?: number) => {
+    let text = minText;
+    if (min) {
+      text = String(min);
+      range.current = { min: text, max: kb };
+    } else if (range.current && range.current.max !== kb) {
+      if (minText === range.current.min) text = "";
+      range.current = null;
+    }
+    if (text !== minText) setMinText(text);
+    return text;
+  };
+  const kbField = useNumericField(targetKb, setTargetKb, {
+    min: minTarget,
+    kb: true,
+    onRead: (read, committed) => void minimumFor(committed, read?.minKb),
+  });
   const [outputSize, setOutputSize] = React.useState(EMPTY_OUTPUT_SIZE);
   const [sizeOpen, setSizeOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -515,9 +543,19 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   }, [result?.url]);
 
   // Fix 3: re-apply defaultKb when SPA navigation reuses this component instance
+  const defaultShown = React.useRef(defaultKb);
   React.useEffect(() => {
+    if (defaultShown.current === defaultKb) return;
+    defaultShown.current = defaultKb;
     setTargetKb(defaultKb);
   }, [defaultKb]);
+
+  // The file on screen isn't the size now asked for, so it can't be downloaded: someone
+  // typed 20 after a 50 KB file and saved the 50 KB one (30 Dec 2026). Compared with the
+  // file, not "was the box touched", so typing 50 again brings its Download back.
+  const minWanted = minKb ?? (minText.trim() ? Number(plainDigits(minText)) : undefined);
+  const stale = !!result && !busy && (result.target !== targetKb || result.floorKb !== minWanted);
+  const remakeLabel = `Make it ${Math.max(minTarget, targetKb)} KB`;
 
   // Revoke the result's object URL when it's replaced or the tool unmounts,
   // so compressed-image blobs don't leak across runs / navigation.
@@ -593,13 +631,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     // Clamp once here so a half-typed or below-minimum value (tapping the button
     // before the input blurs, common on mobile) still compresses to a sane
     // target, and reflect the clamped value back into the field.
-    const wanted = kb ?? targetKb;
+    // The box is read as it stands: a tap or Enter can come before it is left.
+    const typedNow = kb === undefined ? readKb(kbField.value) : null;
+    const wanted = kb ?? typedNow?.kb ?? targetKb;
     const effectiveKb =
       Number.isFinite(wanted) && wanted >= minTarget
         ? Math.floor(wanted)
         : minTarget;
     if (effectiveKb !== targetKb) setTargetKb(effectiveKb);
-    const typedMin = minField && !minKb ? parseMinKb(minText, effectiveKb) : { minKb: null, error: null };
+    const typedMin = minKb ? { minKb: null, error: null } : parseMinKb(minimumFor(effectiveKb, typedNow?.minKb), effectiveKb);
     if (typedMin.error) {
       setError(typedMin.error);
       setBusy(false);
@@ -726,6 +766,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           (scales.length > 0 && (padded ? Math.min(...scales) : Math.max(...scales)) > 1) ||
           (!!photoEdit && !!requiredWidth && size.width < requiredWidth),
       });
+
+      if (!asDocument) onUsed?.({ kb: effectiveKb, min: typedMin.minKb ? String(typedMin.minKb) : "" });
 
       const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
       track({
@@ -857,6 +899,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoMake, headDoneFor, source, cropping, whitening, busy, cropped]);
 
+  const remakeButton = (
+    <Button variant="cta" size={simple || autoMake ? "lg" : "sm"} className={simple ? "w-full" : autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : undefined} onClick={() => press()} disabled={held || (whitening && !autoMake)}>
+      {remakeLabel}
+    </Button>
+  );
   const fileName = (kb: number) => (asDocument ? `document-${kb}kb` : downloadName ?? `resized-${kb}kb`);
   const handleDownload = () => {
     if (!result) return;
@@ -1015,6 +1062,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     </p>
   );
 
+  const pressOnEnter = (e: React.KeyboardEvent) => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (!busy && !held && !(whitening && !autoMake)) press();
+  };
+
   const minimumField = minField && !minKb && (
       <label className="text-sm">
         <span className="eyebrow mb-1 block">Minimum (KB, optional)</span>
@@ -1028,6 +1081,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             // The file on screen was made without it.
             if (simple) setResult(null);
           }}
+          onKeyDown={pressOnEnter}
           placeholder="none"
           className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
         />
@@ -1040,6 +1094,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       type="text"
       aria-label="Target size in KB"
       {...kbField}
+      onKeyDown={pressOnEnter}
       className={`h-10 ${simple || buttonFirst ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
     />
   );
@@ -1418,9 +1473,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     </>
   );
 
+  const staleNote = (
+    <p role="status" className="text-sm text-muted-foreground">
+      You changed the size, so the earlier file is out of date.
+    </p>
+  );
+
   const downloadButtons = (result || autoMake) && (
     <div ref={downloadRow} className={DOWNLOAD_ROW}>
-      {result ? (
+      {stale ? remakeButton : result ? (
         <>
           <Button
             variant="cta"
@@ -1531,7 +1592,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
               {quickSizes && (
                 <SizeQuestion
                   sizes={QUICK_SIZES_KB}
-                  chosen={busy || held ? targetKb : shown?.target}
+                  chosen={busy || held || stale || (!shown && lastUsed) ? targetKb : shown?.target}
                   disabled={busy || held || whitening}
                   onPick={press}
                 />
@@ -1560,9 +1621,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                 isn't the size just asked for. */}
             <ResultSpace
               key={source.url}
-              filled={busy || held || shown !== null}
+              filled={busy || held || (shown !== null && !stale)}
               hold={!error}
-              note={whitening ? null : "You changed something, so the earlier file is gone. Tap a size to make a new one."}
+              note={stale ? <>{staleNote}<span className="mt-3 block">{remakeButton}</span></> : whitening ? null : "You changed something, so the earlier file is gone. Tap a size to make a new one."}
               className="relative min-h-[12rem]"
             >
                 {(busy || held) && (
@@ -1602,7 +1663,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           {/* The first one is off the screen by the time these are filled in. */}
           {compressButton}
         </MoreOptions>
-        {shown && nextStepCards}
+        {shown && !stale && nextStepCards}
       </div>
     );
   }
@@ -1620,7 +1681,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           {readyNotes}
         </div>
       )}
-      {autoMake && <div className="flex min-h-8 flex-wrap items-center gap-3">{fileDetails}</div>}
+      {autoMake && <div className="flex min-h-8 flex-wrap items-center gap-3">{!stale && fileDetails}</div>}
 
       {!buttonFirst && faceNote}
 
@@ -1649,7 +1710,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
         </div>
       )}
-      {result && (
+      {stale && !held && !autoMake && (
+        <div className="space-y-3">
+          {staleNote}
+          {downloadButtons}
+        </div>
+      )}
+      {result && !stale && (
         <div className="space-y-3">
           {/* The compliance receipt — the verdict an applicant actually needs. */}
           <ComplianceReceipt
@@ -1727,7 +1794,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       )}
 
       {buttonFirst && photoEditControls}
-      {buttonFirst && photoEdit && nextStepCards}
+      {buttonFirst && photoEdit && !stale && nextStepCards}
     </div>
   );
 }
