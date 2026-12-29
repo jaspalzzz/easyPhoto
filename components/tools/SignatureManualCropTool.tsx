@@ -9,11 +9,13 @@ import { imageToCanvas, canvasToBlob } from "@/lib/imaging";
 import { detectInkBBox, getContentBBox, signatureUploadTrim } from "@/lib/signature";
 import { NoSignatureError } from "@/lib/signatureErrors";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { nextPaint } from "@/lib/nextPaint";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useShowOnce } from "@/components/tool/useShowOnce";
+import { ProcessingState } from "@/components/site/ProcessingState";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 
 /** What happens to the paper around the ink after cropping. */
@@ -73,6 +75,7 @@ async function findSignature(base: HTMLCanvasElement): Promise<Rect | null> {
   const margin = (share: number) => Math.round(Math.min(base.width, base.height) * share);
   try {
     const { readSignature } = await import("@/lib/signatureRead");
+    await nextPaint();
     const reading = readSignature(base, { width, height });
     // In a photo or a screenshot of a form, everything dark would be in the box.
     if (reading.looksLikePhoto) return null;
@@ -94,11 +97,22 @@ async function findSignature(base: HTMLCanvasElement): Promise<Rect | null> {
   }
 }
 
+/** A box over most of the picture, for when no signature is found. */
+function middleBox({ width, height }: HTMLCanvasElement): Rect {
+  const m = 0.12;
+  return {
+    x: Math.round(width * m),
+    y: Math.round(height * m),
+    w: Math.round(width * (1 - m * 2)),
+    h: Math.round(height * (1 - m * 2)),
+  };
+}
+
 /** Which part of the crop box a pointer grabbed. */
 type Grab =
   | { kind: "move"; rect: Rect; startX: number; startY: number }
   | { kind: "resize"; corner: Corner; rect: Rect }
-  | { kind: "draw"; startX: number; startY: number };
+  | { kind: "draw"; startX: number; startY: number; hadBox: boolean };
 
 type Corner = "tl" | "tr" | "bl" | "br";
 
@@ -114,6 +128,7 @@ function Body({ source }: { source: ToolSource }) {
 
   const [crop, setCrop] = React.useState<Rect | null>(null);
   const [size, setSize] = React.useState<{ bytes: number; type: "png" | "jpeg" } | null>(null);
+  const [searching, setSearching] = React.useState(false);
   const [autoMsg, setAutoMsg] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -134,9 +149,12 @@ function Body({ source }: { source: ToolSource }) {
   /** Puts the box on the signature, unless the visitor sets it first. */
   const snapToSignature = React.useCallback(async (base: HTMLCanvasElement, otherwise?: Rect) => {
     const mine = ++boxChanges.current;
+    setSearching(true);
     searchRef.current ??= findSignature(base);
     const found = await searchRef.current;
-    if (mine !== boxChanges.current || baseCanvasRef.current !== base) return;
+    if (baseCanvasRef.current !== base) return;
+    setSearching(false);
+    if (mine !== boxChanges.current) return;
     if (found || otherwise) setCrop(found ?? otherwise!);
     setAutoMsg(found ? null : "Couldn't auto-detect the ink — drag the box around your signature.");
   }, []);
@@ -152,13 +170,7 @@ function Body({ source }: { source: ToolSource }) {
     setCrop(null);
     setAutoMsg(null);
     setError(null);
-    const m = 0.12;
-    void snapToSignature(base, {
-      x: Math.round(base.width * m),
-      y: Math.round(base.height * m),
-      w: Math.round(base.width * (1 - m * 2)),
-      h: Math.round(base.height * (1 - m * 2)),
-    });
+    void snapToSignature(base, middleBox(base));
     track({ name: "tool_start", tool: "signature-manual-crop", device: deviceClass() });
     return () => {
       baseCanvasRef.current = null;
@@ -261,7 +273,7 @@ function Body({ source }: { source: ToolSource }) {
       return;
     }
     // Empty space → start drawing a fresh box.
-    grab.current = { kind: "draw", startX: x, startY: y };
+    grab.current = { kind: "draw", startX: x, startY: y, hadBox: !!crop };
     setCrop({ x, y, w: 0, h: 0 });
   };
 
@@ -301,9 +313,11 @@ function Body({ source }: { source: ToolSource }) {
     const g = grab.current;
     grab.current = null;
     // Discard a too-tiny draw (an accidental tap on empty space).
-    if (g?.kind === "draw") {
-      setCrop((c) => (c && (c.w < MIN_CROP || c.h < MIN_CROP) ? null : c));
-    }
+    if (g?.kind !== "draw" || !crop || (crop.w >= MIN_CROP && crop.h >= MIN_CROP)) return;
+    setCrop(null);
+    // A tap while the signature was still looked for: go on looking.
+    const base = baseCanvasRef.current;
+    if (!g.hadBox && base) void snapToSignature(base, middleBox(base));
   };
 
   const autoDetect = () => {
@@ -420,6 +434,11 @@ function Body({ source }: { source: ToolSource }) {
           onPointerUp={onPointerUp}
           className="block max-h-[300px] w-auto max-w-full [@media(max-height:700px)]:max-h-[200px] cursor-crosshair touch-none select-none rounded"
         />
+        {searching && !crop && (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden rounded-md bg-paper/70">
+            <ProcessingState bare label="Processing signature…" className="py-0" />
+          </div>
+        )}
       </PreviewFrame>
 
       {autoMsg && (

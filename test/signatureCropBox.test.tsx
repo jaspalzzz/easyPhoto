@@ -47,6 +47,7 @@ let root: ReturnType<typeof createRoot>;
 let encoded: HTMLCanvasElement[];
 
 beforeEach(() => {
+  vi.mocked(readSignature).mockClear();
   h.push.mockReset();
   h.saved.mockReset();
   encoded = [];
@@ -119,6 +120,21 @@ it("leaves a box the visitor set while it was still looking", async () => {
     await press("Download PNG");
     expect(encoded.at(-1)!.width).toBeLessThan(380);
   });
+});
+
+it("shows that it is looking, and goes on after a tap on the picture", async () => {
+  await choose(signed(60, 90));
+  expect(readSignature).not.toHaveBeenCalled();
+  expect(box.textContent).toContain("Processing signature…");
+  const canvas = box.querySelector("canvas")!;
+  canvas.setPointerCapture = () => {};
+  const tap = (type: string) => act(async () => void canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 5, clientY: 5 })));
+  await tap("pointerdown");
+  await tap("pointerup");
+  await ready();
+  expect(box.textContent).not.toContain("Processing signature…");
+  await press("Download PNG");
+  expect(encoded.at(-1)!.width).toBeGreaterThan(330);
 });
 
 it("still finds the signature when that part of the tool can't be loaded", async () => {
