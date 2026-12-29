@@ -156,10 +156,15 @@ describe("a document on a photo's page", () => {
   ])("is offered whole, with %s", async (_, found) => {
     h.measure.mockResolvedValue(found);
     await open("voter-id");
-    expect(text()).toContain("Is this an ID card or another document?");
+    expect(text()).toContain("If this is an ID card or another document");
+    await tap("Compress to size");
+    // Before Download, or the cut file is saved first.
+    expect(text().match(/If this is an ID card/g)).toHaveLength(1);
+    expect(text().indexOf("If this is an ID card")).toBeLessThan(text().indexOf("Download JPG"));
+    const { imageToCanvas, cropToAspectRatio } = await import("@/lib/imaging");
+    vi.mocked(cropToAspectRatio).mockClear();
     await tap("Keep it whole, under 2000 KB");
     // Made at once, from the whole picture, with only the size limit.
-    const { imageToCanvas, cropToAspectRatio } = await import("@/lib/imaging");
     expect(vi.mocked(imageToCanvas).mock.calls.at(-1)!.slice(1, 3)).toEqual([4000, 3000]);
     expect(cropToAspectRatio).not.toHaveBeenCalled();
     expect(h.compress.mock.calls.at(-1)!.slice(1, 2)).toEqual([2000]);
@@ -177,7 +182,7 @@ describe("a document on a photo's page", () => {
     expect(button("Download JPG")).toBeUndefined();
     await tap("Compress to size");
     expect(text()).toContain("Voter ID");
-    expect(text()).toContain("Is this an ID card");
+    expect(text()).toContain("If this is an ID card");
   });
 
   it.each([

@@ -76,8 +76,11 @@ const KEPT_WHOLE: Partial<ResizeKbBodyProps> = {};
 
 /** Wider than this, width to height, a picture on a photo's page may be a card or a letter. */
 const DOCUMENT_ASPECT = 1.2;
-/** The face printed on a card is less of the picture's height than this. */
-const DOCUMENT_HEAD_SHARE = 0.25;
+/**
+ * The head printed on a card is less of the picture's height than this: a card filling the
+ * frame measured about 0.3, a person sitting in a sideways photo 0.4.
+ */
+const DOCUMENT_HEAD_SHARE = 0.35;
 
 /** What is said about the face beside a finished file. */
 const FACE_DOUBT = {
@@ -1285,7 +1288,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     </div>
   );
 
-  // Only once the picture has been looked at, and as a question: it may still be a photo.
+  // Only once the picture has been looked at, and with an "if": it may still be a photo.
   const switchDocument = (on: boolean) => {
     setDocumentFor(on ? source : null);
     setCropFor(null);
@@ -1306,7 +1309,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   ) : maybeDocument && (
     <div className="space-y-2 rounded-lg border border-hairline bg-card p-4 text-sm">
       <p role="status" className="text-ink">
-        Is this an ID card or another document? The photo shape cuts off its sides.
+        If this is an ID card or another document, the photo shape cuts off its sides.
       </p>
       <Button variant="outline" onClick={() => switchDocument(true)} disabled={busy || held || whitening}>
         Keep it whole, under {targetKb} KB
@@ -1441,6 +1444,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const resultNotes = result && (
     <>
       {!autoMake && faceDoubtNote}
+      {buttonFirst && documentNote}
       {!autoMake && resultWarnings}
       {atFullFidelity && (
         <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
@@ -1520,10 +1524,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     </div>
   );
   // The large picture is above the screen by now on a phone, so the one to check goes
-  // beside Download (30 Dec 2026). At its foot: scrolling to the row shows both.
+  // beside or right above Download (30 Dec 2026): scrolling down to the button shows both.
   const downloadButtons =
     buttonFirst && result && !stale ? (
-      <div className="flex items-end gap-4">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
         <ResultThumb url={result.url} />
         {downloadRowOnly}
       </div>
@@ -1714,7 +1718,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
 
       {buttonFirst && faceNote}
 
-      {buttonFirst && documentNote}
+      {buttonFirst && (!result || stale) && documentNote}
 
       {/* The result's space is held from the tap on "Compress to size" (busy),
           so the content below moves while the tap still counts as the cause,
