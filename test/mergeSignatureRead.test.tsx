@@ -20,7 +20,12 @@ vi.mock("@/lib/pipeline", () => ({
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), deviceClass: () => "mobile" }));
 vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => null }));
+vi.mock("@/lib/signatureUpload", async (original) => {
+  const real = await original<typeof import("@/lib/signatureUpload")>();
+  return { ...real, signatureInk: vi.fn(real.signatureInk) };
+});
 
+import { signatureInk } from "@/lib/signatureUpload";
 import { PhotoSignatureMergeTool } from "@/components/tools/PhotoSignatureMergeTool";
 
 const W = 600;
@@ -98,4 +103,24 @@ it("asks for a signature when the paper is blank, and offers no file", async () 
   await pick(1, paper(null));
   await vi.waitFor(() => expect(alert()).toMatch(/signature/i), { timeout: 20_000 });
   expect(download()).toBeUndefined();
+}, 30_000);
+
+it("shows that it is merging before the signature is read, which holds a slow phone's page", async () => {
+  let draw: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (done: FrameRequestCallback) => draw.push(done));
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  await pick(0, picture(120, 160, () => [90, 120, 200]));
+  vi.mocked(signatureInk).mockClear();
+  await pick(1, paper(60));
+  await vi.waitFor(() => expect(draw.length).toBeGreaterThan(0));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 100))));
+  expect(container.textContent).toContain("Merging…");
+  expect(signatureInk).not.toHaveBeenCalled();
+  await vi.waitFor(() => {
+    const now = draw;
+    draw = [];
+    now.forEach((done) => done(0));
+    expect(download()).toBeDefined();
+  }, { timeout: 20_000 });
+  expect(signatureInk).toHaveBeenCalledTimes(1);
 }, 30_000);

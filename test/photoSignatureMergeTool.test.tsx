@@ -324,6 +324,7 @@ describe("PhotoSignatureMergeTool", () => {
     expect(status?.textContent).toBe("Merging…");
     // The preview box has a fixed height before and after the result.
     expect(container.querySelector(".h-60")).not.toBeNull();
+    await vi.waitFor(() => expect(createImageBitmap).toHaveBeenCalled());
     await act(async () => {
       finish({ width: 560, height: 692, close: () => {} });
       await new Promise((r) => setTimeout(r, 0));

@@ -11,6 +11,7 @@ import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { MERGED_PHOTO_FILE } from "@/lib/workflowHandoff";
 import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import type { CropRect } from "@/lib/faceCoverage";
+import { nextPaint } from "@/lib/nextPaint";
 import { formatKb } from "@/lib/utils";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { downloadBlob, shareFile } from "@/lib/download";
@@ -105,6 +106,7 @@ type ReadSignature = CleanSignature & { scale: number };
  */
 async function cutSignature(slot: Slot): Promise<ReadSignature> {
   const { signatureInk } = await import("@/lib/signatureUpload");
+  await nextPaint();
   const area = areaOf(slot);
   const scale = Math.min(1, SIG_MAX_EDGE / Math.max(area.width, area.height));
   const c = document.createElement("canvas");
