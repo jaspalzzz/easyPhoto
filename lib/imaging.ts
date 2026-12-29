@@ -172,7 +172,11 @@ export async function cropAndResizeToExact(
   return picaResizeTo(cropped, targetWidth, targetHeight);
 }
 
-/** The whole picture inside exactly `width` × `height`, centred on `background`. Nothing is cut. */
+/**
+ * The whole picture inside exactly `width` × `height`, centred on `background`
+ * ("" keeps the empty space transparent). Nothing is cut, and a picture that
+ * already has the right shape fills the frame.
+ */
 export async function padToExact(
   source: HTMLImageElement | HTMLCanvasElement,
   width: number,
@@ -191,8 +195,10 @@ export async function padToExact(
   framed.height = height;
   const ctx = framed.getContext("2d");
   if (!ctx) throw new Error("Could not acquire 2D canvas context.");
-  ctx.fillStyle = background;
-  ctx.fillRect(0, 0, width, height);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, width, height);
+  }
   ctx.drawImage(fitted, Math.round((width - fitted.width) / 2), Math.round((height - fitted.height) / 2));
   return framed;
 }
@@ -304,3 +310,7 @@ export function canvasToBlob(
     );
   });
 }
+
+/** Whether both sides are inside a published pixel range; true when there is none. */
+export const withinSides = (width: number, height: number, sides: { min: number; max: number } | undefined) =>
+  !sides || (Math.min(width, height) >= sides.min && Math.max(width, height) <= sides.max);

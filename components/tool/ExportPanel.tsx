@@ -12,16 +12,23 @@ import { compressToCap, encode } from "@/lib/compress";
 import { generatePrintSheet, getSheetLayout, maxCopiesPerSheet } from "@/lib/printSheet";
 import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { downloadBlob as download, shareFile } from "@/lib/download";
+import { setBlobDensityDpi } from "@/lib/jpegDensity";
 import { formatKb } from "@/lib/utils";
+import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 
 interface ExportPanelProps {
   spec: CountrySpec;
   print: Preset;
   digital: Preset;
+  /** The photo is being made again: no download until it matches the screen. */
+  updating?: boolean;
 }
 
-export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
+/** The DPI at which the picture prints at the document's own size. */
+const printDpiOf = (canvas: HTMLCanvasElement, heightMm: number) => Math.round((canvas.height / heightMm) * 25.4);
+
+export function ExportPanel({ spec, print, digital, updating = false }: ExportPanelProps) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [digitalInfo, setDigitalInfo] = React.useState<
     { text: string; warn: boolean } | null
@@ -55,7 +62,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
   const onPrintJpg = async () => {
     setBusy("print-jpg");
     try {
-      const blob = await encode(print.canvas, "image/jpeg", 0.95);
+      const blob = await setBlobDensityDpi(await encode(print.canvas, "image/jpeg", 0.95), print.dpi);
       download(blob, `${base}-passport-print-${print.dpi}dpi.jpg`, "passport-photo");
     } finally {
       setBusy(null);
@@ -92,6 +99,14 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
 
   const [digitalBlob, setDigitalBlob] = React.useState<Blob | null>(null);
 
+  const digitalDpi = printDpiOf(digital.canvas, photoMm.height);
+
+  // The photo changed: the saved file, its size line and Share are of the old one.
+  React.useEffect(() => {
+    setDigitalBlob(null);
+    setDigitalInfo(null);
+  }, [digital]);
+
   const onDigital = async () => {
     setBusy("digital");
     setDigitalInfo(null);
@@ -99,6 +114,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
       if (capKb) {
         const res = await compressToCap(digital.canvas, capKb, {
           minDimensions: spec.digital.pxMin,
+          densityDpi: digitalDpi,
         });
         setDigitalBlob(res.blob);
         download(res.blob, `${base}-passport-digital.jpg`, "passport-photo");
@@ -116,7 +132,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
               }
         );
       } else {
-        const blob = await encode(digital.canvas, "image/jpeg", 0.92);
+        const blob = await setBlobDensityDpi(await encode(digital.canvas, "image/jpeg", 0.92), digitalDpi);
         setDigitalBlob(blob);
         download(blob, `${base}-passport-digital.jpg`, "passport-photo");
         setDigitalInfo({
@@ -127,6 +143,15 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
     } finally {
       setBusy(null);
     }
+  };
+
+  const handoff = useWorkflowHandoff("photo");
+  /** "Compress this photo" opens the next tool with this photo already in it. */
+  const carryPhoto = async (e: React.MouseEvent, href: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (updating) return;
+    handoff(await encode(digital.canvas, "image/jpeg", 0.95), `${base}-passport.jpg`, href);
   };
 
   const onShareDigital = async () => {
@@ -148,14 +173,14 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
         <div className="px-3 py-3">
           <p className="spec mb-2.5 normal-case tracking-[0.06em]">
             {digital.result.output.width}×{digital.result.output.height}px ·{" "}
-            {digital.dpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
+            {digitalDpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               id="digital-jpg-download-btn"
               size="sm"
               onClick={onDigital}
-              disabled={busy !== null}
+              disabled={busy !== null || updating}
               aria-busy={busy === "digital"}
               aria-label={busy === "digital" ? "Generating JPG for upload…" : "Download JPG for upload"}
             >
@@ -219,7 +244,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
               size="sm"
               variant="outline"
               onClick={onPrintJpg}
-              disabled={busy !== null}
+              disabled={busy !== null || updating}
               aria-busy={busy === "print-jpg"}
               aria-label={busy === "print-jpg" ? "Generating JPG…" : "Download JPG"}
             >
@@ -230,7 +255,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
               size="sm"
               variant="outline"
               onClick={onPrintPng}
-              disabled={busy !== null}
+              disabled={busy !== null || updating}
               aria-busy={busy === "print-png"}
               aria-label={busy === "print-png" ? "Generating PNG…" : "Download PNG"}
             >
@@ -321,7 +346,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
               size="sm"
               className="w-full flex items-center justify-center gap-1.5"
               onClick={onSheet}
-              disabled={busy !== null}
+              disabled={busy !== null || updating}
               aria-busy={busy === "sheet"}
               aria-label={busy === "sheet" ? "Generating PDF Print Sheet…" : `Download PDF Print Sheet (${copies} copies)`}
             >
@@ -346,6 +371,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
           <Link
             id="promo-compress-20kb"
             href="/tools/resize-kb/?target=20"
+            onClick={(e) => void carryPhoto(e, "/tools/resize-kb/?target=20")}
             className="inline-flex min-h-10 items-center rounded-md px-3 py-2 bg-card border border-hairline hover:bg-accent/50 font-medium text-xs text-foreground transition-colors"
           >
             Compress to 20 KB
@@ -353,6 +379,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
           <Link
             id="promo-compress-50kb"
             href="/tools/resize-kb/?target=50"
+            onClick={(e) => void carryPhoto(e, "/tools/resize-kb/?target=50")}
             className="inline-flex min-h-10 items-center rounded-md px-3 py-2 bg-card border border-hairline hover:bg-accent/50 font-medium text-xs text-foreground transition-colors"
           >
             Compress to 50 KB
@@ -360,6 +387,7 @@ export function ExportPanel({ spec, print, digital }: ExportPanelProps) {
           <Link
             id="promo-compress-custom"
             href="/tools/resize-kb/"
+            onClick={(e) => void carryPhoto(e, "/tools/resize-kb/")}
             className="inline-flex min-h-10 items-center rounded-md px-3 py-2 bg-card border border-hairline hover:bg-accent/50 font-medium text-xs text-brand transition-colors"
           >
             Custom Size

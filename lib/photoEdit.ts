@@ -1,4 +1,5 @@
 import type { Box, CropRect } from "@/lib/faceCoverage";
+import { imageToCanvas } from "@/lib/imaging";
 
 /**
  * Longest side of an edited photo. Phone photos are 12 MP or more, and several
@@ -44,8 +45,11 @@ export async function withWhiteBackground(photo: {
   file: Blob;
   size: { width: number; height: number };
 }): Promise<HTMLCanvasElement> {
+  const size = fitWithin(photo.size);
+  const { cutPlainBackground } = await import("@/lib/plainBackground");
+  if (cutPlainBackground(photo.image, size, "#FFFFFF")) return imageToCanvas(photo.image, size.width, size.height, "#FFFFFF");
   const { removeBgSmart, compositeFull } = await import("@/lib/segmentation");
-  return compositeFull(await removeBgSmart(photo.image, photo.file, fitWithin(photo.size)), "#FFFFFF");
+  return compositeFull(await removeBgSmart(photo.image, photo.file, size), "#FFFFFF");
 }
 
 /** Share of the photo's height the head fills in a form photo: our choice, leaving the neck and shoulders in. */

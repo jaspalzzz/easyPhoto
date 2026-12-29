@@ -553,6 +553,9 @@ export function detectInkBBox(
   small.height = sh;
   const sctx = small.getContext("2d");
   if (!sctx) return null;
+  // On white: the empty pixels of a transparent PNG would read as black ink.
+  sctx.fillStyle = "#FFFFFF";
+  sctx.fillRect(0, 0, sw, sh);
   sctx.drawImage(source, 0, 0, sw, sh);
   const { data } = sctx.getImageData(0, 0, sw, sh);
 

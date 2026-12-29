@@ -25,6 +25,7 @@ export default function Page() {
       <SignatureWorkflowTool
         defaultTab="clean"
         autoCropDefault={false}
+        keepFullSize
       />
       <AdSlot placement="tool-result" />
 

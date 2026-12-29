@@ -28,7 +28,12 @@ export function useNumericField(
   value: number,
   /** Called with a usable number as the user types, and again on blur. */
   onCommit: (next: number) => void,
-  options: { min?: number; max?: number } = {}
+  options: {
+    min?: number;
+    max?: number;
+    /** Committed when the field is left empty, for a field that can be "automatic". Default: `min`. */
+    empty?: number;
+  } = {}
 ) {
   const { min = 0, max = Number.MAX_SAFE_INTEGER } = options;
   const [text, setText] = React.useState(String(value));
@@ -60,6 +65,12 @@ export function useNumericField(
       // Read the DOM, not the `text` closure, so the result cannot depend on
       // React re-render timing.
       const raw = e.currentTarget.value.replace(/\D/g, "");
+      if (raw === "" && options.empty !== undefined) {
+        // The caller's own number comes back through `value`.
+        setText(String(value));
+        onCommit(options.empty);
+        return;
+      }
       const n = Number(raw);
       const fixed = raw !== "" && Number.isFinite(n) ? clamp(n) : clamp(min);
       setText(String(fixed));

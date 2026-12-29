@@ -35,6 +35,7 @@ function landmarker(faces = 1) {
   return {
     detect: vi.fn(() => ({ faceLandmarks: Array.from({ length: faces }, () => pts) })),
     close: vi.fn(),
+    setOptions: vi.fn(async () => {}),
   };
 }
 
@@ -110,11 +111,67 @@ describe("face model load", () => {
     expect(late.close).toHaveBeenCalled();
   });
 
-  it("keeps the GPU → CPU fallback and the no-face verdict", async () => {
+  it("tries the CPU first, then the GPU, and keeps the no-face verdict", async () => {
     vision.createFromOptions
-      .mockRejectedValueOnce(new Error("GPU delegate unavailable"))
+      .mockRejectedValueOnce(new Error("CPU delegate unavailable"))
       .mockResolvedValueOnce(landmarker(0));
     await expect(detectFace(IMAGE, SIZE)).rejects.toBeInstanceOf(NoFaceError);
-    expect(vision.createFromOptions).toHaveBeenCalledTimes(2);
+    // GPU first froze the page for 6 to 10 s on a device without a real one.
+    expect(vision.createFromOptions.mock.calls.map(([, o]) => o.baseOptions.delegate)).toEqual(["CPU", "GPU"]);
+  });
+});
+
+describe("a second look", () => {
+  const made = () => vision.createFromOptions.mock.calls.map(([, o]) => o.baseOptions.delegate);
+
+  it("asks the GPU when the CPU finds nobody: it sees smaller faces", async () => {
+    const cpu = landmarker(0);
+    const gpu = landmarker(2);
+    vision.createFromOptions.mockResolvedValueOnce(cpu).mockResolvedValueOnce(gpu);
+    expect((await detectFace(IMAGE, SIZE, 2)).faceCount).toBe(2);
+    expect(made()).toEqual(["CPU", "GPU"]);
+    expect(cpu.close).toHaveBeenCalled();
+    expect(gpu.setOptions).toHaveBeenCalledWith({ numFaces: 2 });
+  });
+
+  it("doesn't start the GPU for a face the CPU has found", async () => {
+    vision.createFromOptions.mockResolvedValue(landmarker(1));
+    await detectFace(IMAGE, SIZE);
+    expect(made()).toEqual(["CPU"]);
+  });
+
+  it("says no face, not a failed load, where there is no usable GPU", async () => {
+    vision.createFromOptions.mockResolvedValueOnce(landmarker(0)).mockRejectedValue(new Error("no WebGL"));
+    await expect(detectFace(IMAGE, SIZE)).rejects.toBeInstanceOf(NoFaceError);
+  });
+});
+
+describe("how many faces are looked for", () => {
+  it("lets a second photo wait its turn while the first tries an unusable GPU", async () => {
+    let failGpu = () => {};
+    vision.createFromOptions
+      .mockResolvedValueOnce(landmarker(0))
+      .mockReturnValueOnce(new Promise((_, no) => (failGpu = () => no(new Error("no GPU")))))
+      .mockResolvedValueOnce(landmarker(1));
+    const first = outcome(detectFace(IMAGE, SIZE));
+    await vi.advanceTimersByTimeAsync(1);
+    const second = outcome(detectFace(IMAGE, SIZE));
+    await vi.advanceTimersByTimeAsync(1);
+    failGpu();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(first.error).toBeInstanceOf(NoFaceError);
+    expect(second.error).toBeUndefined();
+    expect(second.value).toBeDefined();
+  });
+
+  it("looks for two only when asked, and goes back to one", async () => {
+    const lm = landmarker(2);
+    vision.createFromOptions.mockResolvedValue(lm);
+    await detectFace(IMAGE, SIZE);
+    expect(lm.setOptions).not.toHaveBeenCalled();
+    expect((await detectFace(IMAGE, SIZE, 2)).faceCount).toBe(2);
+    expect(lm.setOptions).toHaveBeenLastCalledWith({ numFaces: 2 });
+    await detectFace(IMAGE, SIZE);
+    expect(lm.setOptions).toHaveBeenLastCalledWith({ numFaces: 1 });
   });
 });

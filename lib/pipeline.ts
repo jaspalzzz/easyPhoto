@@ -23,6 +23,7 @@ import {
   type ComputeCropOpts,
 } from "./headPositioning";
 import { fillBackground } from "./background";
+import { UNREADABLE_PICTURE } from "./imageType";
 import { CANVAS_ENCODE_FAILED_MESSAGE } from "./imaging";
 
 export interface LoadedImage {
@@ -124,7 +125,7 @@ export function loadImageFromFile(file: File): Promise<LoadedImage> {
             });
           scaled.onerror = () => {
             URL.revokeObjectURL(scaledUrl);
-            reject(new Error("Could not read that image file."));
+            reject(new Error(UNREADABLE_PICTURE));
           };
           scaled.src = scaledUrl;
         }, "image/png");
@@ -134,7 +135,7 @@ export function loadImageFromFile(file: File): Promise<LoadedImage> {
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Could not read that image file."));
+      reject(new Error(UNREADABLE_PICTURE));
     };
     image.src = url;
   });
@@ -152,8 +153,9 @@ async function getPica() {
 
 /**
  * Render the computed crop to a final, exact-size canvas using Pica for the
- * downscale (sharper than a single drawImage). Background is pre-filled with the
- * country's spec colour so any transparent/letterboxed area is spec-correct.
+ * downscale (sharper than a single drawImage). The country's background colour is
+ * painted first, so a frame that runs past the photo, or a cut-out drawn into
+ * it, sits on that colour. Brightness and contrast change the photo only.
  */
 export async function renderPhoto(
   image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
@@ -170,6 +172,9 @@ export async function renderPhoto(
   const cctx = cropCanvas.getContext("2d");
   if (!cctx) throw new Error("Could not acquire 2D canvas context.");
   cctx.imageSmoothingQuality = "high";
+  // Here and not on the output: pica replaces every output pixel, so empty
+  // ones came through and turned black in the JPG.
+  fillBackground(cropCanvas, spec.background.hex);
 
   // Apply Brightness & Contrast canvas filters client-side
   if (adjustments) {
@@ -194,7 +199,6 @@ export async function renderPhoto(
   const out = document.createElement("canvas");
   out.width = output.width;
   out.height = output.height;
-  fillBackground(out, spec.background.hex);
 
   const pica = await getPica();
   await pica.resize(cropCanvas, out, { alpha: true });
