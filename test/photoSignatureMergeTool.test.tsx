@@ -24,9 +24,9 @@ vi.mock("@/lib/pipeline", () => ({
     url: `blob:image-${++loads}`,
   })),
 }));
-vi.mock("@/lib/paperFlatten", () => ({ whitenPaperOnCanvas: vi.fn() }));
-vi.mock("@/lib/signature", () => ({
-  trimToContent: vi.fn((canvas: HTMLCanvasElement) => ({ canvas })),
+// The reading itself is tested on real pixels in test/mergeSignatureRead.test.tsx.
+vi.mock("@/lib/signatureUpload", () => ({
+  signatureInk: vi.fn(async (canvas: HTMLCanvasElement) => ({ canvas, faint: false, colour: null, looksLikePhoto: false })),
 }));
 vi.mock("@/lib/jpegDensity", () => ({ setBlobDensityDpi: vi.fn(async (b: Blob) => b) }));
 vi.mock("@/lib/compress", () => ({
@@ -232,6 +232,50 @@ describe("PhotoSignatureMergeTool", () => {
     await act(async () => buttonByText(/cancel crop/)!.click());
     expect(seen).toEqual(["box", "result", "box", "button"]);
     expect(document.activeElement?.textContent).toContain("Crop signature");
+  });
+
+  it("reads the signature once, not again for a layout or a limit", async () => {
+    const { signatureInk } = await import("@/lib/signatureUpload");
+    vi.mocked(signatureInk).mockClear();
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    await act(async () => buttonByText(/Side by side/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(signatureInk).toHaveBeenCalledTimes(1);
+    await pick(1, image("another.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(signatureInk).toHaveBeenCalledTimes(2);
+  });
+
+  it("says so when the signature looks faint or looks like a photo", async () => {
+    const { signatureInk } = await import("@/lib/signatureUpload");
+    const read = (extra: object) =>
+      vi.mocked(signatureInk).mockImplementationOnce(
+        async (canvas) => ({ canvas, faint: false, colour: null, looksLikePhoto: false, ...extra }) as never,
+      );
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    read({ faint: true });
+    await pick(1, image("pale.jpg"));
+    await vi.waitFor(() => expect(container.textContent).toContain("Your signature looks faint."));
+    read({ looksLikePhoto: true });
+    await pick(1, image("face.jpg"));
+    await vi.waitFor(() => expect(container.textContent).toContain("This looks like a photo, not a signature."));
+  });
+
+  it("blames the connection, not the images, when a part of the tool can't be fetched", async () => {
+    const { signatureInk } = await import("@/lib/signatureUpload");
+    vi.mocked(signatureInk).mockRejectedValueOnce(new Error("Loading chunk 12 failed."));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Check your connection"));
+    // And the next try reads it anew.
+    await act(async () => buttonByText(/Merge into one image/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
   });
 
   it("draws a box around the signature only when asked", async () => {

@@ -5,7 +5,10 @@ import { Crop, Download, Share2, ImagePlus, Loader2, Minimize2, FileText } from 
 import { Button } from "@/components/ui/button";
 import { ensureDecodable } from "@/lib/heic";
 import { loadImageFromFile } from "@/lib/pipeline";
-import { trimToContent } from "@/lib/signature";
+import { NoSignatureError } from "@/lib/signatureErrors";
+import type { CleanSignature } from "@/lib/signatureUpload";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { MERGED_PHOTO_FILE } from "@/lib/workflowHandoff";
 import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import type { CropRect } from "@/lib/faceCoverage";
 import { formatKb } from "@/lib/utils";
@@ -75,8 +78,16 @@ function cropPreview(slot: Slot): string {
 }
 
 /** What the person should check in the result, in plain words; null when nothing. */
-function qualityNotice(enlarged: { photo: boolean; signature: boolean }, reducedToKb: number | null): string | null {
+function qualityNotice(
+  signature: CleanSignature,
+  enlarged: { photo: boolean; signature: boolean },
+  reducedToKb: number | null,
+): string | null {
   const notes: string[] = [];
+  // Two upload boxes side by side: a photo in the wrong one is easily done.
+  if (signature.looksLikePhoto) {
+    notes.push("This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.");
+  } else if (signature.faint) notes.push("Your signature looks faint. For a clearer one, sign with a dark pen.");
   if (enlarged.photo && enlarged.signature) notes.push("The photo and signature were enlarged, so they may look soft.");
   else if (enlarged.photo) notes.push("The photo was enlarged, so it may look soft.");
   else if (enlarged.signature) notes.push("The signature was enlarged, so it may look soft.");
@@ -84,24 +95,31 @@ function qualityNotice(enlarged: { photo: boolean; signature: boolean }, reduced
   return notes.join(" ") || null;
 }
 
+/** A signature ready to be placed, and how much smaller than its photo it was read. */
+type ReadSignature = CleanSignature & { scale: number };
+
 /**
- * Whiten the paper (grey phone-photo paper and soft shadows included, see
- * lib/paperFlatten.ts), then trim the white space so the signature sits tight
- * in the layout. A fixed threshold alone kept grey paper as a grey block.
+ * The signature's ink, trimmed, read the way every signature tool here reads it.
+ * This tool had its own cut, which left half of a pale signature out, and an
+ * empty space for blank paper, without a word (30 Dec 2026).
  */
-async function trimSignature(slot: Slot): Promise<{ canvas: HTMLCanvasElement; w: number; h: number; scale: number }> {
-  const { whitenPaperOnCanvas } = await import("@/lib/paperFlatten");
+async function cutSignature(slot: Slot): Promise<ReadSignature> {
+  const { signatureInk } = await import("@/lib/signatureUpload");
   const area = areaOf(slot);
   const scale = Math.min(1, SIG_MAX_EDGE / Math.max(area.width, area.height));
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(area.width * scale));
   c.height = Math.max(1, Math.round(area.height * scale));
   const ctx = c.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(slot.image, area.x, area.y, area.width, area.height, 0, 0, c.width, c.height);
-  whitenPaperOnCanvas(c);
+  return { ...(await signatureInk(c, c)), scale };
+}
 
-  const { canvas } = trimToContent(c, { mode: "luma", threshold: 235, padding: 8 });
-  return { canvas, w: canvas.width, h: canvas.height, scale };
+/** What to say when no merged file could be made. */
+function mergeErrorMessage(error: unknown): string {
+  if (error instanceof NoSignatureError) return error.message;
+  return isConnectionError(error) ? CONNECTION_LOST : "Something went wrong while merging. Try again, or use smaller images.";
 }
 
 /** Draw `source` centred on a white `width × height` canvas, scaled to fit without stretching. */
@@ -288,7 +306,8 @@ export function PhotoSignatureMergeTool() {
       const ignore = () => {};
       import("@/lib/compress").catch(ignore);
       import("@/lib/jpegDensity").catch(ignore);
-      import("@/lib/paperFlatten").catch(ignore);
+      import("@/lib/signatureUpload").catch(ignore);
+      import("@/lib/signatureRead").catch(ignore);
     };
     if ("requestIdleCallback" in window) {
       const id = window.requestIdleCallback(preload, { timeout: 3000 });
@@ -341,6 +360,20 @@ export function PhotoSignatureMergeTool() {
     }
   };
 
+  // The signature is read once for each photo or crop of it, not again for a layout or a limit.
+  const readRef = React.useRef<{ slot: Slot; ink: Promise<ReadSignature> } | null>(null);
+  const readSignatureOnce = React.useCallback((slot: Slot) => {
+    if (readRef.current?.slot !== slot) {
+      const ink = cutSignature(slot);
+      readRef.current = { slot, ink };
+      // After a failure the next try starts anew.
+      ink.catch(() => {
+        if (readRef.current?.ink === ink) readRef.current = null;
+      });
+    }
+    return readRef.current!.ink;
+  }, []);
+
   const merge = React.useCallback(async () => {
     if (!photo || !signature) return;
     const run = ++mergeRunRef.current;
@@ -354,10 +387,10 @@ export function PhotoSignatureMergeTool() {
       const pH = Math.round((from.height / from.width) * pW);
 
       // Signature trimmed, then scaled to fit within the max box.
-      const sig = await trimSignature(signature);
-      const sScale = Math.min(SIG_MAX_W / sig.w, SIG_MAX_H / sig.h, SIG_MAX_SCALE);
-      const sW = Math.round(sig.w * sScale);
-      const sH = Math.round(sig.h * sScale);
+      const sig = await readSignatureOnce(signature);
+      const sScale = Math.min(SIG_MAX_W / sig.canvas.width, SIG_MAX_H / sig.canvas.height, SIG_MAX_SCALE);
+      const sW = Math.round(sig.canvas.width * sScale);
+      const sH = Math.round(sig.canvas.height * sScale);
       // The space the signature takes: its own size, or its box's. Stacked,
       // the box is as wide as the photo above it.
       const boxH = boxed ? sH + BOX_PAD * 2 : sH;
@@ -459,6 +492,7 @@ export function PhotoSignatureMergeTool() {
       setNotice(
         overLimit ??
           qualityNotice(
+            sig,
             { photo: grew(pW / from.width), signature: grew(sScale * sig.scale) },
             reduced ? maxKb : null,
           ),
@@ -474,12 +508,12 @@ export function PhotoSignatureMergeTool() {
     } catch (e) {
       console.error("[photo-signature-merge] merge failed", e);
       if (run === mergeRunRef.current) {
-        setNotice("Something went wrong while merging. Try again, or use smaller images.");
+        setNotice(mergeErrorMessage(e));
       }
     } finally {
       if (run === mergeRunRef.current) setMerging(false);
     }
-  }, [photo, signature, layout, sizeMode, widthMm, heightMm, dpi, widthPx, heightPx, limitKb, maxKb, boxed]);
+  }, [photo, signature, layout, sizeMode, widthMm, heightMm, dpi, widthPx, heightPx, limitKb, maxKb, boxed, readSignatureOnce]);
 
   // Merge as soon as both images are in, with the current settings. On a
   // 390 × 844 phone the "Merge into one image" button sat at 901 px, below the
@@ -538,13 +572,13 @@ export function PhotoSignatureMergeTool() {
 
   const handleDownload = () => {
     if (!resultBlob) return;
-    downloadBlob(resultBlob, "photo-signature.jpg");
+    downloadBlob(resultBlob, MERGED_PHOTO_FILE);
     track({ name: "download", tool: "photo-signature-merge", format: "jpg" });
   };
 
   const handleShare = async () => {
     if (!resultBlob) return;
-    await shareFile(resultBlob, "photo-signature.jpg", "Photo and signature");
+    await shareFile(resultBlob, MERGED_PHOTO_FILE, "Photo and signature");
   };
 
   return (
@@ -822,7 +856,7 @@ export function PhotoSignatureMergeTool() {
             if (!resultBlob) throw new Error("No output");
             return resultBlob;
           }}
-          filename="photo-signature.jpg"
+          filename={MERGED_PHOTO_FILE}
           assetKind="photo"
           steps={[
             {
