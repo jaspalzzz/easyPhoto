@@ -1837,7 +1837,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           {!autoMake && downloadButtons}
 
           {onSignature && !asDocument && (
-            <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal px-2 sm:w-auto sm:px-4" onClick={onSignature}>
+            <Button variant="outline" className="h-auto min-h-10 w-full flex-wrap whitespace-normal px-2 sm:w-auto sm:px-4" onClick={onSignature}>
               <PenLine className="h-4 w-4" strokeWidth={1.75} /> Now your signature
             </Button>
           )}

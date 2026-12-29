@@ -273,6 +273,8 @@ describe("a finished exam photo", () => {
     expect(button("Now your signature")).toBeUndefined();
     await tap("Compress to size");
     vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    // At 200% text its longest word needs a line of its own, under the icon.
+    expect(button("Now your signature")!.className).toContain("flex-wrap");
     await tap("Now your signature");
     expect(text()).toContain("signature step");
     const shown = vi.mocked(Element.prototype.scrollIntoView).mock.instances.at(-1) as unknown as HTMLElement;
