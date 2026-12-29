@@ -290,7 +290,7 @@ export function PdfCompressTool({
         {/* Always present, so screen readers announce what appears in it. */}
         <div role="status" aria-live="polite">
           {result && resultBlob && file && !busy && (
-            <div ref={resultRow} className="scroll-mb-6 scroll-mt-20">
+            <div ref={resultRow} className="scroll-mb-40 scroll-mt-20">
               <PdfCompressResultPanel
                 result={result}
                 originalBytes={file.size}
