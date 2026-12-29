@@ -158,9 +158,14 @@ export function JpgToPdfTool() {
     const device = deviceClass();
     const started = performance.now();
     track({ name: "tool_start", tool: TOOL, device });
+    // The page being made when Cancel is tapped still reports: that switched the
+    // whole tool off again, with nothing running (30 Dec 2026).
+    const report = (message: string) => {
+      if (abortRef.current === controller) setProgress(message);
+    };
     try {
       const { photosToPdf } = await import("@/lib/photosToPdf");
-      const made = await photosToPdf(items.map((it) => it.file), { maxKb, blackWhite: inBlackWhite }, setProgress, controller.signal);
+      const made = await photosToPdf(items.map((it) => it.file), { maxKb, blackWhite: inBlackWhite }, report, controller.signal);
       if (controller.signal.aborted) return;
       setResult(made);
       track(made.blob && made.underCap && made.skipped.length === 0

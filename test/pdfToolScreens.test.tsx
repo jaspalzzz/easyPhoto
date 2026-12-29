@@ -77,6 +77,25 @@ describe("JPG to PDF", () => {
     expect(box.textContent).toMatch(/under your 100 KB limit/);
   });
 
+  it("stays ready after Cancel, though the page being made still reports", async () => {
+    let late = (_: string) => {};
+    let end = () => {};
+    photosToPdf.mockImplementation((_files, _options, onProgress) => {
+      late = onProgress;
+      return new Promise((resolve) => { end = () => resolve({ blob: null, pages: 0, underCap: false, skipped: [], qualityReduced: false, blackWhite: false }); });
+    });
+    await addPhotos();
+    await click(/Make the PDF/);
+    await act(async () => late("Page 1 of 3…"));
+    expect(box.textContent).toMatch(/Page 1 of 3/);
+    await click(/Cancel/);
+    await act(async () => late("Page 2 of 3…"));
+    await act(async () => end());
+    expect(box.textContent).not.toMatch(/Page 2 of 3/);
+    expect(button(/Make the PDF \(3 pages\)/)).toBeTruthy();
+    expect(button(/Cancel/)).toBeUndefined();
+  });
+
   it("drops the result when the limit changes, so it can't claim the wrong one", async () => {
     photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
     await addPhotos();
