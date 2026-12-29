@@ -28,6 +28,15 @@ export function recordRecentTool(slug: string): void {
   }
 }
 
+/** For a list whose tools have all gone: the home page keeps no place for it next time. */
+export function clearRecentTools(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* private mode */
+  }
+}
+
 export function getRecentTools(): string[] {
   try {
     const raw = localStorage.getItem(KEY);

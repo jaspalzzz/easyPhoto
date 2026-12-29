@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { History, ArrowRight } from "lucide-react";
-import { getRecentTools } from "@/lib/recentTools";
+import { clearRecentTools, getRecentTools } from "@/lib/recentTools";
 import type { RecentEntry } from "@/lib/recentToolLinks";
 
 /**
@@ -28,7 +28,11 @@ export function RecentTools() {
     let gone = false;
     // The names need every exam rule, so only a returning visitor fetches them.
     import("@/lib/recentToolLinks").then(
-      ({ recentToolLinks }) => { if (!gone) setEntries(recentToolLinks(names)); },
+      ({ recentToolLinks }) => {
+        const links = recentToolLinks(names);
+        if (!links.length) clearRecentTools();
+        if (!gone) setEntries(links);
+      },
       (err) => console.warn("[recent-tools] could not load the links", err),
     );
     return () => { gone = true; };

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { RecentTools } from "@/components/site/RecentTools";
-import { RECENT_TOOLS_SCRIPT, recordRecentTool } from "@/lib/recentTools";
+import { getRecentTools, RECENT_TOOLS_SCRIPT, recordRecentTool } from "@/lib/recentTools";
 
 let box: HTMLDivElement;
 const row = () => box.querySelector<HTMLElement>(".rf-recent")!;
@@ -56,6 +56,15 @@ it("keeps it after a link inside the site too, where the script doesn't run", as
   const root = createRoot(box);
   await act(async () => root.render(<RecentTools />));
   expect(row().hasAttribute("data-kept")).toBe(true);
+  await act(async () => root.unmount());
+});
+
+it("forgets a list whose tools have all gone, so the next visit has no empty space", async () => {
+  recordRecentTool("a-tool-that-is-gone");
+  const root = createRoot(box);
+  await act(async () => root.render(<RecentTools />));
+  for (let i = 0; i < 40 && getRecentTools().length; i++) await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  expect(getRecentTools()).toEqual([]);
   await act(async () => root.unmount());
 });
 
