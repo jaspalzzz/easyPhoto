@@ -48,3 +48,11 @@ it("ticks a background that was replaced, in words and not in a colour code", as
   expect(row.querySelector("svg")!.getAttribute("class")).toBe(rows[0].querySelector("svg")!.getAttribute("class"));
   expect(row.textContent).toBe(`Background: ${india.background.description}`);
 });
+
+it("a warning stands last, right above Download, where a phone opens", async () => {
+  const bad = { ...good, warnings: ["The face is blurred. Take the photo again."] };
+  const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
+  const preset = { canvas, dpi: 300, previewUrl: "", result: bad } as never;
+  const all = await render(<ExportPanel spec={india} print={preset} digital={preset} check={<CompliancePanel spec={india} result={bad} />} />);
+  expect(all.textContent).toMatch(/before submitting\.\s*Retake recommended\s*The face is blurred\. Take the photo again\.\s*Download/);
+});

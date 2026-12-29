@@ -34,17 +34,6 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
     <div className="space-y-3.5">
       <h3 className="eyebrow">Pre-submission photo check</h3>
 
-      {retake.length > 0 && (
-        <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-          <span className="inline-flex items-center gap-1.5 font-semibold">
-            <Camera className="h-3.5 w-3.5" /> Retake recommended
-          </span>
-          {retake.map((w) => (
-            <p key={w} className="mt-0.5">{w}</p>
-          ))}
-        </div>
-      )}
-
       <ul className="space-y-2 text-sm">
         <CheckItem ok={headInBand}>
           Head height{" "}
@@ -84,17 +73,6 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
         )}
       </ul>
 
-      {otherWarnings.length > 0 && (
-        <div className="space-y-1.5 border-l-2 border-amber-400 bg-amber-50/60 py-2 pl-3 pr-2 dark:bg-amber-950/30">
-          {otherWarnings.map((w, i) => (
-            <p key={i} className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>{w}</span>
-            </p>
-          ))}
-        </div>
-      )}
-
       {warnings.length === 0 && !backgroundKept && (
         <p className="flex items-center gap-2 border-l-2 border-success bg-success-soft py-2 pl-3 pr-2 text-xs text-success">
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -107,6 +85,29 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
         Automated checks cannot assess every visual requirement or predict an
         authority&apos;s decision. Review the current application instructions before submitting.
       </p>
+
+      {/* Last, right above Download: a phone opens there, and shows little of what is higher up. */}
+      {retake.length > 0 && (
+        <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          <span className="inline-flex items-center gap-1.5 font-semibold">
+            <Camera className="h-3.5 w-3.5" /> Retake recommended
+          </span>
+          {retake.map((w) => (
+            <p key={w} className="mt-0.5">{w}</p>
+          ))}
+        </div>
+      )}
+
+      {otherWarnings.length > 0 && (
+        <div className="space-y-1.5 border-l-2 border-amber-400 bg-amber-50/60 py-2 pl-3 pr-2 dark:bg-amber-950/30">
+          {otherWarnings.map((w, i) => (
+            <p key={i} className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{w}</span>
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

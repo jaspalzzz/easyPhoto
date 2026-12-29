@@ -20,6 +20,7 @@ it.each(["digital-jpg-download-btn", "print-sheet-pdf-download-btn"])("%s grows 
   const style = [...host.querySelector(`#${id}`)!.classList];
   expect(style).toContain("whitespace-normal");
   expect(style).toContain("h-auto");
+  if (id.startsWith("digital")) expect(style).toContain("flex-wrap"); // no room for the icon beside "Download"
   expect(style).not.toContain("whitespace-nowrap");
   act(() => root.unmount());
 });

@@ -201,7 +201,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
               aria-describedby={cropping ? "crop-first-upload" : undefined}
               variant="cta"
               // Grows with large text instead of cutting its words off.
-              className="h-auto min-h-10 w-full whitespace-normal py-2 sm:w-auto"
+              className="h-auto min-h-10 w-full flex-wrap gap-y-0 whitespace-normal px-0.5 py-2 sm:w-auto sm:px-4"
               onClick={onDigital}
               disabled={locked}
               aria-busy={busy === "digital"}
