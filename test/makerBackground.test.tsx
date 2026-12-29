@@ -151,6 +151,11 @@ describe("a photo whose background could not be changed", () => {
     expect(alert()?.parentElement?.querySelector("#digital-jpg-download-btn")).not.toBeNull();
   });
 
+  it("says it in colours that can be read in the dark theme: dark brown on black was not", () => {
+    const row = [...box.querySelectorAll("li span")].find((e) => e.textContent?.startsWith("Background not changed"));
+    for (const words of [alert(), row]) expect(words?.className).toMatch(/dark:text-amber-200/);
+  });
+
   it("does not list the colour as the photo's background", () => {
     const row = [...box.querySelectorAll("li")].find((li) => li.textContent?.startsWith("Background"));
     expect(row?.textContent).toContain("not changed");

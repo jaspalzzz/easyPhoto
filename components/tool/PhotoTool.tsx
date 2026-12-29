@@ -377,7 +377,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                   check={<CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
                   // Beside Download: the page opens there, and this photo may be refused.
                   notice={segmentationFailed && (
-                    <div role="alert" className="w-full space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm leading-relaxed text-amber-900">
+                    <div role="alert" className="w-full space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                       <p>
                         <strong>The background was not changed.</strong> The cut-out didn&apos;t finish. Needed for
                         this photo: {spec.background.description}. Check your internet connection and try again, or use

@@ -135,7 +135,7 @@ function CheckItem({ ok, children }: { ok: boolean; children: React.ReactNode })
       ) : (
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
       )}
-      <span className={cn(!ok && "text-amber-900")}>{children}</span>
+      <span className={cn(!ok && "text-amber-900 dark:text-amber-200")}>{children}</span>
     </li>
   );
 }
