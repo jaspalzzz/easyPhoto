@@ -115,15 +115,22 @@ interface FramedImage {
   cropped: boolean;
 }
 
+/** Heads sit in about the upper two thirds of a tall photo: in the full-height selfies tried, the chin was at 0.66. */
+const HEADS_ABOVE = 0.68;
+
 /**
- * What stays of a photo cut to `aspect`, or null when it has that shape. A tall photo keeps its
- * top: cut from the middle, a phone portrait made to 200 × 230 px lost the forehead (30 Dec
- * 2026), and looking for each face would need the face finder's download. A wide frame is a
+ * What stays of a photo cut to `aspect`, or null when it has that shape. A tall photo is cut
+ * below the heads first, and above them only when it must be: cut from the middle, a phone
+ * portrait made to 200 × 230 px lost the forehead (30 Dec 2026). A guess, so the result asks to
+ * check; looking for each face would need the face finder's download. A wide frame is a
  * signature's or a banner's, and is cut from the middle.
  */
 function frameCut(size: { width: number; height: number }, aspect: number) {
   const cut = startingCrop(size, aspect);
-  return cut && { ...cut, y: aspect <= 1 ? 0 : Math.round((size.height - cut.height) / 2) };
+  if (!cut) return null;
+  const middle = Math.round((size.height - cut.height) / 2);
+  const underHeads = Math.max(0, Math.round(size.height * HEADS_ABOVE) - cut.height);
+  return { ...cut, y: aspect <= 1 ? Math.min(middle, underHeads) : middle };
 }
 
 function background(settings: BulkSettings): string | undefined {

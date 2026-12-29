@@ -61,7 +61,7 @@ function MoreCount({ n, className = "" }: { n: number; className?: string }) {
   );
 }
 
-/** Said before Download: the cut keeps the top of a tall photo, but nobody has looked for the head. */
+/** Said before Download: the cut is placed for a head high in the photo, but nobody has looked for it. */
 export const cropNote = (n: number) =>
   `${n} ${n === 1 ? "photo had its" : "photos had their"} edges cut to make this shape. Check ${n === 1 ? "it" : "them"} before you use ${n === 1 ? "it" : "them"}.`;
 

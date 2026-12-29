@@ -277,9 +277,13 @@ describe("photos cut to a width and height", () => {
     return { made, part: vi.mocked(drawPart).mock.calls.at(-1)?.[1] };
   };
 
-  it("keep the top of a tall photo, and say that edges went", async () => {
+  it("lose what is under the heads of a tall photo first, and say that edges went", async () => {
+    // Cut from the middle it started at 339 px: the eyebrows.
     const { made, part } = await cut({ width: 1080, height: 1920 }, { width: 200, height: 230 });
-    expect(part).toEqual({ x: 0, y: 0, width: 1080, height: 1242 });
+    expect(part).toEqual({ x: 0, y: 64, width: 1080, height: 1242 });
+    // A full-height selfie: its chin is at 1580 px.
+    expect((await cut({ width: 1080, height: 2400 }, { width: 200, height: 230 })).part).toMatchObject({ y: 390, height: 1242 });
+    expect((await cut({ width: 1500, height: 2000 }, { width: 200, height: 230 })).part).toMatchObject({ y: 0, height: 1725 });
     expect(made).toMatchObject({ ok: true, cropped: true });
   });
 
