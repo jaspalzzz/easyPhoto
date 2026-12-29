@@ -104,13 +104,14 @@ describe("showing the next step after a pick", () => {
   });
 });
 
-it("crop signature: Download is right under the picture and comes onto the screen with it", async () => {
+it("crop signature: the paper choice, then Download, come onto the screen with the picture", async () => {
   await act(async () => root.render(<SignatureManualCropTool />));
   await choose("s.jpg");
   await wait();
   const row = button("Download PNG").parentElement!;
   expect(before(box.querySelector("canvas")!, row)).toBe(true);
-  expect(before(row, box.querySelector("fieldset")!)).toBe(true);
+  // The choice changes the file, so it is made before the button, not found after it.
+  expect(before(box.querySelector("fieldset")!, row)).toBe(true);
   expect(scrolled).toEqual([row]);
   expect(row.className).toContain("scroll-mb-40");
 });
