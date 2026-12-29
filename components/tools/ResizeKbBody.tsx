@@ -77,10 +77,13 @@ const KEPT_WHOLE: Partial<ResizeKbBodyProps> = {};
 /** Wider than this, width to height, a picture on a photo's page may be a card or a letter. */
 const DOCUMENT_ASPECT = 1.2;
 /**
- * The head printed on a card is less of the picture's height than this: a card filling the
- * frame measured about 0.3, a person sitting in a sideways photo 0.4.
+ * How much of the picture's height the head takes when it is printed on a card. Made-up
+ * cards measured 0.19 to 0.32 and people sitting in sideways photos 0.25 to 0.31, so the
+ * larger ones count only when the picture itself is as wide as a card (85.6 × 54 mm, 1.59).
  */
-const DOCUMENT_HEAD_SHARE = 0.35;
+const DOCUMENT_HEAD_SHARE = 0.25;
+const CARD_HEAD_SHARE = 0.35;
+const isCardShape = (aspect: number) => aspect > 1.52 && aspect < 1.7;
 
 /** What is said about the face beside a finished file. */
 const FACE_DOUBT = {
@@ -380,7 +383,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     };
     void findHead(source.image, source.size, { limitMs: HEAD_SEARCH_LIMIT_MS, signal: search.signal }).then((look) => {
       if (search.signal.aborted) return;
-      setSmallHead(look.state === "found" && look.head.bottom - look.head.top < source.size.height * DOCUMENT_HEAD_SHARE);
+      const { width, height } = source.size;
+      const most = isCardShape(width / height) ? CARD_HEAD_SHARE : DOCUMENT_HEAD_SHARE;
+      setSmallHead(look.state === "found" && look.head.bottom - look.head.top < height * most);
       lookedAt.current = source;
       setHeadSearch(settle(look));
       setHeadDoneFor(source);
@@ -1444,7 +1449,6 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const resultNotes = result && (
     <>
       {!autoMake && faceDoubtNote}
-      {buttonFirst && documentNote}
       {!autoMake && resultWarnings}
       {atFullFidelity && (
         <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
@@ -1810,6 +1814,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             ]}
           />
           {resultNotes}
+          {buttonFirst && documentNote}
           {!autoMake && downloadButtons}
 
           {onSignature && !asDocument && (

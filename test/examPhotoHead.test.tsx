@@ -175,6 +175,13 @@ describe("a document on a photo's page", () => {
     expect(button("Download JPG")).toBeDefined();
   });
 
+  it("is offered when the card fills the picture, with a larger face", async () => {
+    h.size = { width: 2000, height: 1260 };
+    h.measure.mockResolvedValue(face({ left: 250, right: 530, top: 380, bottom: 777 }));
+    await open("voter-id");
+    expect(button("Keep it whole")).toBeDefined();
+  });
+
   it("can go back to a photo", async () => {
     await open("voter-id");
     await tap("Keep it whole");
@@ -187,6 +194,8 @@ describe("a document on a photo's page", () => {
 
   it.each([
     ["a person in a sideways photo", { width: 4000, height: 3000 }, { left: 1500, right: 2400, top: 600, bottom: 1700 }],
+    // Measured on a real one: the head was 0.31 of the height.
+    ["a person sitting in a 16:9 photo", { width: 1920, height: 1080 }, { left: 200, right: 450, top: 150, bottom: 485 }],
     ["an upright photo", { width: 3000, height: 4000 }, card],
   ])("isn't offered for %s", async (_, size, head) => {
     h.size = size;
