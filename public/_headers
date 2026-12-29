@@ -56,6 +56,12 @@
 # This is the main lever for the edge cache-hit rate and repeat-visit bandwidth.
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable
+# The background engine starts these scripts as workers. An isolated page (above)
+# blocks a worker whose own response has no COEP: background removal failed on
+# phones without 16-bit WebGPU, and was slow on computers (since 14 Oct 2026).
+# Browsers keep the old headers for a year: see the file name in next.config.
+/_next/static/media/ort.*
+  Cross-Origin-Embedder-Policy: credentialless
 
 # Site identity assets (favicons, PWA icons, manifest). Short TTL so a brand
 # refresh propagates to all users within a day without needing filename hashing.

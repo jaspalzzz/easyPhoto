@@ -1,3 +1,4 @@
+import nextConfig from "../next.config.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,6 +21,8 @@ import { READY_TOOLS, categoryOf } from "@/lib/toolsCatalog";
  */
 
 const APP_DIR = path.join(process.cwd(), "app");
+/** Not a page: the background engine's worker scripts, which its pages need sent with COEP. */
+const ENGINE_RULE = "/_next/static/media/ort.*";
 const HEADERS = fs.readFileSync(path.join(process.cwd(), "public", "_headers"), "utf8");
 
 /** Paths whose rule in public/_headers sets Cross-Origin-Embedder-Policy. */
@@ -91,8 +94,21 @@ describe("ad policy: AI pages are isolated, and public/_headers agrees", () => {
     const uncovered = ISOLATED_PATHS.filter((route) => !rules.some((rule) => matches(rule, route)));
     expect(uncovered).toEqual([]);
     // Every COEP rule must describe an isolated page, so no ad page loses its ads.
-    const strays = rules.filter((rule) => !ISOLATED_PATHS.some((route) => matches(rule, route)));
+    const strays = rules.filter((rule) => rule !== ENGINE_RULE && !ISOLATED_PATHS.some((route) => matches(rule, route)));
     expect(strays).toEqual([]);
+  });
+
+  it("sends the engine's worker scripts with COEP, under a name no browser has saved", () => {
+    // Without the header an isolated page blocks the worker, and background removal
+    // failed on phones without 16-bit WebGPU (14 Oct to 29 Dec 2026).
+    expect(coepRules()).toContain(ENGINE_RULE);
+    const config = { module: { rules: [] as Array<{ test: RegExp; generator: { filename: string } }> } };
+    (nextConfig as unknown as { webpack: (c: typeof config) => unknown }).webpack(config);
+    const rule = config.module.rules.find((r) => r.test.test("/node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs"));
+    const served = "/_next/" + rule!.generator.filename.replace("[name]", "ort.webgpu.bundle.min");
+    expect(served).toContain(".w1.");
+    expect(served.startsWith(ENGINE_RULE.slice(0, -1))).toBe(true);
+    expect(rule!.test.test("/node_modules/pdfjs-dist/build/pdf.worker.min.mjs")).toBe(false);
   });
 
   it("sends no site-wide cross-origin isolation", () => {
