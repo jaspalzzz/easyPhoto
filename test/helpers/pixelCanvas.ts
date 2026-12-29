@@ -52,6 +52,7 @@ function context(canvas: HTMLCanvasElement) {
       for (let yy = y; yy < Math.min(b.height, y + h); yy++)
         for (let xx = x; xx < Math.min(b.width, x + w); xx++) blend(b.data, (yy * b.width + xx) * 4, hex(ctx.fillStyle), ctx.globalCompositeOperation);
     },
+    strokeRect: () => {},
     createImageData: (width: number, height: number) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }),
     getImageData(x: number, y: number, width: number, height: number) {
       const b = bufferOf(canvas);

@@ -2,17 +2,19 @@
 
 import * as React from "react";
 import { WORKFLOW_SIGNATURE_KINDS } from "@/lib/workflowHandoff";
-import { Download, Wand2, Maximize } from "lucide-react";
+import { Download, Wand2, Maximize, Scaling } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { imageToCanvas, canvasToBlob } from "@/lib/imaging";
-import { detectInkBBox, whiteToTransparent } from "@/lib/signature";
+import { detectInkBBox, getContentBBox, signatureUploadTrim } from "@/lib/signature";
+import { NoSignatureError } from "@/lib/signatureErrors";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { SupportInline } from "@/components/site/SupportInline";
+import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 
 /** What happens to the paper around the ink after cropping. */
 type Paper = "keep" | "white" | "transparent";
@@ -24,15 +26,16 @@ const PAPER_CHOICES: ReadonlyArray<[Paper, string]> = [
 ];
 
 /**
- * Remove the paper from a cropped signature: whiten it (grey phone-photo paper
- * and shadows included, lib/paperFlatten.ts), then, for "transparent", turn the
- * white into transparency. Loaded on demand.
+ * Remove the paper from a cropped signature, the way the other signature tools
+ * do it: only the ink stays, pale ink made stronger. Loaded on demand.
  */
 async function cleanPaper(canvas: HTMLCanvasElement, paper: Paper): Promise<HTMLCanvasElement> {
   if (paper === "keep") return canvas;
-  const { whitenPaperOnCanvas } = await import("@/lib/paperFlatten");
-  whitenPaperOnCanvas(canvas);
-  return paper === "transparent" ? whiteToTransparent(canvas, { threshold: 235, softness: 40 }) : canvas;
+  const { readSignature } = await import("@/lib/signatureRead");
+  const reading = readSignature(canvas, canvas);
+  if (reading.empty) throw new NoSignatureError();
+  const ink = reading.cut();
+  return paper === "transparent" ? ink : onWhite(ink);
 }
 
 /** Composite onto white, for JPG (which has no transparency). */
@@ -41,7 +44,7 @@ function onWhite(canvas: HTMLCanvasElement): HTMLCanvasElement {
   out.width = canvas.width;
   out.height = canvas.height;
   const ctx = out.getContext("2d")!;
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(canvas, 0, 0);
   return out;
@@ -52,6 +55,43 @@ interface Rect {
   y: number;
   w: number;
   h: number;
+}
+
+/** Longest side of the copy the signature is looked for on; the box is scaled back up. */
+const FIND_SIDE = 1600;
+
+/**
+ * Where the signature is, with a little paper around it; null when there is none.
+ * Taken from the cleaned signature: judged by darkness alone, the box left out
+ * the thin end of a flourish or a whole underline (30 Dec 2026). Only if that
+ * part can't be loaded is the darkness used, with more paper around it.
+ */
+async function findSignature(base: HTMLCanvasElement): Promise<Rect | null> {
+  const k = Math.min(1, FIND_SIDE / Math.max(base.width, base.height));
+  const width = Math.max(1, Math.round(base.width * k));
+  const height = Math.max(1, Math.round(base.height * k));
+  const margin = (share: number) => Math.round(Math.min(base.width, base.height) * share);
+  try {
+    const { readSignature } = await import("@/lib/signatureRead");
+    const reading = readSignature(base, { width, height });
+    // In a photo or a screenshot of a form, everything dark would be in the box.
+    if (reading.looksLikePhoto) return null;
+    const ink = getContentBBox(reading.cut(), signatureUploadTrim(width, height));
+    if (!ink) return null;
+    const pad = margin(0.03);
+    const x = Math.max(0, Math.floor(ink.x / k) - pad);
+    const y = Math.max(0, Math.floor(ink.y / k) - pad);
+    return {
+      x,
+      y,
+      w: Math.min(base.width, Math.ceil((ink.x + ink.width) / k) + pad) - x,
+      h: Math.min(base.height, Math.ceil((ink.y + ink.height) / k) + pad) - y,
+    };
+  } catch (error) {
+    console.error("[signature-manual-crop] could not read the signature", error);
+    const found = detectInkBBox(base, { padding: margin(0.06) });
+    return found && { x: found.x, y: found.y, w: found.width, h: found.height };
+  }
 }
 
 /** Which part of the crop box a pointer grabbed. */
@@ -75,6 +115,7 @@ function Body({ source }: { source: ToolSource }) {
   const [crop, setCrop] = React.useState<Rect | null>(null);
   const [size, setSize] = React.useState<{ bytes: number; type: "png" | "jpeg" } | null>(null);
   const [autoMsg, setAutoMsg] = React.useState<string | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
 
   const dCrop = useDebouncedValue(crop, 200);
 
@@ -86,29 +127,43 @@ function Body({ source }: { source: ToolSource }) {
     track({ name: "tool_view", tool: "signature-manual-crop" });
   }, []);
 
-  // Build the base image canvas once per source, and seed the crop box from an
-  // auto-detect so the user lands on a useful starting rectangle, not a blank
-  // one. If detection fails (a dark photo with no clear paper), start with a
-  // centred box covering most of the image — still obvious and easy to adjust.
+  // Raised when the visitor sets the box: a search still running must not replace it.
+  const boxChanges = React.useRef(0);
+  const searchRef = React.useRef<Promise<Rect | null> | null>(null);
+
+  /** Puts the box on the signature, unless the visitor sets it first. */
+  const snapToSignature = React.useCallback(async (base: HTMLCanvasElement, otherwise?: Rect) => {
+    const mine = ++boxChanges.current;
+    searchRef.current ??= findSignature(base);
+    const found = await searchRef.current;
+    if (mine !== boxChanges.current || baseCanvasRef.current !== base) return;
+    if (found || otherwise) setCrop(found ?? otherwise!);
+    setAutoMsg(found ? null : "Couldn't auto-detect the ink — drag the box around your signature.");
+  }, []);
+
+  // Show the picture at once, then the box on the signature in it, so the user
+  // lands on a useful starting rectangle, not a blank one. If none is found (a
+  // dark photo with no clear paper), start with a centred box covering most of
+  // the image: still obvious and easy to adjust.
   React.useEffect(() => {
     const base = imageToCanvas(source.image, source.size.width, source.size.height);
     baseCanvasRef.current = base;
-    const detected = detectInkBBox(base, { padding: Math.round(Math.min(base.width, base.height) * 0.02) });
-    if (detected) {
-      setCrop({ x: detected.x, y: detected.y, w: detected.width, h: detected.height });
-      setAutoMsg(null);
-    } else {
-      const m = 0.12;
-      setCrop({
-        x: Math.round(base.width * m),
-        y: Math.round(base.height * m),
-        w: Math.round(base.width * (1 - m * 2)),
-        h: Math.round(base.height * (1 - m * 2)),
-      });
-      setAutoMsg("Couldn't auto-detect the ink — drag the box around your signature.");
-    }
+    searchRef.current = null;
+    setCrop(null);
+    setAutoMsg(null);
+    setError(null);
+    const m = 0.12;
+    void snapToSignature(base, {
+      x: Math.round(base.width * m),
+      y: Math.round(base.height * m),
+      w: Math.round(base.width * (1 - m * 2)),
+      h: Math.round(base.height * (1 - m * 2)),
+    });
     track({ name: "tool_start", tool: "signature-manual-crop", device: deviceClass() });
-  }, [source]);
+    return () => {
+      baseCanvasRef.current = null;
+    };
+  }, [source, snapToSignature]);
 
   // Finger-sized corner handle, in IMAGE pixels (≈ fixed screen size).
   const handleImg = React.useCallback(() => Math.max(14, 24 * scaleRef.current), []);
@@ -128,6 +183,8 @@ function Body({ source }: { source: ToolSource }) {
     if (rect.width > 0) scaleRef.current = canvas.width / rect.width;
 
     ctx.drawImage(base, 0, 0);
+    // The canvas has its height now.
+    showDownload();
     if (!crop) return;
 
     const { x, y, w, h } = crop;
@@ -158,9 +215,7 @@ function Body({ source }: { source: ToolSource }) {
       ctx.fillStyle = "#fff";
       ctx.fillRect(cx - hs / 6, cy - hs / 6, hs / 3, hs / 3);
     }
-    // The canvas has its height now.
-    showDownload();
-  }, [crop, handleImg, showDownload]);
+  }, [source, crop, handleImg, showDownload]);
 
   /** Map a pointer event to natural-image coordinates (and refresh the scale). */
   const toImageCoords = (e: React.PointerEvent) => {
@@ -193,6 +248,7 @@ function Body({ source }: { source: ToolSource }) {
   const onPointerDown = (e: React.PointerEvent) => {
     e.preventDefault();
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    boxChanges.current += 1;
     const { x, y } = toImageCoords(e);
 
     const corner = cornerAt(x, y);
@@ -251,22 +307,13 @@ function Body({ source }: { source: ToolSource }) {
   };
 
   const autoDetect = () => {
-    const base = baseCanvasRef.current;
-    if (!base) return;
-    const detected = detectInkBBox(base, {
-      padding: Math.round(Math.min(base.width, base.height) * 0.02),
-    });
-    if (detected) {
-      setCrop({ x: detected.x, y: detected.y, w: detected.width, h: detected.height });
-      setAutoMsg(null);
-    } else {
-      setAutoMsg("Couldn't auto-detect the ink — drag the box around your signature.");
-    }
+    if (baseCanvasRef.current) void snapToSignature(baseCanvasRef.current);
   };
 
   const resetBox = () => {
     const base = baseCanvasRef.current;
     if (!base) return;
+    boxChanges.current += 1;
     setCrop({ x: 0, y: 0, w: base.width, h: base.height });
     setAutoMsg(null);
   };
@@ -297,10 +344,20 @@ function Body({ source }: { source: ToolSource }) {
   // plus its real file size, so there's no "before/after" guesswork.
   const [preview, setPreview] = React.useState<string | null>(null);
   const [paper, setPaper] = React.useState<Paper>("keep");
+
+  /** Says why there is no file, instead of a button that does nothing. */
+  const failed = (e: unknown) => {
+    console.error("[signature-manual-crop] could not make the file", e);
+    setPreview(null);
+    if (e instanceof NoSignatureError) setError(e.message);
+    else setError(isConnectionError(e) ? CONNECTION_LOST : "Couldn't make this file. Try again, or use a smaller photo.");
+  };
+
   React.useEffect(() => {
     let cancelled = false;
     let url: string | null = null;
     async function run() {
+      setError(null);
       try {
         const cropped = cropCanvas(false);
         if (!cropped) {
@@ -316,8 +373,9 @@ function Body({ source }: { source: ToolSource }) {
         setPreview(url);
         setSize({ bytes: blob.size, type: "png" });
         track({ name: "tool_success", tool: "signature-manual-crop", device: deviceClass() });
-      } catch {
+      } catch (e) {
         if (!cancelled) {
+          failed(e);
           track({ name: "tool_failure", tool: "signature-manual-crop", device: deviceClass(), reason: "crop" });
         }
       }
@@ -332,13 +390,21 @@ function Body({ source }: { source: ToolSource }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dCrop, paper]);
 
-  const onDownload = async (type: "image/png" | "image/jpeg") => {
+  const outputBlob = async (type: "image/png" | "image/jpeg") => {
     const cropped = cropCanvas(type === "image/jpeg");
-    if (!cropped) return;
+    if (!cropped) throw new Error("No crop to save.");
     let out = await cleanPaper(cropped, paper);
     if (type === "image/jpeg" && paper === "transparent") out = onWhite(out);
-    const blob = await canvasToBlob(out, type, 0.95);
-    downloadBlob(blob, `signature-cropped.${type === "image/png" ? "png" : "jpg"}`, "signature-manual-crop");
+    return canvasToBlob(out, type, 0.95);
+  };
+
+  const onDownload = async (type: "image/png" | "image/jpeg") => {
+    try {
+      const blob = await outputBlob(type);
+      downloadBlob(blob, `signature-cropped.${type === "image/png" ? "png" : "jpg"}`, "signature-manual-crop");
+    } catch (e) {
+      failed(e);
+    }
   };
 
   const hasCrop = !!crop && crop.w >= MIN_CROP && crop.h >= MIN_CROP;
@@ -357,7 +423,7 @@ function Body({ source }: { source: ToolSource }) {
       </PreviewFrame>
 
       {autoMsg && (
-        <p className="border-l-2 border-amber-500 pl-3 text-sm text-amber-700">{autoMsg}</p>
+        <p role="status" className="border-l-2 border-amber-500 pl-3 text-sm text-amber-700">{autoMsg}</p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -402,6 +468,10 @@ function Body({ source }: { source: ToolSource }) {
         </Button>
       </div>
 
+      {error && (
+        <p role="alert" className="border-l-2 border-amber-500 pl-3 text-sm text-amber-700">{error}</p>
+      )}
+
       {/* Mobile scroll affordance — not touch-none, reliable swipe target */}
       <div
         className="flex min-h-[44px] items-center justify-center gap-1.5 sm:hidden"
@@ -434,8 +504,21 @@ function Body({ source }: { source: ToolSource }) {
         </div>
       )}
 
-      <SupportInline />
-
+      {/* Most forms also set a KB or pixel limit; the cropped signature goes along. */}
+      <WorkflowNextSteps
+        getBlob={() => outputBlob("image/png")}
+        filename="signature-cropped.png"
+        assetKind="signature"
+        outOfDate={!hasCrop}
+        steps={[
+          {
+            slug: "signature-resize",
+            label: "Resize Signature",
+            hint: "Set the KB or pixel size your form asks for",
+            icon: <Scaling className="h-4 w-4" strokeWidth={1.75} />,
+          },
+        ]}
+      />
     </div>
   );
 }
