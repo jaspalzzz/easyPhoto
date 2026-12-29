@@ -1,0 +1,117 @@
+/**
+ * Face centering refused HEIC photos as "can't be opened as a picture", judged one of two
+ * people without a word, left the answer below the screen of a phone, and opened the
+ * passport maker without the photo (30 Dec 2026).
+ */
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const push = vi.hoisted(() => vi.fn());
+const detect = vi.hoisted(() => vi.fn());
+const convert = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/lib/faceDetection", async (orig) => ({ ...(await orig<object>()), detectFace: detect }));
+vi.mock("heic2any", () => ({ default: convert }));
+
+import { FaceCenteringTool } from "@/components/tools/FaceCenteringTool";
+import { useToolStore } from "@/store/useToolStore";
+
+const face = (over = {}) => ({
+  faceCount: 1, faceCenterX: 1500, crownY: 900, chinY: 1900, rollDeg: 1,
+  faceXSpan: { min: 1100, max: 1900 }, faceYSpan: { min: 1000, max: 1900 }, ...over,
+});
+
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const scrolled = vi.fn();
+const opened: Blob[] = [];
+beforeEach(async () => {
+  for (const mock of [push, detect, convert, scrolled]) mock.mockReset();
+  opened.length = 0;
+  convert.mockResolvedValue(new Blob(["jpg"], { type: "image/jpeg" }));
+  URL.createObjectURL = (blob: Blob) => `blob:${opened.push(blob)}`;
+  URL.revokeObjectURL = () => {};
+  // Opens anything but a HEIC file, as browsers do outside iPhones.
+  vi.stubGlobal("Image", class {
+    naturalWidth = 3000;
+    naturalHeight = 4000;
+    onload?: () => void;
+    onerror?: (e: unknown) => void;
+    set src(url: string) {
+      const file = opened[Number(url.slice(5)) - 1] as File;
+      queueMicrotask(() => (/heic/i.test(file.type + file.name) ? this.onerror?.(new Event("error")) : this.onload?.()));
+    }
+  });
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+  Element.prototype.scrollIntoView = scrolled;
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+  await act(async () => root.render(<FaceCenteringTool />));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  useToolStore.setState({ pendingFile: null });
+  vi.unstubAllGlobals();
+});
+
+const choose = (file: File) =>
+  act(async () => {
+    const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+const settled = (words: string) => vi.waitFor(() => act(async () => expect(host.textContent).toContain(words)));
+
+it("checks a HEIC photo, also one that came without a type", async () => {
+  detect.mockResolvedValue(face());
+  await choose(new File(["x"], "IMG_1.HEIC", { type: "" }));
+  await settled("well-centred");
+  expect(convert).toHaveBeenCalledTimes(1);
+});
+
+it("the photo chosen last wins over one that is still being converted", async () => {
+  let done!: (jpg: Blob) => void;
+  convert.mockReturnValue(new Promise((r) => (done = r)));
+  detect.mockResolvedValue(face({ faceCenterX: 2400 }));
+  await choose(new File(["x"], "slow.heic", { type: "image/heic" }));
+  await vi.waitFor(() => expect(convert).toHaveBeenCalled());
+  await choose(new File(["y"], "second.jpg", { type: "image/jpeg" }));
+  await settled("Off-centre");
+  detect.mockResolvedValue(face());
+  await act(async () => done(new Blob(["jpg"], { type: "image/jpeg" })));
+  expect(host.textContent).toContain("Off-centre");
+  expect(detect).toHaveBeenCalledTimes(1);
+});
+
+it("says that there are two people", async () => {
+  detect.mockResolvedValue(face({ faceCount: 2 }));
+  await choose(new File(["x"], "couple.jpg", { type: "image/jpeg" }));
+  await settled("more than one face");
+  expect(detect).toHaveBeenCalledWith(expect.anything(), expect.anything(), 2);
+});
+
+it("brings the answer onto the screen, with a picture that leaves room for it", async () => {
+  detect.mockResolvedValue(face());
+  await choose(new File(["x"], "me.jpg", { type: "image/jpeg" }));
+  await settled("well-centred");
+  expect(scrolled).toHaveBeenCalledTimes(1);
+  const canvas = host.querySelector("canvas")!;
+  expect(canvas.className).toMatch(/max-h-\[45vh\]/);
+  // The photo's shape from the first moment, or the answer jumps when the picture is drawn.
+  expect(canvas.width / canvas.height).toBeCloseTo(0.75, 2);
+});
+
+it("takes an off-centre photo along to the passport maker", async () => {
+  detect.mockResolvedValue(face({ faceCenterX: 2400 }));
+  const photo = new File(["x"], "me.jpg", { type: "image/jpeg" });
+  await choose(photo);
+  await settled("off-centre");
+  await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === "passport photo maker")!.click());
+  await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/passport-photo/"));
+  expect(useToolStore.getState().pendingFile).toBe(photo);
+});
