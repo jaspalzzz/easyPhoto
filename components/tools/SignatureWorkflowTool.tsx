@@ -723,7 +723,7 @@ function Body({
             {!out.underCap && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 {resizeMode === "kb"
-                  ? `Could not fit under ${targetKb} KB without losing detail. Try a higher target limit or crop closer.`
+                  ? `Could not fit under ${targetKb} KB without losing detail. ${bgFormat === "png" ? "Try the JPG format or a higher limit." : "Try a higher target limit or crop closer."}`
                   : `Could not fit under ${targetKb} KB at ${out.w}×${out.h}px. Try the JPG format or a higher limit.`}
               </p>
             )}
