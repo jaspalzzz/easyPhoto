@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   dtypes: [] as string[],
   /** What the download of the model does. */
   load: (async () => {}) as () => Promise<void>,
+  /** What the search for the face waits for. */
+  look: (async () => {}) as () => Promise<void>,
 }));
 vi.mock("@huggingface/transformers", () => {
   class RawImage {
@@ -37,7 +39,10 @@ vi.mock("@imgly/background-removal", () => ({ removeBackground: async () => { th
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/heic", () => ({ ensureDecodable: async (file: File) => file }));
 vi.mock("@/lib/faceDetection", () => ({
-  detectFace: async () => ({ crownY: 60, chinY: 200, eyeCenterY: 130, faceCenterX: 150, faceXSpan: { min: 100, max: 200 } }),
+  detectFace: async () => {
+    await h.look();
+    return { crownY: 60, chinY: 200, eyeCenterY: 130, faceCenterX: 150, faceXSpan: { min: 100, max: 200 } };
+  },
   disposeLandmarker: async () => {},
   FaceDetectionError: class extends Error {},
   NoFaceError: class extends Error {},
@@ -70,6 +75,7 @@ beforeEach(() => {
   disposeRMBG(); // every test starts without the model
   h.dtypes.length = 0;
   h.load = async () => {};
+  h.look = async () => {};
   vi.stubGlobal("navigator", { userAgent: WINDOWS, onLine: true });
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
@@ -91,6 +97,33 @@ describe("the maker's cut-out", () => {
     await useToolStore.getState().processFile(photo());
     expect(useToolStore.getState().segmented).toBe(true);
     expect(h.dtypes).toEqual(["q8"]);
+  });
+});
+
+describe("a visitor who opens another country while the cut-out downloads", () => {
+  const leave = async () => {
+    let arrive!: () => void;
+    h.load = () => new Promise((r) => { arrive = r; });
+    const first = useToolStore.getState().processFile(photo());
+    await vi.waitFor(() => expect(h.dtypes).toHaveLength(1));
+    useToolStore.getState().reset();
+    useToolStore.getState().setSpec(COUNTRY_SPECS.uk!);
+    return async () => { arrive(); await first; };
+  };
+
+  it("finds the upload box there, also after the download has ended", async () => {
+    const finish = await leave();
+    await finish();
+    expect(useToolStore.getState()).toMatchObject({ status: "idle", segmented: false, cutout: null });
+  });
+
+  it("does not get the first photo's cut-out on the next one", async () => {
+    const finish = await leave();
+    h.look = () => new Promise(() => {}); // the next photo is still being read
+    void useToolStore.getState().processFile(new File(["y"], "next.jpg", { type: "image/jpeg" }));
+    await vi.waitFor(() => expect(useToolStore.getState().status).toBe("detecting"));
+    await finish();
+    expect(useToolStore.getState()).toMatchObject({ status: "detecting", sourceFile: { name: "next.jpg" }, cutout: null, print: null });
   });
 });
 

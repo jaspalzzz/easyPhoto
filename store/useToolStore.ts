@@ -180,6 +180,11 @@ export const useToolStore = create<ToolState>((set, get) => ({
       rebuilding: false,
     });
 
+    // The visitor can leave for another country while the cut-out downloads. What
+    // this photo still brings must not land on that page or on the next photo.
+    const run = ++photoRun;
+    const overtaken = () => run !== photoRun;
+
     // Privacy-safe analytics: anonymous outcome only — no file/photo data.
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     const dev = deviceClass();
@@ -189,8 +194,10 @@ export const useToolStore = create<ToolState>((set, get) => ({
     try {
       // iPhone HEIC → JPEG (no-op for already-decodable formats).
       const decodable = await ensureDecodable(file);
+      if (overtaken()) return;
       set({ sourceFile: decodable });
       const { image, size, url } = await loadImageFromFile(decodable);
+      if (overtaken()) return URL.revokeObjectURL(url);
       set({ sourceImage: image, sourceSize: size, sourceUrl: url });
 
       set({ status: "detecting" });
@@ -198,6 +205,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       // throws FaceModelLoadError if it stalls or fails, so a stalled model can
       // never strand the user on an endless spinner.
       const measurements = await detectFace(image, size);
+      if (overtaken()) return;
 
       // Segmentation: real background removal + the PREFERRED crownY.
       set({ status: "segmenting" });
@@ -212,20 +220,18 @@ export const useToolStore = create<ToolState>((set, get) => ({
         // Already on this country's plain background: no engine needed.
         let cutout = cutPlainBackground(image, size, get().spec!.background.hex);
         if (!cutout) ({ cutout, engine: usedEngine } = await cutOut(image, decodable, size));
+        if (overtaken()) return;
         const crownY = findCrownY(cutout, measurements.faceXSpan);
         if (crownY != null && crownY < measurements.chinY) {
           measurements.crownY = crownY;
           measurements.crownIsEstimated = false;
         }
         const composite = compositeFull(cutout, get().spec!.background.hex);
-        set({
-          measurements,
-          cutout,
-          composite,
-          compositeUrl: await canvasToObjectURL(composite),
-          segmented: true,
-        });
+        const compositeUrl = await canvasToObjectURL(composite);
+        if (overtaken()) return URL.revokeObjectURL(compositeUrl);
+        set({ measurements, cutout, composite, compositeUrl, segmented: true });
       } catch (segErr) {
+        if (overtaken()) return;
         // Graceful fallback: crop the original (correct sizing), keep the
         // landmark-estimated crownY, surface segmentationFailed to the user.
         // Hit on low-memory iOS where the model can't be allocated.
@@ -235,6 +241,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
       set({ status: "rendering" });
       await rebuildPresets(set, get);
+      if (overtaken()) return;
       set({ status: "ready" });
       track({
         name: "tool_success",
@@ -247,6 +254,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
             : undefined,
       });
     } catch (err) {
+      if (overtaken()) return;
       const message =
         err instanceof FaceDetectionError
           ? err.message
@@ -332,6 +340,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
   reset: () => {
     const { sourceUrl, compositeUrl, print, digital } = get();
+    photoRun += 1;
     rebuildRun += 1; // a rebuild still running must not bring the old photo back
     if (sourceUrl) URL.revokeObjectURL(sourceUrl);
     if (compositeUrl) URL.revokeObjectURL(compositeUrl);
@@ -359,6 +368,9 @@ export const useToolStore = create<ToolState>((set, get) => ({
     });
   },
 }));
+
+/** Counts photos and resets, so a photo the visitor has left is dropped. */
+let photoRun = 0;
 
 /** Counts rebuilds, so one that was overtaken by a newer one is dropped. */
 let rebuildRun = 0;
