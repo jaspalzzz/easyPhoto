@@ -276,7 +276,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
             )}
 
             <div className="grid gap-6 md:grid-cols-2">
-              <div className="space-y-3">
+              <div className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold">
                     {editing ? "Adjust crop" : "Result preview"}
@@ -344,7 +344,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                         Brightness and contrast
                       </summary>
                       <div className="grid grid-cols-2 gap-4">
-                        <label className="block text-xs">
+                        <label className="block min-w-0 text-xs">
                           <span className="text-muted-foreground block mb-1 font-semibold uppercase text-xs">
                             Brightness: {liveBrightness}%
                           </span>
@@ -357,7 +357,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                             className="w-full accent-brand cursor-pointer"
                           />
                         </label>
-                        <label className="block text-xs">
+                        <label className="block min-w-0 text-xs">
                           <span className="text-muted-foreground block mb-1 font-semibold uppercase text-xs">
                             Contrast: {liveContrast}%
                           </span>
@@ -381,7 +381,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                 )}
               </div>
 
-              <div>
+              <div className="min-w-0">
                 <ExportPanel
                   check={<CompliancePanel spec={spec} result={print!.result} />}
                   mainDownload={downloadRow}

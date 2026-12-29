@@ -20,6 +20,7 @@ const RESUME_SPEC: CountrySpec = {
   advisory: undefined,
   headHeightMm: { min: 24, max: 27 },
   headPercentOfFrame: undefined,
+  digital: { ...spec.digital, pxMin: undefined },
   background: { ...spec.background, description: "Plain white" },
 };
 

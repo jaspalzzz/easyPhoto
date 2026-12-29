@@ -393,7 +393,7 @@ function Body({ source }: { source: ToolSource }) {
       </fieldset>
 
       {/* Right under the picture: it was 1,106 px down a 390 px phone (28 Dec 2026). */}
-      <div ref={downloadRow} className="flex scroll-mb-40 scroll-mt-20 items-center gap-2">
+      <div ref={downloadRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-2">
         <Button variant="cta" size="sm" disabled={!hasCrop} onClick={() => onDownload("image/png")}>
           <Download className="h-4 w-4" strokeWidth={1.75} /> Download PNG
         </Button>

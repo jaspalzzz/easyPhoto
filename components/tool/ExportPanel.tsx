@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { effectivePrintMm, type CountrySpec } from "@/lib/countrySpecs";
 import type { Preset } from "@/store/useToolStore";
+import { isPrintSizeNote } from "@/lib/headPositioning";
 import { compressToCap, encode } from "@/lib/compress";
 import { generatePrintSheet, getSheetLayout, maxCopiesPerSheet } from "@/lib/printSheet";
 import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
@@ -163,7 +164,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
     await shareFile(digitalBlob, `${base}-digital.jpg`, "Passport photo for upload");
   };
 
-  const warned = print.result.warnings.length > 0;
+  const warned = print.result.warnings.some((w) => !isPrintSizeNote(w));
 
   return (
     <div className="space-y-3.5">

@@ -25,6 +25,10 @@
 
 import type { CountrySpec } from "./countrySpecs";
 
+const PRINT_SIZE_NOTE = "This print-size file";
+/** The line about the print file's pixels. It is no fault of the photo. */
+export const isPrintSizeNote = (warning: string) => warning.startsWith(PRINT_SIZE_NOTE);
+
 export interface FaceMeasurements {
   chinY: number;
   crownY: number;
@@ -225,7 +229,7 @@ export function computeCrop(
     (outW < spec.digital.pxMin.width || outH < spec.digital.pxMin.height)
   )
     warnings.push(
-      `This print-size file (${outW}×${outH} px) is smaller than the ` +
+      `${PRINT_SIZE_NOTE} (${outW}×${outH} px) is smaller than the ` +
         `${spec.digital.pxMin.width}×${spec.digital.pxMin.height} px minimum ` +
         `for online upload. ` +
         (opts.digitalUploadHint ?? "Use it for printing only.")
