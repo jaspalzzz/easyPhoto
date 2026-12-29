@@ -121,6 +121,31 @@ describe("face model load", () => {
   });
 });
 
+describe("a second look", () => {
+  const made = () => vision.createFromOptions.mock.calls.map(([, o]) => o.baseOptions.delegate);
+
+  it("asks the GPU when the CPU finds nobody: it sees smaller faces", async () => {
+    const cpu = landmarker(0);
+    const gpu = landmarker(2);
+    vision.createFromOptions.mockResolvedValueOnce(cpu).mockResolvedValueOnce(gpu);
+    expect((await detectFace(IMAGE, SIZE, 2)).faceCount).toBe(2);
+    expect(made()).toEqual(["CPU", "GPU"]);
+    expect(cpu.close).toHaveBeenCalled();
+    expect(gpu.setOptions).toHaveBeenCalledWith({ numFaces: 2 });
+  });
+
+  it("doesn't start the GPU for a face the CPU has found", async () => {
+    vision.createFromOptions.mockResolvedValue(landmarker(1));
+    await detectFace(IMAGE, SIZE);
+    expect(made()).toEqual(["CPU"]);
+  });
+
+  it("says no face, not a failed load, where there is no usable GPU", async () => {
+    vision.createFromOptions.mockResolvedValueOnce(landmarker(0)).mockRejectedValue(new Error("no WebGL"));
+    await expect(detectFace(IMAGE, SIZE)).rejects.toBeInstanceOf(NoFaceError);
+  });
+});
+
 describe("how many faces are looked for", () => {
   it("looks for two only when asked, and goes back to one", async () => {
     const lm = landmarker(2);
