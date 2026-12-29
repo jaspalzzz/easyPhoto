@@ -147,6 +147,23 @@ describe("a second look", () => {
 });
 
 describe("how many faces are looked for", () => {
+  it("lets a second photo wait its turn while the first tries an unusable GPU", async () => {
+    let failGpu = () => {};
+    vision.createFromOptions
+      .mockResolvedValueOnce(landmarker(0))
+      .mockReturnValueOnce(new Promise((_, no) => (failGpu = () => no(new Error("no GPU")))))
+      .mockResolvedValueOnce(landmarker(1));
+    const first = outcome(detectFace(IMAGE, SIZE));
+    await vi.advanceTimersByTimeAsync(1);
+    const second = outcome(detectFace(IMAGE, SIZE));
+    await vi.advanceTimersByTimeAsync(1);
+    failGpu();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(first.error).toBeInstanceOf(NoFaceError);
+    expect(second.error).toBeUndefined();
+    expect(second.value).toBeDefined();
+  });
+
   it("looks for two only when asked, and goes back to one", async () => {
     const lm = landmarker(2);
     vision.createFromOptions.mockResolvedValue(lm);

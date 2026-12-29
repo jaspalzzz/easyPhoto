@@ -40,25 +40,27 @@ export type BackgroundLook = "white" | "light" | "other";
 
 const round = (n: number) => Math.round(n);
 
-/** Background check against what THIS form asks for, or null when we can't judge it. */
-function backgroundCheck(look: BackgroundLook, asked?: string): ComplianceCheck | null {
+/** Background check against what THIS form asks for. A guess from the corners, so it only ever warns. */
+function backgroundCheck(look: BackgroundLook, asked?: string): ComplianceCheck {
   const label = "Background";
   if (!asked) {
-    return look === "other"
-      ? { label, status: "warn", detail: "Background doesn't look plain white — most exam photos need a white background." }
-      : { label, status: "pass", detail: "Looks like a plain light/white background." };
+    return look === "white"
+      ? { label, status: "pass", detail: "Looks like a plain light/white background." }
+      : { label, status: "warn", detail: "Background doesn't look plain white — most exam photos need a white background." };
   }
   const wants = `This form asks for: ${asked.charAt(0).toLowerCase()}${asked.slice(1)}.`;
+  const warn = (what: string): ComplianceCheck => ({ label, status: "warn", detail: `${what} ${wants}` });
   const notWhite = /not white|solid colour/i.test(asked);
-  if (notWhite && look === "white") {
-    return { label, status: "warn", detail: `The background looks white. ${wants}` };
+  if (look === "white") {
+    return notWhite ? warn("The background looks white.") : { label, status: "pass", detail: `Looks plain and light. ${wants}` };
   }
   // A colour can't be told apart from a busy room by its corners alone.
-  if (look === "other" && /solid colour|plain colour/i.test(asked)) return null;
-  if (look === "other") {
-    return { label, status: "warn", detail: `The background looks dark or coloured. ${wants}` };
-  }
-  return { label, status: "pass", detail: `Looks plain and light. ${wants}` };
+  if (/solid colour|plain colour/i.test(asked)) return warn("Check the background colour yourself: we can't judge it here.");
+  if (look === "other") return warn("The background looks dark or coloured.");
+  // Pale grey, cream or sky blue: right for "light", wrong for "white".
+  return /light/i.test(asked) || /^plain$/i.test(asked)
+    ? { label, status: "pass", detail: `Looks plain and light. ${wants}` }
+    : warn("The background looks light, but not white.");
 }
 
 /** Check a file's facts against an exam spec for one document kind. */
@@ -116,7 +118,7 @@ export function checkCompliance(
       const ok =
         exact ||
         (qualifier === "minimum" && f.width >= w && f.height >= h) ||
-        (near && (qualifier === "preferred" || !!spec.pixelsConverted));
+        (near && (qualifier === "preferred" || !!spec.sizeIsPreference || !!spec.pixelsConverted));
       checks.push({
         label: "Dimensions",
         status: ok ? "pass" : "warn",
@@ -173,8 +175,7 @@ export function checkCompliance(
 
   // --- Background (photo only, heuristic) ---
   if (kind === "photo" && f.background) {
-    const check = backgroundCheck(f.background, spec.photoBackground);
-    if (check) checks.push(check);
+    checks.push(backgroundCheck(f.background, spec.photoBackground));
   }
 
   const hasFail = checks.some((c) => c.status === "fail");

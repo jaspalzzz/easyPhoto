@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { compositeFull, CUTOUT_FAILED, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
+import { cutPlainBackground } from "@/lib/plainBackground";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { withTimeout } from "@/lib/withTimeout";
@@ -26,12 +27,18 @@ function Body({ source }: { source: ToolSource }) {
   const [url, setUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [retryCount, setRetryCount] = React.useState(0);
+  /** Counts the cut-outs made, so that each new one is drawn. */
+  const [cutouts, setCutouts] = React.useState(0);
   const cutoutRef = React.useRef<HTMLCanvasElement | null>(null);
   const outRef = React.useRef<HTMLCanvasElement | null>(null);
   const prevUrlRef = React.useRef<string | null>(null);
+  /** The photo was on white already, so nothing was cut out: enough for white only. */
+  const whiteOnlyRef = React.useRef(false);
+  const toWhite = hex.toUpperCase() === "#FFFFFF";
 
   // Cut out once on load; re-compositing on colour change is cheap.
   React.useEffect(() => {
+    if (cutoutRef.current && (toWhite || !whiteOnlyRef.current)) return;
     let cancelled = false;
     track({ name: "tool_start", tool: TOOL, device: deviceClass() });
     (async () => {
@@ -41,11 +48,16 @@ function Body({ source }: { source: ToolSource }) {
       try {
         // From Remove Background the picture is cut out already. Cutting it
         // again took as long as the first time and brought old background back.
-        const cutout = isAlreadyCutOut(source.image, source.size)
+        const already = isAlreadyCutOut(source.image, source.size)
           ? imageToCanvas(source.image, source.size.width, source.size.height)
-          : await withTimeout(removeBgSmart(source.image, source.file, source.size), 120000);
+          : null;
+        // On white already: a cut-out only puts holes in the hair.
+        const onWhite = !already && toWhite ? cutPlainBackground(source.image, source.size, hex) : null;
+        whiteOnlyRef.current = !!onWhite;
+        const cutout = already ?? onWhite ?? await withTimeout(removeBgSmart(source.image, source.file, source.size), 120000);
         if (cancelled) return;
         cutoutRef.current = cutout;
+        setCutouts((n) => n + 1);
       } catch (e) {
         console.error("[white-background]", e);
         if (!cancelled) {
@@ -59,11 +71,12 @@ function Body({ source }: { source: ToolSource }) {
     return () => {
       cancelled = true;
     };
-  }, [source, retryCount]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hex matters only as white or not
+  }, [source, retryCount, toWhite]);
 
   // Re-composite whenever the cutout is ready or the colour changes.
   React.useEffect(() => {
-    if (!cutoutRef.current || busy) return;
+    if (!cutoutRef.current) return;
     let cancelled = false;
     (async () => {
       const out = compositeFull(cutoutRef.current!, hex);
@@ -75,11 +88,18 @@ function Body({ source }: { source: ToolSource }) {
       prevUrlRef.current = newUrl;
       setUrl(newUrl);
       track({ name: "tool_success", tool: TOOL, device: deviceClass() });
-    })();
+    })().catch((e) => {
+      // Too little memory for the finished picture: say so instead of showing nothing.
+      console.error("[white-background]", e);
+      if (cancelled) return;
+      cutoutRef.current = null; // "Try again" starts from the photo
+      setError(CUTOUT_FAILED);
+      track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "draw" });
+    });
     return () => {
       cancelled = true;
     };
-  }, [hex, busy]);
+  }, [hex, cutouts]);
 
   const onDownload = async (type: "image/png" | "image/jpeg") => {
     if (!outRef.current) return;
@@ -152,7 +172,7 @@ function Body({ source }: { source: ToolSource }) {
         <code className="font-mono text-[14px] text-ink-soft">{hex.toUpperCase()}</code>
       </div>
 
-      <div ref={downloadRow} className="flex scroll-mb-4 flex-wrap gap-2">
+      <div ref={downloadRow} className="flex scroll-mb-40 flex-wrap gap-2">
         <Button variant="cta" onClick={() => onDownload("image/jpeg")}>
           <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
         </Button>

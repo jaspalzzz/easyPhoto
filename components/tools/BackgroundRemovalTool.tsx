@@ -113,7 +113,7 @@ function Body({ source }: { source: ToolSource }) {
         </PreviewFrame>
         <CropMarks size={16} inset={8} />
       </div>
-      <div ref={downloadRow} className="scroll-mb-4">
+      <div ref={downloadRow} className="scroll-mb-40">
         <Button variant="cta" onClick={onDownload}>
           <Download className="h-4 w-4" strokeWidth={1.75} /> Download transparent PNG
         </Button>
