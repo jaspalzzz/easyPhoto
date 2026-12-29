@@ -375,8 +375,8 @@ const RMBG_PREPROCESSOR = {
  * may take as long as it needs, as long as data keeps coming (watchDownload).
  */
 export const SEG_PRIMARY_TTFB_MS = 15_000;
-/** The same for the mirror, the last place to try. */
-const SEG_MIRROR_TTFB_MS = 30_000;
+/** The same where there is no other place to try: the mirror, and the engine's own files. */
+const LAST_HOST_TTFB_MS = 30_000;
 
 /**
  * fetch() that aborts if no response (headers) arrives within `ms`. The
@@ -384,7 +384,7 @@ const SEG_MIRROR_TTFB_MS = 30_000;
  */
 async function fetchWithFirstByteTimeout(
   fetchFn: typeof fetch,
-  url: string,
+  url: RequestInfo | URL,
   init: RequestInit | undefined,
   ms: number
 ): Promise<Response> {
@@ -457,15 +457,20 @@ export function createSegFetch(origFetch: typeof fetch): typeof fetch {
       // if R2 is down (network error / 5xx), stalls before answering, or a
       // weight file is missing; the model name is never in the primary URL.
       // NOTE: keep this mirror in sync with whatever weights SEG_ID points at.
-      const res = await fetchWithFirstByteTimeout(
-        origFetch,
-        `https://huggingface.co/briaai/RMBG-1.4/resolve/main/${file}`,
-        init,
-        SEG_MIRROR_TTFB_MS
-      );
-      return watchDownload(res, isWeights);
+      try {
+        const res = await fetchWithFirstByteTimeout(
+          origFetch,
+          `https://huggingface.co/briaai/RMBG-1.4/resolve/main/${file}`,
+          init,
+          LAST_HOST_TTFB_MS
+        );
+        return watchDownload(res, isWeights);
+      } catch (e) {
+        if (init?.signal?.aborted) throw e;
+        throw new CutoutDownloadError(e);
+      }
     }
-    return watchDownload(await origFetch(input, init), false);
+    return watchDownload(await fetchWithFirstByteTimeout(origFetch, input, init, LAST_HOST_TTFB_MS), false);
   };
 }
 

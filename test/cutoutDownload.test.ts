@@ -127,6 +127,19 @@ describe("the first download", () => {
     expect(h.dtypes).toEqual(["q8"]);
   });
 
+  it.each([["the model", WEIGHTS], ["the engine", ENGINE]])("ends when no host answers for %s, without asking for a second engine", async (_n, silent) => {
+    asDevice(WINDOWS);
+    h.env.backends = { onnx: { wasm: { wasmPaths: { wasm: ENGINE } } } };
+    vi.stubGlobal("caches", { open: async () => ({ match: async () => undefined, put: async () => {} }) });
+    h.env.fetch = ((url: RequestInfo | URL, init?: RequestInit) => {
+      if (silent === ENGINE ? String(url) !== ENGINE : String(url) === ENGINE) return Promise.resolve(new Response("x"));
+      return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+    }) as typeof fetch;
+    const run = cut();
+    await pass(50);
+    expect(run.error).toBeInstanceOf(download.CutoutDownloadError);
+  });
+
   it("works on Try again after the engine's own files could not be fetched", async () => {
     // Started without them, the engine stays broken until the page is loaded again.
     h.env.backends = { onnx: { wasm: { wasmPaths: { wasm: ENGINE } } } };
