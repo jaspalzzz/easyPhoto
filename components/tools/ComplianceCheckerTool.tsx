@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight, Share2 } from "lucide-react";
+import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight, FileImage, Share2 } from "lucide-react";
 import { Uploader } from "@/components/tool/Uploader";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { allPortalSpecs, examPagePath, EXAM_KIT_PATH, getPortalSpec } from "@/lib/specRegistry";
@@ -78,6 +79,14 @@ export function ComplianceCheckerTool() {
   const [sourceFile, setSourceFile] = React.useState<File | null>(null);
   const handoff = useWorkflowHandoff(kind === "signature" ? "signature" : "photo");
   const router = useRouter();
+  const tool = React.useRef<HTMLDivElement>(null);
+  const [pickedAt, setPickedAt] = React.useState(0);
+  const showResult = useShowOnce(tool, pickedAt);
+  // The answer stands far below a full-size upload box, and nothing on the first screen of a
+  // phone said that a file carried over from another tool had arrived.
+  React.useEffect(() => {
+    if (report || error) showResult();
+  }, [report, error, showResult]);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "compliance-checker" });
@@ -173,7 +182,10 @@ export function ComplianceCheckerTool() {
     }
   };
 
-  const onFile = (file: File) => runCheck(file, spec, kind);
+  const onFile = (file: File) => {
+    setPickedAt(performance.now());
+    return runCheck(file, spec, kind);
+  };
 
   /** To the tool that makes the file right, with the file and the exam. */
   const fixFile = () => {
@@ -204,6 +216,7 @@ export function ComplianceCheckerTool() {
     if (incomingSpec) setExamId(incomingSpec.id);
     setKind(incomingKind);
     const file = new File([payload.blob], payload.filename, { type: payload.blob.type });
+    setPickedAt(performance.now());
     void runCheck(file, incomingSpec, incomingKind);
     // Mount-only: consume-once handoff.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -247,8 +260,14 @@ export function ComplianceCheckerTool() {
     }
   };
 
+  const pickAnother = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) void onFile(file);
+  };
+
   return (
-    <div className="space-y-5">
+    <div ref={tool} className="scroll-mt-20 space-y-5">
       <div className="flex flex-wrap items-end gap-4">
         <div className="text-sm">
           <label htmlFor="compliance-exam-select" className="eyebrow mb-1 block">
@@ -304,6 +323,15 @@ export function ComplianceCheckerTool() {
           <button type="button" onClick={() => pickKind("signature")} className={FIX_BUTTON}>
             Check my signature
           </button>
+        </div>
+      ) : sourceFile && !error ? (
+        <div className="flex items-center gap-3 rounded-md border border-hairline bg-paper p-3 text-sm">
+          <FileImage className="h-5 w-5 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground">{sourceFile.name}</span>
+          <label className="shrink-0 cursor-pointer rounded-md border border-hairline-strong bg-card px-3 py-2 font-medium text-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-accent/50">
+            Check another file
+            <input type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={pickAnother} />
+          </label>
         </div>
       ) : (
         <Uploader
