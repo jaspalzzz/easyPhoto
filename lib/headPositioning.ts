@@ -123,6 +123,8 @@ export const HEAD_CUT_WARNING =
   "The top of the head is cut off in your photo. Use a photo with space above the head.";
 /** The start of what is said about a frame set by hand: moving it helps, a new photo doesn't. */
 export const HAND_CROP = "Your crop";
+const BELOW_PHOTO_WARNING =
+  `${HAND_CROP} goes past the bottom of the photo, so there is an empty strip under the shoulders. Move the box up.`;
 // Fires only when a size's own head-height and head-percentage rules
 // disagree; test/headPositioning.test.ts keeps every shipped size clear of it.
 export const CONFLICTING_HEAD_RULES_WARNING =
@@ -135,6 +137,9 @@ export const needsNewPhoto = (warning: string): boolean =>
 
 export const mmToPx = (mm: number, dpi: number): number =>
   Math.round((mm / 25.4) * dpi);
+
+/** Without an eye rule, the share of the free height that goes above the head. */
+export const TOP_MARGIN_RATIO = 0.45;
 
 /** Aim for the CENTRE of the allowed head-height band — maximum error margin. */
 export const targetHeadMm = (spec: CountrySpec): number =>
@@ -195,6 +200,7 @@ export function frameWarnings(
   if (face.crownY <= photo.height * 0.004 && crop.sy < 0) warnings.push(HEAD_CUT_WARNING);
   const cut = cutSides(crop, edges, photo.width, NARROW_STRIP);
   if (cut.left || cut.right) warnings.push(PERSON_CUT_WARNING);
+  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * NARROW_STRIP) warnings.push(BELOW_PHOTO_WARNING);
   return warnings;
 }
 
@@ -228,7 +234,7 @@ export function computeCrop(
   opts: ComputeCropOpts = {}
 ): CropResult {
   const dpi = opts.dpi ?? spec.dpiMin ?? 300;
-  const topMarginRatio = opts.topMarginRatio ?? 0.45;
+  const topMarginRatio = opts.topMarginRatio ?? TOP_MARGIN_RATIO;
   const maxUpscale = opts.maxUpscale ?? DEFAULT_MAX_UPSCALE;
   const warnings: string[] = [];
 

@@ -13,7 +13,7 @@ import { CropMarks } from "@/components/site/CropMarks";
 import { type ScanStep } from "@/components/site/ScanProgress";
 import { CutoutProgress } from "./CutoutProgress";
 import { Uploader } from "./Uploader";
-import { Editor } from "./Editor";
+import { LazyEditor, preloadEditor } from "./LazyEditor";
 import { useShowOnce } from "@/components/tool/useShowOnce";
 import { CompliancePanel } from "./CompliancePanel";
 import { ExportPanel } from "./ExportPanel";
@@ -21,9 +21,11 @@ import { useToolStore } from "@/store/useToolStore";
 import {
   effectivePrintMm,
   isProductionReady,
+  renderSpec,
   type CountrySpec,
 } from "@/lib/countrySpecs";
 import type { CropRect } from "@/lib/headPositioning";
+import { CONNECTION_LOST } from "@/lib/loadError";
 import { track } from "@/lib/analytics";
 
 /**
@@ -103,6 +105,17 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   const [editing, setEditing] = React.useState(false);
   // Toggles the inline cropper inside the no-face recovery panel.
   const [recovering, setRecovering] = React.useState(false);
+  const [editorFailed, setEditorFailed] = React.useState(false);
+  /** Opens or closes the crop box: over the result, or over a photo without a face. */
+  const showEditor = (open: boolean) => {
+    setEditorFailed(false);
+    if (status === "error") setRecovering(open);
+    else setEditing(open);
+  };
+  const editorLost = () => {
+    showEditor(false);
+    setEditorFailed(true);
+  };
 
   // Brightness/contrast sliders: the store setter triggers a full preset
   // rebuild (Pica resize + re-encode), far too heavy to run per drag tick.
@@ -143,10 +156,12 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.id]);
 
-  // Never leave the recovery cropper toggled on once we're out of the error
-  // state (e.g. after a successful crop-and-retry).
+  // A crop box belongs to the photo it was opened for, and closes with it.
   React.useEffect(() => {
     if (status !== "error") setRecovering(false);
+    if (status !== "ready") setEditing(false);
+    if (status === "loading") setEditorFailed(false);
+    if (status === "ready" || status === "error") preloadEditor();
   }, [status]);
 
   const busy =
@@ -158,8 +173,9 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   const blocked = !isProductionReady(spec);
   const photoMm = effectivePrintMm(spec);
 
-  const handleApply = async (crop: Parameters<typeof applyManualCrop>[0]) => {
-    await applyManualCrop(crop);
+  const handleApply = async (crop: CropRect, moved: boolean) => {
+    // Only looked: the box can't always show the automatic crop to the pixel.
+    if (moved) await applyManualCrop(crop);
     setEditing(false);
   };
 
@@ -211,7 +227,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                     Drag the box over your head and shoulders, then apply —
                     we&apos;ll re-detect on the cropped photo.
                   </p>
-                  <Editor
+                  <LazyEditor
                     src={sourceUrl}
                     aspectRatio={photoMm.width / photoMm.height}
                     initialCrop={recoveryCropSeed(
@@ -222,7 +238,8 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                       setRecovering(false);
                       await cropAndRetry(crop);
                     }}
-                    onCancel={() => setRecovering(false)}
+                    onCancel={() => showEditor(false)}
+                    onFailed={editorLost}
                   />
                 </div>
               ) : (
@@ -235,8 +252,9 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                       className="max-h-[260px] w-auto rounded ring-1 ring-hairline-strong"
                     />
                   </div>
+                  {editorFailed && <p role="alert" className="text-sm text-destructive">{CONNECTION_LOST}</p>}
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="cta" onClick={() => setRecovering(true)}>
+                    <Button variant="cta" onClick={() => showEditor(true)}>
                       <Crop className="h-4 w-4" /> Crop to your face &amp; retry
                     </Button>
                     <Button variant="outline" onClick={reset}>
@@ -276,12 +294,15 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                 </div>
 
                 {editing ? (
-                  <Editor
+                  <LazyEditor
                     src={compositeUrl ?? sourceUrl ?? print!.previewUrl}
                     aspectRatio={photoMm.width / photoMm.height}
                     initialCrop={print!.result.crop}
+                    guideFor={renderSpec(spec)}
+                    surround={compositeUrl ? spec.background.hex : undefined}
                     onApply={handleApply}
-                    onCancel={() => setEditing(false)}
+                    onCancel={() => showEditor(false)}
+                    onFailed={editorLost}
                   />
                 ) : (
                   <>
@@ -322,12 +343,13 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setEditing(true)}
+                          onClick={() => showEditor(true)}
                         >
                           <SlidersHorizontal className="h-4 w-4" /> Fine-tune
                         </Button>
                       </div>
                     </div>
+                    {editorFailed && <p role="alert" className="text-sm text-destructive">{CONNECTION_LOST}</p>}
 
                     {/* Folded: few photos need it, and open it pushed Download off the screen. */}
                     <details className="rounded-md border border-hairline bg-paper px-3.5">
