@@ -571,7 +571,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // The file on screen isn't the size now asked for, so it can't be downloaded: someone
   // typed 20 after a 50 KB file and saved the 50 KB one (30 Dec 2026). Compared with the
   // file, not "was the box touched", so typing 50 again brings its Download back.
-  const minWanted = minKb ?? (minText.trim() ? Number(plainDigits(minText)) : undefined);
+  // A range counts while it is being typed, before the box is left.
+  const minWanted = minKb ?? readKb(kbField.value)?.minKb ?? (minText.trim() ? Number(plainDigits(minText)) : undefined);
   const stale = !!result && !busy && (result.target !== targetKb || result.floorKb !== minWanted);
   const remakeLabel = `Make it ${Math.max(minTarget, targetKb)} KB`;
 

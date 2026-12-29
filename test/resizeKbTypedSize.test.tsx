@@ -161,6 +161,26 @@ describe("a file of an earlier size", () => {
     expect(h.compress).toHaveBeenCalledTimes(1);
   });
 
+  it("isn't offered as a range while one is being typed, and makes the range asked for", async () => {
+    await mount();
+    await tap("50 KB");
+    await type("20-50");
+    expect(button("Download JPG")).toBeUndefined();
+    await tap("Make it 50 KB");
+    expect(asked()).toEqual([50, 20]);
+    expect(button("Download JPG")).toBeDefined();
+  });
+
+  it("stays when the box is emptied: nothing else was asked for", async () => {
+    await mount();
+    await tap("50 KB");
+    for (const left of ["5", ""]) await type(left);
+    expect(button("Make it")).toBeUndefined();
+    await enter();
+    expect(asked()[0]).toBe(50);
+    expect(button("Download JPG")).toBeDefined();
+  });
+
   it("goes on a form page too", async () => {
     await mount({ defaultKb: 50 });
     await tap("Compress to size");
