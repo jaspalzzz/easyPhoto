@@ -404,7 +404,7 @@ export default async function Page({
                 transactional ranking had no indexable page to migrate to. The H1
                 stays "Photo … Size" (protects the informational rankings); this H2
                 carries the "resize" intent. */}
-            <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-4 max-md:order-first sm:p-6">
+            <section id="resizer" className="scroll-mt-20 space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-4 max-md:order-first sm:p-6">
               <div>
                 <h2 className="text-base font-semibold tracking-tight">
                   {spec.noPhotoUpload ? (
