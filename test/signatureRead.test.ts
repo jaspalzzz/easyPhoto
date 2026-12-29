@@ -143,6 +143,20 @@ describe("thin strokes of a small signature", () => {
   });
 });
 
+describe("a pale signature", () => {
+  // Pencil, a little darker than its paper, and the light falls off to the right:
+  // its second half was wiped away and half a name went into the file.
+  const pencil = (x: number, y: number) => {
+    const paper = 210 - x / 12;
+    return lit(Array(3).fill(stroke(x, y) ? 152 : paper), x, y);
+  };
+  it("is kept to its last stroke, and said to be faint", () => {
+    const { reading, box } = read(picture(W, H, pencil));
+    expect(around(box)).toEqual(WHOLE);
+    expect(reading.faint).toBe(true);
+  });
+});
+
 describe("a picture that is no signature", () => {
   /** Head, hair and shoulders in front of a light wall. */
   const person = (x: number, y: number) => {

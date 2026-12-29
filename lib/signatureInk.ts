@@ -9,6 +9,13 @@ import type { FlattenOptions } from "@/lib/paperFlatten";
  */
 export const KEEP_PALE_INK: FlattenOptions = { whitePoint: 0.9, inkPoint: 0.7 };
 const PALE_CUT = { threshold: 240, softness: 80 };
+/**
+ * For ink so pale that these lose strokes too: a pencil signature came out as
+ * half a name where the light fell off. Only a step above the paper's own
+ * grain, so used only when nothing but the signature comes back.
+ */
+const KEEP_FAINTEST_INK: FlattenOptions = { whitePoint: 0.95, inkPoint: 0.85 };
+const FAINTEST_CUT = { threshold: 245, softness: 60 };
 /** Ink below this (0–255) is weak: kept more carefully, then strengthened to it. */
 const SOLID_ALPHA = 230;
 /** Below this it was hard to read before strengthening, so the person is told. */
@@ -78,26 +85,39 @@ export function readInk(
     if (clean) return { pale: { paper, cut: PALE_CUT, strength: usualStrength }, strokesLost: false };
     return { pale: null, strokesLost: kept >= LOST_SHARE };
   }
-  const { strength } = inkStrength(pixelsOf(careful));
-  const contrast = strength > 0 && strength < SOLID_ALPHA ? { inkContrast: Math.min(3, SOLID_ALPHA / strength) } : {};
-  return { pale: { paper, cut: { ...PALE_CUT, ...contrast }, strength }, strokesLost: false };
+  const pixels = pixelsOf(careful);
+  const { strength } = inkStrength(pixels);
+  if (strength > 0 && strength < FAINT_ALPHA) {
+    const faintPaper = whitenPaper(KEEP_FAINTEST_INK);
+    const faintest = whiteToTransparent(faintPaper, FAINTEST_CUT);
+    const { kept, clean, inPlace } = compareCuts(careful, pixels, faintest);
+    if (kept >= LOST_SHARE && (clean || inPlace)) {
+      const cut = { ...FAINTEST_CUT, ...strengthen(inkStrength(pixelsOf(faintest)).strength) };
+      return { pale: { paper: faintPaper, cut, strength }, strokesLost: false };
+    }
+  }
+  return { pale: { paper, cut: { ...PALE_CUT, ...strengthen(strength) }, strength }, strokesLost: false };
 }
+
+const strengthen = (strength: number) =>
+  strength > 0 && strength < SOLID_ALPHA ? { inkContrast: Math.min(3, SOLID_ALPHA / strength) } : {};
 
 /**
  * Whether the careful cut brought back the signature's own strokes (`kept`, as
  * a share of its ink) and nothing else (`clean`). On ruled, stained or shadowed
- * paper it brings those back too, over far more of the picture.
+ * paper it brings those back too, over far more of the picture. `inPlace`: it
+ * all lies in line with the signature, however much it is.
  */
 function compareCuts(
   usualCut: HTMLCanvasElement,
   usual: Uint8ClampedArray,
   careful: HTMLCanvasElement,
-): { kept: number; clean: boolean } {
+): { kept: number; clean: boolean; inPlace: boolean } {
   const { width, height } = usualCut;
   const trim = signatureTrimAttach(width, height);
   const before = getContentBBox(usualCut, trim);
   const after = getContentBBox(careful, trim);
-  if (!before || !after) return { kept: 0, clean: false };
+  if (!before || !after) return { kept: 0, clean: false, inPlace: false };
   const pixels = pixelsOf(careful);
   let ink = 0;
   let back = 0;
@@ -113,14 +133,15 @@ function compareCuts(
     }
   }
   const grew = (a: number, b: number, most: number) => a <= b * most + 8;
-  return {
-    kept: back / Math.max(1, ink),
-    clean:
-      grew(after.width, before.width, 1.25) &&
-      grew(after.height, before.height, 1.5) &&
-      outside <= ink * 0.05 &&
-      back <= ink,
-  };
+  // The rest of a name may come back beside it; ruled lines fill the picture.
+  const fills = after.width > width * 0.95 || after.height > height * 0.75;
+  const inPlace = !fills && grew(after.height, before.height, 1.5) && outside <= ink * 0.05;
+  const clean =
+    grew(after.width, before.width, 1.25) &&
+    grew(after.height, before.height, 1.5) &&
+    outside <= ink * 0.05 &&
+    back <= ink;
+  return { kept: back / Math.max(1, ink), clean, inPlace };
 }
 
 /** Cut pale ink out, keeping the colour and thickness asked for. */
