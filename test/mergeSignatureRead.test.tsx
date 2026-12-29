@@ -35,13 +35,13 @@ const paper = (ink: number | null) =>
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-let merged: HTMLCanvasElement | null;
+let made: HTMLCanvasElement[];
 
 beforeEach(() => {
-  merged = null;
+  made = [];
   usePixelCanvas();
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback) {
-    merged = this;
+    made.push(this);
     cb(new Blob(["x"], { type: "image/jpeg" }));
   });
   vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close: () => {} }));
@@ -75,7 +75,8 @@ it("keeps a pale signature whole, to its last stroke, and says it is faint", asy
   await pick(1, paper(152));
   await vi.waitFor(() => expect(download()).toBeDefined(), { timeout: 20_000 });
   // The ink under the photo (whose blue is far from grey): as wide for its height as on the paper.
-  const { data, width, height } = merged!.getContext("2d")!.getImageData(0, 0, merged!.width, merged!.height);
+  const merged = made.at(-1)!;
+  const { data, width, height } = merged.getContext("2d")!.getImageData(0, 0, merged.width, merged.height);
   const box = { left: width, right: 0, top: height, bottom: 0 };
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
