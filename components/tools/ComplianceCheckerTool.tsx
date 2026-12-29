@@ -17,7 +17,7 @@ import {
 } from "@/lib/compliance";
 import { buildComplianceCard } from "@/lib/complianceCard";
 import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
-import { realImageType } from "@/lib/imageType";
+import { realImageType, UNREADABLE_PICTURE } from "@/lib/imageType";
 import { downloadBlob } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
 import { consumeWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
@@ -134,7 +134,7 @@ export function ComplianceCheckerTool() {
       // A HEIC photo is fine but many browsers can't open it. Anything else
       // that won't open is broken, or isn't a picture: a score would mislead.
       if (!bmp && realType !== "image/heic") {
-        setError("This file can't be opened as a picture. Choose a JPG or PNG file.");
+        setError(UNREADABLE_PICTURE);
         track({ name: "tool_failure", tool: "compliance-checker", device: deviceClass(), reason: "decode" });
         return;
       }

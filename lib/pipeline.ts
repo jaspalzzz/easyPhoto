@@ -23,6 +23,7 @@ import {
   type ComputeCropOpts,
 } from "./headPositioning";
 import { fillBackground } from "./background";
+import { UNREADABLE_PICTURE } from "./imageType";
 import { CANVAS_ENCODE_FAILED_MESSAGE } from "./imaging";
 
 export interface LoadedImage {
@@ -124,7 +125,7 @@ export function loadImageFromFile(file: File): Promise<LoadedImage> {
             });
           scaled.onerror = () => {
             URL.revokeObjectURL(scaledUrl);
-            reject(new Error("Could not read that image file."));
+            reject(new Error(UNREADABLE_PICTURE));
           };
           scaled.src = scaledUrl;
         }, "image/png");
@@ -134,7 +135,7 @@ export function loadImageFromFile(file: File): Promise<LoadedImage> {
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error("Could not read that image file."));
+      reject(new Error(UNREADABLE_PICTURE));
     };
     image.src = url;
   });

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { UNREADABLE_PICTURE } from "@/lib/imageType";
 import Link from "next/link";
 import { FileImage, Loader2, RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -127,7 +128,7 @@ export function FaceCenteringTool() {
     if (!img) {
       URL.revokeObjectURL(url);
       setBusy(false);
-      setError("This file can't be opened as a picture. Choose a JPG or PNG file.");
+      setError(UNREADABLE_PICTURE);
       return;
     }
 
