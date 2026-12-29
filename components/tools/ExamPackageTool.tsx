@@ -768,14 +768,8 @@ export function ExamPackageTool() {
                   </p>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <AssetCard asset={photo} onDownload={() => download(photo)} />
-                  {signature && (
-                    <AssetCard asset={signature} onDownload={() => download(signature)} />
-                  )}
-                </div>
-
-                {/* Primary action: one portal-named ZIP with every file + a README.
+                {/* Before the two pictures: under them it was off a phone's screen.
+                    Primary action: one portal-named ZIP with every file + a README.
                     h-auto + whitespace-normal override the Button component's
                     default single-line-fixed-height styling — with the
                     "(photo + signature)" suffix, this text is long enough to
@@ -797,6 +791,13 @@ export function ExamPackageTool() {
                   Download all as ZIP
                   {signature ? " (photo + signature)" : ""}
                 </Button>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <AssetCard asset={photo} onDownload={() => download(photo)} />
+                  {signature && (
+                    <AssetCard asset={signature} onDownload={() => download(signature)} />
+                  )}
+                </div>
 
                 <SupportInline />
 

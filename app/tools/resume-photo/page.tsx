@@ -2,12 +2,26 @@ import Link from "next/link";
 import { pageMetadata } from "@/lib/seo";
 import { ToolPage } from "@/components/tools/ToolPage";
 import { PhotoTool } from "@/components/tool/PhotoTool";
-import { COUNTRY_SPECS, effectivePrintMm } from "@/lib/countrySpecs";
+import { COUNTRY_SPECS, effectivePrintMm, type CountrySpec } from "@/lib/countrySpecs";
 import { kbPath } from "@/lib/kbTargets";
 import type { FaqItem } from "@/components/site/Faq";
 
 const spec = COUNTRY_SPECS["india"];
 const mm = effectivePrintMm(spec);
+
+/**
+ * The same 35x45 mm frame, with room for the shoulders. The passport's 80-85%
+ * head filled the picture with the face and cut the hair at both sides.
+ */
+const RESUME_SPEC: CountrySpec = {
+  ...spec,
+  label: "Resume",
+  fileBase: "resume-photo",
+  advisory: undefined,
+  headHeightMm: { min: 24, max: 27 },
+  headPercentOfFrame: undefined,
+  background: { ...spec.background, description: "Plain white" },
+};
 
 export const metadata = pageMetadata({
   // Searchers' words (GSC, 28 days to 13 Oct 2026): "resume photo", "resume
@@ -54,7 +68,7 @@ export default function Page() {
     >
       {/* India 35x45mm passport spec, with the passport-submission advisory
           stripped — this is resume context, not a passport application. */}
-      <PhotoTool spec={{ ...spec, advisory: undefined }} />
+      <PhotoTool spec={RESUME_SPEC} />
 
       <div className="mt-8 space-y-3">
         <h2 className="eyebrow">Tips for a good resume photo</h2>

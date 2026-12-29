@@ -3,6 +3,7 @@
 import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Palette, Crop, Minimize2, Loader2 } from "lucide-react";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ScanProgress } from "@/components/site/ScanProgress";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
@@ -19,6 +20,8 @@ const TOOL = "background-removal";
 const BULK_TOOL = "background-removal-bulk";
 
 function Body({ source }: { source: ToolSource }) {
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const showDownload = useShowOnce(downloadRow, source.pickedAt);
   const [busy, setBusy] = React.useState(false);
   const [url, setUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -106,13 +109,15 @@ function Body({ source }: { source: ToolSource }) {
       <div className="relative">
         <PreviewFrame checker>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Background removed" className="max-h-[360px] w-auto" />
+          <img src={url} alt="Background removed" className="max-h-[360px] w-auto" onLoad={showDownload} />
         </PreviewFrame>
         <CropMarks size={16} inset={8} />
       </div>
-      <Button variant="cta" onClick={onDownload}>
-        <Download className="h-4 w-4" strokeWidth={1.75} /> Download transparent PNG
-      </Button>
+      <div ref={downloadRow} className="scroll-mb-4">
+        <Button variant="cta" onClick={onDownload}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download transparent PNG
+        </Button>
+      </div>
 
       <WorkflowNextSteps
         getBlob={async () => {
