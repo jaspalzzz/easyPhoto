@@ -221,6 +221,8 @@ function Body({
     underCap: boolean;
     /** Signatures found stacked in the image; set only when the exam needs more than one. */
     stacked?: number;
+    /** The settings it was made with. */
+    settings: string;
   } | null>(null);
 
   React.useEffect(() => {
@@ -354,11 +356,16 @@ function Body({
   const dTargetKb = useDebouncedValue(targetKb, 200);
   const dWidth = useDebouncedValue(width, 200);
   const dHeight = useDebouncedValue(height, 200);
-  // The file on offer is the one from before a change until the new one is made,
-  // and that starts only after the wait above.
-  const outdated =
-    busy || dThreshold !== threshold || dSoftness !== softness || dPadding !== padding || dSmoothing !== smoothing ||
-    dTargetKb !== targetKb || dWidth !== width || dHeight !== height;
+  // The file on offer is the one from before a change until the new one is made, and
+  // that starts only after the wait above: compare the settings with those it has.
+  const settings = [
+    threshold, softness, padding, smoothing, targetKb, width, height, inkControls.inkContrast, inkControls.strokeWidth,
+  ].join();
+  const settledSettings = [
+    dThreshold, dSoftness, dPadding, dSmoothing, dTargetKb, dWidth, dHeight,
+    inkControls.processedInkContrast, inkControls.processedStrokeWidth,
+  ].join();
+  const outdated = busy || out?.settings !== settings;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -587,6 +594,7 @@ function Body({
           h: resultCanvas.height,
           underCap: isUnderCap,
           stacked,
+          settings: settledSettings,
         });
 
         const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
@@ -638,6 +646,7 @@ function Body({
     dHeight,
     eraserVersion,
     dSmoothing,
+    settledSettings,
     bgFormat,
     toolName,
     minKb,

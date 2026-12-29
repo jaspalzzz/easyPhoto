@@ -184,4 +184,25 @@ it("keeps the last picture, with Download off, while a new setting is applied", 
   await wait(50);
   expect(box.contains(picture)).toBe(true);
   expect(download().disabled).toBe(false);
+
+  // It never comes back between the wait and the work: a press there saved the old file.
+  const seen: boolean[] = [];
+  const watch = new MutationObserver(() => seen.push(download().disabled));
+  watch.observe(box, { subtree: true, attributes: true, childList: true, characterData: true });
+  await type("#sig-resize-target-kb", "40");
+  await wait(500);
+  watch.disconnect();
+  expect(seen.indexOf(true)).toBeGreaterThanOrEqual(0);
+  expect(seen.join().replace(/^(false,)*/, "")).toMatch(/^(true,)+(false,?)+$/);
+  expect(download().disabled).toBe(false);
+}, 10_000);
+
+it("switches Download off from the first move of an ink slider too", async () => {
+  await show();
+  const download = () => box.querySelector<HTMLButtonElement>("#sig-download")!;
+  expect(download().disabled).toBe(false);
+  await type('input[type="range"][id*="stroke"]', "1");
+  expect(download().disabled).toBe(true);
+  await wait(500);
+  expect(download().disabled).toBe(false);
 });

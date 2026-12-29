@@ -33,6 +33,8 @@ interface Out {
   height: number;
   underCap: boolean;
   format: "png" | "jpeg";
+  /** The settings it was made with. */
+  settings: string;
 }
 
 interface BodyProps {
@@ -61,6 +63,9 @@ function Body({
   const dThreshold = useDebouncedValue(threshold, 180);
   const [busy, setBusy] = React.useState(false);
   const [out, setOut] = React.useState<Out | null>(null);
+  // Download is off from a change until the file made with it is ready.
+  const settings = [threshold, inkControls.inkContrast, inkControls.strokeWidth].join();
+  const settledSettings = [dThreshold, inkControls.processedInkContrast, inkControls.processedStrokeWidth].join();
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -148,6 +153,7 @@ function Body({
           height,
           underCap,
           format: outputFormat,
+          settings: settledSettings,
         });
 
         const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
@@ -178,6 +184,7 @@ function Body({
   }, [
     source,
     dThreshold,
+    settledSettings,
     inkControls.inkColor,
     inkControls.customInkColor,
     inkControls.processedInkContrast,
@@ -244,7 +251,7 @@ function Body({
             variant="cta"
             size="sm"
             onClick={handleDownload}
-            disabled={busy}
+            disabled={busy || out.settings !== settings}
           >
             <Download className="h-4 w-4" strokeWidth={1.75} /> Download {out.format === "jpeg" ? "JPG" : "PNG"}
           </Button>
