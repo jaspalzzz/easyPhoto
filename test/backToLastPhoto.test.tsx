@@ -23,10 +23,13 @@ import "@/components/site/LastPhoto";
 import { ImageToolShell } from "@/components/tools/ImageToolShell";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { PhotoTool } from "@/components/tool/PhotoTool";
+import { PortalResizer } from "@/components/tools/PortalResizer";
 import { useToolStore } from "@/store/useToolStore";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import {
   discardWorkflowPayload,
+  keepPhotoForReturn,
+  photoOnPage,
   WORKFLOW_GENERIC_IMAGE_KINDS,
   WORKFLOW_SIGNATURE_KINDS,
   type WorkflowImageAssetKind,
@@ -172,7 +175,6 @@ it("works in the passport photo makers too", async () => {
   const processFile = vi.fn(async (file: File) => { useToolStore.setState({ sourceFile: file, status: "detecting" }); });
   const real = useToolStore.getState().processFile;
   useToolStore.setState({ processFile });
-  const { keepPhotoForReturn } = await import("@/lib/workflowHandoff");
   const maker = async () => {
     leave();
     window.history.replaceState(null, "", "/us-passport-photo-maker/");
@@ -191,4 +193,19 @@ it("works in the passport photo makers too", async () => {
     leave();
     useToolStore.setState({ processFile: real });
   }
+});
+
+// IBPS opens on its photo tab, BPSC, with a live photo, on the signature tab: the offer was on the other one.
+it.each([
+  ["ibps", WORKFLOW_SIGNATURE_KINDS, "Use your last signature again"],
+  ["bpsc", WORKFLOW_GENERIC_IMAGE_KINDS, AGAIN],
+] as const)("opens %s on the tab that has the offer", async (portalId, kinds, offer) => {
+  leave();
+  window.history.replaceState(null, "", `/exam-requirements/${portalId}/`);
+  photoOnPage(new File(["x"], "mine.jpg", { type: "image/jpeg" }), kinds);
+  keepPhotoForReturn();
+  root = createRoot(box);
+  act(() => root!.render(<PortalResizer portalId={portalId} compact />));
+  await wait();
+  expect(button(offer)).toBeDefined();
 });
