@@ -69,6 +69,14 @@ const READY_MARGINS_PX = 240;
 /** Brings a new error clear of the header and the anchor ad (same margins as DOWNLOAD_ROW). */
 const revealNote = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
 
+/** The rules for a picture kept whole: none. */
+const KEPT_WHOLE: Partial<ResizeKbBodyProps> = {};
+
+/** Wider than this, width to height, a picture on a photo's page may be a card or a letter. */
+const DOCUMENT_ASPECT = 1.2;
+/** The face printed on a card is less of the picture's height than this. */
+const DOCUMENT_HEAD_SHARE = 0.25;
+
 /** What is said about the face beside a finished file. */
 const FACE_DOUBT = {
   missing: "We couldn't find the face.",
@@ -213,12 +221,20 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit: offerWhite, cropToFit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, hideNextSteps: noNextSteps, onSourceChange, ...form }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
+  // An ID card or other document picked on a photo's page, kept whole at the visitor's
+  // request: only the KB limit applies, none of the form's rules for a photo.
+  const [documentFor, setDocumentFor] = React.useState<ToolSource | null>(null);
+  const asDocument = documentFor === source;
+  const { requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, minKb, frameHead, densityDpi, requirementLabel, examWorkflow } = asDocument ? KEPT_WHOLE : form;
+  const offerWhite = editsPhoto && !asDocument;
+  // The next steps are a photo's.
+  const hideNextSteps = noNextSteps || asDocument;
   // The form pages: the form has already answered every question, so its size and
   // the button come right under the photo, and the crop and background after them.
   // With autoMake the photo is made without a press, so Download comes there instead.
@@ -279,6 +295,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
    */
   const [headSearch, setHeadSearch] = React.useState<"looking" | "framed" | "missing" | "cut" | "unknown" | "late">("looking");
   const [lateCrop, setLateCrop] = React.useState<CropRect | null>(null);
+  const [smallHead, setSmallHead] = React.useState(false);
   // The photo the search last finished for, or gave up on, so a press and autoMake
   // wait for this one's.
   const [headDoneFor, setHeadDoneFor] = React.useState<ToolSource | null>(null);
@@ -288,6 +305,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     untouched.current = true;
     setHeadSearch("looking");
     setLateCrop(null);
+    setSmallHead(false);
     const settle = (look: HeadSearch): typeof headSearch => {
       if (look.state === "missing") return "missing";
       if (look.state !== "found") return "unknown";
@@ -303,6 +321,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     };
     void findHead(source.image, source.size, { limitMs: HEAD_SEARCH_LIMIT_MS, signal: search.signal }).then((look) => {
       if (search.signal.aborted) return;
+      setSmallHead(look.state === "found" && look.head.bottom - look.head.top < source.size.height * DOCUMENT_HEAD_SHARE);
       setHeadSearch(settle(look));
       setHeadDoneFor(source);
     });
@@ -311,6 +330,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // Nothing to say once the head is framed, or the person chose the crop.
   const headDoubt =
     looksForHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
+  const maybeDocument =
+    buttonFirst && looksForHead && headDoneFor === source && cropFor?.source !== source &&
+    source.size.width >= source.size.height * DOCUMENT_ASPECT &&
+    (smallHead || headSearch === "missing" || headSearch === "unknown");
   // autoMake: Download and what must be known about the file. After a tap further
   // down it comes back with as much of the photo as fits, or from Download on when
   // the words alone fill a small screen.
@@ -785,14 +808,15 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoMake, headDoneFor, source, cropping, whitening, busy, cropped]);
 
+  const fileName = (kb: number) => (asDocument ? `document-${kb}kb` : downloadName ?? `resized-${kb}kb`);
   const handleDownload = () => {
     if (!result) return;
-    downloadBlob(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, toolName);
+    downloadBlob(result.blob, `${fileName(result.target)}.jpg`, toolName);
   };
 
   const handleShare = async () => {
     if (!result) return;
-    await shareFile(result.blob, `${downloadName ?? `resized-${result.target}kb`}.jpg`, "Resized photo");
+    await shareFile(result.blob, `${fileName(result.target)}.jpg`, "Resized photo");
   };
 
   // The source is already at full quality + resolution yet still under the
@@ -1146,6 +1170,35 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           Crop to the face
         </Button>
       )}
+    </div>
+  );
+
+  // Only once the picture has been looked at, and as a question: it may still be a photo.
+  const switchDocument = (on: boolean) => {
+    setDocumentFor(on ? source : null);
+    setCropFor(null);
+    setHeadFor(null);
+    setHeadDoneFor(null);
+    setWhiteFor(null);
+    setResult(null);
+    // Back to a photo, the face is looked for again first.
+    setMakeAgain(on);
+  };
+  const documentNote = asDocument ? (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+      <p role="status">Kept whole: nothing is cut off.</p>
+      <Button variant="outline" size="sm" onClick={() => switchDocument(false)} disabled={busy}>
+        It&apos;s a photo, cut it to shape
+      </Button>
+    </div>
+  ) : maybeDocument && (
+    <div className="space-y-2 rounded-lg border border-hairline bg-card p-4 text-sm">
+      <p role="status" className="text-ink">
+        Is this an ID card or another document? The photo shape cuts off its sides.
+      </p>
+      <Button variant="outline" onClick={() => switchDocument(true)} disabled={busy || held || whitening}>
+        Keep it whole, under {targetKb} KB
+      </Button>
     </div>
   );
 
@@ -1520,6 +1573,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       {sizeControls}
 
       {buttonFirst && faceNote}
+
+      {buttonFirst && documentNote}
 
       {/* The result's space is held from the tap on "Compress to size" (busy),
           so the content below moves while the tap still counts as the cause,

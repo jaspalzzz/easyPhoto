@@ -55,6 +55,7 @@ beforeEach(() => {
   h.size = { width: 1080, height: 1920 };
   h.measure.mockReset().mockResolvedValue({ state: "noFace" });
   h.loadFinder.mockClear();
+  vi.clearAllMocks();
   h.exact.mockReset().mockImplementation(async (_: unknown, width: number, height: number) => ({ width, height }));
   h.compress.mockReset().mockImplementation(async (c: { width: number; height: number }) => ({
     blob: new Blob(["x"]), bytes: 30_000, width: c.width, height: c.height, quality: 0.9, scale: 1, underCap: true, qualityReduced: false,
@@ -137,6 +138,53 @@ describe("a photo cut to the exam's shape", () => {
     const [, x, , w] = drawImage.mock.calls.at(-1)!;
     expect(x).toBeGreaterThan(1320);
     expect(x + w).toBeLessThanOrEqual(2400);
+  });
+});
+
+describe("a document on a photo's page", () => {
+  const card = { left: 500, right: 800, top: 1200, bottom: 1700 };
+  beforeEach(() => { h.size = { width: 4000, height: 3000 }; });
+
+  // A visitor's Aadhaar card came back with both sides cut off and a green tick (29 Dec 2026).
+  it.each([
+    ["the small face printed on it", face(card)],
+    ["no face", { state: "noFace" }],
+    ["no way to look", { state: "unavailable" }],
+  ])("is offered whole, with %s", async (_, found) => {
+    h.measure.mockResolvedValue(found);
+    await open("voter-id");
+    expect(text()).toContain("Is this an ID card or another document?");
+    await tap("Keep it whole, under 2000 KB");
+    // Made at once, from the whole picture, with only the size limit.
+    const { imageToCanvas, cropToAspectRatio } = await import("@/lib/imaging");
+    expect(vi.mocked(imageToCanvas).mock.calls.at(-1)!.slice(1, 3)).toEqual([4000, 3000]);
+    expect(cropToAspectRatio).not.toHaveBeenCalled();
+    expect(h.compress.mock.calls.at(-1)!.slice(1, 2)).toEqual([2000]);
+    expect(h.compress.mock.calls.at(-1)![2]).toMatchObject({ minScale: 0.1, minKb: undefined, densityDpi: undefined });
+    expect(text()).toContain("Kept whole: nothing is cut off.");
+    // The checks are for a photo; this is not one.
+    expect(text()).not.toContain("Voter ID");
+    expect(button("Download JPG")).toBeDefined();
+  });
+
+  it("can go back to a photo", async () => {
+    await open("voter-id");
+    await tap("Keep it whole");
+    await tap("It's a photo");
+    expect(button("Download JPG")).toBeUndefined();
+    await tap("Compress to size");
+    expect(text()).toContain("Voter ID");
+    expect(text()).toContain("Is this an ID card");
+  });
+
+  it.each([
+    ["a person in a sideways photo", { width: 4000, height: 3000 }, { left: 1500, right: 2400, top: 600, bottom: 1700 }],
+    ["an upright photo", { width: 3000, height: 4000 }, card],
+  ])("isn't offered for %s", async (_, size, head) => {
+    h.size = size;
+    h.measure.mockResolvedValue(face(head));
+    await open("voter-id");
+    expect(text()).not.toContain("ID card");
   });
 });
 
