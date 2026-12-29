@@ -310,3 +310,7 @@ export function canvasToBlob(
     );
   });
 }
+
+/** Whether both sides are inside a published pixel range; true when there is none. */
+export const withinSides = (width: number, height: number, sides: { min: number; max: number } | undefined) =>
+  !sides || (Math.min(width, height) >= sides.min && Math.max(width, height) <= sides.max);

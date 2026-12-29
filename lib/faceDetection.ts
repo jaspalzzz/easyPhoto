@@ -129,12 +129,25 @@ async function getLandmarker(delegates: Delegate[]) {
 }
 
 /**
+ * One look at a time. A second photo chosen during the first one's GPU look used to
+ * join that load, and said the model couldn't be loaded where the GPU is unusable.
+ */
+let lastLook: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = lastLook.then(work);
+  lastLook = turn.catch(() => {});
+  return turn;
+}
+
+/**
  * Free the FaceLandmarker (GPU + WASM memory) and reset the cache. On
  * memory-constrained devices (iPhone), call this right after detection so the
  * heavy segmentation model isn't competing with MediaPipe for the tab's tiny
  * memory budget. The next detect() lazily re-creates it (model is HTTP-cached).
  */
-export async function disposeLandmarker(): Promise<void> {
+export const disposeLandmarker = (): Promise<void> => inTurn(closeLandmarker);
+
+async function closeLandmarker(): Promise<void> {
   if (!landmarkerPromise) return;
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -191,7 +204,7 @@ async function findFaces(
   }
   const faces = landmarker.detect(running === "CPU" ? smallCopy(image, size) : image)?.faceLandmarks ?? [];
   if (faces.length > 0 || running === "GPU") return faces;
-  await disposeLandmarker();
+  await closeLandmarker();
   try {
     return await findFaces(image, size, maxFaces, ["GPU"]);
   } catch (e) {
@@ -213,7 +226,7 @@ export async function detectFace(
   size: { width: number; height: number },
   maxFaces: 1 | 2 = 1
 ): Promise<DetectionResult> {
-  const faces = await findFaces(image, size, maxFaces);
+  const faces = await inTurn(() => findFaces(image, size, maxFaces));
   if (faces.length === 0) {
     throw new NoFaceError(
       "No face detected. If this is a full-body or wide shot, crop in close to your head and shoulders, then retry."

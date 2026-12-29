@@ -27,9 +27,9 @@ import {
   type PortalCategory,
 } from "@/lib/specRegistry";
 import { ensureDecodable } from "@/lib/heic";
-import { imageToCanvas, matchesAspectRatio } from "@/lib/imaging";
+import { imageToCanvas, matchesAspectRatio, withinSides } from "@/lib/imaging";
 import { examMatches } from "@/lib/examSearch";
-import { makeExamPhoto, makeExamSignature, withinSides, type ExamFile } from "@/lib/examFiles";
+import type { ExamFile } from "@/lib/examFiles";
 import { signatureErrorMessage } from "@/lib/signatureErrors";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
@@ -205,8 +205,18 @@ export function ExamPackageTool() {
   // Files carried over from another tool: the next step is below the page's
   // heading and search box, and nothing on the first screen said they arrived.
   const [carriedOver, setCarriedOver] = React.useState(false);
+  // Not under a finger: the list shown meanwhile has an ad in it.
+  const touched = React.useRef(false);
   React.useEffect(() => {
-    if (carriedOver) stepsTop.current?.scrollIntoView({ block: "start" });
+    const note = () => {
+      touched.current = true;
+    };
+    const events = ["pointerdown", "wheel", "keydown"] as const;
+    events.forEach((e) => window.addEventListener(e, note, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, note));
+  }, []);
+  React.useEffect(() => {
+    if (carriedOver && !touched.current) stepsTop.current?.scrollIntoView({ block: "start" });
   }, [carriedOver]);
   React.useEffect(() => {
     if (!revealStep.current || step === "exam") return;
@@ -238,6 +248,7 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
+      const { makeExamPhoto } = await import("@/lib/examFiles");
       const made = await makeExamPhoto(await fileToCanvas(file), spec);
       if (photo?.url) URL.revokeObjectURL(photo.url);
       setPhoto(toAsset(made, "photo"));
@@ -258,6 +269,7 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
+      const { makeExamSignature } = await import("@/lib/examFiles");
       const made = await makeExamSignature(await fileToCanvas(file), spec);
       if (signature?.url) URL.revokeObjectURL(signature.url);
       setSignature(toAsset(made, "signature"));

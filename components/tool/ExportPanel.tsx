@@ -180,7 +180,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
         <div className="px-3 py-3">
           <p className="spec mb-2.5 normal-case tracking-[0.06em]">
             {digital.result.output.width}×{digital.result.output.height}px ·{" "}
-            {digital.dpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
+            {digitalDpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
           </p>
           <div ref={mainDownload} className="flex scroll-mb-4 flex-wrap items-center gap-2">
             <Button

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const h = vi.hoisted(() => ({ cut: vi.fn(), clearShare: 0 }));
+const h = vi.hoisted(() => ({ cut: vi.fn(), clear: (() => false) as (x: number, y: number) => boolean, dark: (() => true) as (x: number, y: number) => boolean }));
 vi.mock("@/components/tools/ImageToolShell", () => ({
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
     <>{children(SOURCE)}</>
@@ -26,12 +26,14 @@ import { CUTOUT_FAILED } from "@/lib/segmentation";
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  h.dark = () => true;
   h.cut.mockReset().mockImplementation(async () => Object.assign(document.createElement("canvas"), { width: 100, height: 100 }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    fillRect() {}, drawImage() {},
+    fillRect() {}, drawImage() {}, putImageData() {},
     getImageData: (_x: number, _y: number, w: number, hh: number) => {
       const data = new Uint8ClampedArray(w * hh * 4).fill(255);
-      for (let i = 0; i < w * hh * h.clearShare; i += 1) data[i * 4 + 3] = 0;
+      for (let i = 0; i < w * hh; i += 1) if (h.dark((i % w) / w, Math.floor(i / w) / hh)) data.fill(40, i * 4, i * 4 + 3);
+      for (let i = 0; i < w * hh; i += 1) if (h.clear((i % w) / w, Math.floor(i / w) / hh)) data[i * 4 + 3] = 0;
       return { data, width: w, height: hh };
     },
   } as never);
@@ -47,26 +49,44 @@ afterEach(() => {
   box.remove();
   vi.restoreAllMocks();
 });
-const open = (clearShare: number) => {
-  h.clearShare = clearShare;
+/** `clear` says which parts are see-through; x and y run from 0 to 1. */
+const open = (clear: (x: number, y: number) => boolean) => {
+  h.clear = clear;
   return act(async () => { root.render(<WhiteBackgroundTool />); await new Promise((r) => setTimeout(r, 30)); });
 };
 
 describe("WhiteBackgroundTool", () => {
   it("only puts the colour behind a picture that is cut out already", async () => {
-    await open(0.4);
+    await open((x, y) => y < 0.7 && Math.abs(x - 0.5) > 0.25);
     expect(h.cut).not.toHaveBeenCalled();
     expect(box.textContent).toContain("After");
   });
 
   it("cuts out a photo, also one with see-through corners", async () => {
-    await open(0.02);
+    await open((x, y) => x + y < 0.15);
+    expect(h.cut).toHaveBeenCalledTimes(1);
+  });
+
+  it("cuts out a round profile picture: the room is still inside the circle", async () => {
+    await open((x, y) => Math.hypot(x - 0.5, y - 0.5) > 0.5);
+    expect(h.cut).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a photo on white as it is, and cuts it out for another colour", async () => {
+    h.dark = (x, y) => y > 0.7 || (y > 0.2 && Math.abs(x - 0.5) < 0.2);
+    await open(() => false);
+    expect(h.cut).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("After");
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('button[aria-label*="A4C8E1" i], button[title*="A4C8E1" i]')!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
     expect(h.cut).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't blame the photo when the engine fails", async () => {
     h.cut.mockRejectedValue(new Error("no backend"));
-    await open(0);
+    await open(() => false);
     expect(box.textContent).toContain(CUTOUT_FAILED);
     expect(box.textContent).not.toContain("another image");
   });
