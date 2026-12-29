@@ -142,7 +142,7 @@ export function ToolPage({
       <div className="min-w-0">
         <div className="space-y-2">
           {category && (
-            <span className="eyebrow block text-[#7a5c06]">{category.group}</span>
+            <span className="eyebrow block text-[#7a5c06] dark:text-cta">{category.group}</span>
           )}
           <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-ink sm:text-[30px]">
             {title}
