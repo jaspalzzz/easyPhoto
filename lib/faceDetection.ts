@@ -69,32 +69,33 @@ export const FACE_MODEL_LOAD_TIMEOUT_MS = 90_000;
 export const FACE_MODEL_LOAD_ERROR =
   "The face detection model couldn't be loaded. Check your connection and try again.";
 
+type Delegate = "CPU" | "GPU";
+
 // Lazy singleton so the heavy model only loads once, on first use.
 let landmarkerPromise: Promise<unknown> | null = null;
-/** How many faces the loaded model looks for. */
+/** What the loaded model runs on, and how many faces it looks for. */
+let running: Delegate = "CPU";
 let facesSought = 1;
 
-async function loadLandmarker() {
-  facesSought = 1;
+async function createLandmarker(delegates: Delegate[]) {
   const { FilesetResolver, FaceLandmarker } = await import(
     "@mediapipe/tasks-vision"
   );
   // Older devices without WebAssembly SIMD need the slower build of the engine.
   const fileset = faceEngineFiles(await FilesetResolver.isSimdSupported());
-  const create = (delegate: "GPU" | "CPU") =>
-    FaceLandmarker.createFromOptions(fileset, {
+  const [delegate, ...others] = delegates;
+  try {
+    const landmarker = await FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
       runningMode: "IMAGE",
-      numFaces: facesSought,
+      numFaces: 1,
     });
-  // CPU first. For one photo, setting up the GPU costs far more than it saves: it
-  // froze the page for 6 to 10 s where the GPU is emulated in software, and longer
-  // than the CPU does even on a real one (366-498 ms against 0-343 ms, 29 Dec 2026).
-  // A browser that can't build the CPU one still gets the other.
-  try {
-    return await create("CPU");
-  } catch {
-    return await create("GPU");
+    running = delegate;
+    facesSought = 1;
+    return landmarker;
+  } catch (e) {
+    if (others.length) return createLandmarker(others);
+    throw e;
   }
 }
 
@@ -102,9 +103,9 @@ async function loadLandmarker() {
  * The one load path every face tool goes through (via detectFace), so the
  * time limit and the failure handling below apply to all of them.
  */
-async function getLandmarker() {
+async function getLandmarker(delegates: Delegate[]) {
   if (!landmarkerPromise) {
-    const loading = loadLandmarker();
+    const loading = createLandmarker(delegates);
     const bounded: Promise<unknown> = withTimeout(
       loading,
       FACE_MODEL_LOAD_TIMEOUT_MS,
@@ -146,6 +147,60 @@ export async function disposeLandmarker(): Promise<void> {
   }
 }
 
+/** Longest side the CPU looks at. */
+const CPU_LOOK_PX = 384;
+
+/**
+ * A smooth small copy for the CPU, which samples a large picture too coarsely: the
+ * tilt of a small face came out 3 to 4 degrees off. The answers are shares of the
+ * picture, so they fit the original too.
+ */
+function smallCopy(
+  image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
+  size: { width: number; height: number },
+) {
+  const k = CPU_LOOK_PX / Math.max(size.width, size.height);
+  if (k >= 1) return image;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(size.width * k));
+  canvas.height = Math.max(1, Math.round(size.height * k));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return image;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+/**
+ * The faces in a picture. The CPU looks first: for one photo, setting up the GPU
+ * froze the page for 6 to 10 s where the GPU is emulated in software, and for longer
+ * than the CPU takes even on a real one (366-498 ms against 0-343 ms, 29 Dec 2026).
+ * The GPU finds smaller faces, so it gets a second look when the CPU finds none.
+ */
+async function findFaces(
+  image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
+  size: { width: number; height: number },
+  maxFaces: number,
+  delegates: Delegate[] = ["CPU", "GPU"],
+): Promise<Array<Array<{ x: number; y: number }>>> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const landmarker = (await getLandmarker(delegates)) as any;
+  if (facesSought !== maxFaces) {
+    await landmarker.setOptions({ numFaces: maxFaces });
+    facesSought = maxFaces;
+  }
+  const faces = landmarker.detect(running === "CPU" ? smallCopy(image, size) : image)?.faceLandmarks ?? [];
+  if (faces.length > 0 || running === "GPU") return faces;
+  await disposeLandmarker();
+  try {
+    return await findFaces(image, size, maxFaces, ["GPU"]);
+  } catch (e) {
+    // No usable GPU: the CPU's answer stands, and the next photo starts there again.
+    console.warn("Second look for a face was not possible.", e);
+    return faces;
+  }
+}
+
 /**
  * Detect a single face and return measurements in source-image pixels.
  * @param image a loaded HTMLImageElement / ImageBitmap / canvas
@@ -158,14 +213,7 @@ export async function detectFace(
   size: { width: number; height: number },
   maxFaces: 1 | 2 = 1
 ): Promise<DetectionResult> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const landmarker = (await getLandmarker()) as any;
-  if (facesSought !== maxFaces) {
-    await landmarker.setOptions({ numFaces: maxFaces });
-    facesSought = maxFaces;
-  }
-  const res = landmarker.detect(image);
-  const faces = res?.faceLandmarks ?? [];
+  const faces = await findFaces(image, size, maxFaces);
   if (faces.length === 0) {
     throw new NoFaceError(
       "No face detected. If this is a full-body or wide shot, crop in close to your head and shoulders, then retry."
