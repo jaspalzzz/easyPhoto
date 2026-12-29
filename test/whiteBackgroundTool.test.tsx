@@ -84,6 +84,19 @@ describe("WhiteBackgroundTool", () => {
     expect(h.cut).toHaveBeenCalledTimes(1);
   });
 
+  it("says so when the finished picture can't be drawn, and tries again", async () => {
+    const draw = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (done) { done(null); };
+    await open(() => false);
+    expect(box.textContent).toContain(CUTOUT_FAILED);
+    HTMLCanvasElement.prototype.toBlob = draw;
+    await act(async () => {
+      [...box.querySelectorAll("button")].find((b) => b.textContent === "Try again")!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(box.textContent).toContain("After");
+  });
+
   it("doesn't blame the photo when the engine fails", async () => {
     h.cut.mockRejectedValue(new Error("no backend"));
     await open(() => false);

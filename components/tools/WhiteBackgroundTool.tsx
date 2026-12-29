@@ -27,6 +27,8 @@ function Body({ source }: { source: ToolSource }) {
   const [url, setUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [retryCount, setRetryCount] = React.useState(0);
+  /** Counts the cut-outs made, so that each new one is drawn. */
+  const [cutouts, setCutouts] = React.useState(0);
   const cutoutRef = React.useRef<HTMLCanvasElement | null>(null);
   const outRef = React.useRef<HTMLCanvasElement | null>(null);
   const prevUrlRef = React.useRef<string | null>(null);
@@ -55,6 +57,7 @@ function Body({ source }: { source: ToolSource }) {
         const cutout = already ?? onWhite ?? await withTimeout(removeBgSmart(source.image, source.file, source.size), 120000);
         if (cancelled) return;
         cutoutRef.current = cutout;
+        setCutouts((n) => n + 1);
       } catch (e) {
         console.error("[white-background]", e);
         if (!cancelled) {
@@ -73,7 +76,7 @@ function Body({ source }: { source: ToolSource }) {
 
   // Re-composite whenever the cutout is ready or the colour changes.
   React.useEffect(() => {
-    if (!cutoutRef.current || busy) return;
+    if (!cutoutRef.current) return;
     let cancelled = false;
     (async () => {
       const out = compositeFull(cutoutRef.current!, hex);
@@ -85,11 +88,18 @@ function Body({ source }: { source: ToolSource }) {
       prevUrlRef.current = newUrl;
       setUrl(newUrl);
       track({ name: "tool_success", tool: TOOL, device: deviceClass() });
-    })();
+    })().catch((e) => {
+      // Too little memory for the finished picture: say so instead of showing nothing.
+      console.error("[white-background]", e);
+      if (cancelled) return;
+      cutoutRef.current = null; // "Try again" starts from the photo
+      setError(CUTOUT_FAILED);
+      track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "draw" });
+    });
     return () => {
       cancelled = true;
     };
-  }, [hex, busy]);
+  }, [hex, cutouts]);
 
   const onDownload = async (type: "image/png" | "image/jpeg") => {
     if (!outRef.current) return;
