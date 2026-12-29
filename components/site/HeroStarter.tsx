@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/site/Flag";
 import { useToolStore } from "@/store/useToolStore";
 import { hubCountries } from "@/lib/makerPages";
-import { setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
-import { LastPhoto } from "@/components/site/LastPhoto";
+import { loadLastPhoto, photoLeftHere, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 
@@ -28,6 +27,8 @@ interface Opt {
   label: string;
   path: string;
 }
+
+const LastPhoto = React.lazy(loadLastPhoto);
 
 /**
  * In-hero quick start: pick a country, drop a photo — we stash the file and
@@ -85,6 +86,7 @@ export function HeroStarter({
   // jump (0.33 at 390 px, 10 Dec 2026). More than a screen, because the page may
   // scroll to the photo just before the tool fills the space (0.21, 28 Dec 2026).
   const [reserved, setReserved] = React.useState(false);
+  const left = photoLeftHere(WORKFLOW_GENERIC_IMAGE_KINDS);
   React.useEffect(() => {
     const el = body.current;
     // The file picker was closed without a photo.
@@ -258,7 +260,11 @@ export function HeroStarter({
             </div>
           ) : (
             <>
-              <LastPhoto kinds={WORKFLOW_GENERIC_IMAGE_KINDS} onFile={(file) => void start(file)} />
+              {left && (
+                <React.Suspense fallback={null}>
+                  <LastPhoto file={left} photo onFile={(file) => void start(file)} />
+                </React.Suspense>
+              )}
               <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="py-10" />
             </>
           )}

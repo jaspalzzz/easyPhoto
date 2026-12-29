@@ -169,5 +169,12 @@ export function keepPhotoForReturn(): void {
 
 /** The photo this tool had open when the visitor went on to the next one. */
 export function photoLeftHere(kinds: readonly WorkflowAssetKind[]): File | null {
-  return left?.place === placeOf(kinds) ? left.file : null;
+  return left && left.place === placeOf(kinds) ? left.file : null;
 }
+
+/** For React.lazy. The upload box is right below, so without it nothing is lost. */
+export const loadLastPhoto = () =>
+  import("@/components/site/LastPhoto").catch((err: unknown) => {
+    console.warn("[last-photo] could not load the offer", err);
+    return { default: () => null };
+  });

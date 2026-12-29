@@ -7,11 +7,12 @@ import { Uploader } from "@/components/tool/Uploader";
 import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { CropMarks } from "@/components/site/CropMarks";
-import { LastPhoto } from "@/components/site/LastPhoto";
 import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
 import { ensureDecodable } from "@/lib/heic";
 import {
   consumeWorkflowPayload,
+  loadLastPhoto,
+  photoLeftHere,
   photoOnPage,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
@@ -58,6 +59,8 @@ function makeThumbDataUrl(
     return ""; // fall back to no thumbnail rather than break the tool
   }
 }
+
+const LastPhoto = React.lazy(loadLastPhoto);
 
 /**
  * Shared chrome for the single-image tools: in-memory upload (never sent to a
@@ -171,7 +174,12 @@ export function ImageToolShell({
     </div>
   );
   const empty = !source && !loading && !bulkFiles;
-  const lastPhoto = empty && <LastPhoto kinds={acceptedWorkflowKinds} onFile={onFile} />;
+  const left = empty ? photoLeftHere(acceptedWorkflowKinds) : null;
+  const lastPhoto = left && (
+    <React.Suspense fallback={null}>
+      <LastPhoto file={left} photo={acceptedWorkflowKinds.some((kind) => kind === "photo")} onFile={onFile} />
+    </React.Suspense>
+  );
   const uploader = empty && (
     <Uploader
       onFile={onFile}

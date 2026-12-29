@@ -15,8 +15,7 @@ import { CutoutProgress } from "./CutoutProgress";
 import { Uploader } from "./Uploader";
 import { Editor } from "./Editor";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { LastPhoto } from "@/components/site/LastPhoto";
-import { photoOnPage, WORKFLOW_PHOTO_KINDS } from "@/lib/workflowHandoff";
+import { loadLastPhoto, photoLeftHere, photoOnPage, WORKFLOW_PHOTO_KINDS } from "@/lib/workflowHandoff";
 import { CompliancePanel } from "./CompliancePanel";
 import { ExportPanel } from "./ExportPanel";
 import { useToolStore } from "@/store/useToolStore";
@@ -59,6 +58,8 @@ const MAKER_STEPS: ScanStep[] = [
   { key: "segmenting", label: "Removing background"  },
   { key: "rendering",  label: "Cropping & sizing"    },
 ];
+
+const LastPhoto = React.lazy(loadLastPhoto);
 
 /**
  * The embeddable tool, pre-set to one country. Used on each /[country] page.
@@ -103,6 +104,8 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   };
 
   React.useEffect(() => (sourceFile ? photoOnPage(sourceFile, WORKFLOW_PHOTO_KINDS) : undefined), [sourceFile]);
+
+  const left = status === "idle" ? photoLeftHere(WORKFLOW_PHOTO_KINDS) : null;
 
   const [editing, setEditing] = React.useState(false);
   // Toggles the inline cropper inside the no-face recovery panel.
@@ -191,7 +194,11 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
         {status === "idle" && (
           <div>
-            <LastPhoto kinds={WORKFLOW_PHOTO_KINDS} onFile={pick} />
+            {left && (
+              <React.Suspense fallback={null}>
+                <LastPhoto file={left} photo onFile={pick} />
+              </React.Suspense>
+            )}
             <Uploader onFile={pick} disabled={busy} allowCamera />
           </div>
         )}
