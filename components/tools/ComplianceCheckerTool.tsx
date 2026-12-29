@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight, Share2 } from "lucide-react";
 import { Uploader } from "@/components/tool/Uploader";
 import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
@@ -20,7 +21,7 @@ import type { PhotoCheck } from "@/lib/photoCheck";
 import { realImageType, UNREADABLE_PICTURE } from "@/lib/imageType";
 import { downloadBlob } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
-import { consumeWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
+import { consumeWorkflowPayload, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 
 const SPECS = allPortalSpecs();
 
@@ -76,6 +77,7 @@ export function ComplianceCheckerTool() {
   // Retain the checked file so a fix routes WITH the photo — no re-upload.
   const [sourceFile, setSourceFile] = React.useState<File | null>(null);
   const handoff = useWorkflowHandoff(kind === "signature" ? "signature" : "photo");
+  const router = useRouter();
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "compliance-checker" });
@@ -172,6 +174,18 @@ export function ComplianceCheckerTool() {
   };
 
   const onFile = (file: File) => runCheck(file, spec, kind);
+
+  /** To the tool that makes the file right, with the file and the exam. */
+  const fixFile = () => {
+    if (!sourceFile || !spec) return;
+    setWorkflowPayload(sourceFile, sourceFile.name, {
+      kind,
+      examId: spec.id,
+      // The kit offers every exam listed here, and reads its files from its own draft.
+      rememberForExamKit: !examPage,
+    });
+    router.push(examPage ? `${examPage}#resizer` : EXAM_KIT_PATH);
+  };
 
   const pickKind = (next: DocKind) => {
     setKind(next);
@@ -405,30 +419,13 @@ export function ComplianceCheckerTool() {
           <div className="flex flex-wrap gap-1.5 pt-1">
             {report.verdict !== "pass" && spec && (
               // Resizing fixes file-fact failures (size/dimensions/format), so
-              // this keys off the file verdict, not the face checks. Photo fixes
-              // carry the file into the exam page's embedded resizer (which
-              // auto-loads it into its photo tab). Signature stays a plain link
-              // to avoid landing in the wrong slot. An exam without its own
-              // page goes to the Exam Application Kit, which offers every exam
-              // listed here; its old page URL redirects to the hub and would
-              // drop both the exam and the file.
-              !examPage ? (
-                <Link href={EXAM_KIT_PATH} className={FIX_BUTTON}>
-                  Fix it in the Exam Application Kit <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : kind === "photo" && sourceFile ? (
-                <button
-                  type="button"
-                  onClick={() => handoff(sourceFile, sourceFile.name, `${examPage}#resizer`)}
-                  className={FIX_BUTTON}
-                >
-                  Fix it — resize for {spec.name.split(" (")[0]} <ArrowRight className="h-4 w-4" />
-                </button>
-              ) : (
-                <Link href={`${examPage}#resizer`} className={FIX_BUTTON}>
-                  Fix it — resize for {spec.name.split(" (")[0]} <ArrowRight className="h-4 w-4" />
-                </Link>
-              )
+              // this keys off the file verdict, not the face checks. An exam
+              // without its own page goes to the Exam Application Kit, which
+              // offers every exam listed here.
+              <button type="button" onClick={fixFile} className={FIX_BUTTON}>
+                {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Application Kit"}{" "}
+                <ArrowRight className="h-4 w-4" />
+              </button>
             )}
             <button
               type="button"
