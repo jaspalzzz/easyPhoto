@@ -97,9 +97,11 @@ export function ToolSearch({ variant }: {
       const listbox = document.getElementById("tool-search-listbox");
       const first = listbox?.querySelector<HTMLAnchorElement>("a");
       first?.focus();
-    } else if (e.key === "Enter" && query.trim() && results.length === 0) {
+    } else if (e.key === "Enter" && query.trim()) {
       e.preventDefault();
-      reportNoResult();
+      // The first result, as in the ⌘K search: Enter used to do nothing.
+      if (showResults) document.getElementById("tool-search-listbox")?.querySelector("a")?.click();
+      else reportNoResult();
     }
   }
 
