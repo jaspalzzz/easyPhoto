@@ -16,7 +16,17 @@ import { track, deviceClass } from "@/lib/analytics";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
-import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+
+/** Shown only with a photo, so loaded only then. */
+const WorkflowNextSteps = React.lazy(async () => {
+  try {
+    return { default: (await import("@/components/site/WorkflowNextSteps")).WorkflowNextSteps };
+  } catch (error) {
+    // The connection dropped: the cropped file can still be saved.
+    console.error("[signature-manual-crop] could not load the next step", error);
+    return { default: () => <></> };
+  }
+});
 
 /** What happens to the paper around the ink after cropping. */
 type Paper = "keep" | "white" | "transparent";
@@ -524,20 +534,22 @@ function Body({ source }: { source: ToolSource }) {
       )}
 
       {/* Most forms also set a KB or pixel limit; the cropped signature goes along. */}
-      <WorkflowNextSteps
-        getBlob={() => outputBlob("image/png")}
-        filename="signature-cropped.png"
-        assetKind="signature"
-        outOfDate={!hasCrop}
-        steps={[
-          {
-            slug: "signature-resize",
-            label: "Resize Signature",
-            hint: "Set the KB or pixel size your form asks for",
-            icon: <Scaling className="h-4 w-4" strokeWidth={1.75} />,
-          },
-        ]}
-      />
+      <React.Suspense fallback={<></>}>
+        <WorkflowNextSteps
+          getBlob={() => outputBlob("image/png")}
+          filename="signature-cropped.png"
+          assetKind="signature"
+          outOfDate={!hasCrop}
+          steps={[
+            {
+              slug: "signature-resize",
+              label: "Resize Signature",
+              hint: "Set the KB or pixel size your form asks for",
+              icon: <Scaling className="h-4 w-4" strokeWidth={1.75} />,
+            },
+          ]}
+        />
+      </React.Suspense>
     </div>
   );
 }
