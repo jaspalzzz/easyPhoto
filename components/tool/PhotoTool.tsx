@@ -96,6 +96,8 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   const downloadRow = React.useRef<HTMLDivElement>(null);
   const [pickedAt, setPickedAt] = React.useState(0);
   const showDownload = useShowOnce(downloadRow, pickedAt);
+  const progress = React.useRef<HTMLDivElement>(null);
+  const showProgress = useShowOnce(progress, pickedAt);
   const pick = (file: File) => {
     setPickedAt(performance.now());
     void processFile(file);
@@ -154,6 +156,16 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec.id]);
 
+  const busy =
+    status === "loading" ||
+    status === "detecting" ||
+    status === "segmenting" ||
+    status === "rendering";
+  // A photo picked on another page arrives with this one, which opens at its top.
+  React.useEffect(() => {
+    if (busy) showProgress();
+  }, [busy, showProgress]);
+
   // A crop box belongs to the photo it was opened for, and closes with it.
   React.useEffect(() => {
     if (status !== "error") setRecovering(false);
@@ -162,11 +174,6 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     if (status === "ready" || status === "error") preloadEditor();
   }, [status]);
 
-  const busy =
-    status === "loading" ||
-    status === "detecting" ||
-    status === "segmenting" ||
-    status === "rendering";
   const ready = status === "ready" && print && digital;
   const blocked = !isProductionReady(spec);
   const photoMm = effectivePrintMm(spec);
@@ -202,13 +209,15 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
         {status === "idle" && <Uploader onFile={pick} disabled={busy} allowCamera />}
 
         {busy && (
-          <CutoutProgress
-            label={STATUS_LABEL[status] ?? "Processing…"}
-            cuttingOut={status === "segmenting"}
-            thumbnailUrl={sourceUrl}
-            steps={MAKER_STEPS}
-            activeKey={status}
-          />
+          <div ref={progress} className="scroll-mb-24 scroll-mt-24">
+            <CutoutProgress
+              label={STATUS_LABEL[status] ?? "Processing…"}
+              cuttingOut={status === "segmenting"}
+              thumbnailUrl={sourceUrl}
+              steps={MAKER_STEPS}
+              activeKey={status}
+            />
+          </div>
         )}
 
         {status === "error" && (

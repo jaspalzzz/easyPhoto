@@ -84,6 +84,7 @@ beforeEach(() => {
   } as never);
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = () => {}; // the test browser has none
   useToolStore.getState().setSpec(COUNTRY_SPECS.us!);
 });
 afterEach(() => {
