@@ -176,6 +176,26 @@ describe("exams whose form takes the photo live", () => {
     expect(text()).not.toMatch(/photo size|20–50 KB/i);
   });
 
+  it("waits for a spare photo turned just before Finish, and never offers the old one", async () => {
+    await open();
+    await tap("SSC");
+    await add();
+    await tap("Add a spare photo");
+    await add();
+    let finish!: () => void;
+    h.photo.mockImplementationOnce((_: unknown, spec: PortalSpec) =>
+      new Promise((r) => { finish = () => r(made(spec, 49, { width: 800, height: 600 })); }));
+    await tap("Turn");
+    await tap("Back");
+    await tap("Finish");
+    expect(button("Photo only")).toBeUndefined();
+    expect(text()).toContain("Making your photo…");
+    await act(async () => finish());
+    await settle();
+    expect(button("Photo only")).toBeDefined();
+    expect(text()).toContain("800×600px");
+  });
+
   it("goes straight to Download with a signature brought from the exam's page", async () => {
     setWorkflowPayload(new Blob(["x"], { type: "image/jpeg" }), "ssc-signature.jpg", { kind: "signature", examId: "ssc", rememberForExamKit: true });
     await open();

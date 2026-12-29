@@ -103,6 +103,21 @@ const GROUPED_EXAMS = CATEGORY_ORDER.map((cat) => ({
 
 const LISTED_EXAMS = GROUPED_EXAMS.flatMap((group) => group.items);
 
+/** In place of a step that isn't ready. */
+function StepWait({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-[14rem] flex-col items-center justify-center gap-3 text-center text-sm">{children}</div>
+  );
+}
+
+function Working({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="status" className="flex items-center gap-2 text-muted-foreground">
+      <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> {children}
+    </p>
+  );
+}
+
 export function ExamPackageTool() {
   // Nothing can have arrived in a document that has just loaded, so this matches the page's HTML.
   const [arrived, setArrived] = React.useState(arrivedFiles);
@@ -351,6 +366,8 @@ export function ExamPackageTool() {
     { id: "done", label: "Done" },
   ];
   const stepIndex = STEPS.findIndex((s) => s.id === step);
+  // A spare photo turned or replaced a moment before Finish: Download would give the old one.
+  const making = photo.busy ?? signature.busy;
   const missing = !livePhoto && !photo.asset ? "photo" : livePhoto && !signature.asset ? "signature" : null;
   const signatureNext = needsSignature && !(livePhoto && signature.asset);
 
@@ -586,7 +603,7 @@ export function ExamPackageTool() {
         )}
 
         {!steps && step !== "exam" && (
-          <div className="flex min-h-[14rem] flex-col items-center justify-center gap-3 text-center text-sm">
+          <StepWait>
             {stepsFailed ? (
               <>
                 <p role="alert" className="text-destructive">
@@ -597,11 +614,9 @@ export function ExamPackageTool() {
                 </Button>
               </>
             ) : (
-              <p role="status" className="flex items-center gap-2 text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening the next step…
-              </p>
+              <Working>Opening the next step…</Working>
             )}
-          </div>
+          </StepWait>
         )}
 
         {/* Step 2: photo */}
@@ -697,7 +712,11 @@ export function ExamPackageTool() {
         {steps &&
           step === "done" &&
           form &&
-          (missing ? (
+          (making ? (
+            <StepWait>
+              <Working>{making}</Working>
+            </StepWait>
+          ) : missing ? (
             <div className="space-y-3">
               <p className="text-sm text-destructive">
                 {missing === "photo"
