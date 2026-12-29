@@ -291,6 +291,47 @@ describe("BulkTool: simple", () => {
   });
 });
 
+describe("BulkTool: the converter", () => {
+  const convert = (files = photos) =>
+    act(async () => root.render(<BulkTool files={files} onExit={() => {}} formatFirst />));
+  const saved = () => {
+    const names: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    return names;
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks for the format, with the button right after it and the rest closed", async () => {
+    await convert();
+    expect([...box.querySelectorAll('select, input:not([type="file"])')].map((e) => e.id)).toEqual(["bulk-output"]);
+    expect(before(box.querySelector("#bulk-output")!, buttons("Process 3 images")[0])).toBe(true);
+    await tap(buttons("More options")[0]);
+    expect(box.querySelector("#bulk-max")).not.toBeNull();
+    expect(box.querySelector("#bulk-dpi")).not.toBeNull();
+  });
+
+  // Changing "Save as" left the old JPGs under a bright Download button.
+  it("doesn't offer the old files as the new format", async () => {
+    await convert();
+    await tap(buttons("Process 3 images")[0]);
+    expect(box.textContent).not.toContain("You changed something");
+    await set("bulk-output", "png");
+    expect(box.textContent).toContain("You changed something after these files were made");
+    await tap(buttons("Process 3 images")[0]);
+    expect(box.textContent).not.toContain("You changed something");
+  });
+
+  it("saves one photo as a photo, not a ZIP", async () => {
+    finish([made(0)]);
+    const names = saved();
+    await convert([photos[0]]);
+    await tap(buttons("Process 1 image")[0]);
+    expect(box.textContent).not.toContain("ZIP");
+    await tap(buttons("Download JPG")[0]);
+    expect(names).toEqual(["a.jpg"]);
+  });
+});
+
 describe("describeBulk", () => {
   const run = (total: number, passed: number) => ({ total, passed, failed: total - passed, bytes: 1 });
 
