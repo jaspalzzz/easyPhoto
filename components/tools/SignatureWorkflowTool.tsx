@@ -298,7 +298,13 @@ function Body({
   // The finished signature and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
   const previewStep = React.useRef<HTMLDivElement>(null);
+  const afterStep = React.useRef<HTMLElement>(null);
   const showResult = useShowOnce(resultStep, source.pickedAt);
+
+  // On a phone the picture to rub on is above the screen when the eraser is switched on.
+  React.useEffect(() => {
+    if (eraserEnabled) afterStep.current?.scrollIntoView({ block: "nearest" });
+  }, [eraserEnabled]);
 
   // The finished picture has the erased part cut out, so the drawn trail goes.
   React.useEffect(() => {
@@ -854,7 +860,7 @@ function Body({
               </figcaption>
             </figure>
             {out ? (
-              <figure className={cn("space-y-1.5", busy && "pointer-events-none")} aria-busy={busy}>
+              <figure ref={afterStep} className={cn("scroll-mt-20 space-y-1.5", busy && "pointer-events-none")} aria-busy={busy}>
                 <PreviewFrame checker={bgFormat === "png"}>
                   {/* As tall for a thin strip as for an exam's shape, so the exam buttons
                       below stay under the finger; lower on a short phone, for Download. */}

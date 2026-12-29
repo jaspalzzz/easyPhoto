@@ -63,6 +63,7 @@ beforeEach(() => {
   vi.stubGlobal("createImageBitmap", async () => ({}));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => new Proxy({}, { get: () => () => {}, set: () => true })) as never);
   HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["x"])); };
+  HTMLElement.prototype.scrollIntoView = () => {};
   HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,AA";
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
@@ -230,8 +231,13 @@ it("questions a photo of a person, but doesn't block it", async () => {
 
 it("offers the eraser when something else is in the picture", async () => {
   h.reading.strayMarksIn = () => true;
+  const shown = vi.fn();
   await show();
+  HTMLElement.prototype.scrollIntoView = function () { shown(this); };
   await press(/^Rub it out/);
+  // On a phone the picture was above the screen by then.
+  const picture = box.querySelector('img[alt="Processed signature preview"]')!;
+  expect(shown.mock.calls.some(([el]) => el.contains(picture))).toBe(true);
   expect(box.textContent).toContain("Drag on the After image");
   expect(box.querySelector("#sig-eraser-toggle")!.textContent).toBe("Active");
 });

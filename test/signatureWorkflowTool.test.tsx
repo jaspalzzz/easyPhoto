@@ -62,6 +62,7 @@ beforeEach(() => {
     } as Record<string, unknown>, { get: (t, k: string) => t[k] ?? (() => {}), set: () => true });
   } as never);
   HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["x"], { type: "image/png" })); };
+  HTMLElement.prototype.scrollIntoView = () => {};
   HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,AA";
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 200, height: 100 } as DOMRect);
   box = document.body.appendChild(document.createElement("div"));
