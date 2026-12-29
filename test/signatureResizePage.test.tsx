@@ -227,6 +227,16 @@ it("turns the picture, and asks only while it stands on end", async () => {
   expect(box.textContent).not.toContain("sideways");
 });
 
+it("crops the next photo for a kept exam as it did the first, on a page that doesn't crop", async () => {
+  await show({ defaultTab: "clean", autoCropDefault: false, keepFullSize: true });
+  expect(box.textContent).toContain("After · 400×200px");
+  await press(/^SSC/);
+  expect(box.textContent).toContain("After · 300×100px");
+  h.source = photo(2);
+  await show({ defaultTab: "clean", autoCropDefault: false, keepFullSize: true });
+  expect(box.textContent).toContain("After · 300×100px");
+});
+
 it("keeps the exam for the next photo", async () => {
   await show();
   await press(/^RRB/);

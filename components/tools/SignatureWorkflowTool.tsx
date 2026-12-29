@@ -220,7 +220,7 @@ function Body({
   const inkControls = useSignatureInkControls(undefined, defaultInkColor);
 
   // Crop Settings
-  const [autoCrop, setAutoCrop] = React.useState(autoCropDefault);
+  const [autoCrop, setAutoCrop] = React.useState(autoCropDefault || !!chosenExam);
   const [padding, setPadding] = React.useState(12);
 
   // Resize Settings
