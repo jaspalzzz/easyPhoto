@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SITE_COUNTS } from "@/components/site/siteCounts";
 
 interface TabTool { title: string; desc: string; href: string; }
 interface Tab     { id: string; label: string; tools: TabTool[]; }
@@ -67,10 +66,11 @@ const TABS: Tab[] = [
 ];
 
 /**
- * `art` holds each tool's drawing by href (TOOL_TILE_ART). The page passes it,
- * because importing it here would add every drawing to the browser bundle.
+ * `art` holds each tool's drawing by href (TOOL_TILE_ART). The page passes it and
+ * the count, because importing them here would add every drawing, exam and
+ * country rule to the browser bundle.
  */
-export function ToolsTabs({ art }: { art: Record<string, React.ReactNode> }) {
+export function ToolsTabs({ art, toolCount }: { art: Record<string, React.ReactNode>; toolCount: number }) {
   const [active, setActive] = useState(TABS[0].id);
   const tab = TABS.find((t) => t.id === active) ?? TABS[0];
 
@@ -110,7 +110,7 @@ export function ToolsTabs({ art }: { art: Record<string, React.ReactNode> }) {
         </div>
 
         <Link href="/tools/" className="rf-link">
-          View all {SITE_COUNTS.tools} tools <ArrowRight className="rf-ic rf-arrow" />
+          View all {toolCount} tools <ArrowRight className="rf-ic rf-arrow" />
         </Link>
       </div>
     </section>

@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { SITE_COUNTS } from "@/components/site/siteCounts";
+import type { SITE_COUNTS } from "@/components/site/siteCounts";
+
+type Counts = Pick<typeof SITE_COUNTS, "countryPages" | "examPages" | "tools">;
 
 /**
  * StatsBand — factual credibility strip with count-up animation.
  * Numbers animate from 0 → target when the band scrolls into view (once per session).
- * Every value counts pages a visitor can open (SITE_COUNTS, plus the guide
- * count the server page passes in), so each number matches what its link leads to.
+ * Every value counts pages a visitor can open (SITE_COUNTS plus the guide count),
+ * so each number matches what its link leads to.
  */
 
 interface Stat {
@@ -17,11 +19,11 @@ interface Stat {
   sub: string;
 }
 
-/** guideCount comes from the server page so the blog registry stays out of the client bundle. */
-const buildStats = (guideCount: number): Stat[] => [
-  { num: SITE_COUNTS.countryPages, suffix: "", label: "Countries & regions", sub: "Passport & visa photo sizes" },
-  { num: SITE_COUNTS.examPages,    suffix: "", label: "Exam & ID forms",     sub: "Each with its official source" },
-  { num: SITE_COUNTS.tools,        suffix: "", label: "Free tools",          sub: "Photo, ID & signature" },
+/** The counts come from the server page so the registries behind them stay out of the client bundle. */
+const buildStats = (counts: Counts, guideCount: number): Stat[] => [
+  { num: counts.countryPages, suffix: "", label: "Countries & regions", sub: "Passport & visa photo sizes" },
+  { num: counts.examPages,    suffix: "", label: "Exam & ID forms",     sub: "Each with its official source" },
+  { num: counts.tools,        suffix: "", label: "Free tools",          sub: "Photo, ID & signature" },
   { num: guideCount,               suffix: "", label: "Guides",              sub: "Rules traced to the notice" },
 ];
 
@@ -46,8 +48,8 @@ function useCountUp(target: number, active: boolean, duration = 1100): number {
  * Renders without a <section> wrapper — intended to sit inside the hero
  * <section> as its bottom "foundation row", visually anchored to the hero.
  */
-export function StatsBand({ guideCount }: { guideCount: number }) {
-  const STATS = React.useMemo(() => buildStats(guideCount), [guideCount]);
+export function StatsBand({ counts, guideCount }: { counts: Counts; guideCount: number }) {
+  const STATS = React.useMemo(() => buildStats(counts, guideCount), [counts, guideCount]);
   const statsRef = React.useRef<HTMLDivElement>(null);
   const [active, setActive] = React.useState(false);
 

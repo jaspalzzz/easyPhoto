@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { MENU_COLUMNS, OPEN_TOOLS_DRAWER, POPULAR_TOOLS, type ColTool } from "@/lib/toolMenu";
-import { buildSearchIndex, searchTools } from "@/lib/toolSearch";
+import { SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -91,9 +91,10 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
   const pathname = usePathname();
   const surface = pathname === "/" ? "homepage" : "tools";
   const [query, setQuery] = React.useState("");
-  const index = React.useMemo(buildSearchIndex, []);
-  const results = React.useMemo(() => searchTools(index, query, MAX_RESULTS).results, [index, query]);
-  const searching = query.trim().length > 0;
+  // The drawer is open whenever this is on screen, so the list is usually here
+  // before the first key press. Until it is, the menu stays.
+  const { results, loaded, failed } = useToolSearch(true, query, MAX_RESULTS);
+  const searching = query.trim().length > 0 && (loaded || failed);
   return (
     <>
       <div className="flex h-12 items-center gap-2.5 rounded-xl border border-hairline bg-surface px-3 focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/30">
@@ -103,7 +104,7 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onBlur={() => {
-            if (searching && results.length === 0) track({ name: "search_use", surface, result: "no_result" });
+            if (searching && loaded && results.length === 0) track({ name: "search_use", surface, result: "no_result" });
           }}
           // The matches are already on screen: Enter puts the keyboard away.
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
@@ -135,7 +136,7 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
             </ul>
           ) : (
             <p role="status" className="px-2 py-3 text-sm text-muted-foreground">
-              No tools found. Try a shorter word, such as signature or SSC.
+              {failed ? SEARCH_FAILED : "No tools found. Try a shorter word, such as signature or SSC."}
             </p>
           )}
         </div>

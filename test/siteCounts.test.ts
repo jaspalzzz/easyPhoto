@@ -64,7 +64,7 @@ describe("tools never send a visitor to a hidden or retired exam page", () => {
     for (const file of [
       "components/tools/ComplianceCheckerTool.tsx",
       "components/tools/KbExamLinks.tsx",
-      "components/site/RecentTools.tsx",
+      "lib/recentToolLinks.ts",
     ]) {
       const src = read(file);
       const usesRule = /examPagePath|listedPortalSpecs/.test(src);

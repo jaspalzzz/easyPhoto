@@ -22,6 +22,7 @@ import { Wordmark } from "@/components/site/Wordmark";
 import { LogoMark } from "@/components/site/LogoMark";
 import { HeaderSnow } from "@/components/site/SeasonalHeader";
 import { MainNav } from "@/components/site/MainNav";
+import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { MobileNav } from "@/components/site/MobileNav";
 import { AnalyticsBeacon } from "@/components/site/AnalyticsBeacon";
 import { DownloadToast } from "@/components/site/DownloadToast";
@@ -159,7 +160,7 @@ export default function RootLayout({
               <Wordmark className="text-[20px]" tone="light" />
             </Link>
             <div className="flex items-center gap-1">
-              <MainNav onDark />
+              <MainNav onDark toolCount={SITE_COUNTS.tools} />
               <ThemeToggle />
               <MobileNav onDark />
             </div>

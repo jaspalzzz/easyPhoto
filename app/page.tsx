@@ -2,6 +2,7 @@ import Link from "next/link";
 import { passportPath, visaPath } from "@/lib/makerPages";
 import { TrustPills } from "@/components/site/TrustStrip";
 import { HomeStarter } from "@/components/site/HomeStarter";
+import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { StatsBand } from "@/components/site/StatsBand";
 import { ChoosePath } from "@/components/site/ChoosePath";
 import { FeaturedTools } from "@/components/site/FeaturedTools";
@@ -107,7 +108,7 @@ export default function HomePage() {
               <HomeStarter art={<HomeUploadArt />} />
             </div>
 
-            <StatsBand guideCount={GUIDE_COUNT} />
+            <StatsBand counts={SITE_COUNTS} guideCount={GUIDE_COUNT} />
           </div>
         </section>
 
@@ -127,7 +128,7 @@ export default function HomePage() {
         <PopularDocs />
 
         {/* ── ALL TOOLS — tabbed ────────────────────────────────────────── */}
-        <ToolsTabs art={TOOL_TILE_ART} />
+        <ToolsTabs art={TOOL_TILE_ART} toolCount={SITE_COUNTS.tools} />
 
         {/* ── LATEST GUIDES — the site's written work, previously unreachable
                from the homepage ────────────────────────────────────────── */}

@@ -7,7 +7,6 @@ import {
   ChevronDown, ArrowRight, Lock, Zap,
   Search, Star, ShieldCheck, BadgeCheck,
 } from "lucide-react";
-import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { MENU_COLUMNS, OPEN_TOOLS_DRAWER, POPULAR_TOOLS } from "@/lib/toolMenu";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +26,11 @@ const isWide = () => window.matchMedia(WIDE).matches;
 /* ═══════════════════════════════════════════════════════════════════════
    MainNav
    ═══════════════════════════════════════════════════════════════════════ */
-export function MainNav({ onDark = false }: { onDark?: boolean }) {
+export function MainNav({ onDark = false, toolCount }: {
+  onDark?: boolean;
+  /** From the layout: importing SITE_COUNTS here would add every exam and country rule to each page. */
+  toolCount: number;
+}) {
   const [open, setOpen] = React.useState(false);
   const [searchVal, setSearchVal] = React.useState("");
   // Below md the button opens the drawer, a dialog, instead of this menu.
@@ -333,7 +336,7 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
                 role="menuitem"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 text-[12px] font-bold text-ink shadow-sm transition-colors hover:bg-accent"
               >
-                View all {SITE_COUNTS.tools} tools
+                View all {toolCount} tools
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>

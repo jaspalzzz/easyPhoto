@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { parseKbTarget } from "@/lib/kbTargets";
+import { parseKbTarget } from "@/lib/kbTargetParam";
 
 /**
  * The `?target=<kb>` preset from the page URL, read once after mount.

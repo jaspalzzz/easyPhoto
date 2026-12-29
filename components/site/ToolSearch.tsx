@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Search, ArrowRight } from "lucide-react";
 import { track, type SearchSurface } from "@/lib/analytics";
-import { buildSearchIndex, searchTools, type SearchItem } from "@/lib/toolSearch";
+import { SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
 
 const RESULT_LIMIT = 8;
 
@@ -63,14 +63,13 @@ export function ToolSearch({ variant }: {
   const pathname = usePathname();
   const surface: SearchSurface = pathname === "/" ? "homepage" : "tools";
   const [query, setQuery] = React.useState("");
-  const [results, setResults] = React.useState<SearchItem[]>([]);
-  const [totalMatches, setTotalMatches] = React.useState(0);
   const [isOpen, setIsOpen] = React.useState(false);
+  const { results, total: totalMatches, loaded, failed } = useToolSearch(isOpen, query, RESULT_LIMIT);
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const noResultReportedRef = React.useRef(false);
 
   function reportNoResult() {
-    if (query.trim() && results.length === 0 && !noResultReportedRef.current) {
+    if (loaded && query.trim() && results.length === 0 && !noResultReportedRef.current) {
       noResultReportedRef.current = true;
       track({ name: "search_use", surface, result: "no_result" });
     }
@@ -87,16 +86,6 @@ export function ToolSearch({ variant }: {
     const q = new URLSearchParams(window.location.search).get("q");
     if (q) { setQuery(q); setIsOpen(true); }
   }, []);
-
-  // Index search items once
-  const searchIndex = React.useMemo(buildSearchIndex, []);
-
-  // Filter search results
-  React.useEffect(() => {
-    const { results: matched, total } = searchTools(searchIndex, query, RESULT_LIMIT);
-    setTotalMatches(total);
-    setResults(matched);
-  }, [query, searchIndex]);
 
   // Keyboard navigation handler
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
@@ -123,10 +112,10 @@ export function ToolSearch({ variant }: {
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [query, results, surface]);
+  }, [query, results, loaded, surface]);
 
   const showResults = isOpen && results.length > 0;
-  const showNoResults = isOpen && results.length === 0 && query.trim().length > 0;
+  const showNoResults = isOpen && (loaded || failed) && results.length === 0 && query.trim().length > 0;
 
   return (
     <div ref={wrapperRef} className={styles.root}>
@@ -209,7 +198,7 @@ export function ToolSearch({ variant }: {
           className={styles.none}
         >
           <p className={styles.noneText}>
-            No tools match &ldquo;{query.trim()}&rdquo;. Try one of these:
+            {failed ? SEARCH_FAILED : <>No tools match &ldquo;{query.trim()}&rdquo;. Try one of these:</>}
           </p>
           <div className={styles.suggestions}>
             {NO_RESULT_SUGGESTIONS.map((s) => (

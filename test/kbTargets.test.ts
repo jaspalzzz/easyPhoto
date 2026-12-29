@@ -1,6 +1,6 @@
 /** `?target=` presets: the retired exact-KB URLs 301 here, so they must apply. */
 import { describe, expect, it } from "vitest";
-import { parseKbTarget } from "@/lib/kbTargets";
+import { parseKbTarget } from "@/lib/kbTargetParam";
 
 describe("parseKbTarget", () => {
   it("reads a whole number in range", () => {
