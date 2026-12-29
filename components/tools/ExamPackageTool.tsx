@@ -28,6 +28,7 @@ import {
 } from "@/lib/specRegistry";
 import { ensureDecodable } from "@/lib/heic";
 import { imageToCanvas, matchesAspectRatio } from "@/lib/imaging";
+import { examMatches } from "@/lib/examSearch";
 import { cropWithHead, makeExamPhoto, makeExamSignature, withinSides, type ExamFile } from "@/lib/examFiles";
 import { signatureErrorMessage } from "@/lib/signatureErrors";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
@@ -448,15 +449,9 @@ export function ExamPackageTool() {
 
         {/* Step 1: pick exam — grouped premium cards with the spec preview */}
         {step === "exam" && (() => {
-          const q = examQuery.trim().toLowerCase();
           const filteredGroups = GROUPED_EXAMS.map((group) => ({
             ...group,
-            items: group.items.filter(
-              (s) =>
-                !q ||
-                s.name.toLowerCase().includes(q) ||
-                s.id.toLowerCase().includes(q)
-            ),
+            items: group.items.filter((s) => examMatches(s, examQuery)),
           })).filter((g) => g.items.length > 0);
 
           return (

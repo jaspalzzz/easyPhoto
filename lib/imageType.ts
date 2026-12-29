@@ -14,3 +14,7 @@ export async function realImageType(file: Blob): Promise<string | null> {
   if (text(4, 8) === "ftyp") return /^avi/.test(text(8, 12)) ? "image/avif" : "image/heic";
   return null;
 }
+
+/** Said wherever a chosen file turns out not to be a picture. */
+export const UNREADABLE_PICTURE =
+  "This file can't be opened as a picture. Choose a JPG or PNG file.";
