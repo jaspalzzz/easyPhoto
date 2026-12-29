@@ -348,7 +348,7 @@ export default async function Page({
                 not shown. */}
             <AdSlot
               placement="exam-top"
-              className={`!my-0 max-md:order-1 max-md:!mt-4 ${laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first"}`}
+              className={`!my-0 max-md:order-1 max-md:!mt-4 ${laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first md:!mb-4"}`}
             />
 
             {/* The spec table — the authoritative, citable data */}

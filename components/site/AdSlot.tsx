@@ -95,6 +95,12 @@ const BANNER_SIZE =
   "inline-block h-[100px] w-[320px] md:h-[90px] md:w-[728px] min-[1024px]:max-[1209px]:h-[60px] min-[1024px]:max-[1209px]:w-[468px]";
 
 /**
+ * On a 320 px phone the page's own margins leave 280 px, and the banner made the
+ * whole page slide sideways. There it goes edge to edge.
+ */
+const NARROW_BANNER = "max-[359px]:-mx-5";
+
+/**
  * A side unit: 600 px tall and as wide as its slot in SideAdFrame, exactly
  * 160 or 300 px. The units are Responsive in AdSense, so Google fills any size
  * that fits the box.
@@ -209,7 +215,7 @@ export function AdSlot({ placement, className = "" }: { placement: AdPlacement; 
     <aside
       aria-label="Advertisement"
       data-ad-placement={placement}
-      className={`my-8 text-center has-[ins[data-ad-status=unfilled]]:hidden ${folded ? FOLDED : ""} ${className}`}
+      className={`my-8 text-center ${shape === "banner" ? NARROW_BANNER : ""} has-[ins[data-ad-status=unfilled]]:hidden ${folded ? FOLDED : ""} ${className}`}
     >
       <span className="mb-1 block text-xs uppercase tracking-wider text-muted-foreground">
         Advertisement

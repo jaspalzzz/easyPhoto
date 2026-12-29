@@ -47,7 +47,8 @@ describe("ads out of the dead zones", () => {
   it("puts Exam Kit's content ad between the first two groups of its exam picker", () => {
     const tool = read("components/tools/ExamPackageTool.tsx");
     expect(tool.match(/<AdSlot/g)).toHaveLength(1);
-    expect(tool).toMatch(/\{groupIndex === 1 && <AdSlot placement="tool-content" \/>\}/);
+    expect(tool).toMatch(/\{groupIndex === 1 && <AdSlot placement="tool-content" className="pt-1" \/>\}/);
+    // The list's gap (24 px), pt-1 (4) and the ad's label (20): 48 px from the exam buttons above. It was 44 (29 Dec 2026).
     // Only in the exam-picking step, never beside the upload or result.
     const picker = tool.slice(tool.indexOf('{step === "exam" && ('), tool.indexOf("{/* Spec banner"));
     expect(picker).toContain('<AdSlot placement="tool-content"');

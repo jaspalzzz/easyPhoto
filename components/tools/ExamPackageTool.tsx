@@ -516,7 +516,7 @@ export function ExamPackageTool() {
                     phone screens down and was 7% viewable. Only while the list
                     is long enough to scroll past it; a full row of its own,
                     clear of the cards. */}
-                {groupIndex === 1 && <AdSlot placement="tool-content" />}
+                {groupIndex === 1 && <AdSlot placement="tool-content" className="pt-1" />}
                 <div className="min-w-0 space-y-2.5">
                   <h4 className="eyebrow text-ink-soft">{group.label}</h4>
                   <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
