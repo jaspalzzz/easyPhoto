@@ -145,10 +145,29 @@ async function deflateRawStreams(doc: PDFDocument): Promise<void> {
   }
 }
 
-/** Longest page side in inches. A phone-scan page measured in pixels counts as A4. */
+/** A phone-scan page measured in pixels counts as A4. */
+const realInches = (longSide: number): number => (longSide > 17 ? 11.7 : longSide);
+
+/** Longest page side in inches. */
 function pageInches(doc: PDFDocument): number {
-  const longest = Math.max(...doc.getPages().map((p) => Math.max(p.getWidth(), p.getHeight()))) / 72;
-  return longest > 17 ? 11.7 : longest;
+  return realInches(Math.max(...doc.getPages().map((p) => Math.max(p.getWidth(), p.getHeight()))) / 72);
+}
+
+/** Pictures that are small on the page start sharper than whole pages do. */
+const SMALL_PICTURE_LEVELS: readonly ImageLevel[] = [
+  { dpi: 400, quality: 0.72 },
+  { dpi: 300, quality: 0.8 },
+];
+
+/** Inches each photo takes on the page, for the photos where that could be read. */
+async function photoInches(doc: PDFDocument): Promise<ReadonlyMap<PDFRef, number>> {
+  const { drawnInches } = await import("./pdfDrawnSize");
+  try {
+    return await drawnInches(doc, (longSide) => realInches(longSide) / longSide);
+  } catch (error) {
+    console.warn("[pdf-compress] could not read how large the pictures are on the page", error);
+    return new Map();
+  }
 }
 
 /** True when the PDF carries a filled-in digital signature. */
@@ -180,26 +199,45 @@ export async function shrinkPdfImages(
   const room = targetBytes - rest - 512 - photos.length * 64;
   if (photos.length === 0 || room <= 0) return null;
 
-  const inches = pageInches(doc);
-  const tries = new Map<number, Map<Photo, ReencodedImage>>();
-  const found = await firstFitting(levels.length, async (i) => {
-    onProgress?.("Compressing the pictures…");
-    const smaller = new Map<Photo, ReencodedImage>();
-    let total = 0;
-    for (const photo of photos) {
-      const next = await reencode(stripExif(photo.bytes), Math.round(inches * levels[i].dpi), levels[i].quality);
-      if (next && next.bytes.length < photo.bytes.length) smaller.set(photo, next);
-      total += smaller.get(photo)?.bytes.length ?? photo.bytes.length;
-      if (total > room) return false;
-    }
-    // Sharper than any kept so far: the search only moves up from a fit.
-    tries.clear();
-    tries.set(i, smaller);
-    return true;
-  });
-  if (found === -1) return null;
+  /** The photos at the sharpest level that fits, or null. */
+  const fitPhotos = async (
+    ladder: readonly ImageLevel[],
+    longSide: (photo: Photo, dpi: number) => number,
+  ): Promise<Map<Photo, ReencodedImage> | null> => {
+    let kept: Map<Photo, ReencodedImage> | null = null;
+    await firstFitting(ladder.length, async (i) => {
+      onProgress?.("Compressing the pictures…");
+      const smaller = new Map<Photo, ReencodedImage>();
+      let total = 0;
+      for (const photo of photos) {
+        const side = Math.max(1, Math.round(longSide(photo, ladder[i].dpi)));
+        const next = await reencode(stripExif(photo.bytes), side, ladder[i].quality);
+        if (next && next.bytes.length < photo.bytes.length) smaller.set(photo, next);
+        total += smaller.get(photo)?.bytes.length ?? photo.bytes.length;
+        if (total > room) return false;
+      }
+      // Sharper than any kept so far: the search only moves up from a fit.
+      kept = smaller;
+      return true;
+    });
+    return kept;
+  };
 
-  for (const [photo, next] of tries.get(found)!) {
+  // Every photo as if it filled the page, which is right for a scan.
+  const inches = pageInches(doc);
+  let fitted = await fitPhotos(levels, (_photo, dpi) => inches * dpi);
+  if (!fitted) {
+    // A face photo or signature needs only the pixels for the size it is drawn at.
+    // Without this a typed form lost all its text to one large photo (30 Dec 2026).
+    const drawn = await photoInches(doc);
+    if (!photos.some((p) => (drawn.get(p.ref) ?? inches) < inches * 0.9)) return null;
+    const most = inches * levels[0].dpi;
+    fitted = await fitPhotos([...SMALL_PICTURE_LEVELS, ...levels], (photo, dpi) =>
+      Math.min(most, Math.min(drawn.get(photo.ref) ?? inches, inches) * dpi));
+  }
+  if (!fitted) return null;
+
+  for (const [photo, next] of fitted) {
     const stream = doc.context.stream(next.bytes, {
       Type: "XObject",
       Subtype: "Image",
