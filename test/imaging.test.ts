@@ -6,10 +6,13 @@ describe("matchesAspectRatio", () => {
   it("accepts exact fixed-pixel and integer-rounded portal ratios", () => {
     expect(matchesAspectRatio(130, 170, 130 / 170)).toBe(true);
     expect(matchesAspectRatio(373, 480, 35 / 45)).toBe(true);
+    // A 1450 × 1864 crop made smaller: DSSSB, UPSSSC and CRPF were stuck on it.
+    expect(matchesAspectRatio(1233, 1584, 35 / 45)).toBe(true);
   });
 
   it("rejects a square image for a portrait portal ratio", () => {
     expect(matchesAspectRatio(870, 870, 35 / 45)).toBe(false);
+    expect(matchesAspectRatio(1240, 1584, 35 / 45)).toBe(false);
   });
 });
 
