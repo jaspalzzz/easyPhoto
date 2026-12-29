@@ -426,6 +426,16 @@ describe("a file sent here by another tool", () => {
     expect(h.save.mock.calls[0][1]).toBe("ibps-signature.jpg");
   });
 
+  it("can be tried again where it is shown, when the connection was lost", async () => {
+    h.signature.mockRejectedValueOnce(new Error("Failed to fetch"));
+    send("signature");
+    await open();
+    await tap("IBPS");
+    expect(text()).toContain("Check your connection and try again.");
+    await tap("Try again");
+    expect(text()).toContain("Your signature is here. Now add your photo.");
+  });
+
   it("isn't lost when the first exam tapped was the wrong one", async () => {
     send("signature");
     await open();
