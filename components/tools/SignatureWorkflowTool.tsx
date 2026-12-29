@@ -216,7 +216,10 @@ function Body({
   }, [source]);
 
   // Drawing event handlers for Eraser tool
-  const [isDrawing, setIsDrawing] = React.useState(false);
+  /** Where the finger or mouse was last, in the image's own pixels; null when nothing is being erased. */
+  const lastPointRef = React.useRef<{ x: number; y: number } | null>(null);
+  /** Shows the erased path while the finger moves; the signature itself is made again once it lifts. */
+  const trailRef = React.useRef<HTMLCanvasElement>(null);
   const imgRef = React.useRef<HTMLImageElement>(null);
 
   const getCoordinates = (e: React.MouseEvent | React.TouchEvent) => {
@@ -252,33 +255,49 @@ function Body({
     if (!eraserEnabled) return;
     const coords = getCoordinates(e);
     if (!coords) return;
-    setIsDrawing(true);
-    draw(coords.x, coords.y);
+    erase(coords);
   };
 
   const handleMove = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!eraserEnabled || !isDrawing) return;
+    if (!eraserEnabled || !lastPointRef.current) return;
     const coords = getCoordinates(e);
     if (!coords) return;
-    draw(coords.x, coords.y);
+    erase(coords);
   };
 
+  // One run per stroke. Running it for every dot swapped the picture for the
+  // "Processing" box under the finger, so only the first dot was erased.
   const handleEnd = () => {
-    setIsDrawing(false);
+    if (!lastPointRef.current) return;
+    lastPointRef.current = null;
+    setEraserVersion((prev) => prev + 1);
   };
 
-  const draw = (x: number, y: number) => {
-    const canvas = eraserCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    ctx.fillStyle = "black"; // Solid mask for eraser destination-out
-    ctx.beginPath();
-    ctx.arc(x, y, brushSize, 0, Math.PI * 2);
-    ctx.fill();
-
-    setEraserVersion((prev) => prev + 1);
+  /** Erase from the last point to this one, so a quick drag leaves no gaps. */
+  const erase = (to: { x: number; y: number }) => {
+    const from = lastPointRef.current ?? to;
+    lastPointRef.current = to;
+    const stroke = (ctx: CanvasRenderingContext2D | null | undefined, scale: number, colour: string) => {
+      if (!ctx) return;
+      ctx.strokeStyle = colour;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = brushSize * 2 * scale;
+      ctx.beginPath();
+      ctx.moveTo(from.x * scale, from.y * scale);
+      ctx.lineTo(to.x * scale, to.y * scale);
+      ctx.stroke();
+    };
+    // Solid mask: the pipeline cuts it out of the signature.
+    stroke(eraserCanvasRef.current?.getContext("2d"), 1, "black");
+    const trail = trailRef.current;
+    const shown = imgRef.current?.getBoundingClientRect();
+    if (!trail || !shown) return;
+    if (trail.width !== Math.round(shown.width) || trail.height !== Math.round(shown.height)) {
+      trail.width = Math.round(shown.width);
+      trail.height = Math.round(shown.height);
+    }
+    stroke(trail.getContext("2d"), trail.width / source.size.width, "white");
   };
 
   // Re-run pipeline whenever options change
@@ -641,7 +660,7 @@ function Body({
                   alt="Processed signature preview"
                   className={`max-h-[220px] w-auto object-contain select-none ${
                     bgFormat === "jpeg" ? "bg-white" : ""
-                  } ${eraserEnabled ? "cursor-crosshair border border-dashed border-brand/40" : ""}`}
+                  } ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
                   draggable={false}
                   onMouseDown={handleStart}
                   onMouseMove={handleMove}
@@ -650,7 +669,11 @@ function Body({
                   onTouchStart={handleStart}
                   onTouchMove={handleMove}
                   onTouchEnd={handleEnd}
+                  onTouchCancel={handleEnd}
                 />
+                {eraserEnabled && (
+                  <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+                )}
               </PreviewFrame>
               <figcaption className="text-center font-mono text-xs text-ink-soft">
                 After · {out.w}×{out.h}px
