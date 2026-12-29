@@ -8,6 +8,7 @@ import {
   picaResizeTo,
   pngUnderKb,
   sideRangeScale,
+  withinSides,
 } from "@/lib/imaging";
 import { padBlobToMin } from "@/lib/padBytes";
 import type { PortalSpec } from "@/lib/portalPresets";
@@ -40,9 +41,6 @@ export interface ExamFile {
 }
 
 type Sides = { min: number; max: number };
-
-export const withinSides = (width: number, height: number, sides: Sides | undefined) =>
-  !sides || (Math.min(width, height) >= sides.min && Math.max(width, height) <= sides.max);
 
 const withinBand = (bytes: number, maxKb: number, minKb: number | undefined) =>
   bytes <= kbCapBytes(maxKb) && (!minKb || bytes >= kbFloorBytes(minKb));

@@ -27,9 +27,9 @@ import {
   type PortalCategory,
 } from "@/lib/specRegistry";
 import { ensureDecodable } from "@/lib/heic";
-import { imageToCanvas, matchesAspectRatio } from "@/lib/imaging";
+import { imageToCanvas, matchesAspectRatio, withinSides } from "@/lib/imaging";
 import { examMatches } from "@/lib/examSearch";
-import { makeExamPhoto, makeExamSignature, withinSides, type ExamFile } from "@/lib/examFiles";
+import type { ExamFile } from "@/lib/examFiles";
 import { signatureErrorMessage } from "@/lib/signatureErrors";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
@@ -238,6 +238,7 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
+      const { makeExamPhoto } = await import("@/lib/examFiles");
       const made = await makeExamPhoto(await fileToCanvas(file), spec);
       if (photo?.url) URL.revokeObjectURL(photo.url);
       setPhoto(toAsset(made, "photo"));
@@ -258,6 +259,7 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
+      const { makeExamSignature } = await import("@/lib/examFiles");
       const made = await makeExamSignature(await fileToCanvas(file), spec);
       if (signature?.url) URL.revokeObjectURL(signature.url);
       setSignature(toAsset(made, "signature"));
