@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Download, Printer, Globe, LayoutGrid, Loader2, Share2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
-import { effectivePrintMm, type CountrySpec } from "@/lib/countrySpecs";
+import { effectivePrintMm, formatFileSize, type CountrySpec } from "@/lib/countrySpecs";
 import type { Preset } from "@/store/useToolStore";
 import { isPrintSizeNote } from "@/lib/headPositioning";
 import { compressToCap, encode } from "@/lib/compress";
@@ -46,7 +46,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
   const [marginMm, setMarginMm] = React.useState(4);
   const [gapMm, setGapMm] = React.useState(3);
 
-  const capKb = spec.digital.fileSizeKb?.max ?? null;
+  const allowed = spec.digital.fileSizeKb;
   const base = spec.fileBase ?? `${spec.id}-passport`;
   const photoMm = effectivePrintMm(spec);
   
@@ -118,8 +118,9 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
     setBusy("digital");
     setDigitalInfo(null);
     try {
-      if (capKb) {
-        const res = await compressToCap(digital.canvas, capKb, {
+      if (allowed) {
+        const res = await compressToCap(digital.canvas, allowed.max, {
+          minKb: allowed.min,
           minDimensions: spec.digital.pxMin,
           densityDpi: digitalDpi,
         });
@@ -130,11 +131,11 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
         setDigitalInfo(
           res.underCap
             ? {
-                text: `${formatKb(res.bytes)} (under ${capKb} KB cap, quality ${res.quality.toFixed(2)}${downscaled})`,
+                text: `${formatKb(res.bytes)} (allowed: ${formatFileSize(allowed)}${downscaled})`,
                 warn: false,
               }
             : {
-                text: `${formatKb(res.bytes)}. Can't get under the ${capKb} KB cap without going below the required ${spec.digital.pxMin?.width}×${spec.digital.pxMin?.height}px minimum. Use a simpler background or check the portal's limits.`,
+                text: `${formatKb(res.bytes)}. Can't get under the ${allowed.max} KB cap without going below the required ${spec.digital.pxMin?.width}×${spec.digital.pxMin?.height}px minimum. Use a simpler background or check the portal's limits.`,
                 warn: true,
               }
         );
@@ -182,7 +183,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, not
         <div className="px-3 py-3">
           <p className="spec mb-2.5 normal-case tracking-[0.06em]">
             {digital.result.output.width}×{digital.result.output.height}px ·{" "}
-            {digitalDpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
+            {digitalDpi} dpi{allowed ? ` · ${formatFileSize(allowed)}` : ""}
           </p>
           <div ref={mainDownload} className="flex scroll-mb-40 flex-wrap items-center gap-2">
             {notice}
