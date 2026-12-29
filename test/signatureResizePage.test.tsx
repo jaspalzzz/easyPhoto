@@ -227,6 +227,16 @@ it("turns the picture, and asks only while it stands on end", async () => {
   expect(box.textContent).not.toContain("sideways");
 });
 
+it("shows that it is at work before it reads the turned picture", async () => {
+  await show();
+  h.read.mockClear();
+  await act(async () => button(/^Turn$/).click());
+  expect(h.read).not.toHaveBeenCalled();
+  expect(box.textContent).toContain("Processing signature…");
+  await wait(300);
+  expect(h.read).toHaveBeenCalledTimes(1);
+});
+
 it("crops the next photo for a kept exam as it did the first, on a page that doesn't crop", async () => {
   await show({ defaultTab: "clean", autoCropDefault: false, keepFullSize: true });
   expect(box.textContent).toContain("After · 400×200px");

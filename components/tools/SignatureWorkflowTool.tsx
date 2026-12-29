@@ -31,6 +31,7 @@ import { allowedInk, outsideExam } from "@/lib/signatureExam";
 import type { InkColour } from "@/lib/inkColour";
 import type { SignatureReading } from "@/lib/signatureRead";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { nextPaint } from "@/lib/nextPaint";
 import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 
 /** The exams people search signature sizes for most (GSC, Oct 2026). */
@@ -448,6 +449,7 @@ function Body({
         let reading = readingRef.current?.source === source ? readingRef.current.reading : null;
         if (!reading) {
           const { readSignature } = await import("@/lib/signatureRead");
+          await nextPaint();
           if (cancelled) return;
           reading = readSignature(source.image, source.size);
           readingRef.current = { source, reading };
