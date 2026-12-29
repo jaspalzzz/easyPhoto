@@ -396,6 +396,14 @@ describe("BulkTool: the converter", () => {
     expect(box.textContent).not.toContain("You changed something");
   });
 
+  it("brings the download onto the screen when it is ready, and puts the keyboard there", async () => {
+    await act(async () => root.render(<BulkTool files={photos} onExit={() => {}} formatFirst pickedAt={performance.now()} />));
+    buttons("Process 3 images")[0].focus();
+    await tap(buttons("Process 3 images")[0]);
+    expect(scrolled.at(-1)!.textContent).toMatch(/^3 of 3 ready.*Download all as ZIP$/);
+    expect(document.activeElement).toBe(buttons("Download all as ZIP")[0]);
+  });
+
   it("says when edges were cut", async () => {
     finish([made(0, { cropped: true })]);
     await convert([photos[0]]);

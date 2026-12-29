@@ -18,6 +18,7 @@ let root: ReturnType<typeof createRoot>;
 beforeAll(async () => { await preloadBulkTool(); });
 beforeEach(() => {
   if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom has no scrolling
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -85,6 +86,24 @@ describe("FormatConverterTool", () => {
     await choose([file("notes.txt", "text/plain")]);
     expect(container.textContent).toContain("Please select valid image files");
     expect(container.querySelector("#converter-dropzone")).not.toBeNull();
+  });
+
+  // On a 360 px phone the button, and then the download, were below the screen.
+  it("brings the button onto the screen with the photos, unless the page was touched", async () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent!); };
+    const open = async () => {
+      act(() => root.render(<FormatConverterTool />));
+      await choose([file("a.jpg")]);
+      await vi.waitFor(() => expect(container.querySelector("#bulk-output")).not.toBeNull());
+    };
+    await open();
+    expect(seen).toEqual(["Process 1 image"]);
+    // More photos added later: the visitor is already looking at the button.
+    const more = container.querySelector('input[aria-label="Add more images"]') as HTMLInputElement;
+    Object.defineProperty(more, "files", { value: [file("b.jpg")], configurable: true });
+    await act(async () => { more.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(seen).toHaveLength(1);
   });
 
   it("goes back to the drop box on Start over", async () => {

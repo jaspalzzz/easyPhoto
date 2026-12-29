@@ -4,6 +4,7 @@ import * as React from "react";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { CardContent, ToolCard } from "@/components/ui/card";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
+import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { LazyBulkTool, preloadBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 
 /**
@@ -26,6 +27,8 @@ export function FormatConverterTool() {
   const [files, setFiles] = React.useState<File[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const pickedAt = React.useRef(0);
+  useTouchWatch();
 
   // Ready when the picker closes (see bulkToolLoader); reaching for the drop box starts it at once.
   useIdleBulkPreload();
@@ -37,6 +40,7 @@ export function FormatConverterTool() {
       return;
     }
     setError(null);
+    pickedAt.current = performance.now();
     setFiles(images);
   };
 
@@ -106,7 +110,7 @@ export function FormatConverterTool() {
               </p>
             }
           >
-            <LazyBulkTool files={files} onExit={() => setFiles(null)} tool={ANALYTICS_TOOL} formatFirst />
+            <LazyBulkTool files={files} onExit={() => setFiles(null)} tool={ANALYTICS_TOOL} formatFirst pickedAt={pickedAt.current} />
           </React.Suspense>
         )}
       </CardContent>

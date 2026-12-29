@@ -183,7 +183,10 @@ interface BulkToolProps {
    * every other setting under More options, like the single-photo screen.
    */
   simple?: boolean;
-  /** When the files were chosen (performance.now()). See touchedSince. */
+  /**
+   * When the files were chosen (performance.now()). See touchedSince. Given, the next step
+   * and then the result are brought onto the screen.
+   */
   pickedAt?: number;
   /** Settings to start from instead of the defaults. */
   initialSettings?: Partial<BulkSettings>;
@@ -328,6 +331,24 @@ export function BulkTool({
       next?.focus({ preventScroll: true });
     }
   }, [simple, running, pickedAt]);
+  // The converter: the format and its button come onto the screen with the photos, then the
+  // download. On a 360 px phone both were below it, with nothing to say what to do next.
+  const runRow = React.useRef<HTMLDivElement>(null);
+  const readyRow = React.useRef<HTMLDivElement>(null);
+  const runStarted = React.useRef(0);
+  const follows = !simple && pickedAt > 0;
+  React.useEffect(() => {
+    if (follows && !touchedSince(pickedAt)) runRow.current?.scrollIntoView({ block: "nearest" });
+  }, [follows, pickedAt]);
+  React.useEffect(() => {
+    if (!follows || running || !runStarted.current) return;
+    if (!touchedSince(runStarted.current)) readyRow.current?.scrollIntoView({ block: "nearest" });
+    // From the button that ran it, or from a box that was switched off meanwhile.
+    const now = document.activeElement;
+    if (now === document.body || runRow.current?.contains(now)) {
+      (readyRow.current?.querySelector("button") ?? runRow.current?.querySelector("button"))?.focus({ preventScroll: true });
+    }
+  }, [follows, running]);
   // An error sits by the sizes, also when the button pressed was further down.
   React.useEffect(() => {
     if (simple && error) sizeStep.current?.scrollIntoView({ block: "nearest" });
@@ -418,6 +439,7 @@ export function BulkTool({
     const controller = new AbortController();
     abortRef.current = controller;
     const started = performance.now();
+    runStarted.current = started;
     const device = deviceClass();
     track({ name: "tool_start", tool: TOOL, device });
     let doneSoFar = 0;
@@ -1023,7 +1045,7 @@ export function BulkTool({
       {problemList}
 
       {/* Run */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div ref={runRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3">
         {!running ? (
           // One orange action per screen: once there's something to download, that's it.
           <Button variant={hasOutput && !outdated ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
@@ -1043,36 +1065,39 @@ export function BulkTool({
       {liveStatus}
       {runningNote}
 
-      {errorNote}
-
       {outdated && hasOutput && !running && (
         <p role="status" className="text-sm text-amber-900 dark:text-amber-200">
           You changed something after these files were made. Press the button above to make new ones.
         </p>
       )}
 
-      {/* PDF run that made no file */}
-      {pdfProblem}
-
-      {/* PDF result */}
-      {pdfResult}
+      {(errorNote || pdfProblem || pdfResult) && (
+        <div ref={results.length > 0 ? undefined : readyRow} className="scroll-mb-40 scroll-mt-20 space-y-6">
+          {errorNote}
+          {/* PDF run that made no file */}
+          {pdfProblem}
+          {pdfResult}
+        </div>
+      )}
 
       {/* Files result */}
       {results.length > 0 && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm">
-              <strong>{summary.passed} of {summary.total}</strong> ready · {formatKb(summary.bytes)} in all
-              {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
-            </p>
-            {!running && summary.passed > 0 && (
-              <Button variant={outdated ? "outline" : "cta"} onClick={download} disabled={zipping || summary.passed === 0}>
-                {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
-                {onlyFileLabel ?? (summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`)}
-              </Button>
-            )}
+          <div ref={readyRow} className="scroll-mb-40 scroll-mt-20 space-y-3">
+            {cropped > 0 && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(cropped)}</p>}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">
+                <strong>{summary.passed} of {summary.total}</strong> ready · {formatKb(summary.bytes)} in all
+                {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
+              </p>
+              {!running && summary.passed > 0 && (
+                <Button variant={outdated ? "outline" : "cta"} onClick={download} disabled={zipping || summary.passed === 0}>
+                  {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
+                  {onlyFileLabel ?? (summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`)}
+                </Button>
+              )}
+            </div>
           </div>
-          {cropped > 0 && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(cropped)}</p>}
           {resultList}
         </div>
       )}
