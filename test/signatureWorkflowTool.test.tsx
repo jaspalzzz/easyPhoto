@@ -159,3 +159,27 @@ it("locks the shape of the cropped signature, and goes back to its size when emp
   await wait(500);
   expect(h.exact.mock.calls.at(-1)!.slice(1, 3)).toEqual([360, 60]);
 });
+
+// Taking the picture and Download away for each new setting moved the settings
+// 430 px up and back on a phone (29 Dec 2026).
+it("keeps the last picture, with Download off, while a new setting is applied", async () => {
+  await show({ defaultTab: "resize" });
+  const picture = box.querySelector('img[alt="Processed signature preview"]')!;
+  const download = () => box.querySelector<HTMLButtonElement>("#sig-download")!;
+  expect(download().disabled).toBe(false);
+
+  let finish!: () => void;
+  const held = new Promise<void>((r) => { finish = r; });
+  h.cap.mockImplementation(async (canvas: HTMLCanvasElement) => { await held; return { canvas, blob: new Blob(["xy"]), underCap: true }; });
+  h.exact.mockImplementation(async (_c, width: number, height: number) => { await held; return Object.assign(document.createElement("canvas"), { width, height }); });
+  await type("#sig-resize-target-kb", "30");
+  await wait(400);
+  expect(box.contains(picture)).toBe(true);
+  expect(download().disabled).toBe(true);
+  expect(box.textContent).toContain("Processing signature");
+
+  await act(async () => finish());
+  await wait(50);
+  expect(box.contains(picture)).toBe(true);
+  expect(download().disabled).toBe(false);
+});

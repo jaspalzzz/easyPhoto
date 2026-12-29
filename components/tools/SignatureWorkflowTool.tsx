@@ -28,7 +28,7 @@ import {
   type SignatureInkColor,
 } from "@/lib/signature";
 import { downloadBlob } from "@/lib/download";
-import { formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
+import { cn, formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
 /** The exams people search signature sizes for most (GSC, Oct 2026). */
@@ -230,6 +230,12 @@ function Body({
   // The finished signature and its Download come onto the screen together.
   const resultStep = React.useRef<HTMLDivElement>(null);
   const showResult = useShowOnce(resultStep, source.pickedAt);
+
+  // The finished picture has the erased part cut out, so the drawn trail goes.
+  React.useEffect(() => {
+    const trail = trailRef.current;
+    if (trail) trail.width = 0;
+  }, [out]);
 
   // Reset eraser mask when new source image is loaded
   React.useEffect(() => {
@@ -704,13 +710,11 @@ function Body({
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
       {/* Left: Preview */}
       <div className="space-y-4">
-        {busy ? (
-          <PreviewFrame checker={bgFormat === "png"}>
-            <ProcessingState bare label="Processing signature…" />
-          </PreviewFrame>
-        ) : out ? (
+        {out || busy ? (
           // Side-by-side Before / After — both states visible at once, no toggle
           // to interpret. The "After" frame doubles as the eraser surface.
+          // Both stay while a changed setting is applied: taking them away moved
+          // the setting out from under the visitor's finger on a phone.
           <div className="grid gap-3 sm:grid-cols-2">
             <figure className="space-y-1.5">
               <PreviewFrame>
@@ -726,35 +730,41 @@ function Body({
                 Before · {source.size.width}×{source.size.height}px
               </figcaption>
             </figure>
-            <figure className="space-y-1.5">
+            {out ? (
+              <figure className={cn("space-y-1.5", busy && "pointer-events-none")} aria-busy={busy}>
+                <PreviewFrame checker={bgFormat === "png"}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    ref={imgRef}
+                    src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
+                    alt="Processed signature preview"
+                    onLoad={showResult}
+                    className={`max-h-[220px] w-auto object-contain select-none ${
+                      bgFormat === "jpeg" ? "bg-white" : ""
+                    } ${busy ? "opacity-40" : ""} ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
+                    draggable={false}
+                    onMouseDown={handleStart}
+                    onMouseMove={handleMove}
+                    onMouseUp={handleEnd}
+                    onMouseLeave={handleEnd}
+                    onTouchStart={handleStart}
+                    onTouchMove={handleMove}
+                    onTouchEnd={handleEnd}
+                    onTouchCancel={handleEnd}
+                  />
+                  {eraserEnabled && (
+                    <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+                  )}
+                </PreviewFrame>
+                <figcaption className="text-center font-mono text-xs text-ink-soft">
+                  {busy ? "Processing signature…" : `After · ${out.w}×${out.h}px`}
+                </figcaption>
+              </figure>
+            ) : (
               <PreviewFrame checker={bgFormat === "png"}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  ref={imgRef}
-                  src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
-                  alt="Processed signature preview"
-                  onLoad={showResult}
-                  className={`max-h-[220px] w-auto object-contain select-none ${
-                    bgFormat === "jpeg" ? "bg-white" : ""
-                  } ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
-                  draggable={false}
-                  onMouseDown={handleStart}
-                  onMouseMove={handleMove}
-                  onMouseUp={handleEnd}
-                  onMouseLeave={handleEnd}
-                  onTouchStart={handleStart}
-                  onTouchMove={handleMove}
-                  onTouchEnd={handleEnd}
-                  onTouchCancel={handleEnd}
-                />
-                {eraserEnabled && (
-                  <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
-                )}
+                <ProcessingState bare label="Processing signature…" />
               </PreviewFrame>
-              <figcaption className="text-center font-mono text-xs text-ink-soft">
-                After · {out.w}×{out.h}px
-              </figcaption>
-            </figure>
+            )}
           </div>
         ) : (
           <PreviewFrame checker={bgFormat === "png"}>
@@ -762,7 +772,7 @@ function Body({
           </PreviewFrame>
         )}
 
-        {eraserEnabled && out && !busy && (
+        {eraserEnabled && out && (
           <p className="text-center text-xs font-medium text-brand">
             Drag on the <strong>After</strong> image to erase unwanted parts.
           </p>
@@ -774,7 +784,7 @@ function Body({
           </p>
         )}
 
-        {faint && out && !busy && (
+        {faint && out && (
           <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
             Your signature looks faint. For a clearer one, sign with a dark pen.
           </p>
@@ -786,8 +796,12 @@ function Body({
           </p>
         )}
 
-        {out && !busy && (
-          <div className="rounded-md border border-hairline bg-paper p-4 space-y-3">
+        {/* Holds the place of the box below, so the settings don't move when it comes. */}
+        {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
+
+        {out && (
+          // Off while busy: its file is still the one from before the change.
+          <div inert={busy} className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>File size: <strong className="text-foreground text-sm">{formatKb(out.bytes)}</strong></span>
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
@@ -811,7 +825,7 @@ function Body({
             )}
 
             <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
-              <Button id="sig-download" variant="cta" className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
+              <Button id="sig-download" variant="cta" disabled={busy} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>
             </div>
