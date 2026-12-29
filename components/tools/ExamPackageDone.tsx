@@ -1,0 +1,157 @@
+"use client";
+
+import * as React from "react";
+import { Check, Download, Loader2, RotateCcw, ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { SupportInline } from "@/components/site/SupportInline";
+import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
+import { downloadBlob } from "@/lib/download";
+import { kitChecks, kitFileName, kitReadme, photoKbText, sigKbText, type KitAsset, type KitForm } from "@/lib/examPackage";
+import type { FaceFinding } from "@/lib/faceCoverage";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { DocumentsPdfStep } from "./DocumentsPdfStep";
+import { KitAssetCard, KitBack, KitNotice } from "./ExamPackageStep";
+
+/** The last step: what the files measure, and Download. */
+export function KitDone({
+  form,
+  photo,
+  signature,
+  face,
+  needsNameDate,
+  onBack,
+  onReset,
+}: {
+  form: KitForm;
+  photo: KitAsset | null;
+  signature: KitAsset | null;
+  /** The face in the finished photo, for exams that publish a rule. */
+  face: FaceFinding;
+  needsNameDate: boolean;
+  onBack: () => void;
+  onReset: () => void;
+}) {
+  const { spec, livePhoto, shortName, route } = form;
+  const assets = [photo, signature].filter((asset) => asset !== null);
+  const [zipping, setZipping] = React.useState(false);
+  const [zipError, setZipError] = React.useState<string | null>(null);
+
+  const save = (asset: KitAsset) => downloadBlob(asset.blob, kitFileName(form, asset), "exam-package");
+
+  /** Every file under the name its form uses, with a README of the rules they were sized to. */
+  const saveAll = async () => {
+    if (assets.length === 1) return save(assets[0]);
+    setZipping(true);
+    setZipError(null);
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      for (const asset of assets) zip.file(kitFileName(form, asset), asset.blob);
+      zip.file(`${form.id}-README.txt`, kitReadme(form, photo, signature, needsNameDate));
+      downloadBlob(await zip.generateAsync({ type: "blob" }), `${form.id}-application-kit.zip`, "exam-package");
+    } catch (e) {
+      console.error(e);
+      setZipError(
+        isConnectionError(e)
+          ? `${CONNECTION_LOST} You can also download the files one by one below.`
+          : "Could not build the ZIP. Download the files individually below.",
+      );
+    } finally {
+      setZipping(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <KitBack onClick={onBack} />
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <Check className="h-4 w-4 text-brand" /> Your {form.title} prepared files
+      </h3>
+
+      {/* The verdict the applicant came for. */}
+      <ComplianceReceipt requirement={shortName} checks={kitChecks(form, { photo, signature, face })} />
+
+      {photo?.qualityReduced && (
+        <KitNotice>
+          Photo quality was reduced to fit {spec.photoLimitKb} KB at the required size. Zoom in and check your face is still
+          sharp — if it looks blurry, crop closer or retake the photo in brighter light.
+        </KitNotice>
+      )}
+
+      {/* Above the pictures: under them it was off a phone's screen. It wraps, or the
+          longer text ran past the button's edge on a narrow phone. */}
+      <Button
+        variant="cta"
+        className="h-auto w-full whitespace-normal py-3 text-center leading-snug"
+        onClick={saveAll}
+        disabled={zipping}
+      >
+        {zipping ? (
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin" strokeWidth={1.75} />
+        ) : (
+          <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+        )}
+        {assets.length === 1 ? `Download ${assets[0].kind}` : "Download all as ZIP (photo + signature)"}
+      </Button>
+      {zipError && (
+        <p role="alert" className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+          {zipError}
+        </p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {assets.map((asset) => (
+          <KitAssetCard key={asset.kind} asset={asset} onDownload={assets.length > 1 ? () => save(asset) : undefined} />
+        ))}
+      </div>
+
+      <SupportInline />
+
+      {/* What now — the moment after download is where applicants
+          feel most alone; walk them to the portal. */}
+      <div className="rounded-lg border border-hairline bg-paper p-4 text-sm">
+        <p className="font-semibold text-ink">Next steps</p>
+        <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-muted-foreground">
+          <li>Log in to the {route ? form.title : shortName} application portal.</li>
+          {livePhoto ? (
+            <li>
+              Take the live photo when the form asks for it. Upload only the files the form asks for
+              {signature ? ", such as the signature" : ""}.
+            </li>
+          ) : (
+            <li>Upload these files where the form asks for photo{signature ? " and signature" : ""}.</li>
+          )}
+          {needsNameDate && (
+            <li>Check the photo shows your name and the photo date below it — this exam requires both.</li>
+          )}
+          <li>
+            Double-check the live form&apos;s stated limits match{" "}
+            <span className="font-mono text-[14px]">{livePhoto ? sigKbText(spec) : photoKbText(spec)}</span>
+            {livePhoto && " for the signature"} — portals occasionally change them between cycles.
+          </li>
+        </ol>
+      </div>
+
+      {/* Many forms also ask for certificates under a KB limit. */}
+      <DocumentsPdfStep />
+
+      <Button variant="outline" size="sm" onClick={onReset}>
+        <RotateCcw className="h-4 w-4" /> Prepare another exam
+      </Button>
+      <ToolLimitationsNotice
+        summary="Checks measurable file properties such as dimensions and file size. The kit does not judge every visual photo or signature rule, and it cannot tell you whether the form will accept the files — verify the current application instructions on the official portal."
+        canCheck={["Generated photo and signature file sizes", "File format and pixel size of each file"]}
+        cannotCheck={[
+          "Identity, recency, expression, or signature authenticity",
+          "Rules your notice adds beyond KB, pixel size and format",
+          "The portal or reviewing authority’s final decision",
+        ]}
+      />
+      <p className="flex items-start gap-2 text-xs text-muted-foreground">
+        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+        Everything was processed in your browser — nothing was uploaded.
+      </p>
+    </div>
+  );
+}

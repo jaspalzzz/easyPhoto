@@ -2,43 +2,22 @@
 
 import * as React from "react";
 import { AdSlot } from "@/components/site/AdSlot";
-import {
-  Loader2,
-  Download,
-  FileUp,
-  ShieldCheck,
-  Check,
-  AlertTriangle,
-  ChevronRight,
-  ChevronLeft,
-  ArrowRight,
-  RotateCcw,
-} from "lucide-react";
+import { Check, ArrowRight, ChevronLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
 import { ToolIconTile } from "@/components/site/ToolIcon";
 import { PORTAL_PRESETS, PORTAL_KEYS, type PortalSpec } from "@/lib/portalPresets";
 import {
+  formatIsoDate,
   specProvenance,
   portalCategory,
   photoDimsPx,
-  sigDimsPx,
   PORTAL_CATEGORY_LABEL,
   type PortalCategory,
 } from "@/lib/specRegistry";
-import { ensureDecodable } from "@/lib/heic";
-import { imageToCanvas, matchesAspectRatio, withinSides } from "@/lib/imaging";
 import { examMatches } from "@/lib/examSearch";
-import type { ExamFile } from "@/lib/examFiles";
-import { signatureErrorMessage } from "@/lib/signatureErrors";
-import { DocumentsPdfStep } from "./DocumentsPdfStep";
-import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
-import { faceReceiptCheck, type FaceFinding } from "@/lib/faceCoverage";
-import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
+import { kitForm, photoKbText, photoShape, sigKbText, type KitForm, type KitUpload } from "@/lib/examPackage";
 import { useExamSearch } from "@/components/tools/ExamSearch";
-import { downloadBlob } from "@/lib/download";
-import { formatKb, kbCapBytes, kbFloorBytes } from "@/lib/utils";
-import { displayFileFormatBundle } from "@/lib/fileFormats";
 import { track, deviceClass } from "@/lib/analytics";
 import {
   clearExamWorkflowDraft,
@@ -48,19 +27,33 @@ import {
   type WorkflowPayload,
 } from "@/lib/workflowHandoff";
 import { useRouter } from "next/navigation";
-import { SupportInline } from "@/components/site/SupportInline";
+import type { KitFace } from "./ExamPackageNotes";
+import { useKitFile } from "./useKitFile";
+import { useKitSteps } from "./useKitSteps";
 
 type Step = "exam" | "photo" | "signature" | "done";
 
-const photoKbText = (s: PortalSpec) =>
-  s.photoMinKb ? `${s.photoMinKb}–${s.photoLimitKb} KB` : `≤ ${s.photoLimitKb} KB`;
-const sigKbText = (s: PortalSpec) =>
-  s.sigLimitKb
-    ? s.sigMinKb
-      ? `${s.sigMinKb}–${s.sigLimitKb} KB`
-      : `≤ ${s.sigLimitKb} KB`
-    : null;
 const usesLivePhotoCapture = (s: PortalSpec) => s.isLiveCapture === true;
+
+/** The first file a form wants: SSC and others take the photo themselves, live. */
+const firstStep = (form: KitForm): Step => (form.livePhoto && form.needsSignature ? "signature" : "photo");
+
+/**
+ * Fetches what making the files needs as soon as the form is known, so that nobody waits
+ * for the face finder, and a line that drops later does no harm. Not for people who only read.
+ */
+function preloadMaker({ spec, livePhoto }: KitForm) {
+  import("@/lib/examPackageMake").catch((err: unknown) => {
+    // Choosing a file tries again, and says so when it can't.
+    console.warn("[exam-kit] could not preload the file maker", err);
+  });
+  if (livePhoto || !(photoShape(spec) || spec.faceCoverage)) return;
+  import("@/lib/headBox")
+    .then(({ preloadFaceFinder }) => preloadFaceFinder())
+    .catch((err: unknown) => console.warn("[exam-kit] could not preload the face finder", err));
+}
+
+const uploadOf = (file: File): KitUpload => ({ file, turns: 0, crop: null });
 
 /** Display order of exam categories in the picker. */
 const CATEGORY_ORDER: PortalCategory[] = [
@@ -81,94 +74,67 @@ const GROUPED_EXAMS = CATEGORY_ORDER.map((cat) => ({
   ),
 })).filter((g) => g.items.length > 0);
 
-interface AssetResult extends ExamFile {
-  url: string;
-  bytes: number;
-  kind: "photo" | "signature";
-}
-
-const toAsset = (file: ExamFile, kind: AssetResult["kind"]): AssetResult => ({
-  ...file,
-  url: URL.createObjectURL(file.blob),
-  bytes: file.blob.size,
-  kind,
-});
-
-const sideRangeText = (sides: { min: number; max: number }) => `each side ${sides.min}–${sides.max} px`;
-
-/** The name the authority asks for (UPSC: photo.jpg), or our own. */
-const assetFileName = (spec: PortalSpec, asset: AssetResult) =>
-  `${(asset.kind === "photo" ? spec.photoFileName : spec.sigFileName) ?? `${spec.id}-${asset.kind}`}.${asset.format}`;
-
-/** Decode a File (incl. HEIC) into a canvas at its natural size. */
-async function fileToCanvas(file: File): Promise<HTMLCanvasElement> {
-  const decodable = await ensureDecodable(file);
-  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const im = new Image();
-    im.src = URL.createObjectURL(decodable);
-    im.onload = () => {
-      URL.revokeObjectURL(im.src);
-      resolve(im);
-    };
-    im.onerror = (e) => {
-      URL.revokeObjectURL(im.src);
-      reject(e);
-    };
-  });
-  return imageToCanvas(img, img.naturalWidth, img.naturalHeight, "#ffffff");
-}
-
 export function ExamPackageTool() {
   const [step, setStep] = React.useState<Step>("exam");
   const [examId, setExamId] = React.useState<string>("");
-  const [photo, setPhoto] = React.useState<AssetResult | null>(null);
-  // The upload the photo was prepared from. The name/date step stamps this,
-  // not photo.blob: that JPEG is already cropped and compressed to the band,
-  // and stamping it would re-crop and re-encode an encoded file.
-  const [photoSource, setPhotoSource] = React.useState<File | null>(null);
-  // The prepared photo's face size, for exams that publish a rule (UPSC).
-  const [faceFinding, setFaceFinding] = React.useState<FaceFinding>({ state: "checking" });
-  const [signature, setSignature] = React.useState<AssetResult | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  // PAN: the same application can be filed with a second agency that sets its own sizes.
+  const [onAltRoute, setOnAltRoute] = React.useState(false);
+  const photo = useKitFile("photo");
+  const signature = useKitFile("signature");
+  const { steps, failed: stepsFailed, retry: retrySteps } = useKitSteps(step !== "exam");
   const { query: examQuery, setQuery: setExamQuery } = useExamSearch();
   const handoffHydratedRef = React.useRef(false);
+  /** Goes up with every other form or route: files carried in for the one before are dropped. */
+  const formRun = React.useRef(0);
+  /** The visitor went to another step: files carried in no longer choose it. */
+  const moved = React.useRef(false);
 
-  const spec = examId ? PORTAL_PRESETS[examId] : undefined;
-  const needsSignature = !!spec?.sigLimitKb;
-  const livePhoto = !!spec && usesLivePhotoCapture(spec);
-  const photoBlob = photo?.blob;
+  const form = React.useMemo(() => kitForm(examId, onAltRoute), [examId, onAltRoute]);
+  const spec = form?.spec;
+  const needsSignature = !!form?.needsSignature;
+  const livePhoto = !!form?.livePhoto;
+
+  // The finished photo's face size, for exams that publish a rule (UPSC).
+  const photoBlob = photo.asset?.blob;
   const wantsFaceCheck = !!spec?.faceCoverage;
+  const [measured, setMeasured] = React.useState<{ blob: Blob; face: KitFace } | null>(null);
   React.useEffect(() => {
     if (!photoBlob || !wantsFaceCheck) return;
     let active = true;
-    setFaceFinding({ state: "checking" });
+    const done = (face: KitFace) => {
+      if (active) setMeasured({ blob: photoBlob, face });
+    };
     (async () => {
-      try {
-        const { measureFace } = await import("@/lib/measureFace");
-        const canvas = await fileToCanvas(new File([photoBlob], "photo.jpg", { type: "image/jpeg" }));
-        const found = await measureFace(canvas, canvas);
-        if (active) setFaceFinding(found);
-      } catch (err) {
-        console.warn("[exam-package] could not check the face size", err);
-        if (active) setFaceFinding({ state: "unavailable" });
-      }
-    })();
+      const [{ measureFace }, { openPicture }] = await Promise.all([
+        import("@/lib/measureFace"),
+        import("@/lib/examPackageMake"),
+      ]);
+      const { image, size } = await openPicture(new File([photoBlob], "photo.jpg", { type: "image/jpeg" }));
+      done(await measureFace(image, size));
+    })().catch((err: unknown) => {
+      console.warn("[exam-package] could not check the face size", err);
+      done({ state: "unavailable" });
+    });
     return () => {
       active = false;
     };
   }, [photoBlob, wantsFaceCheck]);
+  const face: KitFace = measured && measured.blob === photoBlob ? measured.face : { state: "checking" };
+
   // TNPSC, Kerala PSC, APPSC…: the photo must carry the candidate's name and
   // the photo date. A physical slate is photographed in-shot, so it's excluded.
   const needsNameDate = !!spec?.requiresNameDate && !spec.requiresSlateNameDate;
   const router = useRouter();
 
-  // Round-trip through the Name & Date tool: it reads the exam draft, stamps
-  // the original upload, and its "Continue in the Exam Kit" step brings back a
-  // lossless composite that processPhoto encodes to the spec exactly once.
-  const addNameDate = () => {
-    if (!photo || !photoSource || !examId) return;
-    setWorkflowPayload(photoSource, photoSource.name, {
+  // Round-trip through the Name & Date tool: it reads the exam draft, stamps the original
+  // upload (the finished JPEG is already cropped and compressed), and its "Continue in the
+  // Exam Kit" step brings back a lossless composite that is encoded to the spec once.
+  const addNameDate = async () => {
+    const from = photo.asset?.from;
+    if (!from || !examId) return;
+    const { uprightFile } = await import("@/lib/examPackageMake");
+    const file = await uprightFile(from);
+    setWorkflowPayload(file, file.name, {
       kind: "photo",
       examId,
       rememberForExamKit: true,
@@ -185,16 +151,19 @@ export function ExamPackageTool() {
   }, []);
 
   const reset = () => {
-    if (photo?.url) URL.revokeObjectURL(photo.url);
-    if (signature?.url) URL.revokeObjectURL(signature.url);
-    setPhoto(null);
-    setPhotoSource(null);
-    setSignature(null);
+    formRun.current++;
+    photo.clear();
+    signature.clear();
     setExamId("");
-    setError(null);
+    setOnAltRoute(false);
     setStep("exam");
     handoffHydratedRef.current = false;
     clearExamWorkflowDraft();
+  };
+
+  const goTo = (next: Step) => {
+    moved.current = true;
+    setStep(next);
   };
 
   // The exam list is several phone screens long. Choosing one far down it
@@ -227,62 +196,35 @@ export function ExamPackageTool() {
   }, [step, examId]);
 
   const chooseExam = (id: string) => {
+    const chosen = kitForm(id);
+    if (!chosen) return;
     revealStep.current = true;
     track({ name: "exam_select", exam: id });
-    // Switching to a DIFFERENT exam invalidates already-processed assets — they
-    // were sized/compressed to the previous spec's limits — so clear them.
+    // Files made, or still being made, for another exam were sized to its limits.
     if (id !== examId) {
-      if (photo?.url) URL.revokeObjectURL(photo.url);
-      if (signature?.url) URL.revokeObjectURL(signature.url);
-      setPhoto(null);
-      setPhotoSource(null);
-      setSignature(null);
+      formRun.current++;
+      photo.clear();
+      signature.clear();
+      setOnAltRoute(false);
     }
     setExamId(id);
-    setError(null);
-    setStep("photo");
+    goTo(firstStep(chosen));
+    preloadMaker(chosen);
     track({ name: "tool_start", tool: "exam-package", device: deviceClass() });
   };
 
-  const processPhoto = async (file: File): Promise<boolean> => {
-    if (!spec) return false;
-    setBusy(true);
-    setError(null);
-    try {
-      const { cutExamPhoto, makeExamPhoto } = await import("@/lib/examFiles");
-      const made = await makeExamPhoto((await cutExamPhoto(await fileToCanvas(file), spec)).canvas, spec);
-      if (photo?.url) URL.revokeObjectURL(photo.url);
-      setPhoto(toAsset(made, "photo"));
-      setPhotoSource(file);
-      return true;
-    } catch (e) {
-      console.error(e);
-      setError("Could not process that photo. Try a clear JPG/PNG.");
-      track({ name: "tool_failure", tool: "exam-package", device: deviceClass(), reason: "photo-error" });
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const processSignature = async (file: File): Promise<boolean> => {
-    if (!spec?.sigLimitKb) return false;
-    setBusy(true);
-    setError(null);
-    try {
-      const { makeExamSignature } = await import("@/lib/examFiles");
-      const made = await makeExamSignature(await fileToCanvas(file), spec);
-      if (signature?.url) URL.revokeObjectURL(signature.url);
-      setSignature(toAsset(made, "signature"));
-      return true;
-    } catch (e) {
-      console.error(e);
-      setError(signatureErrorMessage(e));
-      track({ name: "tool_failure", tool: "exam-package", device: deviceClass(), reason: "signature-error" });
-      return false;
-    } finally {
-      setBusy(false);
-    }
+  /** The same pictures again, to the other agency's sizes. */
+  const switchRoute = () => {
+    const other = kitForm(examId, !onAltRoute);
+    if (!other) return;
+    const uploads = { photo: photo.upload(), signature: signature.upload() };
+    formRun.current++;
+    photo.clear();
+    signature.clear();
+    setOnAltRoute(!onAltRoute);
+    // The shape is another one, so the crop is made afresh.
+    if (uploads.photo) void photo.make(other, { ...uploads.photo, crop: null });
+    if (uploads.signature) void signature.make(other, uploads.signature);
   };
 
   React.useEffect(() => {
@@ -292,36 +234,39 @@ export function ExamPackageTool() {
 
     // A portal result can preselect its exam. A generic signature result keeps
     // the picker visible until the visitor chooses the relevant application.
-    if (!examId) {
-      if (draft.examId && PORTAL_PRESETS[draft.examId]) {
-        setExamId(draft.examId);
-        setStep("photo");
+    if (!form) {
+      const known = draft.examId ? kitForm(draft.examId) : undefined;
+      if (known) {
+        setExamId(known.id);
+        setStep(firstStep(known));
+        preloadMaker(known);
       }
       return;
     }
     if (draft.examId && draft.examId !== examId) return;
 
     handoffHydratedRef.current = true;
-    const toFile = (payload: WorkflowPayload) =>
-      new File([payload.blob], payload.filename, {
-        type: payload.blob.type || "application/octet-stream",
-      });
+    moved.current = false;
+    const run = formRun.current;
+    const toUpload = (payload: WorkflowPayload) =>
+      uploadOf(
+        new File([payload.blob], payload.filename, {
+          type: payload.blob.type || "application/octet-stream",
+        }),
+      );
 
     void (async () => {
       try {
-        const photoReady = draft.photo
-          ? await processPhoto(toFile(draft.photo))
-          : false;
-        const signatureReady = draft.signature
-          ? await processSignature(toFile(draft.signature))
-          : false;
+        const [photoReady, signatureReady] = await Promise.all([
+          draft.photo ? photo.make(form, toUpload(draft.photo)) : false,
+          draft.signature && needsSignature ? signature.make(form, toUpload(draft.signature)) : false,
+        ]);
+        if (formRun.current !== run) return;
 
-        if (!photoReady) {
-          setStep("photo");
-        } else if (needsSignature && !signatureReady) {
-          setStep("signature");
-        } else {
-          setStep("done");
+        if (!moved.current) {
+          if (!photoReady && !form.livePhoto) setStep("photo");
+          else if (needsSignature && !signatureReady) setStep("signature");
+          else setStep("done");
         }
         setCarriedOver(true);
       } finally {
@@ -330,82 +275,56 @@ export function ExamPackageTool() {
         clearExamWorkflowDraft();
       }
     })();
-    // processPhoto/processSignature intentionally use the selected spec from
-    // this render; the ref guarantees this hydration runs once per draft.
+    // The files are intentionally made to the form of this render; the ref guarantees this hydration runs once per draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examId]);
 
   const finish = () => {
-    setStep("done");
+    goTo("done");
     track({ name: "tool_success", tool: "exam-package", device: deviceClass() });
-  };
-
-  const download = (asset: AssetResult) => {
-    if (spec) downloadBlob(asset.blob, assetFileName(spec, asset), "exam-package");
-  };
-
-  const [zipping, setZipping] = React.useState(false);
-
-  /** Bundle every processed asset into one portal-named ZIP, with a README that
-   *  documents the spec each file was sized to — the "ready to upload" kit. */
-  const downloadKit = async () => {
-    if (!spec || !photo) return;
-    setZipping(true);
-    try {
-      const JSZip = (await import("jszip")).default;
-      const zip = new JSZip();
-      const base = examId;
-      zip.file(assetFileName(spec, photo), photo.blob);
-      if (signature) zip.file(assetFileName(spec, signature), signature.blob);
-
-      const examName = spec.name;
-      const readme = [
-        `${examName} — application photo & signature kit`,
-        `Generated free at easyphoto.in — nothing was uploaded; everything was`,
-        `processed in your browser.`,
-        ``,
-        `Files in this kit:`,
-        `  • ${assetFileName(spec, photo)} — ${photo.width}x${photo.height}px, ${formatKb(photo.bytes)}${livePhoto ? " (spare copy; this exam takes the photo live in the form)" : ""}`,
-        signature
-          ? `  • ${assetFileName(spec, signature)} — ${signature.width}x${signature.height}px, ${formatKb(signature.bytes)}`
-          : null,
-        ``,
-        `Spec this kit was sized to:`,
-        `  • Photo limit: ${spec.photoMinKb ? `${spec.photoMinKb}–` : "≤ "}${spec.photoLimitKb} KB`,
-        spec.sigLimitKb
-          ? `  • Signature limit: ${spec.sigMinKb ? `${spec.sigMinKb}–` : "≤ "}${spec.sigLimitKb} KB`
-          : null,
-        prov?.url ? `  • Official source: ${prov.url}` : null,
-        ``,
-        `Always confirm against the official portal before you submit.`,
-        livePhoto
-          ? `IMPORTANT: this exam's form takes your photo live through the camera. Upload this spare photo only if your form shows a photo-upload field.`
-          : null,
-        needsNameDate
-          ? `IMPORTANT: this exam requires your name and the date the photo was taken printed below the photo. Check the photo shows both before you upload it.`
-          : null,
-      ]
-        .filter((l) => l !== null)
-        .join("\n");
-      zip.file(`${base}-README.txt`, readme);
-
-      const blob = await zip.generateAsync({ type: "blob" });
-      downloadBlob(blob, `${base}-application-kit.zip`, "exam-package");
-    } catch (e) {
-      console.error(e);
-      setError("Could not build the ZIP. Download the files individually below.");
-    } finally {
-      setZipping(false);
-    }
   };
 
   const STEPS: { id: Step; label: string }[] = [
     { id: "exam", label: "Exam" },
-    { id: "photo", label: "Photo" },
-    ...(needsSignature ? [{ id: "signature" as Step, label: "Signature" }] : []),
+    // Where the form takes the photo itself, a spare one comes last, and only if it is wanted.
+    ...(livePhoto && needsSignature
+      ? [
+          { id: "signature" as Step, label: "Signature" },
+          ...(step === "photo" || photo.asset ? [{ id: "photo" as Step, label: "Photo" }] : []),
+        ]
+      : [
+          { id: "photo" as Step, label: "Photo" },
+          ...(needsSignature ? [{ id: "signature" as Step, label: "Signature" }] : []),
+        ]),
     { id: "done", label: "Done" },
   ];
   const stepIndex = STEPS.findIndex((s) => s.id === step);
+  const missing = !livePhoto && !photo.asset ? "photo" : livePhoto && !signature.asset ? "signature" : null;
+  const signatureNext = needsSignature && !(livePhoto && signature.asset);
+
+  const altRoute = form?.route;
+  const routeChoice = altRoute && (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+      <p role="status" className="text-ink">
+        {onAltRoute
+          ? `Set to ${altRoute.label}: photo ${altRoute.photo.widthPx} × ${altRoute.photo.heightPx} px, under ${altRoute.photo.limitKb} KB; signature under ${altRoute.signature.limitKb} KB.`
+          : `Set to ${altRoute.primaryLabel}. Applying through ${altRoute.label}?`}
+      </p>
+      <Button type="button" variant="outline" className="border-brand text-brand" onClick={switchRoute}>
+        Use {onAltRoute ? altRoute.primaryLabel : altRoute.label} sizes
+      </Button>
+      {onAltRoute && (
+        <a
+          href={altRoute.source.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-xs text-muted-foreground underline"
+        >
+          {altRoute.source.label}, checked {formatIsoDate(altRoute.checkedOn)}
+        </a>
+      )}
+    </div>
+  );
 
   return (
     <ToolCard className="min-w-0">
@@ -453,12 +372,6 @@ export function ExamPackageTool() {
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {STEPS[stepIndex]?.label} step
         </div>
-
-        {error && (
-          <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
-            {error}
-          </p>
-        )}
 
         {/* Step 1: pick exam — grouped premium cards with the spec preview */}
         {step === "exam" && (() => {
@@ -558,14 +471,14 @@ export function ExamPackageTool() {
         })()}
 
         {/* Spec banner (steps 2+) — premium amber-accented card */}
-        {spec && step !== "exam" && (
+        {form && spec && step !== "exam" && (
           <div className="flex items-start gap-3 rounded-xl border border-[hsl(33_85%_45%/0.25)] bg-[hsl(33_92%_46%/0.06)] p-3.5">
             <ToolIconTile name="FileStack" category="exam" size="sm" />
             <div className="min-w-0 text-sm">
-              <p className="font-semibold text-ink">{spec.name.split(" (")[0]}</p>
+              <p className="font-semibold text-ink">{form.route ? form.title : form.shortName}</p>
               <p className="mt-0.5 font-mono text-[12px] leading-relaxed text-ink-soft">
                 {livePhoto ? "Photo: live capture" : `Photo ${photoKbText(spec)}`}
-                {photoDimsPx(spec) ? ` · ${photoDimsPx(spec)}` : ""}
+                {!livePhoto && photoDimsPx(spec) ? ` · ${photoDimsPx(spec)}` : ""}
                 {needsSignature && sigKbText(spec) ? ` · Signature ${sigKbText(spec)}` : ""}
               </p>
               {prov && !prov.verified && prov.url ? (
@@ -582,36 +495,66 @@ export function ExamPackageTool() {
           </div>
         )}
 
+        {!steps && step !== "exam" && (
+          <div className="flex min-h-[14rem] flex-col items-center justify-center gap-3 text-center text-sm">
+            {stepsFailed ? (
+              <>
+                <p role="alert" className="text-destructive">
+                  This step couldn&apos;t open. Check your connection and try again.
+                </p>
+                <Button type="button" variant="outline" size="sm" onClick={retrySteps}>
+                  Try again
+                </Button>
+              </>
+            ) : (
+              <p role="status" className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Opening the next step…
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Step 2: photo */}
-        {step === "photo" && spec && (
+        {steps && step === "photo" && form && spec && (
           <div className="space-y-4">
             {livePhoto && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 This exam&apos;s form takes your photo live through the camera, so you don&apos;t need a photo file. You can prepare a spare one, but upload it only if your form shows a photo-upload field.
               </p>
             )}
+            {routeChoice}
             {needsNameDate && (
               <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 <p>
-                  {spec.name.split(" (")[0]} requires your <strong>name and the date the photo was taken</strong> printed
+                  {form.shortName} requires your <strong>name and the date the photo was taken</strong> printed
                   below the photo. If your photo doesn&apos;t already show them, add them before you finish.
                 </p>
-                {photo && (
-                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={addNameDate}>
+                {photo.asset && (
+                  <Button type="button" size="sm" variant="outline" className="mt-2" onClick={addNameDate} disabled={!!photo.busy}>
                     Add name &amp; date to this photo
                   </Button>
                 )}
               </div>
             )}
-            <StepUpload
+            <steps.KitUploadStep
               kind="photo"
               label={livePhoto ? "Add a spare photo (optional)" : "Upload your passport-style photo"}
-              asset={photo}
-              busy={busy}
-              onFile={processPhoto}
-              onNext={() => setStep(needsSignature ? "signature" : "done")}
-              onBack={() => setStep("exam")}
-              nextLabel={needsSignature ? "Next: signature" : "Finish"}
+              hint={
+                livePhoto
+                  ? `We make it a JPG under ${spec.photoLimitKb} KB.`
+                  : `We resize and compress it to the ${spec.photoLimitKb} KB limit automatically.`
+              }
+              file={photo}
+              cropShape={photoShape(spec)}
+              notes={
+                photo.asset && (
+                  <steps.PhotoNotes photo={photo.asset} rule={spec.faceCoverage} face={face} onCrop={photo.recrop} />
+                )
+              }
+              onFile={(file) => void photo.make(form, uploadOf(file))}
+              onNext={signatureNext ? () => goTo("signature") : finish}
+              onBack={() => goTo(livePhoto && needsSignature ? "signature" : "exam")}
+              nextLabel={signatureNext ? "Next: signature" : "Finish"}
               targetKb={spec.photoLimitKb}
               minKb={spec.photoMinKb}
             />
@@ -619,417 +562,72 @@ export function ExamPackageTool() {
         )}
 
         {/* Step 3: signature */}
-        {step === "signature" && spec && (
+        {steps && step === "signature" && form && spec && (
           <div className="space-y-4">
-            {spec.sigCopies && spec.sigCopies > 1 && signature?.stacked !== spec.sigCopies && (
+            {livePhoto && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                {spec.name.split(" (")[0]} needs your signature {spec.sigCopies} times, one below another, on one image.
+                This exam&apos;s form takes your photo live through the camera, so you don&apos;t need a photo file.
+              </p>
+            )}
+            {spec.sigCopies && spec.sigCopies > 1 && signature.asset?.stacked !== spec.sigCopies && (
+              <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+                {form.shortName} needs your signature {spec.sigCopies} times, one below another, on one image.
                 Sign {spec.sigCopies} times in black ink on plain white paper, leave clear space between them, then
                 photograph or scan the whole sheet.
               </p>
             )}
-            <StepUpload
+            <steps.KitUploadStep
               kind="signature"
               label="Upload a scan/photo of your signature"
-              asset={signature}
-              busy={busy}
-              onFile={processSignature}
+              hint={`We resize and compress it to the ${spec.sigLimitKb} KB limit automatically.`}
+              file={signature}
+              notes={
+                signature.asset && (
+                  <steps.SignatureNotes signature={signature.asset} form={form} onTurn={signature.turn} />
+                )
+              }
+              onFile={(file) => void signature.make(form, uploadOf(file))}
               onNext={finish}
-              onBack={() => setStep("photo")}
+              onBack={() => goTo(livePhoto ? "exam" : "photo")}
               nextLabel="Finish"
               targetKb={spec.sigLimitKb!}
               minKb={spec.sigMinKb}
             />
-            {signature?.faint && !busy && (
-              <p className="text-sm text-muted-foreground">
-                Your signature looks faint. For a clearer one, sign with a dark pen.
-              </p>
+            {livePhoto && (
+              <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => goTo("photo")}>
+                Add a spare photo (optional)
+              </Button>
             )}
           </div>
         )}
 
         {/* Step 4: done */}
-        {step === "done" && (
-          <>
-            {!photo ? (
-              // Guard: no photo available — send back to photo step
-              <div className="space-y-3">
-                <p className="text-sm text-destructive">No photo found. Please upload your photo first.</p>
-                <Button variant="outline" size="sm" onClick={() => setStep("photo")}>
-                  <ChevronLeft className="h-4 w-4" /> Back to photo
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <h3 className="text-sm font-semibold flex items-center gap-2">
-                  <Check className="h-4 w-4 text-brand" /> Your {spec?.name} prepared files
-                </h3>
-
-                {/* The compliance receipt — the verdict the applicant came for. */}
-                {spec && (
-                  <ComplianceReceipt
-                    requirement={spec.name.split(" (")[0]}
-                    checks={[
-                      {
-                        label: livePhoto ? "Spare photo size" : "Photo size",
-                        value: spec.photoMinKb
-                          ? `${formatKb(photo.bytes)} (needs ${spec.photoMinKb}–${spec.photoLimitKb} KB)`
-                          : `${formatKb(photo.bytes)} (needs ≤ ${spec.photoLimitKb} KB)`,
-                        ok:
-                          photo.bytes <= kbCapBytes(spec.photoLimitKb) &&
-                          (!spec.photoMinKb || photo.bytes >= kbFloorBytes(spec.photoMinKb)),
-                      },
-                      ...(spec.photoWidthPx && spec.photoHeightPx
-                        ? [
-                            {
-                              label: "Photo dimensions",
-                              value: `${photo.width}×${photo.height}px (needs ${photoDimsPx(spec)})`,
-                              ok:
-                                photo.width === spec.photoWidthPx &&
-                                photo.height === spec.photoHeightPx,
-                            },
-                          ]
-                        : spec.photoAspectRatio
-                          ? [
-                              {
-                                label: "Photo aspect ratio",
-                                value: `${photo.width}×${photo.height}px (width ÷ height ${spec.photoAspectRatio.toFixed(3)})`,
-                                ok: matchesAspectRatio(
-                                  photo.width,
-                                  photo.height,
-                                  spec.photoAspectRatio
-                                ),
-                              },
-                            ]
-                          : []),
-                      ...(spec.photoSidePx
-                        ? [
-                            {
-                              label: "Photo dimensions",
-                              value: `${photo.width}×${photo.height}px (needs ${sideRangeText(spec.photoSidePx)})`,
-                              ok: withinSides(photo.width, photo.height, spec.photoSidePx),
-                            },
-                          ]
-                        : []),
-                      ...(spec.faceCoverage
-                        ? [faceReceiptCheck(faceFinding, spec.faceCoverage.min)]
-                        : []),
-                      ...(signature && spec.sigLimitKb
-                        ? [
-                            {
-                              label: "Signature size",
-                              value: spec.sigMinKb
-                                ? `${formatKb(signature.bytes)} (needs ${spec.sigMinKb}–${spec.sigLimitKb} KB)`
-                                : `${formatKb(signature.bytes)} (needs ≤ ${spec.sigLimitKb} KB)`,
-                              ok:
-                                signature.bytes <= kbCapBytes(spec.sigLimitKb) &&
-                                (!spec.sigMinKb ||
-                                  signature.bytes >= kbFloorBytes(spec.sigMinKb)),
-                            },
-                          ]
-                        : []),
-                      ...(signature && spec.sigWidthPx && spec.sigHeightPx
-                        ? [
-                            {
-                              label: "Signature dimensions",
-                              value: `${signature.width}×${signature.height}px (needs ${sigDimsPx(spec)})`,
-                              ok:
-                                signature.width === spec.sigWidthPx &&
-                                signature.height === spec.sigHeightPx,
-                            },
-                          ]
-                        : []),
-                      ...(signature && spec.sigSidePx
-                        ? [
-                            {
-                              label: "Signature dimensions",
-                              value: `${signature.width}×${signature.height}px (needs ${sideRangeText(spec.sigSidePx)})`,
-                              ok: withinSides(signature.width, signature.height, spec.sigSidePx),
-                            },
-                          ]
-                        : []),
-                      ...(signature?.stacked !== undefined && spec.sigCopies
-                        ? [
-                            {
-                              label: "Signatures on the image",
-                              value: `${signature.stacked} found (needs ${spec.sigCopies}, one below another)`,
-                              ok: signature.stacked === spec.sigCopies,
-                            },
-                          ]
-                        : []),
-                      {
-                        label: "Format",
-                        value: signature
-                          ? displayFileFormatBundle(["jpg", signature.format])
-                          : "JPG",
-                        ok: true,
-                      },
-                    ]}
-                  />
-                )}
-
-                {photo.qualityReduced && (
-                  <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                    Photo quality was reduced to fit {spec?.photoLimitKb} KB at the required size.
-                    Zoom in and check your face is still sharp — if it looks blurry, crop closer or
-                    retake the photo in brighter light.
-                  </p>
-                )}
-
-                {/* Before the two pictures: under them it was off a phone's screen.
-                    Primary action: one portal-named ZIP with every file + a README.
-                    h-auto + whitespace-normal override the Button component's
-                    default single-line-fixed-height styling — with the
-                    "(photo + signature)" suffix, this text is long enough to
-                    overflow past the pill's edge on narrow phones instead of
-                    wrapping (button.tsx's base classes are whitespace-nowrap
-                    with no overflow clipping, so overflow was rendering
-                    visibly outside the button rather than being hidden). */}
-                <Button
-                  variant="cta"
-                  className="h-auto w-full whitespace-normal py-3 text-center leading-snug"
-                  onClick={downloadKit}
-                  disabled={zipping}
-                >
-                  {zipping ? (
-                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" strokeWidth={1.75} />
-                  ) : (
-                    <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                  )}
-                  Download all as ZIP
-                  {signature ? " (photo + signature)" : ""}
-                </Button>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <AssetCard asset={photo} onDownload={() => download(photo)} />
-                  {signature && (
-                    <AssetCard asset={signature} onDownload={() => download(signature)} />
-                  )}
-                </div>
-
-                <SupportInline />
-
-                {/* What now — the moment after download is where applicants
-                    feel most alone; walk them to the portal. */}
-                <div className="rounded-lg border border-hairline bg-paper p-4 text-sm">
-                  <p className="font-semibold text-ink">Next steps</p>
-                  <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-muted-foreground">
-                    <li>Log in to the {spec?.name.split(" (")[0]} application portal.</li>
-                    {livePhoto ? (
-                      <li>Take the live photo when the form asks for it. Upload only the files the form asks for{signature ? ", such as the signature" : ""}.</li>
-                    ) : (
-                      <li>Upload these files where the form asks for photo{signature ? " and signature" : ""}.</li>
-                    )}
-                    {needsNameDate && (
-                      <li>Check the photo shows your name and the photo date below it — this exam requires both.</li>
-                    )}
-                    <li>
-                      Double-check the live form&apos;s stated limits match{" "}
-                      <span className="font-mono text-[14px]">{photoKbText(spec!)}</span> — portals
-                      occasionally change them between cycles.
-                    </li>
-                  </ol>
-                </div>
-
-                {/* Many forms also ask for certificates under a KB limit. */}
-                <DocumentsPdfStep />
-
-                <Button variant="outline" size="sm" onClick={reset}>
-                  <RotateCcw className="h-4 w-4" /> Prepare another exam
-                </Button>
-                <ToolLimitationsNotice
-                  summary="Checks measurable file properties such as dimensions and file size. The kit does not judge every visual photo or signature rule, and it cannot tell you whether the form will accept the files — verify the current application instructions on the official portal."
-                  canCheck={[
-                    "Generated photo and signature file sizes",
-                    "File format and pixel size of each file",
-                  ]}
-                  cannotCheck={[
-                    "Identity, recency, expression, or signature authenticity",
-                    "Rules your notice adds beyond KB, pixel size and format",
-                    "The portal or reviewing authority’s final decision",
-                  ]}
-                />
-                <p className="flex items-start gap-2 text-xs text-muted-foreground">
-                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
-                  Everything was processed in your browser — nothing was uploaded.
-                </p>
-              </div>
-            )}
-          </>
-        )}
+        {steps &&
+          step === "done" &&
+          form &&
+          (missing ? (
+            <div className="space-y-3">
+              <p className="text-sm text-destructive">
+                {missing === "photo"
+                  ? "No photo found. Please upload your photo first."
+                  : "No signature found. Please upload your signature first."}
+              </p>
+              <Button variant="outline" size="sm" onClick={() => goTo(missing)}>
+                <ChevronLeft className="h-4 w-4" /> Back to {missing}
+              </Button>
+            </div>
+          ) : (
+            <steps.KitDone
+              form={form}
+              photo={photo.asset}
+              signature={signature.asset}
+              face={face}
+              needsNameDate={needsNameDate}
+              onBack={() => goTo(STEPS[STEPS.length - 2].id)}
+              onReset={reset}
+            />
+          ))}
       </CardContent>
     </ToolCard>
-  );
-}
-
-function StepUpload({
-  kind,
-  label,
-  asset,
-  busy,
-  onFile,
-  onNext,
-  onBack,
-  nextLabel,
-  targetKb,
-  minKb,
-}: {
-  kind: "photo" | "signature";
-  label: string;
-  asset: AssetResult | null;
-  busy: boolean;
-  onFile: (f: File) => void;
-  onNext: () => void;
-  onBack: () => void;
-  nextLabel: string;
-  targetKb: number;
-  minKb?: number;
-}) {
-  // Single always-mounted input avoids the dual-ref problem (Fix 2)
-  const inputRef = React.useRef<HTMLInputElement>(null);
-
-  // Determine the non-compliance reason for the amber warning (Fix 1 UI)
-  const overCap = asset && asset.bytes > kbCapBytes(targetKb);
-  const belowMin = asset && minKb && asset.bytes < kbFloorBytes(minKb);
-
-  return (
-    <div className="space-y-4">
-      {/* Always-mounted hidden input — single ref, no duplication (Fix 2) */}
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/*,.heic,.heif"
-        className="hidden"
-        onChange={(e) => {
-          if (busy) return; // Guard concurrent submissions (Fix 2)
-          if (e.target.files?.[0]) {
-            onFile(e.target.files[0]);
-            // Reset value so the same file can be re-selected after a Replace
-            e.target.value = "";
-          }
-        }}
-      />
-
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1 text-xs font-medium text-ink-soft transition-colors hover:text-brand"
-      >
-        <ChevronLeft className="h-3.5 w-3.5" /> Back
-      </button>
-
-      {!asset && (
-        <div
-          role="button"
-          tabIndex={0}
-          // Guard dropzone interactivity while busy (Fix 3)
-          onClick={() => { if (busy) return; inputRef.current?.click(); }}
-          onKeyDown={(e) => {
-            if (busy) return; // Fix 3
-            if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
-          }}
-          onDragOver={(e) => {
-              e.preventDefault();
-              e.currentTarget.dataset.dragging = "1";
-            }}
-            onDragLeave={(e) => {
-              delete e.currentTarget.dataset.dragging;
-            }}
-            onDropCapture={(e) => {
-              delete e.currentTarget.dataset.dragging;
-            }}
-          onDrop={(e) => {
-            e.preventDefault();
-            if (busy) return; // Fix 3
-            if (e.dataTransfer.files?.[0]) onFile(e.dataTransfer.files[0]);
-          }}
-          className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40 ${
-            busy ? "pointer-events-none opacity-60" : ""
-          }`}
-        >
-          {busy ? (
-            <Loader2 className="h-8 w-8 animate-spin text-brand" />
-          ) : (
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-          )}
-          <p className="font-semibold tracking-tight text-sm">{label}</p>
-          <p className="text-xs text-muted-foreground">
-            We resize and compress it to the {targetKb} KB limit automatically.
-          </p>
-        </div>
-      )}
-
-      {asset && (
-        <>
-          <AssetCard asset={asset} />
-          {/* Amber warning: over cap (Fix 1 UI) */}
-          {overCap && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              Still over the {targetKb} KB limit even after automatic resizing.
-              Replace it with a tighter, higher-contrast{" "}
-              {kind === "signature"
-                ? "signature scan (dark ink on plain white paper)"
-                : "photo"}{" "}
-              to continue.
-            </p>
-          )}
-          {/* Amber warning: below minimum (Fix 1 UI) */}
-          {!overCap && belowMin && (
-            <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-              File is below the {minKb} KB minimum required by this portal.
-              Replace it with a higher-quality{" "}
-              {kind === "signature" ? "signature scan" : "photo"} to continue.
-            </p>
-          )}
-          <div className="flex gap-2">
-            {/* Replace button disabled while busy (Fix 2) */}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => inputRef.current?.click()}
-            >
-              Replace
-            </Button>
-            <Button
-              variant="cta"
-              size="sm"
-              onClick={onNext}
-              disabled={!asset.compliant || busy}
-            >
-              {nextLabel} <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function AssetCard({ asset, onDownload }: { asset: AssetResult; onDownload?: () => void }) {
-  return (
-    <div className="rounded-md border border-hairline bg-paper p-3 space-y-2">
-      <div className="flex items-center justify-center rounded bg-accent/5 p-3 h-28 overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={asset.url} alt={asset.kind} className="max-h-full max-w-full object-contain" />
-      </div>
-      <p className="text-xs font-mono text-ink-soft">
-        {asset.kind} · {formatKb(asset.bytes)} · {asset.width}×{asset.height}px{" "}
-        {asset.compliant ? (
-          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-            <Check className="h-3 w-3" strokeWidth={2.25} /> size OK
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-amber-600">
-            <AlertTriangle className="h-3 w-3" strokeWidth={2.25} /> check size
-          </span>
-        )}
-      </p>
-      {onDownload && (
-        <Button size="sm" className="w-full" onClick={onDownload}>
-          <Download className="h-4 w-4" /> Download {asset.kind}
-        </Button>
-      )}
-    </div>
   );
 }
