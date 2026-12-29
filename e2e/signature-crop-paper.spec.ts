@@ -88,12 +88,12 @@ test("signature crop: 'Transparent' removes grey phone-photo paper and keeps the
 
 test("signature crop: 'White' gives a white-paper JPG; 'Keep as is' leaves the paper", async ({ page }) => {
   await setUp(page);
-  const kept = await stats(page, await download(page, /^jpg$/i), "image/jpeg");
+  const kept = await stats(page, await download(page, /download jpg/i), "image/jpeg");
   expect(kept.grey, "the original grey paper is kept by default").toBeGreaterThan(0.5);
 
   await page.getByRole("button", { name: "White" }).click();
   await page.waitForTimeout(800);
-  const white = await stats(page, await download(page, /^jpg$/i), "image/jpeg");
+  const white = await stats(page, await download(page, /download jpg/i), "image/jpeg");
   expect(white.grey, `${(white.grey * 100).toFixed(1)}% grey paper left`).toBeLessThan(0.05);
   expect(white.white).toBeGreaterThan(0.6);
 });
