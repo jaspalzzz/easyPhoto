@@ -140,6 +140,8 @@ it("leaves a wide size, a signature's, and a picture without a face cut from the
   // Only the looks for a face; cropAndResizeToExact takes the middle, as before.
   expect(h.exact.mock.calls.at(-1)![0]).not.toBeInstanceOf(HTMLCanvasElement);
   expect(box.textContent).toContain("The edges were cropped to make this shape.");
+  // With the picture to check beside those words.
+  expect(box.querySelectorAll('p img[src="blob:r"]')).toHaveLength(1);
 });
 
 it("doesn't look for a face when only KB is asked for", async () => {

@@ -92,19 +92,25 @@ export function SizeQuestion({
       <p id={id} className="text-base font-semibold text-ink">
         {question}
       </p>
-      <div className="mt-2 grid grid-cols-2 gap-2 min-[340px]:grid-cols-4">
-        {sizes.map((kb) => (
-          <Button
-            key={kb}
-            type="button"
-            variant={chosen === kb ? "default" : "outline"}
-            aria-pressed={chosen === kb}
-            className="h-12 px-1 font-semibold sm:text-[15px]"
-            disabled={disabled}
-            onClick={() => onPick(kb)}
-          >
-            {kb} KB
-          </Button>
+      {/* In pairs that share a row while the words fit: four across, or two and two on a
+          small phone or with large text, where the sizes ran into each other. */}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {sizes.map((_, i) => i).filter((i) => i % 2 === 0).map((i) => (
+          <div key={sizes[i]} className="grid min-w-[7.75rem] flex-1 grid-cols-2 gap-2">
+            {sizes.slice(i, i + 2).map((kb) => (
+              <Button
+                key={kb}
+                type="button"
+                variant={chosen === kb ? "default" : "outline"}
+                aria-pressed={chosen === kb}
+                className="h-12 px-1 font-semibold sm:text-[15px]"
+                disabled={disabled}
+                onClick={() => onPick(kb)}
+              >
+                {kb} KB
+              </Button>
+            ))}
+          </div>
         ))}
       </div>
     </div>

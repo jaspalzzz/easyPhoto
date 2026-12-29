@@ -31,6 +31,7 @@ import { withTimeout } from "@/lib/withTimeout";
 import { EMPTY_OUTPUT_SIZE, changesShape, parseOutputSize } from "@/lib/outputSize";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { plainDigits, readKb } from "@/lib/readNumber";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -782,9 +783,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         name: "tool_failure",
         tool: toolName,
         device: deviceClass(),
-        reason: "compress-error",
+        reason: isConnectionError(e) ? "load-error" : "compress-error",
       });
-      setError("Couldn't compress this image — it may be corrupted. Re-exporting it as a plain JPG from your gallery usually fixes it.");
+      setError(
+        isConnectionError(e)
+          ? CONNECTION_LOST
+          : "Couldn't compress this image — it may be corrupted. Re-exporting it as a plain JPG from your gallery usually fixes it.",
+      );
     } finally {
       setBusy(false);
     }
@@ -1095,7 +1100,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       aria-label="Target size in KB"
       {...kbField}
       onKeyDown={pressOnEnter}
-      className={`h-10 ${simple || buttonFirst ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
+      className={`h-10 ${simple || buttonFirst ? "min-w-[5.5rem] flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
     />
   );
   // The label stays (hidden) under the spinner, so the button keeps its width
@@ -1158,7 +1163,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         <div ref={sizeStep} className="scroll-mb-40 scroll-mt-20 text-sm">
           {minimumField && <div className="mb-3">{minimumField}</div>}
           <label htmlFor={targetId} className="eyebrow mb-1 block">Target size (KB)</label>
-          <div className="flex gap-3 sm:max-w-md">
+          <div className="flex flex-wrap gap-3 sm:max-w-md">
             {targetInput}
             {compressButton}
           </div>
@@ -1371,7 +1376,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         </p>
       )}
       {(result.reshaped || result.enlarged) && (
-        <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+        <p className="flow-root border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          {simple && result.reshaped === "cropped" && (
+            <span className="float-right ml-3">
+              <ResultThumb url={result.url} />
+            </span>
+          )}
           {result.reshaped === "cropped" &&
             "The edges were cropped to make this shape. Check that nothing important is missing. "}
           {result.fromMiddle && typedHead && (
@@ -1479,7 +1489,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     </p>
   );
 
-  const downloadButtons = (result || autoMake) && (
+  const downloadRowOnly = (result || autoMake) && (
     <div ref={downloadRow} className={DOWNLOAD_ROW}>
       {stale ? remakeButton : result ? (
         <>
@@ -1507,6 +1517,17 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       )}
     </div>
   );
+  // The large picture is above the screen by now on a phone, so the one to check goes
+  // beside Download (30 Dec 2026). At its foot: scrolling to the row shows both.
+  const downloadButtons =
+    buttonFirst && result && !stale ? (
+      <div className="flex items-end gap-4">
+        <ResultThumb url={result.url} />
+        {downloadRowOnly}
+      </div>
+    ) : (
+      downloadRowOnly
+    );
 
   // autoMake: under Download, where it can't push the button away from a finger or
   // under the ad at the bottom of a phone. The room for it is there from the start.
@@ -1599,7 +1620,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
               )}
               <div className="text-sm">
                 <label htmlFor={targetId} className="eyebrow mb-1 block">Target size (KB)</label>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   {targetInput}
                   {compressButton}
                 </div>
@@ -1796,6 +1817,14 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       {buttonFirst && photoEditControls}
       {buttonFirst && photoEdit && !stale && nextStepCards}
     </div>
+  );
+}
+
+/** The finished picture again, small, where it is asked to be checked. */
+function ResultThumb({ url }: { url: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt="" className="h-28 w-auto max-w-32 shrink-0 rounded border border-hairline object-contain" />
   );
 }
 
