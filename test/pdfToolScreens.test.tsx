@@ -78,7 +78,7 @@ describe("JPG to PDF", () => {
   });
 
   it("stays ready after Cancel, though the page being made still reports", async () => {
-    let late = (_: string) => {};
+    let late: (message: string) => void = () => {};
     let end = () => {};
     photosToPdf.mockImplementation((_files, _options, onProgress) => {
       late = onProgress;

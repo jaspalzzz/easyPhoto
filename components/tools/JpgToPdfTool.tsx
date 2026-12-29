@@ -15,7 +15,9 @@ import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { READABLE_DPI } from "@/lib/pdfCompress";
 import type { PhotosPdfResult } from "@/lib/photosToPdf";
 import { DropCorners, dropBox } from "@/components/tool/DropFace";
+import { sizeName, smallLimit, type SmallLimit } from "@/lib/pdfSizeLimit";
 import { cn, formatKb } from "@/lib/utils";
+import { PdfSmallLimitNote } from "./PdfSmallLimitNote";
 
 interface Item {
   id: number;
@@ -24,7 +26,8 @@ interface Item {
 }
 
 const TOOL = "jpg-to-pdf";
-const LIMITS = [100, 200, 300, 500] as const;
+// 1 MB and 2 MB as buttons: a phone's number pad has no letters to type "MB" with.
+const LIMITS = [100, 200, 300, 500, 1000, 2000] as const;
 const MIN_LIMIT_KB = 20;
 const MAX_LIMIT_KB = 100_000;
 const NOTICE = "border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200";
@@ -96,12 +99,27 @@ export function JpgToPdfTool() {
     setError(null);
   };
 
+  /** The limit typed is under the smallest: asks before a PDF is made from it. */
+  const [small, setSmall] = React.useState<SmallLimit | null>(null);
+  const smallNote = React.useRef<HTMLDivElement>(null);
+  const [askedAt, setAskedAt] = React.useState(0);
+  React.useEffect(() => {
+    if (askedAt) smallNote.current?.querySelector("button")?.focus();
+  }, [askedAt]);
+
   const setLimit = (kb: number) => {
+    setSmall(null);
     if (kb === limitKb) return;
     setLimitKb(kb);
     clearOutput();
   };
-  const limitField = useNumericField(limitKb, setLimit, { min: MIN_LIMIT_KB, max: MAX_LIMIT_KB });
+  const limitField = useNumericField(limitKb, setLimit, {
+    min: MIN_LIMIT_KB,
+    max: MAX_LIMIT_KB,
+    kb: true,
+    onRead: () => setSmall(typedSmall()),
+  });
+  const typedSmall = () => smallLimit(limitField.value, MIN_LIMIT_KB, MAX_LIMIT_KB);
 
   const add = async (list: FileList | null) => {
     if (running || adding) return;
@@ -154,6 +172,12 @@ export function JpgToPdfTool() {
 
   const make = async (inBlackWhite = blackWhite) => {
     if (running || items.length === 0) return;
+    const unclear = limited ? small ?? typedSmall() : null;
+    if (unclear) {
+      setSmall(unclear);
+      setAskedAt(performance.now());
+      return;
+    }
     const maxKb = limited ? Math.max(MIN_LIMIT_KB, limitKb) : null;
     if (maxKb !== null && maxKb !== limitKb) setLimitKb(maxKb);
     const controller = new AbortController();
@@ -286,6 +310,7 @@ export function JpgToPdfTool() {
                   className={chip(!limited)}
                   onClick={() => {
                     setLimited(false);
+                    setSmall(null);
                     clearOutput();
                   }}
                 >
@@ -300,10 +325,11 @@ export function JpgToPdfTool() {
                     onClick={() => {
                       setLimited(true);
                       setLimitKb(kb);
+                      setSmall(null);
                       clearOutput();
                     }}
                   >
-                    Under {kb} KB
+                    Under {sizeName(kb)}
                   </button>
                 ))}
               </div>
@@ -347,6 +373,7 @@ export function JpgToPdfTool() {
               </Button>
               {running && <Button variant="ghost" className="h-11" onClick={cancel}>Cancel</Button>}
             </div>
+            {limited && small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_LIMIT_KB} onChoose={setLimit} />}
           </>
         )}
 
@@ -361,7 +388,7 @@ export function JpgToPdfTool() {
             <>
               <p className="font-semibold text-ink">
                 {result.pages} {result.pages === 1 ? "page" : "pages"}, {formatKb(blob.size)}
-                {limited && (over ? `: over your ${limitKb} KB limit` : `: under your ${limitKb} KB limit`)}
+                {limited && `: ${over ? "over" : "under"} your ${sizeName(limitKb)} limit`}
               </p>
               {result.skipped.length > 0 && (
                 <p className={NOTICE}>Left out because they couldn&apos;t be read: {result.skipped.join(", ")}</p>
