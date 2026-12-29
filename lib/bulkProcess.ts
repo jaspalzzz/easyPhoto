@@ -11,6 +11,7 @@
 import {
   BULK_PROBLEMS,
   FORMAT_EXTENSION,
+  cutsPortraits,
   effectiveDpi,
   framePixels,
   outputNames,
@@ -21,6 +22,8 @@ import {
   type BulkSettings,
 } from "./bulk";
 import { compressToCap, smallestScale } from "./compress";
+import type { Box } from "./faceCoverage";
+import { cutRoundHead, findHead } from "./headBox";
 import { ensureDecodable } from "./heic";
 import { canvasToBlob, cropAndResizeToExact, drawPart, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
 import { originalDpi, setBlobDensityDpi } from "./jpegDensity";
@@ -118,16 +121,40 @@ interface FramedImage {
 /** Heads sit in about the upper two thirds of a tall photo: in the full-height selfies tried, the chin was at 0.66. */
 const HEADS_ABOVE = 0.68;
 
+/** Where the head is in one photo of a run, or null when that isn't known. */
+type FindOneHead = (file: File, image: HTMLImageElement | HTMLCanvasElement, size: { width: number; height: number }) => Promise<Box | null>;
+
 /**
- * What stays of a photo cut to `aspect`, or null when it has that shape. A tall photo is cut
- * below the heads first, and above them only when it must be: cut from the middle, a phone
- * portrait made to 200 × 230 px lost the forehead (30 Dec 2026). A guess, so the result asks to
- * check; looking for each face would need the face finder's download. A wide frame is a
- * signature's or a banner's, and is cut from the middle.
+ * Finds the heads for one run. Each file is looked at once, since a PDF is built several
+ * times. When the face finder can't be used (saving data, offline, a slow line) the rest of
+ * the run doesn't wait for it again.
  */
-function frameCut(size: { width: number; height: number }, aspect: number) {
+function headFinder(signal?: AbortSignal): FindOneHead {
+  const seen = new Map<File, Box | null>();
+  let usable = true;
+  return async (file, image, size) => {
+    const known = seen.get(file);
+    if (known !== undefined || !usable) return known ?? null;
+    const look = await findHead(image, size, { signal });
+    usable = look.state !== "unchecked";
+    const head = look.state === "found" ? look.head : null;
+    seen.set(file, head);
+    return head;
+  };
+}
+
+/**
+ * What stays of a photo cut to `aspect`, or null when it has that shape: round the head, as for
+ * one photo. Without one to go by, a tall photo is cut below where heads usually are first, and
+ * above them only when it must be: cut from the middle, a phone portrait made to 200 × 230 px
+ * lost the forehead (30 Dec 2026). That is a guess, so the result asks to check. A wide frame is
+ * a signature's or a banner's, and is cut from the middle.
+ */
+function frameCut(size: { width: number; height: number }, aspect: number, head: Box | null) {
   const cut = startingCrop(size, aspect);
   if (!cut) return null;
+  const round = head && cutRoundHead(head, size, aspect);
+  if (round) return round;
   const middle = Math.round((size.height - cut.height) / 2);
   const underHeads = Math.max(0, Math.round(size.height * HEADS_ABOVE) - cut.height);
   return { ...cut, y: aspect <= 1 ? Math.min(middle, underHeads) : middle };
@@ -139,7 +166,7 @@ function background(settings: BulkSettings): string | undefined {
 }
 
 /** Decode a file and put it in the frame asked for. The caller drops the canvas when done. */
-async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, prepare?: ImagePrepare): Promise<FramedImage> {
+async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, prepare?: ImagePrepare, findOneHead?: FindOneHead): Promise<FramedImage> {
   const decodable = await ensureDecodable(file);
   const { image: loaded, size: loadedSize, url, originalSize } = await loadImageFromFile(decodable);
   let image: CanvasImageSource = loaded;
@@ -169,7 +196,9 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, 
     if (frame && settings.frame.kind !== "original") {
       if (settings.frame.fit === "crop") {
         const from = image instanceof HTMLCanvasElement ? image : size;
-        const cut = frameCut(from, frame.width / frame.height);
+        const aspect = frame.width / frame.height;
+        const head = findOneHead && cutsPortraits(settings) && startingCrop(from, aspect) ? await findOneHead(file, loaded, size) : null;
+        const cut = frameCut(from, aspect, head);
         if (!cut) return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null, cropped: false };
         const part = drawPart(image, cut, bg ?? "");
         const canvas = await picaResizeTo(part, frame.width, frame.height);
@@ -319,6 +348,8 @@ export async function processFiles(
     FORMAT_EXTENSION[settings.format],
   );
   const results: BulkItemResult[] = [];
+  // Not beside a cut-out model: a phone's memory doesn't hold both.
+  const findOneHead = prepare ? undefined : headFinder(signal);
   onProgress({ done: 0, total: files.length, latest: null });
   for (let index = 0; index < files.length; index++) {
     if (aborted(signal)) break;
@@ -326,7 +357,7 @@ export async function processFiles(
     const file = files[index];
     let result: BulkItemResult;
     try {
-      const { canvas, shrunkFrom, cropped } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare);
+      const { canvas, shrunkFrom, cropped } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare, findOneHead);
       const ownDpi = supportsDpi(settings) ? await originalDpi(file) : undefined;
       const encoded = await encodeImage(canvas, settings, settings.maxKb, ownDpi);
       const thumbUrl = encoded.blob ? await makeThumbUrl(canvas, cropped ? CROPPED_THUMB_EDGE : THUMB_EDGE) : null;
@@ -483,6 +514,7 @@ export async function buildPdf(
     }
   }
   const total = sources.length;
+  const findOneHead = prepare ? undefined : headFinder(signal);
   let tightening = 1;
   let last: PdfResult = {
     blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped: unreadable, prepareFailed, qualityReduced: false,
@@ -501,7 +533,7 @@ export async function buildPdf(
       if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, prepareFailed, qualityReduced };
       await yieldToBrowser();
       try {
-        const { canvas, cropped } = await frameImage(sources[index], settings, PDF_MAX_EDGE);
+        const { canvas, cropped } = await frameImage(sources[index], settings, PDF_MAX_EDGE, undefined, findOneHead);
         const encoded = await encodeImage(canvas, settings, budget);
         canvas.width = 0;
         if (!encoded.blob) throw new Error("page could not be encoded");

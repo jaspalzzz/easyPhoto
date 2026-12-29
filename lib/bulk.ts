@@ -86,6 +86,12 @@ export function framePixels(frame: BulkFrame): { width: number; height: number }
   };
 }
 
+/** Photos are cut to a person's frame. A wider one is a signature's or a banner's. */
+export function cutsPortraits({ frame }: BulkSettings): boolean {
+  const px = framePixels(frame);
+  return !!px && frame.kind !== "original" && frame.fit === "crop" && px.width > 0 && px.width <= px.height;
+}
+
 /** The DPI to write: the one asked for, else the one a printed size was converted at. */
 export function effectiveDpi(settings: BulkSettings): number | null {
   if (settings.dpi) return settings.dpi;

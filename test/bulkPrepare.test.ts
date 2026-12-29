@@ -5,6 +5,8 @@ const canvasToBlob = vi.hoisted(() => vi.fn());
 const compressToCap = vi.hoisted(() => vi.fn());
 const pdfOutput = vi.hoisted(() => vi.fn());
 
+const measureFace = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/measureFace", () => ({ measureFace }));
 vi.mock("@/lib/heic", () => ({ ensureDecodable: vi.fn(async (file: File) => file) }));
 vi.mock("@/lib/pipeline", () => ({
   loadImageFromFile: vi.fn(async () => ({ image: { tag: "loaded" }, size: { width: 40, height: 30 }, url: "blob:x" })),
@@ -38,6 +40,7 @@ const file = (name: string) => new File([new Uint8Array(4)], name, { type: "imag
 
 beforeEach(() => {
   vi.clearAllMocks();
+  measureFace.mockReset().mockResolvedValue({ state: "unavailable" });
   if (!URL.createObjectURL) URL.createObjectURL = vi.fn(() => "blob:thumb");
   if (!URL.revokeObjectURL) URL.revokeObjectURL = vi.fn();
   imageToCanvas.mockImplementation((_src: unknown, width: number, height: number) => ({ width, height }));
@@ -285,6 +288,45 @@ describe("photos cut to a width and height", () => {
     expect((await cut({ width: 1080, height: 2400 }, { width: 200, height: 230 })).part).toMatchObject({ y: 390, height: 1242 });
     expect((await cut({ width: 1500, height: 2000 }, { width: 200, height: 230 })).part).toMatchObject({ y: 0, height: 1725 });
     expect(made).toMatchObject({ ok: true, cropped: true });
+  });
+
+  const face = (top: number, left = 300) => ({ state: "measured", faces: 1, coverage: 0.1, cut: false, head: { left, right: left + 300, top, bottom: top + 400 } });
+  const tall = { width: 1080, height: 1920 };
+  const portrait = { width: 200, height: 230 };
+
+  // Someone low in the picture was cut at the mouth, and someone to one side cut away.
+  it("are cut round the head when there is one, wherever it is", async () => {
+    measureFace.mockResolvedValue(face(1200));
+    const low = (await cut(tall, portrait)).part!;
+    expect(low.y).toBeLessThan(1200);
+    expect(low.y + low.height).toBeGreaterThanOrEqual(1600);
+    measureFace.mockResolvedValue(face(300, 1900));
+    const right = (await cut({ width: 2400, height: 1080 }, portrait)).part!;
+    expect(right.x).toBeLessThan(1900);
+    expect(right.x + right.width).toBeGreaterThanOrEqual(2200);
+    expect(right.width / right.height).toBeCloseTo(200 / 230, 2);
+  });
+
+  it("don't wait for the face finder again once it can't be used, nor for a signature", async () => {
+    vi.mocked(loadImageFromFile).mockResolvedValue({ image: document.createElement("img"), size: tall, url: "blob:x" });
+    vi.mocked(picaResizeTo).mockImplementation(async () => ({ ...portrait }) as HTMLCanvasElement);
+    const settings = (to: object): BulkSettings => ({ ...DEFAULT_BULK_SETTINGS, frame: { kind: "pixels", ...portrait, ...to, fit: "crop" } });
+    const photos = ["a.jpg", "b.jpg", "c.jpg"].map(file);
+    await processFiles(photos, settings({}), () => {});
+    expect(measureFace).toHaveBeenCalledTimes(1);
+    measureFace.mockClear();
+    await processFiles(photos, settings({ height: 60 }), () => {});
+    expect(measureFace).not.toHaveBeenCalled();
+  });
+
+  it("are looked at once each for a PDF that is built several times", async () => {
+    vi.mocked(loadImageFromFile).mockResolvedValue({ image: document.createElement("img"), size: tall, url: "blob:x" });
+    vi.mocked(picaResizeTo).mockImplementation(async () => ({ ...portrait }) as HTMLCanvasElement);
+    measureFace.mockResolvedValue(face(200));
+    const pdf: BulkSettings = { ...DEFAULT_BULK_SETTINGS, output: "pdf", maxKb: 100, frame: { kind: "pixels", ...portrait, fit: "crop" } };
+    await buildPdf([file("a.jpg"), file("b.jpg")], pdf, () => {});
+    expect(pdfOutput.mock.calls.length).toBeGreaterThan(1);
+    expect(measureFace).toHaveBeenCalledTimes(2);
   });
 
   it("lose both sides equally when the photo is wide, and both edges for a signature's shape", async () => {

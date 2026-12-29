@@ -16,6 +16,7 @@ import {
   DEFAULT_BULK_SETTINGS,
   DPI_CHOICES,
   FORMAT_LABEL,
+  cutsPortraits,
   summarize,
   supportsDpi,
   supportsMinKb,
@@ -40,6 +41,7 @@ import { touchedSince } from "@/components/tool/useShowOnce";
 import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
 import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
 import { downloadBlob } from "@/lib/download";
+import { preloadFaceFinder } from "@/lib/headBox";
 import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
@@ -259,6 +261,12 @@ export function BulkTool({
   const preset = presets.find((p) => p.id === presetId);
   const typedSettings = React.useMemo(() => formToSettings(form), [form]);
   const problems = React.useMemo(() => validateBulkSettings(typedSettings), [typedSettings]);
+  // Each photo is cut round its head (not beside the cut-out model, see lib/bulkProcess). What
+  // finds it loads while the rest of the options are filled in.
+  const findsHeads = !removeBackground && cutsPortraits(typedSettings);
+  React.useEffect(() => {
+    if (findsHeads) void preloadFaceFinder();
+  }, [findsHeads]);
   const [showProblems, setShowProblems] = React.useState(false);
   // The latest results, for revoking their previews on unmount.
   const resultsRef = React.useRef(results);
