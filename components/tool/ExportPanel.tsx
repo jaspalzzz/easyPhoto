@@ -182,7 +182,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
             {digital.result.output.width}×{digital.result.output.height}px ·{" "}
             {digitalDpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
           </p>
-          <div ref={mainDownload} className="flex scroll-mb-4 flex-wrap items-center gap-2">
+          <div ref={mainDownload} className="flex scroll-mb-40 flex-wrap items-center gap-2">
             <Button
               id="digital-jpg-download-btn"
               variant="cta"

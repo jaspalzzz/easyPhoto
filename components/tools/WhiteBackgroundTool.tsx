@@ -172,7 +172,7 @@ function Body({ source }: { source: ToolSource }) {
         <code className="font-mono text-[14px] text-ink-soft">{hex.toUpperCase()}</code>
       </div>
 
-      <div ref={downloadRow} className="flex scroll-mb-4 flex-wrap gap-2">
+      <div ref={downloadRow} className="flex scroll-mb-40 flex-wrap gap-2">
         <Button variant="cta" onClick={() => onDownload("image/jpeg")}>
           <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
         </Button>
