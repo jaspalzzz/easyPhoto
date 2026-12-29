@@ -334,10 +334,10 @@ export function ComplianceCheckerTool() {
           </button>
         </div>
       ) : sourceFile && !error ? (
-        <div className="flex items-center gap-3 rounded-md border border-hairline bg-paper p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-hairline bg-paper p-3 text-sm">
           <FileImage className="h-5 w-5 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate font-medium text-foreground">{sourceFile.name}</span>
-          <label className="shrink-0 cursor-pointer rounded-md border border-hairline-strong bg-card px-3 py-2 font-medium text-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-accent/50">
+          <span className="min-w-24 flex-1 truncate font-medium text-foreground">{sourceFile.name}</span>
+          <label className="cursor-pointer rounded-md border border-hairline-strong bg-card px-3 py-2 font-medium text-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-accent/50">
             Check another file
             <input type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={pickAnother} />
           </label>

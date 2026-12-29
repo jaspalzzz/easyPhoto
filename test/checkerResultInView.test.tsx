@@ -50,6 +50,10 @@ it("shows the result and the file's name for a file from another tool, once", as
   expect(scrolled).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain("my-photo.jpg");
   expect(host.textContent).toContain("Check another file");
+  // With large text the button has no room beside the name, and was cut off at the side.
+  const again = [...host.querySelectorAll("label")].find((l) => l.textContent === "Check another file")!;
+  expect(again.parentElement!.className).toMatch(/flex-wrap/);
+  expect(again.className).not.toMatch(/shrink-0/);
   expect(host.textContent).not.toContain("Drop the file you plan to upload");
   // Another exam for the same file doesn't move the page again.
   const select = host.querySelector("select")!;
