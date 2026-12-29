@@ -9,7 +9,7 @@ import { CropMarks } from "@/components/site/CropMarks";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
-import { removeBgSmart } from "@/lib/segmentation";
+import { CUTOUT_FAILED, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { withTimeout } from "@/lib/withTimeout";
@@ -53,7 +53,7 @@ function Body({ source }: { source: ToolSource }) {
         track({ name: "tool_success", tool: TOOL, device: deviceClass() });
       } catch {
         if (!cancelled) {
-          setError("Background removal didn't finish — the first run can take a little longer on a slow connection. Wait a moment and try again; your photo is safe on your device.");
+          setError(CUTOUT_FAILED);
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {

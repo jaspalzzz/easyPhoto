@@ -21,7 +21,7 @@ import {
 } from "./bulk";
 import { compressToCap } from "./compress";
 import { ensureDecodable } from "./heic";
-import { canvasToBlob, cropAndResizeToExact, fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
+import { canvasToBlob, cropAndResizeToExact, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
 import { setBlobDensityDpi } from "./jpegDensity";
 import { loadImageFromFile } from "./pipeline";
 import { kbCapBytes } from "./utils";
@@ -148,7 +148,7 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, 
         return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
       }
       const whole = imageToCanvas(image, size.width, size.height);
-      return { canvas: await fitToExactFrame(whole, frame.width, frame.height, bg), shrunkFrom: null };
+      return { canvas: await padToExact(whole, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
     }
     let { width, height } = size;
     if (maxEdge && Math.max(width, height) > maxEdge) {

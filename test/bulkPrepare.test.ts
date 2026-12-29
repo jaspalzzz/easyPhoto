@@ -21,11 +21,12 @@ vi.mock("@/lib/imaging", () => ({
   imageToCanvas,
   canvasToBlob,
   cropAndResizeToExact: vi.fn(),
-  fitToExactFrame: vi.fn(),
+  padToExact: vi.fn(),
   picaResizeTo: vi.fn(),
   pngUnderKb: vi.fn(),
 }));
 
+import { padToExact } from "@/lib/imaging";
 import { buildPdf, oneAtATime, processFiles, stopAfterFailuresInARow } from "@/lib/bulkProcess";
 import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS, type BulkSettings } from "@/lib/bulk";
 
@@ -74,8 +75,7 @@ describe("processFiles with a prepare step (bulk background removal)", () => {
   });
 
   it("scales a large photo down before the cut-out and says so", async () => {
-    const prepare = vi.fn(async (_image: CanvasImageSource, _file: File, _size: { width: number; height: number }) =>
-      document.createElement("canvas"));
+    const prepare = vi.fn<NonNullable<Parameters<typeof processFiles>[4]>>(async () => document.createElement("canvas"));
     const [result] = await processFiles([file("big.jpg")], png, () => {}, undefined, prepare, 20);
     expect(prepare.mock.calls[0][2]).toEqual({ width: 20, height: 15 });
     expect(result.shrunkFrom).toEqual({ width: 40, height: 30 });
@@ -197,5 +197,18 @@ describe("oneAtATime", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// "Fit inside" used the signature framer, whose 4% margin put a white border
+// around photos that already had the asked shape.
+describe('"Fit inside" exact pixels', () => {
+  it("fills the frame, and keeps a PNG's empty space see-through", async () => {
+    const inside: BulkSettings = { ...png, frame: { kind: "pixels", width: 400, height: 300, fit: "pad" } };
+    vi.mocked(padToExact).mockResolvedValue({ width: 400, height: 300 } as HTMLCanvasElement);
+    await processFiles([file("a.png")], inside, () => {});
+    expect(padToExact).toHaveBeenCalledWith(expect.anything(), 400, 300, "");
+    await processFiles([file("a.png")], { ...inside, format: "jpeg" }, () => {});
+    expect(padToExact).toHaveBeenLastCalledWith(expect.anything(), 400, 300, "#ffffff");
   });
 });

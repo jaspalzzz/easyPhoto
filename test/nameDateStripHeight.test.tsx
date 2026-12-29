@@ -106,6 +106,7 @@ afterEach(() => {
 it.each([
   ["kerala-psc", 150, 200],
   ["passport-35x45", 413, 531],
+  ["appsc", 413, 531],
 ])("makes %s at %i × %i px at every strip height, not stretched, with all of the crop", async (id, width, height) => {
   await pick(id);
   const crop = { ...h.state.box };
@@ -186,4 +187,8 @@ it("grows a crop inside the photo only", () => {
   expect(reshapeCrop({ x: 0, y: 0, width: 600, height: 1200 }, 0.6, photo)).toEqual({ x: 0, y: 0, width: 720, height: 1200 });
   // As wide as the photo: only the foot can go.
   expect(reshapeCrop({ x: 0, y: 50, width: 900, height: 1020 }, 1, photo)).toEqual({ x: 0, y: 50, width: 900, height: 900 });
+});
+
+it("takes a long full name, which was cut at 40 letters without a word", () => {
+  expect(box.querySelector<HTMLInputElement>("#name-date-candidate")!.maxLength).toBeGreaterThanOrEqual(80);
 });

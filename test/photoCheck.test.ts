@@ -290,3 +290,27 @@ describe("honesty contract", () => {
     }
   });
 });
+
+describe("what the form asks for", () => {
+  it("looks for a second person", async () => {
+    detectFace.mockResolvedValue(face());
+    await checkPhotoQuality({} as HTMLImageElement, SIZE);
+    expect(detectFace).toHaveBeenCalledWith(expect.anything(), SIZE, 2);
+  });
+
+  it("does not call the head too small when a name strip fills the bottom", async () => {
+    detectFace.mockResolvedValue(face({ chinY: 500, eyeCenterY: 280 }));
+    const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE, { nameStrip: true });
+    expect(get(checks, "Head size")).toBeUndefined();
+    expect(get(checks, "Eye position")).toBeUndefined();
+  });
+
+  it("does not ask for a white wall where the form wants a colour", async () => {
+    const restore = stubCanvas(() => 90);
+    detectFace.mockResolvedValue(face());
+    const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE, { colouredBackground: true });
+    restore();
+    expect(get(checks, "Plain light background")).toBeUndefined();
+    expect(get(checks, "Even lighting")).toBeDefined();
+  });
+});

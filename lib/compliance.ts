@@ -31,11 +31,37 @@ export interface FileFacts {
   height: number | null;
   /** MIME type or extension-derived hint, lowercased (e.g. "image/jpeg", "heic"). */
   type: string;
-  /** Optional white-background heuristic (photo only). undefined = not checked. */
-  backgroundLight?: boolean;
+  /** What the photo's corners look like (photo only). undefined = not checked. */
+  background?: BackgroundLook;
 }
 
+/** "white" is plain and near-white, "light" is plain and pale, "other" is the rest. */
+export type BackgroundLook = "white" | "light" | "other";
+
 const round = (n: number) => Math.round(n);
+
+/** Background check against what THIS form asks for. A guess from the corners, so it only ever warns. */
+function backgroundCheck(look: BackgroundLook, asked?: string): ComplianceCheck {
+  const label = "Background";
+  if (!asked) {
+    return look === "white"
+      ? { label, status: "pass", detail: "Looks like a plain light/white background." }
+      : { label, status: "warn", detail: "Background doesn't look plain white — most exam photos need a white background." };
+  }
+  const wants = `This form asks for: ${asked.charAt(0).toLowerCase()}${asked.slice(1)}.`;
+  const warn = (what: string): ComplianceCheck => ({ label, status: "warn", detail: `${what} ${wants}` });
+  const notWhite = /not white|solid colour/i.test(asked);
+  if (look === "white") {
+    return notWhite ? warn("The background looks white.") : { label, status: "pass", detail: `Looks plain and light. ${wants}` };
+  }
+  // A colour can't be told apart from a busy room by its corners alone.
+  if (/solid colour|plain colour/i.test(asked)) return warn("Check the background colour yourself: we can't judge it here.");
+  if (look === "other") return warn("The background looks dark or coloured.");
+  // Pale grey, cream or sky blue: right for "light", wrong for "white".
+  return /light/i.test(asked) || /^plain$/i.test(asked)
+    ? { label, status: "pass", detail: `Looks plain and light. ${wants}` }
+    : warn("The background looks light, but not white.");
+}
 
 /** Check a file's facts against an exam spec for one document kind. */
 export function checkCompliance(
@@ -54,13 +80,14 @@ export function checkCompliance(
       checks.push({
         label: "File size",
         status: "fail",
-        detail: `${round(kb)} KB — over the ${maxKb} KB limit. Compress it before uploading.`,
+        // Rounded up to a tenth: "50 KB, over the 50 KB limit" explains nothing.
+        detail: `${round(kb) > maxKb ? round(kb) : Math.ceil(kb * 10) / 10} KB — over the ${maxKb} KB limit. Compress it before uploading.`,
       });
     } else if (minKb != null && kb < minKb) {
       checks.push({
         label: "File size",
         status: "warn",
-        detail: `${round(kb)} KB — below the ${minKb} KB minimum; some portals reject undersized files.`,
+        detail: `${round(kb) < minKb ? round(kb) : Math.floor(kb * 10) / 10} KB — below the ${minKb} KB minimum; some portals reject undersized files.`,
       });
     } else {
       checks.push({
@@ -74,6 +101,8 @@ export function checkCompliance(
   // --- Pixel dimensions (definitive when decodable) ---
   const w = kind === "photo" ? spec.photoWidthPx : spec.sigWidthPx;
   const h = kind === "photo" ? spec.photoHeightPx : spec.sigHeightPx;
+  const qualifier = kind === "photo" ? spec.photoDimsQualifier : spec.sigDimsQualifier;
+  const sides = kind === "photo" ? spec.photoSidePx : spec.sigSidePx;
   if (w && h) {
     if (f.width == null || f.height == null) {
       checks.push({
@@ -82,14 +111,19 @@ export function checkCompliance(
         detail: `Expected ~${w}×${h} px. Couldn't read this file's dimensions — convert it to JPG and check again.`,
       });
     } else {
-      const tol = 0.06; // 6% tolerance
+      const exact = f.width === w && f.height === h;
+      const near = Math.abs(f.width - w) / w <= 0.06 && Math.abs(f.height - h) / h <= 0.06;
+      // Near is enough only where the size is a preference, or is our own
+      // conversion of a centimetre size. An exact rule means exactly that.
       const ok =
-        Math.abs(f.width - w) / w <= tol && Math.abs(f.height - h) / h <= tol;
+        exact ||
+        (qualifier === "minimum" && f.width >= w && f.height >= h) ||
+        (near && (qualifier === "preferred" || !!spec.sizeIsPreference || !!spec.pixelsConverted));
       checks.push({
         label: "Dimensions",
         status: ok ? "pass" : "warn",
         detail: ok
-          ? `${f.width}×${f.height} px — matches ${w}×${h} px.`
+          ? `${f.width}×${f.height} px — ${exact ? "matches" : qualifier === "minimum" ? "at least" : "close to"} ${w}×${h} px.`
           : `${f.width}×${f.height} px — expected ~${w}×${h} px. Resize to the exact dimensions.`,
       });
     }
@@ -98,6 +132,14 @@ export function checkCompliance(
   // --- Aspect ratio (fallback only when exact pixel dims aren't specified;
   // otherwise the dimensions check above is authoritative and subsumes it) ---
   const ar = kind === "photo" ? spec.photoAspectRatio : spec.sigAspectRatio;
+  if (!(w && h) && sides && f.width && f.height) {
+    const inside = [f.width, f.height].every((side) => side >= sides.min && side <= sides.max);
+    checks.push({
+      label: "Dimensions",
+      status: inside ? "pass" : "fail",
+      detail: `${f.width}×${f.height} px — each side ${inside ? "is within" : "must be"} ${sides.min}–${sides.max} px.`,
+    });
+  }
   if (ar && f.width && f.height && !(w && h)) {
     const actual = f.width / f.height;
     const ok = Math.abs(actual - ar) / ar <= 0.08;
@@ -108,7 +150,7 @@ export function checkCompliance(
         ? `Correct shape (${actual.toFixed(2)}).`
         : `${actual.toFixed(2)} — expected ${ar.toFixed(2)}. Crop to the right shape.`,
     });
-  } else if (!(w && h) && !ar) {
+  } else if (!(w && h) && !ar && !sides) {
     checks.push({
       label: "Dimensions",
       status: "warn",
@@ -119,23 +161,21 @@ export function checkCompliance(
 
   // --- Format ---
   const isJpg = /jpe?g/.test(f.type);
+  const accepted = (kind === "photo" ? spec.photoFormat : spec.sigFormat) ?? "";
+  const okPng = /png/.test(f.type) && /png/i.test(accepted);
   checks.push({
     label: "Format",
-    status: isJpg ? "pass" : "warn",
+    status: isJpg || okPng ? "pass" : "warn",
     detail: isJpg
       ? "JPG / JPEG."
+      : okPng
+      ? "PNG. This form takes PNG files too."
       : `${f.type || "unknown"} — most portals require JPG/JPEG. Convert it first.`,
   });
 
   // --- Background (photo only, heuristic) ---
-  if (kind === "photo" && f.backgroundLight !== undefined) {
-    checks.push({
-      label: "Background",
-      status: f.backgroundLight ? "pass" : "warn",
-      detail: f.backgroundLight
-        ? "Looks like a plain light/white background."
-        : "Background doesn't look plain white — most exam photos need a white background.",
-    });
+  if (kind === "photo" && f.background) {
+    checks.push(backgroundCheck(f.background, spec.photoBackground));
   }
 
   const hasFail = checks.some((c) => c.status === "fail");
