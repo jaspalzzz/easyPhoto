@@ -50,9 +50,15 @@ export function PdfCompressTool({
   React.useEffect(() => {
     if (file) showRun();
   }, [file, showRun]);
+  // Then the progress, which starts below the button.
+  const [madeAt, setMadeAt] = React.useState(0);
+  const progressRow = React.useRef<HTMLDivElement>(null);
+  const showProgress = useShowOnce(progressRow, madeAt);
+  React.useEffect(() => {
+    if (busy) showProgress();
+  }, [busy, showProgress]);
   // Then the finished PDF, from its Download up: that was off the screen at every size,
   // under a yellow button that still looked like the next step (28 Dec 2026).
-  const [madeAt, setMadeAt] = React.useState(0);
   const resultEnd = React.useRef<HTMLDivElement>(null);
   const showResult = useShowOnce(resultEnd, madeAt);
   React.useEffect(() => {
@@ -266,7 +272,11 @@ export function PdfCompressTool({
         )}
 
         {/* About as tall as the result that replaces it. */}
-        {busy && <ProcessingState label={progress ?? "Compressing…"} className="min-h-80" />}
+        {busy && (
+          <div ref={progressRow} className="scroll-mb-6 scroll-mt-20">
+            <ProcessingState label={progress ?? "Compressing…"} className="min-h-80" />
+          </div>
+        )}
 
         {/* Always present, so screen readers announce what appears in it. */}
         <div role="status" aria-live="polite">

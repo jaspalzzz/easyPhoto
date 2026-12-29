@@ -148,8 +148,9 @@ describe("the PDF compressor", () => {
     await act(async () => compress().click());
     await wait();
     const download = button("Download PDF");
-    expect(scrolled).toHaveLength(1);
-    expect(before(download, scrolled[0])).toBe(true);
+    // The progress first, gone by now, then the finished PDF.
+    expect(scrolled.map((el) => box.contains(el))).toEqual([false, true]);
+    expect(before(download, scrolled[1])).toBe(true);
     expect(download.className).toContain(yellow.match(/\bbg-\S+/)![0]);
     expect(compress().className).not.toBe(yellow);
   });
