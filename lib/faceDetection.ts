@@ -221,8 +221,8 @@ async function findFaces(
  * Detect a single face and return measurements in source-image pixels.
  * @param image a loaded HTMLImageElement / ImageBitmap / canvas
  * @param size  the natural pixel dimensions of the image
- * @param maxFaces 2 to learn whether someone else is in the picture. The makers
- *   need one face only, so they don't pay for a second search.
+ * @param maxFaces 2 to learn whether someone else is in the picture. The largest face
+ *   is the one measured: the person in front, not somebody behind them.
  */
 export async function detectFace(
   image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
@@ -236,7 +236,8 @@ export async function detectFace(
     );
   }
 
-  const lm = faces[0] as Array<{ x: number; y: number }>;
+  const height = (f: Point[]) => f[IDX.chin].y - f[IDX.foreheadTop].y;
+  const lm = faces.reduce((a, b) => (height(b) > height(a) ? b : a));
   const px = (i: number) => ({ x: lm[i].x * size.width, y: lm[i].y * size.height });
 
   const chin = px(IDX.chin);

@@ -65,6 +65,8 @@ interface ToolState {
   cutout: HTMLCanvasElement | null;
   /** Where the person reaches the photo's own sides; null when it isn't known. */
   personEdges: PersonEdges | null;
+  /** What is wrong with the photo itself, whatever its crop. In the visitor's words. */
+  photoFaults: string[];
   /** Person cutout over the spec background, at source dims (Phase 2). */
   composite: HTMLCanvasElement | null;
   compositeUrl: string | null;
@@ -107,6 +109,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
   measurements: null,
   cutout: null,
   personEdges: null,
+  photoFaults: [],
   composite: null,
   compositeUrl: null,
   segmented: false,
@@ -173,6 +176,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       measurements: null,
       cutout: null,
       personEdges: null,
+      photoFaults: [],
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -195,11 +199,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
     let usedEngine: EngineLabel = "none";
     track({ name: "tool_start", tool: "passport-photo", device: dev });
 
-    // Its code comes with the first photo. Without it the general warning stays.
-    const checks = import("@/lib/makerChecks").catch((err: unknown) => {
-      console.warn("[maker] could not load the photo checks", err);
-      return null;
-    });
+    void checkPhoto(() => null); // fetches its code while the photo opens
 
     try {
       // iPhone HEIC → JPEG (no-op for already-decodable formats).
@@ -214,8 +214,10 @@ export const useToolStore = create<ToolState>((set, get) => ({
       // detectFace bounds the model load itself (FACE_MODEL_LOAD_TIMEOUT_MS) and
       // throws FaceModelLoadError if it stalls or fails, so a stalled model can
       // never strand the user on an endless spinner.
-      const measurements = await detectFace(image, size);
+      const measurements = await detectFace(image, size, 2);
+      const photoFaults = (await checkPhoto((c) => c.photoFaults(image, size, measurements))) ?? [];
       if (overtaken()) return;
+      set({ photoFaults });
 
       // Segmentation: real background removal + the PREFERRED crownY.
       set({ status: "segmenting" });
@@ -239,7 +241,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
         const composite = compositeFull(cutout, get().spec!.background.hex);
         const compositeUrl = await canvasToObjectURL(composite);
         if (overtaken()) return URL.revokeObjectURL(compositeUrl);
-        const personEdges = (await checks)?.personEdges(cutout) ?? null;
+        const made = cutout;
+        const personEdges = await checkPhoto((c) => c.personEdges(made));
         if (overtaken()) return URL.revokeObjectURL(compositeUrl);
         set({ measurements, cutout, personEdges, composite, compositeUrl, segmented: true });
       } catch (segErr) {
@@ -369,6 +372,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       measurements: null,
       cutout: null,
       personEdges: null,
+      photoFaults: [],
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -381,6 +385,16 @@ export const useToolStore = create<ToolState>((set, get) => ({
     });
   },
 }));
+
+/** Runs a check of the photo. A photo is never lost for a check that couldn't run: null then. */
+async function checkPhoto<T>(read: (checks: typeof import("@/lib/makerChecks")) => T): Promise<T | null> {
+  try {
+    return read(await import("@/lib/makerChecks"));
+  } catch (err) {
+    console.warn("[maker] could not check the photo", err);
+    return null;
+  }
+}
 
 /** Counts photos and resets, so a photo the visitor has left is dropped. */
 let photoRun = 0;
@@ -396,7 +410,7 @@ async function rebuildPresets(
   set: (partial: Partial<ToolState>) => void,
   get: () => ToolState
 ) {
-  const { spec, sourceImage, sourceSize, measurements, cutout, personEdges, composite, manualCrop, brightness, contrast } =
+  const { spec, sourceImage, sourceSize, measurements, cutout, personEdges, photoFaults, composite, manualCrop, brightness, contrast } =
     get();
   if (!spec || !sourceImage || !sourceSize || !measurements) return;
 
@@ -427,7 +441,8 @@ async function rebuildPresets(
             digitalUploadHint,
             exactOutput,
           });
-      return { ...preset, dpi, previewUrl: await canvasToObjectURL(preset.canvas) };
+      const result = { ...preset.result, warnings: [...photoFaults, ...preset.result.warnings] };
+      return { canvas: preset.canvas, result, dpi, previewUrl: await canvasToObjectURL(preset.canvas) };
     };
 
     const print = await build(
