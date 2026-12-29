@@ -423,8 +423,7 @@ async function rebuildPresets(
     ): Promise<Preset> => {
       const preset = manualCrop
         ? await buildPresetFromCrop(
-            renderSource, sourceSize, manualCrop, measurements, rspec, dpi, { brightness, contrast }, exactOutput,
-            personEdges ?? undefined
+            renderSource, sourceSize, manualCrop, measurements, rspec, dpi, { brightness, contrast }, exactOutput
           )
         : await buildPreset(renderSource, sourceSize, measurements, rspec, {
             dpi,
@@ -436,7 +435,10 @@ async function rebuildPresets(
             digitalUploadHint,
             exactOutput,
           });
-      const result = { ...preset.result, warnings: [...photoFaults, ...preset.result.warnings] };
+      const frame = await checkPhoto((c) =>
+        c.frameWarnings(preset.result.crop, measurements, rspec, sourceSize, personEdges, manualCrop !== null),
+      );
+      const result = { ...preset.result, warnings: [...photoFaults, ...preset.result.warnings, ...(frame ?? [])] };
       return { canvas: preset.canvas, result, dpi, previewUrl: await canvasToObjectURL(preset.canvas) };
     };
 

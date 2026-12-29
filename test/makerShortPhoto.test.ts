@@ -9,20 +9,24 @@ vi.mock("pica", () => ({ default: () => ({ resize: async () => undefined }) }));
 
 import {
   computeCrop,
-  HEAD_CUT_WARNING,
   needsNewPhoto,
-  PERSON_CUT_WARNING,
   type CropResult,
   type FaceMeasurements,
+  type PersonEdges,
 } from "@/lib/headPositioning";
-import { buildPresetFromCrop } from "@/lib/pipeline";
-import { personEdges } from "@/lib/makerChecks";
+import { frameWarnings, HEAD_CUT_WARNING, PERSON_CUT_WARNING, personEdges } from "@/lib/makerChecks";
 import { COUNTRY_SPECS, renderSpec } from "@/lib/countrySpecs";
+import { useToolStore } from "@/store/useToolStore";
 
 const us = COUNTRY_SPECS.us!;
 const FREE = { left: Infinity, right: Infinity };
 /** A 1000 px head, with the eyes in its middle, in the centre of the photo. */
 const face = (width: number): FaceMeasurements => ({ crownY: 100, chinY: 1100, eyeCenterY: 600, faceCenterX: width / 2 });
+/** The maker's automatic crop on a plain background, with all that is said about it. */
+const auto = (f: FaceMeasurements, photo: { width: number; height: number }, edges: PersonEdges = FREE): CropResult => {
+  const result = computeCrop(f, us, { source: photo, plainBackground: true, personEdges: edges });
+  return { ...result, warnings: [...result.warnings, ...frameWarnings(result.crop, f, us, photo, edges, false)] };
+};
 const mm = ({ crop }: CropResult, f: FaceMeasurements, height: number) => ({
   head: ((f.chinY - f.crownY) / crop.sh) * height,
   eyes: ((crop.sy + crop.sh - f.eyeCenterY!) / crop.sh) * height,
@@ -31,7 +35,7 @@ const mm = ({ crop }: CropResult, f: FaceMeasurements, height: number) => ({
 describe("a US photo that ends close below the chin", () => {
   it("gets a larger head, inside the rule, that lifts the eyes into the rule", () => {
     const photo = { width: 2400, height: 600 + 880 };
-    const result = computeCrop(face(photo.width), us, { source: photo, plainBackground: true, personEdges: FREE });
+    const result = auto(face(photo.width), photo);
     const got = mm(result, face(photo.width), 51);
     expect(got.eyes).toBeGreaterThanOrEqual(28.5);
     expect(got.head).toBeLessThanOrEqual(34);
@@ -41,7 +45,7 @@ describe("a US photo that ends close below the chin", () => {
 
   it("is told so when no allowed head size can do that", () => {
     const photo = { width: 2400, height: 600 + 720 };
-    const result = computeCrop(face(photo.width), us, { source: photo, plainBackground: true, personEdges: FREE });
+    const result = auto(face(photo.width), photo);
     expect(mm(result, face(photo.width), 51).head).toBeLessThanOrEqual(34);
     expect(result.warnings).toHaveLength(1);
     expect(result.warnings[0]).toMatch(/^The eyes are too low: 2\d mm from the bottom, and the rule is 28 to 35 mm\./);
@@ -51,7 +55,7 @@ describe("a US photo that ends close below the chin", () => {
   it("leaves a photo with room as it was: the middle of both rules", () => {
     const photo = { width: 2400, height: 3000 };
     const f = { ...face(photo.width), crownY: 600, chinY: 1600, eyeCenterY: 1100 };
-    const got = mm(computeCrop(f, us, { source: photo, plainBackground: true, personEdges: FREE }), f, 51);
+    const got = mm(auto(f, photo), f, 51);
     expect(got.head).toBeCloseTo(30, 0);
     expect(got.eyes).toBeCloseTo(31.5, 0);
   });
@@ -61,27 +65,27 @@ describe("a frame wider than the photo", () => {
   const photo = { width: 1500, height: 3000 };
 
   it("is fine where only plain background is added", () => {
-    const { crop, warnings } = computeCrop(face(photo.width), us, { source: photo, plainBackground: true, personEdges: FREE });
+    const { crop, warnings } = auto(face(photo.width), photo);
     expect(crop.sx).toBeLessThan(0);
     expect(warnings).toEqual([]);
   });
 
   it("says so where the shoulders end in a straight cut", () => {
     const narrow = { width: 1300, height: 3000 };
-    const { warnings } = computeCrop(face(narrow.width), us, { source: narrow, plainBackground: true, personEdges: { left: 1200, right: 1200 } });
+    const { warnings } = auto(face(narrow.width), narrow, { left: 1200, right: 1200 });
     expect(warnings).toEqual([PERSON_CUT_WARNING]);
   });
 
   it("closes a small gap beside the shoulders with a larger head", () => {
     const narrow = { width: 1600, height: 3000 };
-    const { crop, warnings } = computeCrop(face(narrow.width), us, { source: narrow, plainBackground: true, personEdges: { left: 1200, right: 1200 } });
+    const { crop, warnings } = auto(face(narrow.width), narrow, { left: 1200, right: 1200 });
     expect(crop.sx).toBeGreaterThanOrEqual(-1);
     expect(crop.sx + crop.sw).toBeLessThanOrEqual(narrow.width + 1);
     expect(warnings).toEqual([]);
   });
 
   it("says that hair was cut off at the top", () => {
-    const { warnings } = computeCrop({ ...face(3000), crownY: 0 }, us, { source: { width: 3000, height: 3000 }, plainBackground: true, personEdges: FREE });
+    const { warnings } = auto({ ...face(3000), crownY: 0 }, { width: 3000, height: 3000 });
     expect(warnings).toEqual([HEAD_CUT_WARNING]);
   });
 });
@@ -100,15 +104,24 @@ it("keeps the head inside every country's own range, however short or narrow the
   }
 });
 
-it("a frame set by hand is told which way to move it", async () => {
+it("a frame set by hand is told which way to move it", () => {
+  const photo = { width: 2400, height: 3000 };
+  const said = (sy: number, edges: PersonEdges | null = FREE) => frameWarnings({ sx: 350, sy, sw: 1700, sh: 1700 }, face(2400), us, photo, edges, true);
+  expect(said(-50)).toEqual([]);
+  expect(said(-400)).toEqual(["Your crop puts the eyes 21 mm from the bottom, and the rule is 28 to 35 mm. Move the box down."]);
+  expect(said(1500).join(" ")).toMatch(/Move the box up.*past the bottom of the photo.*Move the box up/);
+  for (const line of [...said(-400), ...said(1500)]) expect(needsNewPhoto(line)).toBe(false);
+});
+
+it("both downloads of the maker carry what is said about the frame", async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage() {}, fillRect() {}, save() {}, restore() {} } as never);
-  const f = face(2400);
-  const build = async (sy: number) =>
-    (await buildPresetFromCrop(document.createElement("canvas"), { width: 2400, height: 3000 }, { sx: 350, sy, sw: 1700, sh: 1700 }, f, us, 300)).result.warnings;
-  expect(await build(-50)).toEqual([]);
-  const low = await build(-400);
-  expect(low).toEqual(["Your crop puts the eyes 21 mm from the bottom, and the rule is 28 to 35 mm. Move the box down."]);
-  expect(needsNewPhoto(low[0])).toBe(false);
+  HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["x"])); };
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  const photo = { width: 1300, height: 3000 };
+  useToolStore.setState({ spec: us, sourceImage: {} as HTMLImageElement, sourceSize: photo, measurements: face(photo.width), cutout: document.createElement("canvas"), personEdges: { left: 1200, right: 1200 } } as never);
+  await useToolStore.getState().recomputeAuto();
+  const { print, digital } = useToolStore.getState();
+  for (const made of [print, digital]) expect(made!.result.warnings).toEqual([PERSON_CUT_WARNING]);
 });
 
 it("finds the row from which the person reaches each side, and passes over stray pixels", () => {

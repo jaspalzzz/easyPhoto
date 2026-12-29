@@ -116,15 +116,8 @@ export const PAST_EDGES_WARNING =
   "The head is too close to the photo edges to leave the required margin, " +
   "so it may not sit centred in the result. Retake from a bit further back " +
   "so there's space above the head and around the shoulders.";
-export const PERSON_CUT_WARNING =
-  "Your photo cuts the body off at the side, so there is an empty strip " +
-  "beside it. Use a photo that shows both shoulders and some space around them.";
-export const HEAD_CUT_WARNING =
-  "The top of the head is cut off in your photo. Use a photo with space above the head.";
 /** The start of what is said about a frame set by hand: moving it helps, a new photo doesn't. */
 export const HAND_CROP = "Your crop";
-const BELOW_PHOTO_WARNING =
-  `${HAND_CROP} goes past the bottom of the photo, so there is an empty strip under the shoulders. Move the box up.`;
 // Fires only when a size's own head-height and head-percentage rules
 // disagree; test/headPositioning.test.ts keeps every shipped size clear of it.
 export const CONFLICTING_HEAD_RULES_WARNING =
@@ -158,50 +151,14 @@ function largestHeadMm(spec: CountrySpec): number {
   return middle + Math.max(0, Math.min(spec.headHeightMm.max, byShare) - middle) * RANGE_USED;
 }
 
-/** An empty strip narrower than this share of the picture is not worth a new photo. */
-const NARROW_STRIP = 0.015;
-
 /** The sides at which this frame shows the person cut off by the photo's own edge. */
-function cutSides(crop: CropRect, edges: PersonEdges, photoWidth: number, strip: number) {
+export function cutSides(crop: CropRect, edges: PersonEdges, photoWidth: number, strip: number) {
   const bottom = crop.sy + crop.sh;
   const seen = (from: number) => bottom - Math.max(from, crop.sy) > crop.sh * 0.02;
   return {
     left: crop.sx < -crop.sw * strip && seen(edges.left),
     right: crop.sx + crop.sw > photoWidth + crop.sw * strip && seen(edges.right),
   };
-}
-
-/** What is wrong with a frame that a green tick for the head size would hide. */
-export function frameWarnings(
-  crop: CropRect,
-  face: FaceMeasurements,
-  spec: CountrySpec,
-  photo?: { width: number; height: number },
-  edges?: PersonEdges,
-  byHand = false,
-): string[] {
-  const warnings: string[] = [];
-  const rule = spec.eyeHeightFromBottomMm;
-  if (rule && face.eyeCenterY != null) {
-    const mm = Math.round(((crop.sy + crop.sh - face.eyeCenterY) / crop.sh) * spec.printMm.height);
-    if (mm < rule.min || mm > rule.max) {
-      const low = mm < rule.min;
-      const fact = `${mm} mm from the bottom, and the rule is ${rule.min} to ${rule.max} mm.`;
-      warnings.push(
-        byHand
-          ? `${HAND_CROP} puts the eyes ${fact} Move the box ${low ? "down" : "up"}.`
-          : `The eyes are too ${low ? "low" : "high"}: ${fact} Use a photo ` +
-              (low ? "that shows more of the shoulders and chest." : "with more space above the head."),
-      );
-    }
-  }
-  if (!edges || !photo) return warnings;
-  // The hair starts in the photo's first rows: there was more of it.
-  if (face.crownY <= photo.height * 0.004 && crop.sy < 0) warnings.push(HEAD_CUT_WARNING);
-  const cut = cutSides(crop, edges, photo.width, NARROW_STRIP);
-  if (cut.left || cut.right) warnings.push(PERSON_CUT_WARNING);
-  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * NARROW_STRIP) warnings.push(BELOW_PHOTO_WARNING);
-  return warnings;
 }
 
 /**
@@ -352,7 +309,6 @@ export function computeCrop(
     sw: Math.round(cropW),
     sh: Math.round(cropH),
   };
-  warnings.push(...frameWarnings(crop, face, spec, src, edges));
 
   return {
     crop,

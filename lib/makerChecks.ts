@@ -3,7 +3,8 @@
  * the first photo, so it isn't in the page's first load.
  */
 import type { DetectionResult } from "@/lib/faceDetection";
-import type { PersonEdges } from "@/lib/headPositioning";
+import type { CountrySpec } from "@/lib/countrySpecs";
+import { cutSides, HAND_CROP, type CropRect, type FaceMeasurements, type PersonEdges } from "@/lib/headPositioning";
 
 /** Opaque enough to be the person and not a soft edge. */
 const SOLID = 128;
@@ -101,4 +102,48 @@ export function photoFaults(
   if (blurred && width >= MIN_FACE_PX)
     faults.push("The face is blurred. Take the photo again with the phone held still and the face in focus.");
   return faults;
+}
+
+export const PERSON_CUT_WARNING =
+  "Your photo cuts the body off at the side, so there is an empty strip " +
+  "beside it. Use a photo that shows both shoulders and some space around them.";
+export const HEAD_CUT_WARNING =
+  "The top of the head is cut off in your photo. Use a photo with space above the head.";
+const BELOW_PHOTO_WARNING =
+  `${HAND_CROP} goes past the bottom of the photo, so there is an empty strip under the shoulders. Move the box up.`;
+
+/** An empty strip narrower than this share of the picture is not worth a new photo. */
+const NARROW_STRIP = 0.015;
+
+/** What is wrong with a frame that a green tick for the head size would hide. */
+export function frameWarnings(
+  crop: CropRect,
+  face: FaceMeasurements,
+  spec: CountrySpec,
+  photo: { width: number; height: number },
+  edges: PersonEdges | null,
+  byHand: boolean,
+): string[] {
+  const warnings: string[] = [];
+  const rule = spec.eyeHeightFromBottomMm;
+  if (rule && face.eyeCenterY != null) {
+    const mm = Math.round(((crop.sy + crop.sh - face.eyeCenterY) / crop.sh) * spec.printMm.height);
+    if (mm < rule.min || mm > rule.max) {
+      const low = mm < rule.min;
+      const fact = `${mm} mm from the bottom, and the rule is ${rule.min} to ${rule.max} mm.`;
+      warnings.push(
+        byHand
+          ? `${HAND_CROP} puts the eyes ${fact} Move the box ${low ? "down" : "up"}.`
+          : `The eyes are too ${low ? "low" : "high"}: ${fact} Use a photo ` +
+              (low ? "that shows more of the shoulders and chest." : "with more space above the head."),
+      );
+    }
+  }
+  if (!edges) return warnings;
+  // The hair starts in the photo's first rows: there was more of it.
+  if (face.crownY <= photo.height * 0.004 && crop.sy < 0) warnings.push(HEAD_CUT_WARNING);
+  const cut = cutSides(crop, edges, photo.width, NARROW_STRIP);
+  if (cut.left || cut.right) warnings.push(PERSON_CUT_WARNING);
+  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * NARROW_STRIP) warnings.push(BELOW_PHOTO_WARNING);
+  return warnings;
 }

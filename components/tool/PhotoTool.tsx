@@ -6,7 +6,6 @@ import {
   AlertCircle,
   SlidersHorizontal,
   Crop,
-  Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";

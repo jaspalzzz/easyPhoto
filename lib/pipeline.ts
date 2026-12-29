@@ -15,7 +15,6 @@ import type { CountrySpec } from "./countrySpecs";
 import {
   computeCrop,
   DEFAULT_MAX_UPSCALE,
-  frameWarnings,
   HAND_CROP,
   LOW_RESOLUTION_WARNING,
   mmToPx,
@@ -23,7 +22,6 @@ import {
   type CropRect,
   type FaceMeasurements,
   type ComputeCropOpts,
-  type PersonEdges,
 } from "./headPositioning";
 import { fillBackground } from "./background";
 import { UNREADABLE_PICTURE } from "./imageType";
@@ -247,8 +245,7 @@ export async function buildPresetFromCrop(
   dpi: number,
   adjustments?: { brightness: number; contrast: number },
   /** See ComputeCropOpts.exactOutput — required upload sizes no DPI reproduces. */
-  exactOutput?: { width: number; height: number },
-  personEdges?: PersonEdges
+  exactOutput?: { width: number; height: number }
 ): Promise<{ result: CropResult; canvas: HTMLCanvasElement }> {
   const output = {
     width: exactOutput?.width ?? mmToPx(spec.printMm.width, dpi),
@@ -277,7 +274,6 @@ export async function buildPresetFromCrop(
         `${spec.headPercentOfFrame.min} to ${spec.headPercentOfFrame.max}%. ` +
         `Make the box ${headPct < spec.headPercentOfFrame.min ? "smaller" : "larger"}.`
     );
-  warnings.push(...frameWarnings(crop, measurements, spec, source, personEdges, true));
 
   const result: CropResult = {
     crop,
