@@ -31,7 +31,6 @@ export type SearchSurface = "homepage" | "tools" | "exam" | "blog";
 export type EngineLabel =
   | "isnet"
   | "webgpu-fp16"
-  | "wasm-fp32"
   | "wasm-q8"
   | "none";
 
