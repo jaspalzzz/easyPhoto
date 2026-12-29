@@ -58,4 +58,35 @@ export function buildNameDatePresets(
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+type Frame = Pick<NameDatePreset, "width" | "height" | "ar" | "stripHeightPx">;
+type CropBox = { x: number; y: number; width: number; height: number };
+
+/** Height of the white strip in the finished file; undefined when no form sets the height. */
+export function stripPx(frame: Frame, percent: number): number | undefined {
+  if (!frame.height) return undefined;
+  return frame.stripHeightPx ?? Math.max(1, Math.round(frame.height * (percent / 100)));
+}
+
+/** Shape (width / height) of the photo above the strip; `ar`, the crop box's, is for 15%. */
+export function photoShape(frame: Frame, percent: number): number {
+  const strip = stripPx(frame, percent);
+  return frame.width && frame.height && strip ? frame.width / Math.max(1, frame.height - strip) : frame.ar;
+}
+
+/**
+ * The crop in another shape, with all that was in it: it grows to the sides or down, as
+ * trimming it cut a chin. Only a crop with no room left to grow loses some of its foot.
+ */
+export function reshapeCrop(crop: CropBox, shape: number, photo: { width: number; height: number }): CropBox {
+  const width = Math.min(Math.max(crop.width, crop.height * shape), photo.width, photo.height * shape);
+  const height = width / shape;
+  const inside = (at: number, size: number, limit: number) => Math.max(0, Math.min(at, limit - size));
+  return {
+    x: inside(crop.x + (crop.width - width) / 2, width, photo.width),
+    y: inside(crop.y, height, photo.height),
+    width,
+    height,
+  };
+}
+
 export const NAME_DATE_PRESETS = buildNameDatePresets();
