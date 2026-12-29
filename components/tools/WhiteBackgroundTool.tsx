@@ -87,13 +87,18 @@ function Body({ source }: { source: ToolSource }) {
     downloadBlob(blob, `solid-background.${type === "image/png" ? "png" : "jpg"}`, TOOL);
   };
 
-  if (busy)
+  // Also while the finished picture is being drawn: showing nothing for that moment
+  // closed the page up and opened it again (layout shift 0.53, 29 Dec 2026). The
+  // result's height is held from the start for the same reason.
+  if (busy || (!url && !error))
     return (
-      <ScanProgress
-        label="Removing background…"
-        hint="The first run downloads the cut-out software — a few seconds."
-        thumbnailUrl={source.thumbUrl || source.url}
-      />
+      <div className="min-h-[40rem] sm:min-h-[30rem]">
+        <ScanProgress
+          label="Removing background…"
+          hint="The first run downloads the cut-out software — a few seconds."
+          thumbnailUrl={source.thumbUrl || source.url}
+        />
+      </div>
     );
   if (error)
     return (
@@ -106,7 +111,6 @@ function Body({ source }: { source: ToolSource }) {
         </Button>
       </div>
     );
-  if (!url) return null;
 
   return (
     <div className="space-y-4">
