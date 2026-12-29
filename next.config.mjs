@@ -21,6 +21,20 @@ const nextConfig = {
     // independently, once the backlog is actually cleared.
     ignoreDuringBuilds: true,
   },
+  webpack(config) {
+    // The background engine starts these scripts as workers, and on the isolated
+    // pages the browser blocks a worker sent without the COEP header that
+    // public/_headers now gives them. Browsers keep /_next/static files for a year
+    // with the headers they came with, so the scripts need a name nobody has saved.
+    // Give them another one ("w1") if their headers ever change again.
+    config.module.rules.push({
+      test: /[\\/]ort\.[^\\/]*\.mjs$/,
+      dependency: "url",
+      type: "asset/resource",
+      generator: { filename: "static/media/[name].w1.[hash:8][ext]" },
+    });
+    return config;
+  },
 };
 
 export default nextConfig;
