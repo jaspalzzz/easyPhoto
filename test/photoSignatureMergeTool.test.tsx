@@ -149,6 +149,31 @@ describe("PhotoSignatureMergeTool", () => {
     expect(buttonByText(/Merge with these settings/)).toBeDefined();
   });
 
+  it("takes the keyboard from a Merge button to the result's Download, and brings it into view", async () => {
+    act(() => root.render(<PhotoSignatureMergeTool />));
+    await pick(0, image("photo.jpg"));
+    await pick(1, image("signature.jpg"));
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    // The automatic merge leaves the keyboard where it was.
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => buttonByText(/Size in pixels/)!.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    const width = container.querySelector('input[aria-label="Width (px)"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(width, "400");
+      width.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent!); };
+    const lower = buttonByText(/Merge with these settings/)!;
+    lower.focus();
+    await act(async () => lower.click());
+    await vi.waitFor(() => expect(buttonByText(/Download JPG/)).toBeDefined());
+    expect(document.activeElement).toBe(buttonByText(/Download JPG/));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("Merge into one image");
+  });
+
   it("drops a merge that was running when a limit was chosen (no stale result)", async () => {
     // The automatic merge is still running when the visitor picks a KB limit:
     // its result, made with the old settings, must not appear as the answer.

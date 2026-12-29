@@ -644,6 +644,7 @@ function Body({
 
   // Run without an event when the search a press waited for has ended.
   const onDownload = async (press?: React.MouseEvent) => {
+    if (busy) return;
     const cropper = cropperRef.current?.cropper;
     if (!whole && !cropper) return;
 
@@ -908,7 +909,8 @@ function Body({
                 ))}
               </select>
             </div>
-            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" disabled={busy || !ready}>
+            {/* Not disabled while it saves: that threw the keyboard to the top of the page. */}
+            <Button ref={downloadButton} variant="cta" onClick={onDownload} className="w-full h-11" aria-disabled={busy} disabled={!ready}>
               {busy || waiting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />

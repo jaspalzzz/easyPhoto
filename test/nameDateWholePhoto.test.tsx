@@ -388,6 +388,26 @@ describe("what the file must have", () => {
     expect(h.saved).toHaveBeenCalledTimes(1);
   });
 
+  // A disabled button drops the keyboard's place: after each save it was back at the top.
+  it("keeps Download in reach of the keyboard while it saves, and saves once", async () => {
+    let finish: (value: unknown) => void = () => {};
+    h.compress.mockReset().mockReturnValue(new Promise((done) => { finish = done; }));
+    await mount();
+    await tap("cropper ready");
+    await type("#name-date-candidate", "Asha");
+    download().focus();
+    const pressed = download();
+    await press();
+    expect(pressed.disabled).toBe(false);
+    expect(pressed.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => pressed.click());
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    await act(async () => finish({ blob: new Blob(["x"]), bytes: 40_000, width: 413, height: 531, underCap: true }));
+    expect(h.saved).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(download());
+    expect(download().getAttribute("aria-disabled")).toBe("false");
+  });
+
   it("saves the date alone when that is what the visitor chooses", async () => {
     await mount();
     await tap("cropper ready");

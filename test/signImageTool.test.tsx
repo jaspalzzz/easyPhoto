@@ -226,6 +226,23 @@ describe("SignImageTool", () => {
     expect(button(/Draw signature/)).toBeDefined();
   });
 
+  it("keeps the keyboard on Save while it saves, and saves once", async () => {
+    await photo();
+    await signature();
+    const save = button(/Save Image/) as HTMLButtonElement;
+    save.focus();
+    let done: BlobCallback = () => {};
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => { done = cb; });
+    await click(/Save Image/);
+    expect(save.disabled).toBe(false);
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    await click(/Save Image/);
+    expect(toBlob).toHaveBeenCalledTimes(1);
+    await act(async () => done(new Blob(["x"], { type: "image/jpeg" })));
+    expect(document.activeElement).toBe(save);
+    expect(save.getAttribute("aria-disabled")).toBe("false");
+  });
+
   it("says when the quality was cut to fit the KB limit", async () => {
     compressToCap.mockResolvedValue({ blob: new Blob(["x"]), bytes: 20_000, underCap: true, qualityReduced: true, width: 500, height: 400 });
     await photo();

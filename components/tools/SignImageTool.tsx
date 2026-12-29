@@ -473,7 +473,7 @@ export function SignImageTool() {
   };
 
   const runExport = async () => {
-    if (!baseImage) return;
+    if (!baseImage || busy) return;
     setBusy(true);
     setError(null);
 
@@ -616,7 +616,10 @@ export function SignImageTool() {
               accept="image/*,.heic,.heif"
               className="sr-only"
               onChange={onSignatureFile}
-              disabled={signatureBusy}
+              aria-disabled={signatureBusy}
+              onClick={(e) => {
+                if (signatureBusy) e.preventDefault();
+              }}
             />
             {signatureBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
             {signatureBusy ? "Cleaning up your signature…" : "Upload signature photo"}
@@ -769,7 +772,8 @@ export function SignImageTool() {
                 <Button id="image-signer-reset-btn" variant="outline" className="h-11 flex-1" onClick={reset} disabled={busy}>
                   Reset
                 </Button>
-                <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1" onClick={runExport} disabled={busy || edgeBusy || placements.length === 0}>
+                {/* Not disabled while it saves: that takes the keyboard's place away. */}
+                <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1 aria-disabled:opacity-50" onClick={runExport} aria-disabled={busy} disabled={edgeBusy || placements.length === 0}>
                   <Download className="h-4 w-4" /> Save Image
                 </Button>
               </div>

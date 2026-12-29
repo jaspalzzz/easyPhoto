@@ -515,6 +515,24 @@ export function PhotoSignatureMergeTool() {
     }
   }, [photo, signature, layout, sizeMode, widthMm, heightMm, dpi, widthPx, heightPx, limitKb, maxKb, boxed, readSignatureOnce]);
 
+  // Both Merge buttons go away when pressed, which threw the keyboard to the top of the
+  // page; and the lower one is a screen below the result it makes.
+  const actionButton = React.useRef<HTMLButtonElement>(null);
+  const pressedRef = React.useRef(false);
+  const mergeByPress = () => {
+    if (merging) return;
+    pressedRef.current = true;
+    actionButton.current?.focus({ preventScroll: true });
+    resultArea.current?.scrollIntoView({ block: "nearest" });
+    void merge();
+  };
+  React.useEffect(() => {
+    if (!resultBlob || !pressedRef.current) return;
+    pressedRef.current = false;
+    // Unless the visitor has moved on meanwhile.
+    if (document.activeElement === document.body) actionButton.current?.focus({ preventScroll: true });
+  }, [resultBlob]);
+
   // Merge as soon as both images are in, with the current settings. On a
   // 390 × 844 phone the "Merge into one image" button sat at 901 px, below the
   // first screen, so after picking the signature nothing seemed to happen
@@ -624,7 +642,7 @@ export function PhotoSignatureMergeTool() {
       )}
 
       {photo && signature && !cropping && (
-        <div ref={resultArea} className="scroll-mt-20 space-y-3">
+        <div ref={resultArea} className="scroll-mb-28 scroll-mt-20 space-y-3">
           <p role="status" aria-live="polite" className="min-h-4 text-xs text-muted-foreground">
             {resultBlob && resultInfo ? (
               <>
@@ -647,7 +665,7 @@ export function PhotoSignatureMergeTool() {
           <div className="flex min-h-10 flex-wrap items-center gap-3">
             {resultBlob ? (
               <>
-                <Button variant="cta" onClick={handleDownload}>
+                <Button ref={actionButton} variant="cta" onClick={handleDownload}>
                   <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
                 </Button>
                 {"share" in navigator && (
@@ -657,7 +675,7 @@ export function PhotoSignatureMergeTool() {
                 )}
               </>
             ) : (
-              <Button variant="cta" onClick={merge} disabled={merging}>
+              <Button ref={actionButton} variant="cta" onClick={mergeByPress} aria-disabled={merging}>
                 {merging && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
                 Merge into one image
               </Button>
@@ -843,7 +861,7 @@ export function PhotoSignatureMergeTool() {
 
           {/* Next to the settings, for a visitor who changed one. */}
           {!resultBlob && settingsChanged && (
-            <Button variant="outline" onClick={merge} disabled={merging}>
+            <Button variant="outline" onClick={mergeByPress}>
               Merge with these settings
             </Button>
           )}
