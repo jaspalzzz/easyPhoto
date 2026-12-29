@@ -9,6 +9,15 @@
 const KEY = "ep:recent-tools";
 const MAX = 4;
 
+/**
+ * Runs right after the empty row while the home page is still arriving, before
+ * anything is drawn: marks it when this visitor has recent tools, so home.css
+ * keeps its place. The links come later and pushed the upload box down under the
+ * finger.
+ */
+export const RECENT_TOOLS_SCRIPT =
+  `try{var r=JSON.parse(localStorage.getItem("${KEY}"));if(r&&r.length)document.currentScript.previousElementSibling.dataset.kept=""}catch(e){}`;
+
 export function recordRecentTool(slug: string): void {
   try {
     const list = getRecentTools().filter((s) => s !== slug);

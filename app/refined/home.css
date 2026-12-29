@@ -12,6 +12,13 @@
   padding-top: 10px;
   background: var(--warm-top);
 }
+.rf-home .rf-recent:empty {
+  padding: 0;
+}
+/* Its place is kept from the first paint: RECENT_TOOLS_SCRIPT in lib/recentTools.ts. */
+.rf-home .rf-recent[data-kept] {
+  min-height: 87px;
+}
 .rf-home .rf-recent-label {
   display: flex;
   align-items: center;
@@ -1481,17 +1488,22 @@
   .rf-home .rf-hero-grid {
     --card: 573px;
   }
+  /* One line at any length, as on phones, so its height is known before it is here. */
+  .rf-home .rf-recent[data-kept] {
+    min-height: 66px;
+  }
   .rf-home .rf-recent-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0 18px;
+    gap: 0 14px;
+  }
+  .rf-home .rf-recent-label {
+    flex: none;
   }
   .rf-home .rf-recent-list {
-    flex-wrap: wrap;
+    min-width: 0;
     margin: 0;
-    padding: 6px 0;
-    overflow: visible;
+    padding: 6px 4px;
   }
   .rf-home .rf-paths,
   .rf-home .rf-feature,

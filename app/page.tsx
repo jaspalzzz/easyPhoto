@@ -18,6 +18,7 @@ import { pageMetadata } from "@/lib/seo";
 import { GUIDE_COUNT } from "@/lib/guideCount";
 import { ToolSearch } from "@/components/site/ToolSearch";
 import { RecentTools } from "@/components/site/RecentTools";
+import { RECENT_TOOLS_SCRIPT } from "@/lib/recentTools";
 import { LatestGuides } from "@/components/site/LatestGuides";
 import { ArtSprite } from "@/components/site/art/ArtSprite";
 import { HomeUploadArt } from "@/components/site/art/heroArt";
@@ -74,6 +75,7 @@ export default function HomePage() {
 
         {/* Personalisation bar for returning users */}
         <RecentTools />
+        <script dangerouslySetInnerHTML={{ __html: RECENT_TOOLS_SCRIPT }} />
 
         {/* ── HERO ──────────────────────────────────────────────────────── */}
         <section className="rf-hero">
