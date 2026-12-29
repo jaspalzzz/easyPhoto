@@ -13,6 +13,9 @@ import { formatKb, minCapKbForFloor } from "@/lib/utils";
 import { getPortalSpec, specProvenance } from "@/lib/specRegistry";
 import {
   NAME_DATE_PRESETS,
+  photoShape,
+  reshapeCrop,
+  stripPx,
   type NameDatePreset,
 } from "@/lib/nameDatePresets";
 import { Cropper, type ReactCropperElement } from "react-cropper";
@@ -49,6 +52,12 @@ function isoToDmy(iso: string, sep: DateSeparator = "/"): string {
 /** A photo with no set size is kept under this, so phones with a canvas limit
  *  (about 16.7 megapixels on iPhone) can still make it with its strip. */
 const MAX_FREE_SIDE_PX = 3600;
+
+/** Said by the strip slider when the file shows another part of the photo than the crop box. */
+const STRIP_NOTES = {
+  foot: "Check that your whole head shows above the strip.",
+  more: "The photo now shows a little more than your crop. Check the preview.",
+};
 
 /** 35 × 45 mm at 300 DPI, the strip inside the frame as studios print it. */
 const PASSPORT_W = 413;
@@ -259,6 +268,7 @@ function Body({
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
   // The name/date only fits this preset's width below a readable font size.
   const [textTooSmall, setTextTooSmall] = React.useState(false);
+  const [stripNote, setStripNote] = React.useState<keyof typeof STRIP_NOTES | null>(null);
   const [result, setResult] = React.useState<{
     url: string;
     bytes: number;
@@ -311,16 +321,35 @@ function Body({
   const dDate = useDebouncedValue(date, 200);
   const dStripHeight = useDebouncedValue(stripHeight, 150);
 
-  const fixedStripHeight = React.useCallback(
-    (percent: number) => {
-      if (!activePreset.height) return undefined;
-      return (
-        activePreset.stripHeightPx ??
-        Math.max(1, Math.round(activePreset.height * (percent / 100)))
-      );
-    },
-    [activePreset.height, activePreset.stripHeightPx]
-  );
+  // The crop box has the shape for a 15% strip. With another strip the photo above it has
+  // another shape: Cropper then gave a narrower canvas, so Kerala PSC got 134 × 200 px in
+  // place of 150 × 200, or stretched the face. Drawn from the photo here, and the crop box
+  // is left alone: giving it a new shape can make it jump. Null when its shape is right.
+  const reshapedPhoto = (cropper: ReactCropperElement["cropper"] | undefined, percent: number) => {
+    const { width, height } = activePreset;
+    const shape = photoShape(activePreset, percent);
+    if (!cropper || !width || !height || shape === activePreset.ar) return null;
+    const part = reshapeCrop(cropper.getData(), shape, source.size);
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height - (stripPx(activePreset, percent) ?? 0);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Could not acquire 2D canvas context");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source.image, part.x, part.y, part.width, part.height, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  };
+
+  // What the strip height does to the crop on the screen, which stays as it was drawn.
+  const stripEffect = (percent: number): keyof typeof STRIP_NOTES | null => {
+    const crop = cropperRef.current?.cropper?.getData();
+    if (whole || !crop || !activePreset.width) return null;
+    const part = reshapeCrop(crop, photoShape(activePreset, percent), source.size);
+    if (part.height < crop.height - 1) return "foot";
+    return part.width > crop.width + 1 || part.height > crop.height + 1 ? "more" : null;
+  };
 
   // Generate live preview when crop boundaries or text options change
   const updatePreview = React.useCallback(() => {
@@ -330,9 +359,9 @@ function Body({
     // Use low-res crop to keep preview rendering snappy.
     // Pass both width and height when known so the preview aspect ratio
     // matches the final export exactly.
-    const previewStripPx = fixedStripHeight(dStripHeight);
+    const previewStripPx = stripPx(activePreset, dStripHeight);
     try {
-      const croppedCanvas = whole ? wholeCanvas(600) : cropper?.getCroppedCanvas(
+      const croppedCanvas = whole ? wholeCanvas(600) : reshapedPhoto(cropper, dStripHeight) ?? cropper?.getCroppedCanvas(
         activePreset.width && activePreset.height
           ? {
               width: activePreset.width,
@@ -351,6 +380,7 @@ function Body({
         stripHeightPx: previewStripPx,
         onPhoto,
       });
+      setStripNote(stripEffect(dStripHeight));
       // Judge the text at the size the file is made, not at this small preview.
       const { width, height } = whole ? source.size : (cropper?.getData() ?? source.size);
       const exportWidth = activePreset.width ?? width * Math.min(1, MAX_FREE_SIDE_PX / Math.max(width, height));
@@ -368,8 +398,8 @@ function Body({
     } catch (e) {
       console.error("Preview render failed:", e);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas reads source
-  }, [dName, dDate, dStripHeight, activePreset, ready, fixedStripHeight, stripText, dateSep, onPhoto, source]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- printedName/printedDate read stripText and dateSep; wholeCanvas, reshapedPhoto and stripEffect read source
+  }, [dName, dDate, dStripHeight, activePreset, ready, stripText, dateSep, onPhoto, source]);
 
   React.useEffect(() => {
     updatePreview();
@@ -415,8 +445,8 @@ function Body({
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     try {
       // Get full resolution cropped canvas for high-quality output
-      const exportStripPx = fixedStripHeight(stripHeight);
-      const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : cropper?.getCroppedCanvas({
+      const exportStripPx = stripPx(activePreset, stripHeight);
+      const croppedCanvas = whole ? wholeCanvas(MAX_FREE_SIDE_PX) : reshapedPhoto(cropper, stripHeight) ?? cropper?.getCroppedCanvas({
         ...(activePreset.width && activePreset.height
           ? {
               width: activePreset.width,
@@ -726,6 +756,10 @@ function Body({
               aria-valuemax={25}
               aria-valuenow={stripHeight}
             />
+            {/* Under the slider, which must not move under a finger. */}
+            <span role="status" className="block text-xs font-medium text-amber-700 dark:text-amber-400">
+              {stripNote && <span className="mt-1 block">{STRIP_NOTES[stripNote]}</span>}
+            </span>
             {activePreset.stripHeightPx && (
               <span className="mt-1 block text-xs text-muted-foreground">
                 Fixed by the selected preset and included inside the final {activePreset.height}px frame.
