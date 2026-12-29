@@ -678,7 +678,7 @@ function Body({
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm font-mono focus:border-brand uppercase placeholder:normal-case placeholder:font-sans"
-              maxLength={40}
+              maxLength={80}
             />
             <span className="text-xs text-muted-foreground mt-1 block">
               {onPhoto
@@ -724,7 +724,9 @@ function Body({
             <span role="alert" className="block text-xs font-medium text-amber-700 dark:text-amber-400">
               {activePreset.width ? (
                 <>
-                  This name is too long to print clearly at this photo&apos;s width. Shorten
+                  {activePreset.stripHeightPx === null && stripHeight < 25
+                    ? "This text will be too small to read. Make the strip taller below, or shorten"
+                    : "This name is too long to print clearly at this photo\u2019s width. Shorten"}{" "}
                   middle names to initials (e.g. &ldquo;RAVI K SHARMA&rdquo;) if the form allows it.
                 </>
               ) : onPhoto ? (

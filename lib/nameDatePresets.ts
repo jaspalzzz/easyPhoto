@@ -14,7 +14,12 @@ export interface NameDatePreset {
   stripHeightPx: number | null;
 }
 
-const DEFAULT_AR = 3.5 / 4.5;
+/**
+ * 3.5 x 4.5 cm at 300 DPI: the finished photo, strip included, where a form gives
+ * its size in centimetres only. The APPSC manual (OTPR user manual, page 7, read
+ * 29 Dec 2026) shows its 3.5cm x 4.5cm sample with the name and date inside it.
+ */
+const CM_FRAME = { width: 413, height: 531 };
 
 /**
  * Build the name/date tool's portal choices from the registry flag. A newly
@@ -34,22 +39,18 @@ export function buildNameDatePresets(
       const detail = [dims, kbRange].filter(Boolean).join(", ");
       const stripMatch = spec.description.match(/lower\s+(\d+)\s*px/i);
       const stripHeightPx = stripMatch ? Number(stripMatch[1]) : null;
+      const { width, height } =
+        spec.photoWidthPx && spec.photoHeightPx
+          ? { width: spec.photoWidthPx, height: spec.photoHeightPx }
+          : CM_FRAME;
 
       return {
         id: spec.id,
         name: detail ? `${spec.name} (${detail})` : spec.name,
         specId: spec.id,
-        width: spec.photoWidthPx ?? null,
-        height: spec.photoHeightPx ?? null,
-        ar:
-          spec.photoWidthPx && spec.photoHeightPx
-            ? spec.photoWidthPx /
-              Math.max(
-                1,
-                spec.photoHeightPx -
-                  (stripHeightPx ?? Math.round(spec.photoHeightPx * 0.15))
-              )
-            : spec.photoAspectRatio ?? DEFAULT_AR,
+        width,
+        height,
+        ar: width / Math.max(1, height - (stripHeightPx ?? Math.round(height * 0.15))),
         kb: spec.photoLimitKb,
         minKb: spec.photoMinKb ?? null,
         stripHeightPx,

@@ -10,12 +10,14 @@ import { allPortalSpecs, examPagePath, EXAM_KIT_PATH, getPortalSpec } from "@/li
 import {
   checkCompliance,
   overallVerdict,
+  type BackgroundLook,
   type ComplianceReport,
   type DocKind,
   type FileFacts,
 } from "@/lib/compliance";
 import { buildComplianceCard } from "@/lib/complianceCard";
 import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
+import { realImageType } from "@/lib/imageType";
 import { downloadBlob } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
 import { consumeWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
@@ -27,8 +29,8 @@ const FIX_BUTTON =
 
 type Verdict = ComplianceReport["verdict"];
 
-/** Heuristic: do at least 3 of the 4 corners look plain white/light? */
-function cornersLookWhite(bmp: ImageBitmap): boolean {
+/** Heuristic: what at least 3 of the photo's 4 corners look like. */
+function cornersLook(bmp: ImageBitmap): BackgroundLook | undefined {
   try {
     const cap = 64;
     const scale = Math.min(1, cap / Math.max(bmp.width, bmp.height));
@@ -38,7 +40,7 @@ function cornersLookWhite(bmp: ImageBitmap): boolean {
     c.width = w;
     c.height = h;
     const ctx = c.getContext("2d");
-    if (!ctx) return false;
+    if (!ctx) return undefined;
     ctx.drawImage(bmp, 0, 0, w, h);
     const d = ctx.getImageData(0, 0, w, h).data;
     const at = (x: number, y: number) => {
@@ -46,15 +48,17 @@ function cornersLookWhite(bmp: ImageBitmap): boolean {
       return [d[i], d[i + 1], d[i + 2]] as const;
     };
     const corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
+    let white = 0;
     let light = 0;
     for (const [r, g, b] of corners) {
       const bright = (r + g + b) / 3;
       const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      if (bright >= 225 && sat <= 20) light++;
+      if (bright >= 225 && sat <= 20) white++;
+      if (bright >= 185) light++;
     }
-    return light >= 3;
+    return white >= 3 ? "white" : light >= 3 ? "light" : "other";
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -71,7 +75,7 @@ const VERDICT = {
 } as const;
 
 export function ComplianceCheckerTool() {
-  const [examId, setExamId] = React.useState(SPECS[0]?.id ?? "ssc");
+  const [examId, setExamId] = React.useState((SPECS.find((s) => !s.noPhotoUpload) ?? SPECS[0]).id);
   const [kind, setKind] = React.useState<DocKind>("photo");
   const [busy, setBusy] = React.useState(false);
   const [report, setReport] = React.useState<ComplianceReport | null>(null);
@@ -89,6 +93,8 @@ export function ComplianceCheckerTool() {
   const spec = getPortalSpec(examId);
   const examPage = spec ? examPagePath(spec.id) : null;
   const noSig = kind === "signature" && spec && spec.sigLimitKb == null;
+  // SSC, RRB and UP Police take the photo live: there is no file to judge.
+  const livePhoto = kind === "photo" && !!spec?.noPhotoUpload;
 
   // Latest-request guard: a check is async (decode, then face analysis), so an
   // earlier, slower check — e.g. before the user changed the exam or uploaded
@@ -106,29 +112,39 @@ export function ComplianceCheckerTool() {
     setReport(null);
     setPhotoChecks(null);
     setSourceFile(file);
-    // An exam with no separate signature upload has nothing to check a
-    // signature against — the UI shows that instead of a verdict. Keep the
+    // An exam with no separate signature upload, or whose photo is taken live,
+    // has nothing to check the file against — the UI shows that instead of a verdict. Keep the
     // file (so another exam re-checks it); taking a run id above already
     // discards any check still in flight.
-    if (kind === "signature" && spec.sigLimitKb == null) {
+    if (kind === "signature" ? spec.sigLimitKb == null : spec.noPhotoUpload) {
       setBusy(false);
       return;
     }
     setBusy(true);
     track({ name: "tool_start", tool: "compliance-checker", device: deviceClass() });
-    const bmp = await createImageBitmap(file).catch(() => null);
+    const [bmp, realType] = await Promise.all([
+      createImageBitmap(file).catch(() => null),
+      realImageType(file).catch(() => null),
+    ]);
     try {
       if (!isLatest()) return;
       let width: number | null = null;
       let height: number | null = null;
-      let backgroundLight: boolean | undefined;
+      let background: BackgroundLook | undefined;
+      // A HEIC photo is fine but many browsers can't open it. Anything else
+      // that won't open is broken, or isn't a picture: a score would mislead.
+      if (!bmp && realType !== "image/heic") {
+        setError("This file can't be opened as a picture. Choose a JPG or PNG file.");
+        track({ name: "tool_failure", tool: "compliance-checker", device: deviceClass(), reason: "decode" });
+        return;
+      }
       if (bmp) {
         width = bmp.width;
         height = bmp.height;
-        if (kind === "photo") backgroundLight = cornersLookWhite(bmp);
+        if (kind === "photo") background = cornersLook(bmp);
       }
-      const type = (file.type || file.name.split(".").pop() || "").toLowerCase();
-      const facts: FileFacts = { bytes: file.size, width, height, type, backgroundLight };
+      const type = realType ?? (file.type || file.name.split(".").pop() || "").toLowerCase();
+      const facts: FileFacts = { bytes: file.size, width, height, type, background };
       const rep = checkCompliance(facts, spec, kind);
       setReport(rep);
 
@@ -144,7 +160,10 @@ export function ComplianceCheckerTool() {
           ac.width = cw;
           ac.height = ch;
           ac.getContext("2d")?.drawImage(bmp, 0, 0, cw, ch);
-          const quality = await checkPhotoQuality(ac, { width: cw, height: ch });
+          const quality = await checkPhotoQuality(ac, { width: cw, height: ch }, {
+            colouredBackground: /colour/i.test(spec.photoBackground ?? ""),
+            nameStrip: spec.requiresNameDate,
+          });
           if (!isLatest()) return;
           setPhotoChecks(quality);
         } catch {
@@ -163,6 +182,13 @@ export function ComplianceCheckerTool() {
   };
 
   const onFile = (file: File) => runCheck(file, spec, kind);
+
+  const pickKind = (next: DocKind) => {
+    setKind(next);
+    setReport(null);
+    // The photo of an exam that takes none is no signature: ask for a new file.
+    if (sourceFile && !livePhoto) void runCheck(sourceFile, spec, next);
+  };
 
   // Check a photo handed over by another tool's "Run a photo pre-check" step,
   // so the user never has to re-upload the file they just made.
@@ -251,11 +277,7 @@ export function ComplianceCheckerTool() {
               <button
                 key={k}
                 type="button"
-                onClick={() => {
-                  setKind(k);
-                  setReport(null);
-                  if (sourceFile) void runCheck(sourceFile, spec, k);
-                }}
+                onClick={() => pickKind(k)}
                 className={`rounded-md border px-3 py-2 text-sm font-medium capitalize transition-colors ${
                   kind === k
                     ? "border-brand bg-brand-soft/40 text-brand"
@@ -273,6 +295,13 @@ export function ComplianceCheckerTool() {
         <p className="rounded-md border border-hairline bg-paper p-3 text-sm text-muted-foreground">
           This form doesn&apos;t specify a separate signature upload. Pick another exam or check the photo.
         </p>
+      ) : livePhoto ? (
+        <div className="space-y-3 rounded-md border border-hairline bg-paper p-3 text-sm text-muted-foreground">
+          <p>This form takes your photo live, so there is no photo file to check or upload.</p>
+          <button type="button" onClick={() => pickKind("signature")} className={FIX_BUTTON}>
+            Check my signature
+          </button>
+        </div>
       ) : (
         <Uploader
           onFile={onFile}
@@ -337,6 +366,15 @@ export function ComplianceCheckerTool() {
             ))}
           </ul>
 
+          {kind === "photo" && spec?.requiresNameDate && (
+            <p className="text-sm text-muted-foreground">
+              This form also needs your name and the photo date printed on the photo. We can&apos;t check that here.{" "}
+              <Link href="/tools/photo-with-name-date/" className="text-brand underline underline-offset-2">
+                Add name and date
+              </Link>
+            </p>
+          )}
+
           {/* Automated photo-quality analysis — face geometry + background/lighting,
               each with a concrete fix. Photo only. */}
           {photoChecks && photoChecks.length > 0 && (
@@ -375,9 +413,7 @@ export function ComplianceCheckerTool() {
             </div>
           )}
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {/* No photo "Fix it" for an exam that takes no photo file (SSC
-                captures it live): there is nothing to resize it to. */}
-            {report.verdict !== "pass" && spec && !(kind === "photo" && spec.noPhotoUpload) && (
+            {report.verdict !== "pass" && spec && (
               // Resizing fixes file-fact failures (size/dimensions/format), so
               // this keys off the file verdict, not the face checks. Photo fixes
               // carry the file into the exam page's embedded resizer (which

@@ -14,6 +14,7 @@ import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { downloadBlob as download, shareFile } from "@/lib/download";
 import { setBlobDensityDpi } from "@/lib/jpegDensity";
 import { formatKb } from "@/lib/utils";
+import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 
 interface ExportPanelProps {
@@ -146,6 +147,15 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
     } finally {
       setBusy(null);
     }
+  };
+
+  const handoff = useWorkflowHandoff("photo");
+  /** "Compress this photo" opens the next tool with this photo already in it. */
+  const carryPhoto = async (e: React.MouseEvent, href: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (updating) return;
+    handoff(await encode(digital.canvas, "image/jpeg", 0.95), `${base}-passport.jpg`, href);
   };
 
   const onShareDigital = async () => {
@@ -372,6 +382,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
           <Link
             id="promo-compress-20kb"
             href="/tools/resize-kb/?target=20"
+            onClick={(e) => void carryPhoto(e, "/tools/resize-kb/?target=20")}
             className="inline-flex min-h-10 items-center rounded-md px-3 py-2 bg-card border border-hairline hover:bg-accent/50 font-medium text-xs text-foreground transition-colors"
           >
             Compress to 20 KB
@@ -379,6 +390,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
           <Link
             id="promo-compress-50kb"
             href="/tools/resize-kb/?target=50"
+            onClick={(e) => void carryPhoto(e, "/tools/resize-kb/?target=50")}
             className="inline-flex min-h-10 items-center rounded-md px-3 py-2 bg-card border border-hairline hover:bg-accent/50 font-medium text-xs text-foreground transition-colors"
           >
             Compress to 50 KB
@@ -386,6 +398,7 @@ export function ExportPanel({ spec, print, digital, updating = false, check, mai
           <Link
             id="promo-compress-custom"
             href="/tools/resize-kb/"
+            onClick={(e) => void carryPhoto(e, "/tools/resize-kb/")}
             className="inline-flex min-h-10 items-center rounded-md px-3 py-2 bg-card border border-hairline hover:bg-accent/50 font-medium text-xs text-brand transition-colors"
           >
             Custom Size

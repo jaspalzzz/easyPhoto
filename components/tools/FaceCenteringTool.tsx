@@ -128,7 +128,7 @@ export function FaceCenteringTool() {
     if (!img) {
       URL.revokeObjectURL(url);
       setBusy(false);
-      setError("Could not decode the image.");
+      setError("This file can't be opened as a picture. Choose a JPG or PNG file.");
       return;
     }
 
@@ -167,10 +167,12 @@ export function FaceCenteringTool() {
       // Build a rough face bounding box from landmarks
       const faceH = det.chinY - det.crownY;
       const faceW = det.faceXSpan.max - det.faceXSpan.min;
+      const boxW = Math.max(faceW, faceH * 0.75);
       const faceBox = {
-        x: det.faceXSpan.min,
+        // Around the point the score is measured from, or the cross looks wrong.
+        x: faceCenterX - boxW / 2,
         y: det.crownY,
-        w: Math.max(faceW, faceH * 0.75),
+        w: boxW,
         h: faceH,
       };
 
@@ -236,7 +238,7 @@ export function FaceCenteringTool() {
         <div className="space-y-3">
           {/* Centering status */}
           <div className="rounded-xl border border-hairline p-4">
-            <p className={`text-sm font-semibold ${statusCls(status)}`}>{statusLabel(status)}</p>
+            <p className={`text-sm font-semibold ${statusCls(status)}`}>{faceBox ? statusLabel(status) : "No face found"}</p>
             {faceBox && offsetPct != null && (
               <div className="mt-3">
                 <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
@@ -271,7 +273,7 @@ export function FaceCenteringTool() {
           )}
 
           {/* Offset detail */}
-          {faceBox && offsetPct != null && offsetPct > 4 && (
+          {faceBox && offsetPct != null && status !== "centered" && (
             <div className="rounded-lg border border-amber-200/60 bg-amber-50/40 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
               Your face centre is about <strong>{offsetPct}% off-centre</strong>. Re-crop the photo so the face sits in the middle.
               The{" "}

@@ -58,4 +58,11 @@ describe("name/date presets", () => {
       })
     );
   });
+
+  it("keeps APPSC's name and date inside its 3.5 x 4.5 cm frame, as its manual's sample does", () => {
+    const appsc = NAME_DATE_PRESETS.find((preset) => preset.id === "appsc")!;
+    expect(appsc.width! / appsc.height!).toBeCloseTo(3.5 / 4.5, 2);
+    // The size is ours, from centimetres: the menu must not show it as APPSC's own.
+    expect(appsc.name).not.toMatch(/px|413/);
+  });
 });
