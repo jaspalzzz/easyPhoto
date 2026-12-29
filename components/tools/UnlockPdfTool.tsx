@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck, LockOpen, Minimize2, PenLine, Hash } from "lucide-react";
+import { Download, ShieldCheck, LockOpen, Minimize2, PenLine, Hash } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { consumeWorkflowPayload, WORKFLOW_PDF_KINDS } from "@/lib/workflowHandoff";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
 import { unlockPdf, PdfPasswordError } from "@/lib/pdfUnlock";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { track, deviceClass } from "@/lib/analytics";
 
 export function UnlockPdfTool() {
@@ -94,7 +95,7 @@ export function UnlockPdfTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={!file}>
       <CardContent className="space-y-5 p-6">
         {!file && (
           <div
@@ -116,16 +117,13 @@ export function UnlockPdfTool() {
               e.preventDefault();
               pick(e.dataTransfer.files?.[0]);
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="text-sm font-semibold tracking-tight">Select a PDF to unlock, or drop it here</p>
-            <p className="text-xs text-muted-foreground">
-              Remove the password from a protected PDF (e.g. e-Aadhaar) — get an unprotected copy.
-            </p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> The PDF & password stay on your device
-            </p>
+            <DropFace
+              title="Select a PDF to unlock, or drop it here"
+              hint="Remove the password from a protected PDF (e.g. e-Aadhaar) — get an unprotected copy."
+              note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> The PDF & password stay on your device</>}
+            />
             <input
               ref={inputRef}
               type="file"

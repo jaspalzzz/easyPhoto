@@ -46,7 +46,7 @@ beforeEach(async () => {
   }));
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
-  await act(async () => root.render(<><MainNav /><MobileNav /></>));
+  await act(async () => root.render(<><MainNav toolCount={18} /><MobileNav /></>));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -79,6 +79,16 @@ describe("Tools menu on a laptop", () => {
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
     expect(document.getElementById("tools-mega-menu")).toBeNull();
     expect(tools().getAttribute("aria-haspopup")).toBe("dialog");
+  });
+
+  // Both opened, and what the visitor typed went to the menu behind the palette.
+  it("leaves Ctrl+K to the command palette", async () => {
+    const ctrlK = () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
+    await ctrlK();
+    expect(expanded()).toBe("false");
+    await click(tools());
+    await ctrlK();
+    expect(expanded()).toBe("false");
   });
 
   it("claims no trend: the list is fixed", () => {
@@ -137,6 +147,10 @@ describe("Tools menu on a phone", () => {
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
     await type("ssc");
+    // The search list is fetched when the drawer opens.
+    for (let i = 0; i < 40 && drawer()!.textContent!.includes("Popular tools"); i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    }
     expect([...drawer()!.querySelectorAll("nav a")].map((a) => a.getAttribute("href")).join(" ")).toContain("/exam-requirements/ssc");
     expect(drawer()!.textContent).not.toContain("Popular tools");
     await type("photo resizer in kb");

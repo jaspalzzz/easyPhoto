@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck, Minimize2, Crop, Image as ImageIcon } from "lucide-react";
+import { Download, ShieldCheck, Minimize2, Crop, Image as ImageIcon } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
@@ -9,6 +9,7 @@ import { CardContent, ToolCard } from "@/components/ui/card";
 import { pdfToCanvases, PdfTooLargeError, PdfEncryptedError } from "@/lib/pdfToImages";
 import { canvasToBlob } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 
 interface Page {
@@ -106,7 +107,7 @@ export function PdfToJpgTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={pages.length === 0 && !busy}>
       <CardContent className="space-y-5 p-6">
         <div
           role="button"
@@ -129,14 +130,13 @@ export function PdfToJpgTool() {
             e.preventDefault();
             onFile(e.dataTransfer.files?.[0]);
           }}
-          className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40${busy ? " pointer-events-none opacity-50" : ""}`}
+          className={dropBox({ off: busy, quiet: pages.length > 0 })}
         >
-          <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-          <p className="font-semibold tracking-tight">Choose a PDF, or drop it here</p>
-          <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-            <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed in your browser,
-            never uploaded
-          </p>
+          <DropFace
+            quiet={pages.length > 0}
+            title="Choose a PDF, or drop it here"
+            note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed in your browser, never uploaded</>}
+          />
           <input
             ref={inputRef}
             type="file"

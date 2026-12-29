@@ -152,6 +152,8 @@ export interface CountrySpec {
   notes: string;
   source: string;
   verified: Verified;
+  /** Start of the download names, where "<id>-passport" would be wrong. */
+  fileBase?: string;
   /**
    * Non-blocking, user-facing caveat shown in the tool (e.g. "lab-print
    * required", "not for the printed passport"). Use this instead of hard-gating

@@ -7,6 +7,8 @@ import "./globals.css";
 // :root, and globals.css has its own :root rule for --font-outfit that must
 // not be the last word (next/font's stylesheet also came after globals.css).
 import "./fonts/fonts.css";
+import "./refined/drop.css";
+import "./refined/footer.css";
 
 // The two fonts every page needs for its first paint (headings and body
 // text), preloaded so they arrive with the HTML instead of after the CSS.
@@ -20,6 +22,7 @@ import { Wordmark } from "@/components/site/Wordmark";
 import { LogoMark } from "@/components/site/LogoMark";
 import { HeaderSnow } from "@/components/site/SeasonalHeader";
 import { MainNav } from "@/components/site/MainNav";
+import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { MobileNav } from "@/components/site/MobileNav";
 import { AnalyticsBeacon } from "@/components/site/AnalyticsBeacon";
 import { DownloadToast } from "@/components/site/DownloadToast";
@@ -157,7 +160,7 @@ export default function RootLayout({
               <Wordmark className="text-[20px]" tone="light" />
             </Link>
             <div className="flex items-center gap-1">
-              <MainNav onDark />
+              <MainNav onDark toolCount={SITE_COUNTS.tools} />
               <ThemeToggle />
               <MobileNav onDark />
             </div>

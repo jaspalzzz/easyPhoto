@@ -11,6 +11,7 @@ import { LazyResizeKbBody, useIdleResizeKbBodyPreload } from "./LazyResizeKbBody
 import { minCapKbForFloor } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import type { ExamPhotoWorkflowFlags } from "@/lib/examWorkflow";
+import type { FaceCoverageRule } from "@/lib/faceCoverage";
 
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
@@ -28,6 +29,7 @@ export function ResizeKbTool({
   densityDpi,
   requirementLabel,
   examWorkflow,
+  hideNextSteps,
   onSourceChange,
   targetFromUrl = false,
   allowCamera = false,
@@ -43,6 +45,8 @@ export function ResizeKbTool({
   afterDownload,
   nextSteps,
   bulk = false,
+  uploaderVariant,
+  uploaderArt,
 }: {
   defaultKb?: number;
   /** Take many images at once and open the bulk view (the standalone /tools/resize-kb/ page). */
@@ -66,7 +70,7 @@ export function ResizeKbTool({
   /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
   sidePx?: { min: number; max: number };
   /** See ResizeKbBodyProps.faceCoverage. */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** See ResizeKbBodyProps.downloadName. */
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
@@ -94,8 +98,14 @@ export function ResizeKbTool({
   requirementLabel?: string;
   /** Registry-derived workflow routing for an embedded portal tool. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** See ResizeKbBodyProps.hideNextSteps. */
+  hideNextSteps?: boolean;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
+  /** Style only. See ImageToolShell. */
+  uploaderVariant?: "solo";
+  /** Style only. See ImageToolShell. */
+  uploaderArt?: React.ReactNode;
 }) {
   React.useEffect(() => {
     track({ name: "tool_view", tool: toolName });
@@ -111,11 +121,15 @@ export function ResizeKbTool({
     <ImageToolShell
       acceptedWorkflowKinds={WORKFLOW_GENERIC_IMAGE_KINDS}
       allowCamera={allowCamera}
+      uploaderVariant={uploaderVariant}
+      uploaderArt={uploaderArt}
       ownSize={simple}
+      uploaderButton={bulk ? "Choose photos" : undefined}
+      uploaderTitle={bulk ? "Pick one photo or many, or drop them here" : undefined}
       uploaderHint="Start from the original photo, not a copy that was already compressed"
       bulk={
         bulk
-          ? (files, exit) => (
+          ? (files, exit, pickedAt) => (
               <React.Suspense
                 fallback={
                   // About as tall as the view it waits for, so the page moves once, on the pick.
@@ -124,7 +138,7 @@ export function ResizeKbTool({
                   </p>
                 }
               >
-                <LazyBulkTool files={files} onExit={exit} simple />
+                <LazyBulkTool files={files} onExit={exit} pickedAt={pickedAt} simple />
               </React.Suspense>
             )
           : undefined
@@ -156,6 +170,7 @@ export function ResizeKbTool({
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
+          hideNextSteps={hideNextSteps}
           onSourceChange={onSourceChange}
         />
       )}

@@ -126,6 +126,8 @@ describe("the crop", () => {
       seen.push(`${this.tagName} ${(o as ScrollIntoViewOptions).block}`);
     });
     await mount();
+    // The photo and the button under it, right after the photo is chosen.
+    expect(seen.splice(0)).toEqual(["DIV nearest"]);
     await tap("Adjust crop");
     expect(seen).toEqual(["DIV start"]);
     await tap("panel");

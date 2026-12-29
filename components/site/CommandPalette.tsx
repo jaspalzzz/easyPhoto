@@ -4,7 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Search, ArrowRight } from "lucide-react";
 import { track, type SearchSurface } from "@/lib/analytics";
-import { buildSearchIndex, searchTools } from "@/lib/toolSearch";
+import { SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
 
 const MAX_RESULTS = 8;
 
@@ -25,12 +25,7 @@ export function CommandPalette() {
   const listRef = React.useRef<HTMLUListElement>(null);
   const noResultReportedRef = React.useRef(false);
 
-  const index = React.useMemo(buildSearchIndex, []);
-
-  const results = React.useMemo(
-    () => searchTools(index, query, MAX_RESULTS).results,
-    [query, index],
-  );
+  const { results, loaded, failed } = useToolSearch(open, query, MAX_RESULTS);
 
   /* ── Reset selection when results change ── */
   React.useEffect(() => {
@@ -56,7 +51,7 @@ export function CommandPalette() {
   }, [open]);
 
   function reportNoResult() {
-    if (query.trim() && results.length === 0 && !noResultReportedRef.current) {
+    if (loaded && query.trim() && results.length === 0 && !noResultReportedRef.current) {
       noResultReportedRef.current = true;
       track({ name: "search_use", surface, result: "no_result" });
     }
@@ -79,7 +74,7 @@ export function CommandPalette() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, query, results, surface]);
+  }, [open, query, results, loaded, surface]);
 
   /* ── Custom event from ToolSearch's ⌘K badge ── */
   React.useEffect(() => {
@@ -200,7 +195,9 @@ export function CommandPalette() {
               </li>
             ))}
           </ul>
-        ) : query.trim() ? (
+        ) : query.trim() && failed ? (
+          <p role="status" className="px-4 py-8 text-center text-[14px] text-muted-foreground">{SEARCH_FAILED}</p>
+        ) : query.trim() && loaded ? (
           <p className="px-4 py-8 text-center text-[14px] text-muted-foreground">
             No tools found for <strong className="text-ink">&quot;{query}&quot;</strong>
           </p>

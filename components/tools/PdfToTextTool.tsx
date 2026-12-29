@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { FileUp, Copy, Download, ShieldCheck, Loader2, CheckCircle2, FileText } from "lucide-react";
+import { Copy, Download, ShieldCheck, Loader2, CheckCircle2, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { extractTextFromPdf } from "@/lib/pdfToText";
 import { track } from "@/lib/analytics";
 import { assertPdfDecryptable, PdfEncryptedError } from "@/lib/pdfToImages";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 
 export function PdfToTextTool() {
@@ -118,9 +119,9 @@ export function PdfToTextTool() {
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`relative flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
+        className={file ? `relative flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
           dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
-        }`}
+        }` : dropBox({ over: dragging })}
       >
         <input ref={inputRef} type="file" accept=".pdf,application/pdf" className="hidden" onChange={onInput} />
         {file ? (
@@ -130,13 +131,10 @@ export function PdfToTextTool() {
             <p className="text-sm text-muted-foreground">{(file.size / 1024).toFixed(0)} KB · click to change</p>
           </div>
         ) : (
-          <>
-            <FileUp className="h-8 w-8 text-muted-foreground" />
-            <div className="text-center">
-              <p className="font-medium text-ink">Drop PDF here or click to upload</p>
-              <p className="mt-1 text-sm text-muted-foreground">Extracts embedded text — works on digitally-created PDFs</p>
-            </div>
-          </>
+          <DropFace
+            title="Drop PDF here or click to upload"
+            hint="Extracts embedded text — works on digitally-created PDFs"
+          />
         )}
       </div>
 

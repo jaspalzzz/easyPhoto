@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
-import { Download, FileUp, ShieldCheck, Loader2 } from "lucide-react";
+import { Download, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { compressToCap } from "@/lib/compress";
 import { compressPdfToTarget } from "@/lib/pdfCompress";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { SupportInline } from "@/components/site/SupportInline";
 
 /** Load a File into an HTMLCanvasElement for image compression. */
@@ -136,11 +137,11 @@ export function CompressDocumentTool() {
     <div className="space-y-4">
       {/* Drop zone */}
       <div
-        className={`flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed transition-colors ${
+        className={file ? `flex min-h-[160px] cursor-pointer flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed transition-colors ${
           dragging
             ? "border-brand bg-brand/5"
             : "border-hairline-strong bg-background hover:border-brand/40 hover:bg-accent/20"
-        }`}
+        }` : dropBox({ over: dragging })}
         onClick={() => inputRef.current?.click()}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
@@ -166,17 +167,10 @@ export function CompressDocumentTool() {
             <p className="mt-1 text-xs text-brand">Tap to change file</p>
           </div>
         ) : (
-          <>
-            <FileUp className="h-8 w-8 text-ink-soft" strokeWidth={1.5} />
-            <div className="text-center">
-              <p className="text-sm font-semibold text-ink">
-                Drop your document here
-              </p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                JPG · PNG · PDF — auto-detected
-              </p>
-            </div>
-          </>
+          <DropFace
+            title="Drop your document here"
+            hint="JPG · PNG · PDF — auto-detected"
+          />
         )}
       </div>
 

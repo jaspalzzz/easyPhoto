@@ -7,7 +7,6 @@ import {
   ChevronDown, ArrowRight, Lock, Zap,
   Search, Star, ShieldCheck, BadgeCheck,
 } from "lucide-react";
-import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { MENU_COLUMNS, OPEN_TOOLS_DRAWER, POPULAR_TOOLS } from "@/lib/toolMenu";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +26,11 @@ const isWide = () => window.matchMedia(WIDE).matches;
 /* ═══════════════════════════════════════════════════════════════════════
    MainNav
    ═══════════════════════════════════════════════════════════════════════ */
-export function MainNav({ onDark = false }: { onDark?: boolean }) {
+export function MainNav({ onDark = false, toolCount }: {
+  onDark?: boolean;
+  /** From the layout: importing SITE_COUNTS here would add every exam and country rule to each page. */
+  toolCount: number;
+}) {
   const [open, setOpen] = React.useState(false);
   const [searchVal, setSearchVal] = React.useState("");
   // Below md the button opens the drawer, a dialog, instead of this menu.
@@ -36,7 +39,6 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
   const router = useRouter();
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const menuRef = React.useRef<HTMLDivElement>(null);
-  const searchRef = React.useRef<HTMLInputElement>(null);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   // Pointing at the button opens the menu, so the click that follows must
   // keep it open instead of toggling it shut.
@@ -76,15 +78,11 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
     return () => wide.removeEventListener("change", onChange);
   }, []);
 
-  /* ⌘K / Ctrl+K → open and focus search */
+  /* ⌘K / Ctrl+K opens the command palette. This menu opened with it, behind it,
+     and took the typing. */
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
-        e.preventDefault();
-        if (!isWide()) return; // the command palette opens on its own
-        setOpen(true);
-        setTimeout(() => searchRef.current?.focus(), 50);
-      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") setOpen(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -212,7 +210,6 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
               <div className="flex min-w-[220px] max-w-[280px] items-center gap-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 transition-all focus-within:border-brand/40 focus-within:ring-1 focus-within:ring-brand/20">
                 <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                 <input
-                  ref={searchRef}
                   value={searchVal}
                   onChange={(e) => setSearchVal(e.target.value)}
                   onKeyDown={handleSearch}
@@ -333,7 +330,7 @@ export function MainNav({ onDark = false }: { onDark?: boolean }) {
                 role="menuitem"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-3.5 py-2 text-[12px] font-bold text-ink shadow-sm transition-colors hover:bg-accent"
               >
-                View all {SITE_COUNTS.tools} tools
+                View all {toolCount} tools
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>

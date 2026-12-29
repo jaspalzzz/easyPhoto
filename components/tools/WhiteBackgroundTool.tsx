@@ -3,6 +3,7 @@
 import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Minimize2, Crop, FileText } from "lucide-react";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ScanProgress } from "@/components/site/ScanProgress";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
@@ -18,6 +19,8 @@ const TOOL = "white-background";
 const PRESETS = ["#FFFFFF", "#F5F5F5", "#DCDCDC", "#EFEAD9", "#A4C8E1"];
 
 function Body({ source }: { source: ToolSource }) {
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const showDownload = useShowOnce(downloadRow, source.pickedAt);
   const [busy, setBusy] = React.useState(false);
   const [hex, setHex] = React.useState("#FFFFFF");
   const [url, setUrl] = React.useState<string | null>(null);
@@ -109,13 +112,18 @@ function Body({ source }: { source: ToolSource }) {
     downloadBlob(blob, `solid-background.${type === "image/png" ? "png" : "jpg"}`, TOOL);
   };
 
-  if (busy)
+  // Also while the finished picture is being drawn: showing nothing for that moment
+  // closed the page up and opened it again (layout shift 0.53, 29 Dec 2026). The
+  // result's height is held from the start for the same reason.
+  if (busy || (!url && !error))
     return (
-      <ScanProgress
-        label="Removing background…"
-        hint="The first run downloads the cut-out software — a few seconds."
-        thumbnailUrl={source.thumbUrl || source.url}
-      />
+      <div className="min-h-[40rem] sm:min-h-[30rem]">
+        <ScanProgress
+          label="Removing background…"
+          hint="The first run downloads the cut-out software — a few seconds."
+          thumbnailUrl={source.thumbUrl || source.url}
+        />
+      </div>
     );
   if (error)
     return (
@@ -128,11 +136,10 @@ function Body({ source }: { source: ToolSource }) {
         </Button>
       </div>
     );
-  if (!url) return null;
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3">
         <figure className="space-y-1.5">
           <PreviewFrame>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -143,7 +150,7 @@ function Body({ source }: { source: ToolSource }) {
         <figure className="space-y-1.5">
           <PreviewFrame>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={url ?? source.url} alt="New background" className="max-h-[260px] w-auto rounded-md" />
+            <img src={url ?? source.url} alt="New background" className="max-h-[260px] w-auto rounded-md" onLoad={showDownload} />
           </PreviewFrame>
           <figcaption className="text-center font-mono text-xs text-ink-soft">After</figcaption>
         </figure>
@@ -170,12 +177,12 @@ function Body({ source }: { source: ToolSource }) {
         <code className="font-mono text-[14px] text-ink-soft">{hex.toUpperCase()}</code>
       </div>
 
-      <div className="flex gap-2">
+      <div ref={downloadRow} className="flex scroll-mb-40 flex-wrap gap-2">
         <Button variant="cta" onClick={() => onDownload("image/jpeg")}>
-          <Download className="h-4 w-4" strokeWidth={1.75} /> JPG
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
         </Button>
         <Button variant="outline" onClick={() => onDownload("image/png")}>
-          <Download className="h-4 w-4" strokeWidth={1.75} /> PNG
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download PNG
         </Button>
       </div>
 

@@ -22,8 +22,9 @@ describe("exam page: tool first on laptops (opt-in)", () => {
   });
 
   it("puts the banner after the resizer, at least 48 px from its buttons", () => {
-    // gap-8 (32 px) + mt-4 (16 px), the same spacing the phone layout uses.
-    expect(page).toContain('laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first"');
+    // gap-8 (32 px) + mt-4 (16 px), the same spacing the phone layout uses. Above
+    // the jump button on the other pages: gap-8 + mb-4. It was 32 px (29 Dec 2026).
+    expect(page).toContain('laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first md:!mb-4"');
   });
 
   it("puts the spec table after the banner and hides the now-redundant jump button", () => {

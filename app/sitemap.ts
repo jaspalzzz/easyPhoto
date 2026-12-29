@@ -6,6 +6,7 @@ import { isDeindexed } from "@/lib/deindexed";
 import { BLOG_POSTS } from "@/lib/blog";
 import { examPageLastModified } from "@/lib/examPageDates";
 import { PORTAL_KEYS } from "@/lib/portalPresets";
+import { JEE_NEET_PAGE } from "@/lib/jeeNeetPage";
 
 export const dynamic = "force-static";
 
@@ -51,6 +52,9 @@ const TOOL_UPDATED: Record<string, string> = {
   "resize-kb": "2026-11-02",
   // 1–2 Nov 2026: AdSense remediation (plain-language copy, contradictions and templated copy removed, links to indexed pages only).
   "compliance-checker": "2026-11-02",
+  // Back as indexed pages with a size limit (written 19 Dec 2026). Set to the release day.
+  "jpg-to-pdf": "2026-12-19",
+  "pdf-compress": "2026-12-19",
 };
 /**
  * Landing pages whose own copy changed after LAST_UPDATED. The page's
@@ -63,20 +67,24 @@ const LANDING_UPDATED: Record<string, string> = {
   "/nepal-passport-photo-maker/": "2026-11-02",
   // 15 Oct 2026: homepage H1 in visitors' words.
   // 24 Nov 2026: cards, tabs and counts without the retired ID-reader tools.
-  "/": "2026-11-24",
+  // 27 Dec 2026: 17 tools and 12 exam and ID forms.
+  "/": "2026-12-27",
   // 15 Oct 2026: "Passport Size Photo Maker" title, intro and tool links
   // (14 Oct: passport size in cm and in pixels at 300 DPI).
-  "/passport-photo/": "2026-11-02",
+  // 27 Dec 2026: ads described as running, not planned.
+  "/passport-photo/": "2026-12-27",
   // 1–2 Nov 2026: AdSense remediation (plain-language copy, contradictions and templated copy removed, links to indexed pages only).
   "/uk-passport-photo/": "2026-11-02",
   "/schengen-visa-photo/": "2026-11-02",
   "/blog/": "2026-11-24",
-  "/about/": "2026-11-24",
+  // 27 Dec 2026: 17 tools and 12 exam and ID forms.
+  "/about/": "2026-12-27",
   "/contact/": "2026-11-02",
   "/aadhaar-photo/": "2026-11-02",
   "/convert/": "2026-11-02",
   "/baby-passport-photo/": "2026-11-02",
-  "/visa-photo/": "2026-11-14",
+  // 27 Dec 2026: ads described as running, not planned.
+  "/visa-photo/": "2026-12-27",
   "/india-passport-photo-maker/": "2026-11-02",
   "/uk-passport-photo-maker/": "2026-11-02",
   "/pakistan-passport-photo-maker/": "2026-11-02",
@@ -112,15 +120,16 @@ const TRUST_PAGES_UPDATED = "2026-07-13";
 const TERMS_UPDATED = "2026-11-02";
 /** /privacy/ — moves only when the policy text changes (8 Oct 2026: ad-cookie disclosure, tips; 14 Oct 2026: where ads run; 21 Nov 2026: face detection served from easyphoto.in; 23 Nov 2026: both background-removal downloads named; 24 Nov 2026: the document scanner is no longer listed among the ad-free pages, as it is retired; 2 Dec 2026: ads above the tool, the lists of tools and guides, the phone anchor bar and side-margin ads; 16 Dec 2026: ads described as live, not planned, and Google's own side-margin ads no longer promised). */
 const PRIVACY_UPDATED = "2026-12-16";
-/** /tools/ index — moves only when its own content changes (8 Oct 2026: unfinished-tool cards removed; 24 Nov 2026: ID-reader tools and the scanner retired). */
-const TOOLS_INDEX_UPDATED = "2026-11-24";
+/** /tools/ index — moves only when its own content changes (8 Oct 2026: unfinished-tool cards removed; 24 Nov 2026: ID-reader tools and the scanner retired; 27 Dec 2026: the two PDF tools listed). */
+const TOOLS_INDEX_UPDATED = "2026-12-27";
 /**
  * /exam-requirements/ and /exam-photo-size/ — the overview list and table of
  * every exam. Move when an exam's row or card changes (8 Oct 2026: SSC live
  * photo and signature; 10 Oct 2026: UP Police live photo and signature;
- * 13 Oct 2026: Voter ID photo 2000 KB and the exam-page corrections).
+ * 13 Oct 2026: Voter ID photo 2000 KB and the exam-page corrections;
+ * 27 Dec 2026: JEE Main and NEET UG added).
  */
-const EXAM_OVERVIEW_UPDATED = "2026-11-02";
+const EXAM_OVERVIEW_UPDATED = "2026-12-27";
 /** /exam-calendar/ — moves only when its own content changes (13 Oct 2026: made date-free, links each board's calendar). */
 const EXAM_CALENDAR_UPDATED = "2026-10-13";
 
@@ -240,6 +249,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${SITE_URL}/exam-requirements/${key}/`,
       lastModified: examPageLastModified(key),
     })),
+    // JEE Main and NEET UG: its own route file, see lib/jeeNeetPage.ts.
+    {
+      url: `${SITE_URL}${JEE_NEET_PAGE.path}`,
+      lastModified: JEE_NEET_PAGE.updated,
+      images: ogImg(JEE_NEET_PAGE.path),
+    },
     // ── Blog posts — all have opengraph-image.tsx; use their own publish date ─
     // Portal form resizers (/tools/form-resizer/*) and sub-exam resizers
     // (/exam-resizer/*) are noindex — they duplicate the /exam-requirements/

@@ -3,7 +3,6 @@
 import * as React from "react";
 import {
   Download,
-  FileUp,
   ShieldCheck,
   ArrowLeft,
   ArrowRight,
@@ -20,6 +19,7 @@ import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { pdfNextSteps } from "@/components/site/pdfNextSteps";
 import { assertPdfDecryptable, pdfToCanvases, PdfEncryptedError } from "@/lib/pdfToImages";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 
 // Fix 1: originalCanvas removed — canvases live in canvasesRef, not in state.
@@ -251,7 +251,7 @@ export function PdfReorderTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={pages.length === 0 && !busy}>
       <CardContent className="space-y-5 p-6">
         {pages.length === 0 && !busy && (
           <div
@@ -276,14 +276,13 @@ export function PdfReorderTool() {
                 void loadPdf(e.dataTransfer.files[0]);
               }
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight">Select PDF file, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Upload a PDF to reorder, rotate, or delete individual pages.</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally
-            </p>
+            <DropFace
+              title="Select PDF file, or drop it here"
+              hint="Upload a PDF to reorder, rotate, or delete individual pages."
+              note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally</>}
+            />
             <input
               id="pdf-reorder-file-input"
               ref={inputRef}

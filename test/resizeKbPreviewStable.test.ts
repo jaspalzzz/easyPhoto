@@ -13,7 +13,8 @@ const constant = (name: string) => src.match(new RegExp(`const ${name} = "([^"]+
 
 describe("ResizeKbTool: the result doesn't move the page", () => {
   it("phones: one full-width preview of fixed height, the result shown in it", () => {
-    expect(constant("PHONE_PREVIEW_BOX")).toEqual(expect.arrayContaining(["aspect-[4/5]", "max-h-72", "w-full"]));
+    // Short enough that the photo and the button under it share a phone screen (28 Dec 2026).
+    expect(constant("PHONE_PREVIEW_BOX")).toEqual(expect.arrayContaining(["aspect-[4/5]", "max-h-52", "w-full"]));
     expect(constant("PHONE_PREVIEW_IMG")).toEqual(expect.arrayContaining(["h-full", "w-full", "object-contain"]));
     expect(src).toContain("const smUp = useMinWidth(640);");
     expect(src).toMatch(/\{!smUp \? \(/);
@@ -24,7 +25,7 @@ describe("ResizeKbTool: the result doesn't move the page", () => {
   });
 
   it("wider screens: Before and After side by side from the start, in fixed-height boxes", () => {
-    expect(constant("PREVIEW_BOX")).toEqual(expect.arrayContaining(["aspect-[4/5]", "max-h-72", "w-full"]));
+    expect(constant("PREVIEW_BOX")).toEqual(expect.arrayContaining(["aspect-[4/5]", "max-h-64", "w-full"]));
     expect(constant("PREVIEW_IMG")).toEqual(expect.arrayContaining(["h-full", "w-full", "object-contain"]));
     expect(src).toMatch(/\) : \(\s*<div className="grid grid-cols-2 gap-3">/);
     expect(src).not.toContain('result ? "grid grid-cols-2 gap-3" : undefined');
@@ -32,11 +33,11 @@ describe("ResizeKbTool: the result doesn't move the page", () => {
   });
 
   it("holds the result's space from the tap on Compress", () => {
-    expect(src).toMatch(/\{\(busy \|\| result\) && \(\s*<div className="min-h-\[470px\] sm:min-h-\[384px\]">/);
+    expect(src).toMatch(/\{\(busy \|\| held \|\| result\) && \(\s*<div className="min-h-\[470px\] sm:min-h-\[384px\]">/);
   });
 
   it("keeps the Compress button's width while it runs, with a named spinner", () => {
-    expect(src).toContain('<span className={busy ? "invisible" : undefined}>{actionLabel}</span>');
+    expect(src).toContain('<span className={busy || held ? "invisible" : undefined}>{actionLabel}</span>');
     expect(src).toMatch(/animate-spin" strokeWidth=\{1\.75\} role="img" aria-label="Compressing"/);
   });
 });

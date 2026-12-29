@@ -38,7 +38,10 @@ const OTHER_CHIPS: { label: string; href: string }[] = [
   { label: "Sign on a photo", href: "/tools/sign-image/" },
 ];
 
-export function HomeStarter() {
+export function HomeStarter({ art }: {
+  /** Drawing in the upload box, drawn by the server page. */
+  art: React.ReactNode;
+}) {
   const router = useRouter();
 
   const start = React.useCallback(
@@ -52,45 +55,41 @@ export function HomeStarter() {
   );
 
   return (
-    <div className="panel overflow-hidden">
-      <div className="px-5 py-4 sm:px-6">
-        <span className="eyebrow flex items-center gap-2">
-          <span className="text-ink-faint">01</span> Drop your photo
-        </span>
-        <p className="mt-1 text-sm text-muted-foreground">
-          We resize it to an exact KB size in your browser — nothing is uploaded.
-        </p>
-        <div className="mt-3">
-          <Uploader
-            onFile={start}
-            allowCamera
-            className="min-h-[220px] gap-4 py-10"
-            hint="JPG, PNG or HEIC — a clear, front-facing photo works best"
-          />
+    <div className="rf-tray">
+      <div className="rf-tray-drop">
+        <div className="rf-tray-head">
+          <p className="rf-step-title">
+            <span className="rf-step-no">01</span> Drop your photo
+          </p>
+          <p>
+            We resize it to an exact KB size in your browser — nothing is uploaded.
+          </p>
         </div>
+        <Uploader
+          onFile={start}
+          allowCamera
+          variant="hero"
+          art={art}
+          hint="JPG, PNG or HEIC — a clear, front-facing photo works best"
+        />
       </div>
 
-      <div className="border-t border-hairline px-5 py-4 sm:px-6">
-        <span className="eyebrow flex items-center gap-2">
-          <span className="text-ink-faint">02</span> Or pick your exam / document
-        </span>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+      <div className="rf-tray-pick">
+        <p className="rf-step-title">
+          <span className="rf-step-no">02</span> Or pick your exam / document
+        </p>
+        <div className="rf-chips rf-picks">
           {EXAM_CHIPS.map((c) => (
             <Link
               key={c.exam}
               href={c.href}
               onClick={() => track({ name: "exam_select", exam: c.exam })}
-              className="inline-flex items-center rounded-md border border-hairline-strong bg-paper px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:bg-brand-soft/40"
             >
               {c.label}
             </Link>
           ))}
           {OTHER_CHIPS.map((c) => (
-            <Link
-              key={c.href}
-              href={c.href}
-              className="inline-flex items-center rounded-md border border-hairline-strong bg-paper px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-brand/40 hover:bg-brand-soft/40"
-            >
+            <Link key={c.href} href={c.href}>
               {c.label}
             </Link>
           ))}

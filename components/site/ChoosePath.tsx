@@ -1,11 +1,6 @@
 import * as React from "react";
-import {
-  ArrowRight,
-  GraduationCap,
-  Plane,
-  Wrench,
-  ScrollText,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { PathExamArt, PathPassportArt, PathToolsArt } from "@/components/site/art/homeArt";
 import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { TrackedLink } from "@/components/site/TrackedLink";
 import type { HomepagePath } from "@/lib/analytics";
@@ -27,7 +22,7 @@ import type { HomepagePath } from "@/lib/analytics";
 
 interface Path {
   analyticsPath: HomepagePath;
-  Icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  art: React.ReactNode;
   eyebrow: string;
   title: React.ReactNode;
   desc: string;
@@ -35,18 +30,14 @@ interface Path {
   cta: string;
   /** Sub-links surfaced as chips — the most-searched entries per path. */
   chips: { label: string; href: string }[];
-  /** Accent classes (light + dark). */
-  iconBg: string;
-  iconText: string;
-  chipHover: string;
-  /** Strategically emphasised path gets the brand ring + "Start here" flag. */
+  /** Strategically emphasised path gets the large card + "Start here" flag. */
   featured?: boolean;
 }
 
 const PATHS: Path[] = [
   {
     analyticsPath: "exam",
-    Icon: GraduationCap,
+    art: <PathExamArt />,
     eyebrow: "Exam & Government",
     title: (
       <>
@@ -63,14 +54,11 @@ const PATHS: Path[] = [
       { label: "Railway", href: "/exam-requirements/rrb/" },
       { label: "Banking", href: "/exam-requirements/ibps/" },
     ],
-    iconBg: "bg-amber-50 dark:bg-amber-900/20",
-    iconText: "text-amber-600 dark:text-amber-400",
-    chipHover: "hover:border-amber-300 hover:text-amber-700 dark:hover:text-amber-300",
     featured: true,
   },
   {
     analyticsPath: "passport",
-    Icon: Plane,
+    art: <PathPassportArt />,
     eyebrow: "Passport & Visa",
     title: <>Passport &amp; Visa Photos</>,
     desc: `Passport and visa photo sizes for ${SITE_COUNTS.countryPages} countries and regions, with the background each one asks for and a link to where the rule comes from.`,
@@ -83,13 +71,10 @@ const PATHS: Path[] = [
       { label: "Canada", href: "/canada-passport-photo/" },
       { label: "Schengen", href: "/schengen-visa-photo/" },
     ],
-    iconBg: "bg-sky-50 dark:bg-sky-900/20",
-    iconText: "text-sky-600 dark:text-sky-400",
-    chipHover: "hover:border-sky-300 hover:text-sky-700 dark:hover:text-sky-300",
   },
   {
     analyticsPath: "utilities",
-    Icon: Wrench,
+    art: <PathToolsArt />,
     eyebrow: "Document Utilities",
     title: <>Document Utilities</>,
     desc: `${SITE_COUNTS.tools} free tools to resize, compress, clean up and sign photos and signatures.`,
@@ -102,80 +87,65 @@ const PATHS: Path[] = [
       { label: "Name & date", href: "/tools/photo-with-name-date/" },
       { label: "Change DPI", href: "/tools/dpi-converter/" },
     ],
-    iconBg: "bg-violet-50 dark:bg-violet-900/20",
-    iconText: "text-violet-600 dark:text-violet-400",
-    chipHover: "hover:border-violet-300 hover:text-violet-700 dark:hover:text-violet-300",
   },
 ];
 
 function PathCard({ path }: { path: Path }) {
-  const { analyticsPath, Icon, eyebrow, title, desc, href, cta, chips, iconBg, iconText, chipHover, featured } = path;
+  const { analyticsPath, art, eyebrow, title, desc, href, cta, chips, featured } = path;
   return (
-    <div
-      className={`lift-card flex flex-col p-6 ${
-        featured ? "ring-1 ring-cta/40" : ""
-      }`}
-    >
-      <div className="mb-4 flex items-center justify-between">
-        <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${iconBg}`}>
-          <Icon className={`h-[22px] w-[22px] ${iconText}`} strokeWidth={1.75} />
+    <div className={`rf-card ${featured ? "rf-path-main" : "rf-path-side"}`}>
+      <div className="rf-path-art">
+        {art}
+        {featured && <span className="rf-flag">Start here</span>}
+      </div>
+
+      <div className="rf-path-body">
+        <p className="rf-kicker">{eyebrow}</p>
+        <h3>{title}</h3>
+        <p>{desc}</p>
+
+        {/* Sub-links — the most-searched entries for this path */}
+        <div className="rf-chips">
+          {chips.map((c) => (
+            <TrackedLink
+              key={c.href + c.label}
+              href={c.href}
+              event={{ name: "path_select", path: analyticsPath }}
+            >
+              {c.label}
+            </TrackedLink>
+          ))}
         </div>
-        {featured && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-cta bg-cta px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-cta-foreground">
-            <ScrollText className="h-3 w-3" strokeWidth={2} />
-            Start here
-          </span>
-        )}
+
+        <TrackedLink
+          href={href}
+          event={{ name: "path_select", path: analyticsPath }}
+          className={featured ? "rf-btn-gold" : "rf-link"}
+        >
+          {cta}
+          <ArrowRight className="rf-ic rf-arrow" aria-hidden="true" />
+        </TrackedLink>
       </div>
-
-      <p className="mb-1 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-        {eyebrow}
-      </p>
-      <h3 className="mb-2 text-[18px] font-bold leading-tight text-ink">{title}</h3>
-      <p className="mb-4 flex-1 text-[12px] leading-relaxed text-muted-foreground">{desc}</p>
-
-      {/* Sub-links — the most-searched entries for this path */}
-      <div className="mb-5 flex flex-wrap gap-1.5">
-        {chips.map((c) => (
-          <TrackedLink
-            key={c.href + c.label}
-            href={c.href}
-            event={{ name: "path_select", path: analyticsPath }}
-            className={`rounded-full border border-hairline bg-card px-2.5 py-1 text-[12px] font-medium text-ink-soft transition-colors ${chipHover}`}
-          >
-            {c.label}
-          </TrackedLink>
-        ))}
-      </div>
-
-      <TrackedLink
-        href={href}
-        event={{ name: "path_select", path: analyticsPath }}
-        className="group/cta flex items-center gap-1.5 text-[14px] font-bold text-brand hover:underline"
-      >
-        {cta}
-        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/cta:translate-x-1" />
-      </TrackedLink>
     </div>
   );
 }
 
 export function ChoosePath() {
   return (
-    <section className="border-t border-hairline bg-paper">
-      <div className="container reveal py-12 sm:py-20">
+    <section className="rf-band rf-on-white">
+      <div className="container">
         {/* Broad promise — passport and exam users both belong here */}
-        <div className="mx-auto mb-8 max-w-2xl text-center">
-          <h2 className="text-[30px] font-bold tracking-tight text-ink sm:text-[30px]">
+        <div className="rf-heading">
+          <h2>
             Prepare application photos &amp; documents using{" "}
-            <span className="mark-gold whitespace-nowrap text-ink">published specs</span>
+            <span className="rf-marked">published specs</span>
           </h2>
-          <p className="mt-3 text-[14px] leading-relaxed text-muted-foreground">
+          <p>
             Pick your path. Each requirement page links the official source and says when a figure is not from one.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="rf-paths">
           {PATHS.map((p) => (
             <PathCard key={p.href} path={p} />
           ))}

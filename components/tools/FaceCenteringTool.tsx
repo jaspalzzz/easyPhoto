@@ -3,9 +3,10 @@
 import * as React from "react";
 import { UNREADABLE_PICTURE } from "@/lib/imageType";
 import Link from "next/link";
-import { FileImage, Loader2, RefreshCcw } from "lucide-react";
+import { Loader2, RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { detectFace, FaceModelLoadError } from "@/lib/faceDetection";
 
 type Status = "centered" | "slightly-off" | "off";
@@ -302,9 +303,9 @@ export function FaceCenteringTool() {
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
+        className={busy ? `flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
           dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
-        }`}
+        }` : dropBox({ over: dragging })}
       >
         <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onInput} />
         {busy ? (
@@ -313,13 +314,10 @@ export function FaceCenteringTool() {
             <p className="text-sm font-medium text-ink">Detecting face…</p>
           </div>
         ) : (
-          <>
-            <FileImage className="h-8 w-8 text-muted-foreground" />
-            <div className="text-center">
-              <p className="font-medium text-ink">Drop your photo here to check centering</p>
-              <p className="mt-1 text-sm text-muted-foreground">A straight-on photo with your whole head in frame · JPG or PNG</p>
-            </div>
-          </>
+          <DropFace
+            title="Drop your photo here to check centering"
+            hint="A straight-on photo with your whole head in frame · JPG or PNG"
+          />
         )}
       </div>
 

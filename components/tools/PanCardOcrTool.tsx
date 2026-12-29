@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { FileUp, ShieldCheck, Loader2, BadgeCheck, AlertTriangle, RefreshCw, X } from "lucide-react";
+import { ShieldCheck, Loader2, BadgeCheck, AlertTriangle, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { recognizeFileDualPass } from "@/lib/ocr";
 import { parsePanFields, type PanFields } from "@/lib/panParse";
 import { cleanOcrText } from "@/lib/ocrTextClean";
 import { OcrResultField } from "@/components/tools/OcrResultField";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { track } from "@/lib/analytics";
 
 const IMAGE_ACCEPT = ".jpg,.jpeg,.png,.webp,.bmp,.tiff,.tif,.heic,.heif";
@@ -115,9 +116,9 @@ export function PanCardOcrTool() {
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
-        className={`relative flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
+        className={preview ? `relative flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border-2 border-dashed transition-colors ${
           dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
-        }`}
+        }` : dropBox({ over: dragging })}
       >
         <input ref={inputRef} type="file" accept={IMAGE_ACCEPT} className="hidden" onChange={onInput} />
         {preview ? (
@@ -154,13 +155,10 @@ export function PanCardOcrTool() {
             </div>
           </div>
         ) : (
-          <>
-            <FileUp className="h-8 w-8 text-muted-foreground" />
-            <div className="text-center">
-              <p className="font-medium text-ink">Drop your PAN card photo here</p>
-              <p className="mt-1 text-sm text-muted-foreground">JPG, PNG, WebP, HEIC — a clear, straight photo or scan</p>
-            </div>
-          </>
+          <DropFace
+            title="Drop your PAN card photo here"
+            hint="JPG, PNG, WebP, HEIC — a clear, straight photo or scan"
+          />
         )}
       </div>
 

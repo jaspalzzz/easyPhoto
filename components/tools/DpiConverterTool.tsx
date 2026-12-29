@@ -2,8 +2,9 @@
 
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import Link from "next/link";
-import { Download, RefreshCcw, Gauge, AlertCircle } from "lucide-react";
+import { Download, RefreshCcw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   readBlobDensityDpi,
@@ -13,6 +14,7 @@ import {
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { DropCorners, dropBox } from "@/components/tool/DropFace";
 import { SupportInline } from "@/components/site/SupportInline";
 
 const PRESETS = [
@@ -28,7 +30,12 @@ interface Loaded {
   widthPx: number;
   heightPx: number;
   previewUrl: string;
+  /** When it was chosen. See touchedSince. */
+  pickedAt: number;
 }
+
+/** The message can start below a small screen. Runs once, as it appears. */
+const revealNote = (note: HTMLElement | null) => note?.scrollIntoView?.({ block: "nearest" });
 
 function describeCurrent(d: JpegDensity | null): string {
   if (!d) return "Not specified";
@@ -43,7 +50,14 @@ export function DpiConverterTool() {
   const dpiField = useNumericField(targetDpi, setTargetDpi, { min: 1, max: 65535 });
   const [dragging, setDragging] = React.useState(false);
   const [done, setDone] = React.useState(false);
+  const [unreadable, setUnreadable] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  // The button comes onto the screen with the file just chosen.
+  const actionRow = React.useRef<HTMLDivElement>(null);
+  const showAction = useShowOnce(actionRow, loaded?.pickedAt ?? 0);
+  React.useEffect(() => {
+    if (loaded) showAction();
+  }, [loaded, showAction]);
   const prevUrlRef = React.useRef<string | null>(null);
 
   React.useEffect(() => {
@@ -57,6 +71,8 @@ export function DpiConverterTool() {
   }, []);
 
   const processFile = React.useCallback((file: File) => {
+    const pickedAt = performance.now();
+    setUnreadable(false);
     const previewUrl = URL.createObjectURL(file);
     if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
     prevUrlRef.current = previewUrl;
@@ -72,6 +88,7 @@ export function DpiConverterTool() {
         widthPx: img.naturalWidth,
         heightPx: img.naturalHeight,
         previewUrl,
+        pickedAt,
       });
       setDone(false);
       track({ name: "tool_success", tool: "dpi-converter" });
@@ -79,6 +96,9 @@ export function DpiConverterTool() {
     img.onerror = () => {
       URL.revokeObjectURL(previewUrl);
       prevUrlRef.current = null;
+      // The same file can be chosen again, for example once it has been repaired.
+      if (inputRef.current) inputRef.current.value = "";
+      setUnreadable(true);
     };
     img.src = previewUrl;
   }, []);
@@ -88,7 +108,8 @@ export function DpiConverterTool() {
       e.preventDefault();
       setDragging(false);
       const file = e.dataTransfer.files[0];
-      if (file && file.type.startsWith("image/")) processFile(file);
+      if (file?.type.startsWith("image/")) processFile(file);
+      else if (file) setUnreadable(true);
     },
     [processFile]
   );
@@ -115,42 +136,50 @@ export function DpiConverterTool() {
 
   if (!loaded) {
     return (
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={handleDrop}
-        onClick={() => inputRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center transition-colors ${
-          dragging
-            ? "border-brand bg-brand-soft/20"
-            : "border-hairline-strong bg-accent/20 hover:border-brand/50 hover:bg-accent/40"
-        }`}
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/jpeg,image/jpg"
-          className="hidden"
-          onChange={handleInputChange}
-        />
-        <Gauge className="h-7 w-7 text-brand" strokeWidth={1.5} />
-        <p className="text-base font-medium text-foreground">Drop your JPG here</p>
-        <p className="text-sm text-muted-foreground">
-          Sets the DPI tag without re-compressing — the pixels stay identical
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            inputRef.current?.click();
+      <div className="space-y-3">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
           }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          onClick={() => inputRef.current?.click()}
+          className={dropBox({ over: dragging })}
         >
-          Choose file
-        </Button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/jpeg,image/jpg"
+            className="hidden"
+            onChange={handleInputChange}
+          />
+          <DropCorners />
+          <p className="rf-drop-title">Drop your JPG here</p>
+          <p className="rf-drop-sub">
+            Sets the DPI tag without re-compressing — the pixels stay identical
+          </p>
+          <Button
+            variant="cta"
+            size="lg"
+            className="mt-4 w-full max-w-[25rem]"
+            onClick={(e) => {
+              e.stopPropagation();
+              inputRef.current?.click();
+            }}
+          >
+            Choose file
+          </Button>
+        </div>
+        {unreadable && (
+          <p
+            ref={revealNote}
+            role="alert"
+            className="scroll-mb-40 scroll-mt-20 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive dark:border-red-300 dark:text-red-300"
+          >
+            Could not read that file as a JPG. Choose another one.
+          </p>
+        )}
       </div>
     );
   }
@@ -230,7 +259,7 @@ export function DpiConverterTool() {
             </p>
           </fieldset>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div ref={actionRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3">
             <Button variant="cta" size="sm" onClick={apply}>
               <Download className="h-4 w-4" strokeWidth={1.75} /> Set to {targetDpi}{" "}
               DPI &amp; download

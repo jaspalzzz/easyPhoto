@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import type { PhotoCropPanel } from "./PhotoCropPanel";
+import { CROP_H } from "./cropHeight";
 
 type Panel = typeof PhotoCropPanel;
 
@@ -40,7 +41,7 @@ export function LazyCropPanel({ onFailed, ...props }: React.ComponentProps<Panel
   }, []);
 
   return (
-    <div className="min-h-[calc(min(420px,55vh)+10.5rem)]">
+    <div className={`${CROP_H} min-h-[calc(var(--crop-h)+10.5rem)]`}>
       {Loaded ? (
         <Loaded {...props} />
       ) : (

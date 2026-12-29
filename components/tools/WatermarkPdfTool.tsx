@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { assertPdfDecryptable, PdfEncryptedError } from "@/lib/pdfToImages";
 import { watermarkPdf } from "@/lib/pdfAnnotate";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { track, deviceClass } from "@/lib/analytics";
 
 const PRESETS = ["CONFIDENTIAL", "DRAFT", "COPY", "DO NOT COPY", "ORIGINAL"];
@@ -82,7 +83,7 @@ export function WatermarkPdfTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={!file && !busy && !checking}>
       <CardContent className="space-y-5 p-6">
         {!file && !busy && !checking && (
           <div
@@ -104,14 +105,13 @@ export function WatermarkPdfTool() {
               e.preventDefault();
               if (e.dataTransfer.files?.[0]) void pick(e.dataTransfer.files[0]);
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="text-sm font-semibold tracking-tight">Select a PDF to watermark, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Stamp a text watermark across every page.</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally
-            </p>
+            <DropFace
+              title="Select a PDF to watermark, or drop it here"
+              hint="Stamp a text watermark across every page."
+              note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed 100% locally</>}
+            />
             <input
               ref={inputRef}
               type="file"

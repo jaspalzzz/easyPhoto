@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, FileUp, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { CardContent, ToolCard } from "@/components/ui/card";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { LazyBulkTool, preloadBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
 
 /**
@@ -40,7 +41,7 @@ export function FormatConverterTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={files === null}>
       <CardContent className="space-y-5 p-6">
         {files === null && (
           <div
@@ -69,11 +70,12 @@ export function FormatConverterTool() {
               e.preventDefault();
               if (e.dataTransfer.files) addFiles(Array.from(e.dataTransfer.files));
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight">Select images, or drop them here</p>
-            <p className="text-xs text-muted-foreground">Upload multiple JPG, PNG, WebP, or iPhone HEIC photos to convert.</p>
+            <DropFace
+              title="Select images, or drop them here"
+              hint="Upload multiple JPG, PNG, WebP, or iPhone HEIC photos to convert."
+            />
             <input
               id="converter-file-input"
               ref={fileInputRef}

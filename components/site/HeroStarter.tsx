@@ -254,7 +254,7 @@ export function HeroStarter({
               </div>
             </div>
           ) : (
-            <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="min-h-[230px] gap-4 py-12" />
+            <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="py-10" />
           )}
         </div>
       </div>

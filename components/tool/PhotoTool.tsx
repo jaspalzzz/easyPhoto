@@ -13,6 +13,7 @@ import { CropMarks } from "@/components/site/CropMarks";
 import { ScanProgress, type ScanStep } from "@/components/site/ScanProgress";
 import { Uploader } from "./Uploader";
 import { Editor } from "./Editor";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { CompliancePanel } from "./CompliancePanel";
 import { ExportPanel } from "./ExportPanel";
 import { useToolStore } from "@/store/useToolStore";
@@ -90,6 +91,13 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     rebuilding,
   } = useToolStore();
   const manual = manualCrop !== null;
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const [pickedAt, setPickedAt] = React.useState(0);
+  const showDownload = useShowOnce(downloadRow, pickedAt);
+  const pick = (file: File) => {
+    setPickedAt(performance.now());
+    void processFile(file);
+  };
 
   const [editing, setEditing] = React.useState(false);
   // Toggles the inline cropper inside the no-face recovery panel.
@@ -127,6 +135,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
       useToolStore.getState();
     if (pendingFile) {
       setPendingFile(null);
+      setPickedAt(performance.now());
       void run(pendingFile);
     }
     return () => reset();
@@ -175,7 +184,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
           </div>
         )}
 
-        {status === "idle" && <Uploader onFile={processFile} disabled={busy} allowCamera />}
+        {status === "idle" && <Uploader onFile={pick} disabled={busy} allowCamera />}
 
         {busy && (
           <ScanProgress
@@ -237,7 +246,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
               )
             ) : errorKind === "timeout" && sourceFile ? (
               <div className="flex flex-wrap gap-2">
-                <Button variant="cta" onClick={() => void processFile(sourceFile)}>
+                <Button variant="cta" onClick={() => pick(sourceFile)}>
                   <RotateCcw className="h-4 w-4" /> Retry
                 </Button>
                 <Button variant="outline" onClick={reset}>
@@ -267,7 +276,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
             )}
 
             <div className="grid gap-6 md:grid-cols-2">
-              <div className="space-y-3">
+              <div className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold">
                     {editing ? "Adjust crop" : "Result preview"}
@@ -287,57 +296,20 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                   />
                 ) : (
                   <>
-                    <div className="relative flex justify-center rounded-md border border-hairline bg-paper p-6">
+                    <div className="relative flex justify-center rounded-md border border-hairline bg-paper p-5 sm:p-6">
                       <CropMarks size={16} inset={8} />
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={print!.previewUrl}
                         alt={`${spec.label} passport photo preview`}
-                        className="max-h-[360px] w-auto ring-1 ring-hairline-strong"
+                        className="h-auto w-[min(100%,calc(280px*var(--shape)))] ring-1 ring-hairline-strong sm:w-[min(100%,calc(360px*var(--shape)))]"
+                        onLoad={showDownload}
+                        // Full height before the picture has loaded, or all below it jumps.
                         style={{
                           aspectRatio: `${photoMm.width} / ${photoMm.height}`,
-                        }}
+                          "--shape": photoMm.width / photoMm.height,
+                        } as React.CSSProperties}
                       />
-                    </div>
-
-                    {/* Image Adjustment sliders */}
-                    <div className="bg-paper border border-hairline rounded-md p-3.5 space-y-3">
-                      <span className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
-                        Image Adjustments
-                      </span>
-                      <div className="grid grid-cols-2 gap-4">
-                        <label className="block text-xs">
-                          <span className="text-muted-foreground block mb-1 font-semibold uppercase text-xs">
-                            Brightness: {liveBrightness}%
-                          </span>
-                          <input
-                            type="range"
-                            min={80}
-                            max={120}
-                            value={liveBrightness}
-                            onChange={(e) => pushAdjust("b", Number(e.target.value))}
-                            className="w-full accent-brand cursor-pointer"
-                          />
-                        </label>
-                        <label className="block text-xs">
-                          <span className="text-muted-foreground block mb-1 font-semibold uppercase text-xs">
-                            Contrast: {liveContrast}%
-                          </span>
-                          <input
-                            type="range"
-                            min={80}
-                            max={120}
-                            value={liveContrast}
-                            onChange={(e) => pushAdjust("c", Number(e.target.value))}
-                            className="w-full accent-brand cursor-pointer"
-                          />
-                        </label>
-                      </div>
-                      <p className="text-xs leading-snug text-muted-foreground">
-                        Use sparingly to correct lighting only. Passport and visa
-                        authorities can reject photos that look digitally altered
-                        — don&apos;t change your natural appearance.
-                      </p>
                     </div>
 
                     <div className="flex items-center justify-between">
@@ -367,13 +339,54 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                         </Button>
                       </div>
                     </div>
+
+                    {/* Folded: few photos need it, and open it pushed Download off the screen. */}
+                    <details className="rounded-md border border-hairline bg-paper px-3.5">
+                      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
+                        Brightness and contrast
+                      </summary>
+                      <div className="grid grid-cols-2 gap-4">
+                        <label className="block min-w-0 text-xs">
+                          <span className="text-muted-foreground block mb-1 font-semibold uppercase text-xs">
+                            Brightness: {liveBrightness}%
+                          </span>
+                          <input
+                            type="range"
+                            min={80}
+                            max={120}
+                            value={liveBrightness}
+                            onChange={(e) => pushAdjust("b", Number(e.target.value))}
+                            className="w-full accent-brand cursor-pointer"
+                          />
+                        </label>
+                        <label className="block min-w-0 text-xs">
+                          <span className="text-muted-foreground block mb-1 font-semibold uppercase text-xs">
+                            Contrast: {liveContrast}%
+                          </span>
+                          <input
+                            type="range"
+                            min={80}
+                            max={120}
+                            value={liveContrast}
+                            onChange={(e) => pushAdjust("c", Number(e.target.value))}
+                            className="w-full accent-brand cursor-pointer"
+                          />
+                        </label>
+                      </div>
+                      <p className="pb-3.5 pt-3 text-xs leading-snug text-muted-foreground">
+                        Use sparingly to correct lighting only. Passport and visa
+                        authorities can reject photos that look digitally altered
+                        — don&apos;t change your natural appearance.
+                      </p>
+                    </details>
                   </>
                 )}
               </div>
 
-              <div className="space-y-6">
-                <CompliancePanel spec={spec} result={print!.result} />
+              <div className="min-w-0">
                 <ExportPanel
+                  check={<CompliancePanel spec={spec} result={print!.result} />}
+                  mainDownload={downloadRow}
                   spec={spec}
                   print={print!}
                   digital={digital!}

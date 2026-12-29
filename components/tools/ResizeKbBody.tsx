@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { Loader2, Download, Share2, Crop, FileStack, Ruler, ScanSearch } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
@@ -9,6 +10,7 @@ import { ScanOverlay } from "@/components/site/ScanProgress";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { OutputSizeFields } from "./OutputSizeFields";
+import { CROP_H } from "./cropHeight";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
@@ -19,7 +21,7 @@ import {
   sideRangeScale,
 } from "@/lib/imaging";
 import { compressToCap } from "@/lib/compress";
-import type { CropRect } from "@/lib/faceCoverage";
+import type { CropRect, FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, headAndShouldersCrop, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
@@ -106,7 +108,7 @@ export interface ResizeKbBodyProps {
   /** Published pixel range per side (OCI: 200–900) when there's no exact size. */
   sidePx?: { min: number; max: number };
   /** Published minimum share of the photo the head must fill (UPSC: 75%). */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** File name the authority asks for, without ".jpg" (UPSC: "photo"). */
   downloadName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
@@ -156,6 +158,8 @@ export interface ResizeKbBodyProps {
   requirementLabel?: string;
   /** Registry-derived routing for an embedded exam photo result. */
   examWorkflow?: ExamPhotoWorkflowFlags;
+  /** No next-step card: it would lead to a tool set to other sizes. */
+  hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -185,12 +189,16 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source]);
+  // The form pages: the form has already answered every question, so its size and
+  // the button come right under the photo, and the crop and background after them.
+  // With autoMake the photo is made without a press, so that order stays.
+  const buttonFirst = !simple && !autoMake;
   const [targetKb, setTargetKb] = React.useState(defaultKb);
   // Shared numeric-field behaviour: the field holds what you type (including an
   // empty string) and only clamps on blur, so a target whose first digit is
@@ -323,7 +331,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   React.useEffect(() => {
     inputRef.current = { source, crop, white };
   }, [source, crop, white]);
-  // Loaded only for exams that publish a face-coverage rule (UPSC), so every
+  // Loaded only for exams that publish a face-coverage rule (UPSC, NTA), so every
   // other page using this tool keeps its first-load size.
   const wantsFaceCheck = !!faceCoverage;
   // Until the check reports, the receipt says so rather than reading as a pass.
@@ -457,17 +465,24 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     }
   }, [result]);
 
-  // Simple layout: the photo just chosen and the size buttons come onto the
-  // screen together. Only as far as needed, and right after the visitor's pick.
+  // The photo just chosen and the size (or its button, on a form page) come onto
+  // the screen together. Only as far as needed, and right after the visitor's pick.
   const [moreOpen, setMoreOpen] = React.useState(false);
   const sizeStep = React.useRef<HTMLDivElement>(null);
+  const showSize = useShowOnce(sizeStep, source.pickedAt);
   React.useEffect(() => {
-    if (simple) sizeStep.current?.scrollIntoView({ block: "nearest" });
-  }, [simple, source]);
+    if (simple || buttonFirst) showSize();
+  }, [simple, buttonFirst, showSize]);
   // Closing More options moves the background's wait and Cancel up to the sizes.
   React.useEffect(() => {
     if (simple && whitening && !moreOpen) sizeStep.current?.scrollIntoView({ block: "nearest" });
   }, [simple, whitening, moreOpen]);
+  // A form page: the wait for a white background, and its Cancel, come onto the
+  // screen with the tap that starts them. It can be a large download.
+  const whiteWait = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (buttonFirst && whitening) whiteWait.current?.scrollIntoView({ block: "nearest" });
+  }, [buttonFirst, whitening]);
 
   /** Compress to the typed target, or to `kb` when a quick-size button passes one. */
   const run = async (kb?: number, { auto = false } = {}) => {
@@ -621,6 +636,26 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     }
   };
 
+  // On a form page the button is on screen before the face has been found. Pressed
+  // then, it waits for the face: the file used to be the whole scene with a small
+  // head in it (/exam-requirements/driving-licence/, 28 Dec 2026). The search has a
+  // time limit, and a crop the person chose is never waited for.
+  const [heldFor, setHeldFor] = React.useState<ToolSource | null>(null);
+  const held = heldFor === source && headDoneFor !== source;
+  const press = () => {
+    const faceComing =
+      buttonFirst && !!frameHead && !!editAspect && headDoneFor !== source && untouched.current;
+    if (faceComing) setHeldFor(source);
+    else void run();
+  };
+  React.useEffect(() => {
+    if (heldFor !== source || headDoneFor !== source) return;
+    setHeldFor(null);
+    void run();
+    // run is new each render; it reads the crop this search has just set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heldFor, headDoneFor, source]);
+
   const backgroundButton = React.useRef<HTMLButtonElement>(null);
   // The button was disabled, and Cancel goes away, so the keyboard lost its place.
   const wasWhitening = React.useRef(false);
@@ -725,7 +760,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   if (cropping && photoEdit) {
     // The height is held from the tap, so a slow load doesn't move the page.
     return (
-      <div ref={cropArea} className="min-h-[calc(min(420px,55vh)+10.5rem)] scroll-mt-20">
+      <div ref={cropArea} className={`${CROP_H} min-h-[calc(var(--crop-h)+10.5rem)] scroll-mt-20`}>
         {CropPanel ? (
           <CropPanel
             src={uncroppedUrl}
@@ -860,19 +895,19 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   const targetInput = (
     <input
-      id={simple ? targetId : undefined}
+      id={simple || buttonFirst ? targetId : undefined}
       type="text"
       aria-label="Target size in KB"
       {...kbField}
-      className={`h-10 ${simple ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
+      className={`h-10 ${simple || buttonFirst ? "min-w-0 flex-1" : "w-32"} rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]`}
     />
   );
   // The label stays (hidden) under the spinner, so the button keeps its width
   // and the row doesn't re-wrap while it runs.
   const compressButton = (
-    <Button variant={simple ? "outline" : "cta"} onClick={() => void run()} disabled={busy || (whitening && !autoMake)} className="relative">
-      <span className={busy ? "invisible" : undefined}>{actionLabel}</span>
-      {busy && (
+    <Button variant={simple ? "outline" : "cta"} onClick={press} disabled={busy || held || (whitening && !autoMake)} className="relative">
+      <span className={busy || held ? "invisible" : undefined}>{actionLabel}</span>
+      {(busy || held) && (
         <Loader2 className="absolute h-4 w-4 animate-spin" strokeWidth={1.75} role="img" aria-label="Compressing" />
       )}
     </Button>
@@ -911,25 +946,39 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     </div>
   );
 
+  const outputNote = requiredWidth && requiredHeight ? (
+    <span className="text-xs text-muted-foreground">
+      Output: {requiredWidth}×{requiredHeight}px
+    </span>
+  ) : requiredAspectRatio ? (
+    <span className="text-xs text-muted-foreground">
+      Output width ÷ height: {requiredAspectRatio.toFixed(3)}
+    </span>
+  ) : null;
+
   const sizeControls = (
     <>
-      <div className="flex flex-wrap items-end gap-3">
-        {minimumField}
-        <label className="text-sm">
-          <span className="eyebrow mb-1 block">Target size (KB)</span>
-          {targetInput}
-        </label>
-        {compressButton}
-        {requiredWidth && requiredHeight ? (
-          <span className="text-xs text-muted-foreground">
-            Output: {requiredWidth}×{requiredHeight}px
-          </span>
-        ) : requiredAspectRatio ? (
-          <span className="text-xs text-muted-foreground">
-            Output width ÷ height: {requiredAspectRatio.toFixed(3)}
-          </span>
-        ) : null}
-      </div>
+      {buttonFirst ? (
+        <div ref={sizeStep} className="scroll-mb-40 scroll-mt-20 text-sm">
+          {minimumField && <div className="mb-3">{minimumField}</div>}
+          <label htmlFor={targetId} className="eyebrow mb-1 block">Target size (KB)</label>
+          <div className="flex gap-3 sm:max-w-md">
+            {targetInput}
+            {compressButton}
+          </div>
+          {outputNote && <p className="mt-1">{outputNote}</p>}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-3">
+          {minimumField}
+          <label className="text-sm">
+            <span className="eyebrow mb-1 block">Target size (KB)</span>
+            {targetInput}
+          </label>
+          {compressButton}
+          {outputNote}
+        </div>
+      )}
 
       {outputSizeControls}
 
@@ -937,6 +986,21 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
       {errorNote}
     </>
+  );
+
+  // It arrives a moment after the photo, so on a form page it sits under the button
+  // and never pushes it from under a finger (/exam-requirements/upsc/, 28 Dec 2026).
+  const faceNote = faceCoverage && FaceCheck && (
+    <FaceCheck
+      source={source}
+      rule={faceCoverage}
+      crop={crop}
+      onFinding={setFaceLine}
+      onCropChange={(rect) => {
+        setCropFor(rect ? { source, rect } : null);
+        setResult(null);
+      }}
+    />
   );
 
   const whiteNote = white && (
@@ -952,7 +1016,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
   // With Cancel. In the simple layout it stays on screen when More options is closed.
   const whiteningStatus = whitening && (
-    <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+    <div ref={whiteWait} role="status" className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
       <span>
         {autoMake
@@ -982,7 +1046,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const photoEditControls = photoEdit && (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || whitening}>
+        <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || held || whitening}>
           <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
         </Button>
         {white ? (
@@ -998,7 +1062,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             Use original background
           </Button>
         ) : (
-          <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || whitening}>
+          <Button ref={backgroundButton} variant="outline" onClick={() => void makeWhite({ keepResult: autoMake })} disabled={busy || held || whitening}>
             Make background white
           </Button>
         )}
@@ -1110,7 +1174,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
             variant="outline"
             size="sm"
             onClick={() => {
-              // Its progress and Cancel button are up by the crop button.
+              // Its progress and Cancel button are by the crop button.
               cropButton.current?.scrollIntoView({ block: "center" });
               void makeWhite({ keepResult: autoMake });
             }}
@@ -1122,7 +1186,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     </>
   );
 
-  const nextStepCards = result && (
+  const nextStepCards = result && !hideNextSteps && (
     <WorkflowNextSteps
       getBlob={async () => result.blob}
       filename="resized-photo.jpg"
@@ -1264,31 +1328,26 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     <div className="space-y-4">
       {preview}
 
-      {faceCoverage && FaceCheck && (
-        <FaceCheck
-          source={source}
-          min={faceCoverage.min}
-          authority={faceCoverage.authority}
-          crop={crop}
-          onFinding={setFaceLine}
-          onCropChange={(rect) => {
-            setCropFor(rect ? { source, rect } : null);
-            setResult(null);
-          }}
-        />
-      )}
+      {!buttonFirst && faceNote}
 
-      {photoEditControls}
+      {!buttonFirst && photoEditControls}
 
       {sizeControls}
+
+      {buttonFirst && faceNote}
 
       {/* The result's space is held from the tap on "Compress to size" (busy),
           so the content below moves while the tap still counts as the cause,
           not when the result lands up to a second later on a slow phone
           (0.184 on /exam-requirements/upsc/ at 390 x 844, 9 Dec 2026). The
           height is the shortest result block measured (resize-kb, UPSC). */}
-      {(busy || result) && (
+      {(busy || held || result) && (
         <div className="min-h-[470px] sm:min-h-[384px]">
+      {held && !busy && (
+        <p role="status" className="flex h-40 items-center justify-center text-sm text-muted-foreground">
+          Finding your face…
+        </p>
+      )}
       {busy && !result && (
         <div role="status" className="flex h-40 items-center justify-center">
           <Loader2 className="h-6 w-6 animate-spin text-brand" strokeWidth={1.75} role="img" aria-label="Compressing" />
@@ -1376,11 +1435,14 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
 
           {afterDownload && result.full && afterDownload(result.full)}
 
-          {nextStepCards}
+          {!(buttonFirst && photoEdit) && nextStepCards}
         </div>
       )}
         </div>
       )}
+
+      {buttonFirst && photoEditControls}
+      {buttonFirst && photoEdit && nextStepCards}
     </div>
   );
 }
@@ -1400,7 +1462,7 @@ function previewUrl(canvas: HTMLCanvasElement): string {
 /** Same boxes before and after compressing, so the result doesn't move the page.
  *  Aspect-ratio sizing keeps the frame proportionate to portrait photos in narrow
  *  two-column cards while capping height on wide screens. */
-const PREVIEW_BOX = "relative flex aspect-[4/5] max-h-72 w-full items-center justify-center overflow-hidden rounded-md";
-const PHONE_PREVIEW_BOX = "relative flex aspect-[4/5] max-h-72 w-full items-center justify-center overflow-hidden rounded-md";
+const PREVIEW_BOX = "relative flex aspect-[4/5] max-h-64 w-full items-center justify-center overflow-hidden rounded-md";
+const PHONE_PREVIEW_BOX = "relative flex aspect-[4/5] max-h-52 w-full items-center justify-center overflow-hidden rounded-md";
 const PREVIEW_IMG = "h-full w-full rounded-md object-contain";
 const PHONE_PREVIEW_IMG = "h-full w-full rounded-md object-contain";

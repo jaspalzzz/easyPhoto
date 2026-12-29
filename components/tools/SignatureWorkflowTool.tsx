@@ -7,6 +7,7 @@ import { WORKFLOW_SIGNATURE_KINDS } from "@/lib/workflowHandoff";
 import { Download, ShieldCheck, Eraser, Crop, Maximize2, Info, FileStack } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { canvasToBlob, fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "@/lib/imaging";
 import {
@@ -24,9 +25,10 @@ import {
   padToAspect,
   padCanvas,
   sideRangeFit,
+  type SignatureInkColor,
 } from "@/lib/signature";
 import { downloadBlob } from "@/lib/download";
-import { formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
+import { cn, formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 
 /** The exams people search signature sizes for most (GSC, Oct 2026). */
@@ -67,6 +69,12 @@ interface SignatureWorkflowProps {
   /** Preselect and enforce the signature settings for an embedded portal tool. */
   defaultPresetKey?: string;
   defaultFormat?: "png" | "jpeg";
+  /** Scan DPI to declare when no preset supplies one. */
+  densityDpi?: number;
+  /** Ink colour the cleaner starts on. */
+  defaultInkColor?: SignatureInkColor;
+  /** The page sets the limits: no exam presets or Exam Kit step, which would change them. */
+  lockLimits?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
    *  inline (e.g. a photo/signature tab switcher) so it can hand the same
    *  file to a sibling tool instead of losing it on switch. */
@@ -113,6 +121,9 @@ function Body({
   minKb: pageMinKb,
   defaultPresetKey,
   defaultFormat,
+  densityDpi,
+  defaultInkColor,
+  lockLimits = false,
   onSourceChange,
 }: {
   source: ToolSource;
@@ -124,6 +135,9 @@ function Body({
   minKb?: number;
   defaultPresetKey?: string;
   defaultFormat?: "png" | "jpeg";
+  densityDpi?: number;
+  defaultInkColor?: SignatureInkColor;
+  lockLimits?: boolean;
   onSourceChange?: (source: ToolSource | null) => void;
 }) {
   React.useEffect(() => {
@@ -144,7 +158,7 @@ function Body({
   // Clean Settings
   const [threshold, setThreshold] = React.useState<number>(SIGNATURE_CLEAN_DEFAULTS.threshold);
   const [softness, setSoftness] = React.useState<number>(SIGNATURE_CLEAN_DEFAULTS.softness);
-  const inkControls = useSignatureInkControls();
+  const inkControls = useSignatureInkControls(undefined, defaultInkColor);
 
   // Crop Settings
   const [autoCrop, setAutoCrop] = React.useState(autoCropDefault);
@@ -207,11 +221,23 @@ function Body({
     underCap: boolean;
     /** Signatures found stacked in the image; set only when the exam needs more than one. */
     stacked?: number;
+    /** The settings it was made with. */
+    settings: string;
   } | null>(null);
 
   React.useEffect(() => {
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
   }, [toolName]);
+
+  // The finished signature and its Download come onto the screen together.
+  const resultStep = React.useRef<HTMLDivElement>(null);
+  const showResult = useShowOnce(resultStep, source.pickedAt);
+
+  // The finished picture has the erased part cut out, so the drawn trail goes.
+  React.useEffect(() => {
+    const trail = trailRef.current;
+    if (trail) trail.width = 0;
+  }, [out]);
 
   // Reset eraser mask when new source image is loaded
   React.useEffect(() => {
@@ -330,6 +356,16 @@ function Body({
   const dTargetKb = useDebouncedValue(targetKb, 200);
   const dWidth = useDebouncedValue(width, 200);
   const dHeight = useDebouncedValue(height, 200);
+  // The file on offer is the one from before a change until the new one is made, and
+  // that starts only after the wait above: compare the settings with those it has.
+  const settings = [
+    threshold, softness, padding, smoothing, targetKb, width, height, inkControls.inkContrast, inkControls.strokeWidth,
+  ].join();
+  const settledSettings = [
+    dThreshold, dSoftness, dPadding, dSmoothing, dTargetKb, dWidth, dHeight,
+    inkControls.processedInkContrast, inkControls.processedStrokeWidth,
+  ].join();
+  const outdated = busy || out?.settings !== settings;
 
   React.useEffect(() => {
     let cancelled = false;
@@ -488,7 +524,7 @@ function Body({
               minScale: sides
                 ? Math.min(1, sides.min / Math.min(renderCanvas.width, renderCanvas.height))
                 : 0.1,
-              densityDpi: selectedPreset?.dpi,
+              densityDpi: selectedPreset?.dpi ?? densityDpi,
             });
             resultBlob = compressed.blob;
             resultCanvas = imageToCanvas(renderCanvas, compressed.width, compressed.height);
@@ -533,7 +569,7 @@ function Body({
               minDimensions: { width: targetWidth, height: targetHeight },
               minKb,
               maxQuality: 1,
-              densityDpi: selectedPreset?.dpi,
+              densityDpi: selectedPreset?.dpi ?? densityDpi,
             });
             resultBlob = compressed.blob;
             isUnderCap = compressed.underCap;
@@ -558,6 +594,7 @@ function Body({
           h: resultCanvas.height,
           underCap: isUnderCap,
           stacked,
+          settings: settledSettings,
         });
 
         const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
@@ -609,11 +646,13 @@ function Body({
     dHeight,
     eraserVersion,
     dSmoothing,
+    settledSettings,
     bgFormat,
     toolName,
     minKb,
     requiredCopies,
     selectedPreset?.dpi,
+    densityDpi,
     selectedPreset?.sigAspectRatio,
     selectedPreset?.sigSidePx,
   ]);
@@ -685,13 +724,11 @@ function Body({
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
       {/* Left: Preview */}
       <div className="space-y-4">
-        {busy ? (
-          <PreviewFrame checker={bgFormat === "png"}>
-            <ProcessingState bare label="Processing signature…" />
-          </PreviewFrame>
-        ) : out ? (
+        {out || busy ? (
           // Side-by-side Before / After — both states visible at once, no toggle
           // to interpret. The "After" frame doubles as the eraser surface.
+          // Both stay while a changed setting is applied: taking them away moved
+          // the setting out from under the visitor's finger on a phone.
           <div className="grid gap-3 sm:grid-cols-2">
             <figure className="space-y-1.5">
               <PreviewFrame>
@@ -707,34 +744,41 @@ function Body({
                 Before · {source.size.width}×{source.size.height}px
               </figcaption>
             </figure>
-            <figure className="space-y-1.5">
+            {out ? (
+              <figure className={cn("space-y-1.5", busy && "pointer-events-none")} aria-busy={busy}>
+                <PreviewFrame checker={bgFormat === "png"}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    ref={imgRef}
+                    src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
+                    alt="Processed signature preview"
+                    onLoad={showResult}
+                    className={`max-h-[220px] w-auto object-contain select-none ${
+                      bgFormat === "jpeg" ? "bg-white" : ""
+                    } ${busy ? "opacity-40" : ""} ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
+                    draggable={false}
+                    onMouseDown={handleStart}
+                    onMouseMove={handleMove}
+                    onMouseUp={handleEnd}
+                    onMouseLeave={handleEnd}
+                    onTouchStart={handleStart}
+                    onTouchMove={handleMove}
+                    onTouchEnd={handleEnd}
+                    onTouchCancel={handleEnd}
+                  />
+                  {eraserEnabled && (
+                    <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
+                  )}
+                </PreviewFrame>
+                <figcaption className="text-center font-mono text-xs text-ink-soft">
+                  {busy ? "Processing signature…" : `After · ${out.w}×${out.h}px`}
+                </figcaption>
+              </figure>
+            ) : (
               <PreviewFrame checker={bgFormat === "png"}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  ref={imgRef}
-                  src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
-                  alt="Processed signature preview"
-                  className={`max-h-[220px] w-auto object-contain select-none ${
-                    bgFormat === "jpeg" ? "bg-white" : ""
-                  } ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
-                  draggable={false}
-                  onMouseDown={handleStart}
-                  onMouseMove={handleMove}
-                  onMouseUp={handleEnd}
-                  onMouseLeave={handleEnd}
-                  onTouchStart={handleStart}
-                  onTouchMove={handleMove}
-                  onTouchEnd={handleEnd}
-                  onTouchCancel={handleEnd}
-                />
-                {eraserEnabled && (
-                  <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
-                )}
+                <ProcessingState bare label="Processing signature…" />
               </PreviewFrame>
-              <figcaption className="text-center font-mono text-xs text-ink-soft">
-                After · {out.w}×{out.h}px
-              </figcaption>
-            </figure>
+            )}
           </div>
         ) : (
           <PreviewFrame checker={bgFormat === "png"}>
@@ -742,7 +786,7 @@ function Body({
           </PreviewFrame>
         )}
 
-        {eraserEnabled && out && !busy && (
+        {eraserEnabled && out && (
           <p className="text-center text-xs font-medium text-brand">
             Drag on the <strong>After</strong> image to erase unwanted parts.
           </p>
@@ -754,7 +798,7 @@ function Body({
           </p>
         )}
 
-        {faint && out && !busy && (
+        {faint && out && (
           <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
             Your signature looks faint. For a clearer one, sign with a dark pen.
           </p>
@@ -766,8 +810,11 @@ function Body({
           </p>
         )}
 
-        {out && !busy && (
-          <div className="rounded-md border border-hairline bg-paper p-4 space-y-3">
+        {/* Holds the place of the box below, so the settings don't move when it comes. */}
+        {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
+
+        {out && (
+          <div inert={outdated} className={cn("space-y-3 rounded-md border border-hairline bg-paper p-4", busy && "opacity-50")}>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>File size: <strong className="text-foreground text-sm">{formatKb(out.bytes)}</strong></span>
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
@@ -790,30 +837,32 @@ function Body({
               </p>
             )}
 
-            <div className="pt-1">
-              <Button id="sig-download" variant="cta" className="w-full" onClick={handleDownload}>
+            <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
+              <Button id="sig-download" variant="cta" disabled={outdated} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
               </Button>
             </div>
-            <WorkflowNextSteps
-              getBlob={async () => out.blob}
-              filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
-              assetKind="signature"
-              rememberForExamKit
-              examId={defaultPresetKey}
-              steps={[
-                {
-                  slug: "exam-package",
-                  label: defaultPresetKey
-                    ? "Continue in the Exam Kit"
-                    : "Add this signature to an Exam Kit",
-                  hint: defaultPresetKey
-                    ? "The selected exam and signature will carry into the package builder"
-                    : "Choose the application, then add its separate photo",
-                  icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                },
-              ]}
-            />
+            {!lockLimits && (
+              <WorkflowNextSteps
+                getBlob={async () => out.blob}
+                filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
+                assetKind="signature"
+                rememberForExamKit
+                examId={defaultPresetKey}
+                steps={[
+                  {
+                    slug: "exam-package",
+                    label: defaultPresetKey
+                      ? "Continue in the Exam Kit"
+                      : "Add this signature to an Exam Kit",
+                    hint: defaultPresetKey
+                      ? "The selected exam and signature will carry into the package builder"
+                      : "Choose the application, then add its separate photo",
+                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+                  },
+                ]}
+              />
+            )}
           </div>
         )}
       </div>
@@ -824,31 +873,33 @@ function Body({
             sites ranking for "signature resize 20kb" / "ssc signature size"
             lead with exam buttons (SERP research, 13 Oct 2026). Same
             applyPreset as the full list under Resize. */}
-        <div>
-          <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
-          <div className="flex flex-wrap gap-1.5">
-            {QUICK_EXAMS.map(({ key, label }) => {
-              const p = PORTAL_PRESETS[key];
-              if (!p?.sigLimitKb) return null;
-              const kb = p.sigMinKb ? `${p.sigMinKb}–${p.sigLimitKb} KB` : `≤ ${p.sigLimitKb} KB`;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => applyPreset(key)}
-                  aria-pressed={presetKey === key}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                    presetKey === key
-                      ? "border-brand bg-brand text-white"
-                      : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
-                  }`}
-                >
-                  {label} <span className={presetKey === key ? "opacity-80" : "text-muted-foreground"}>{kb}</span>
-                </button>
-              );
-            })}
+        {!lockLimits && (
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
+            <div className="flex flex-wrap gap-1.5">
+              {QUICK_EXAMS.map(({ key, label }) => {
+                const p = PORTAL_PRESETS[key];
+                if (!p?.sigLimitKb) return null;
+                const kb = p.sigMinKb ? `${p.sigMinKb}–${p.sigLimitKb} KB` : `≤ ${p.sigLimitKb} KB`;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyPreset(key)}
+                    aria-pressed={presetKey === key}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                      presetKey === key
+                        ? "border-brand bg-brand text-white"
+                        : "border-hairline-strong bg-background text-foreground hover:bg-accent/40"
+                    }`}
+                  >
+                    {label} <span className={presetKey === key ? "opacity-80" : "text-muted-foreground"}>{kb}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Navigation Tabs */}
         <div className="flex overflow-x-auto border-b border-hairline">
@@ -1104,25 +1155,27 @@ function Body({
             <div className="space-y-5">
               <div className="space-y-1">
                 <h4 className="text-sm font-semibold">Presets &amp; Compression</h4>
-                <p className="text-xs text-muted-foreground">Select a government form template or configure target boundaries.</p>
+                <p className="text-xs text-muted-foreground">{lockLimits ? "Set to the limits for your form." : "Select a government form template or configure target boundaries."}</p>
               </div>
 
               {/* Portal Presets dropdown */}
-              <div>
-                <span className="text-xs font-medium text-muted-foreground block mb-1.5">Apply Exam / Form Preset</span>
-                <select
-                  value={presetKey}
-                  onChange={(e) => applyPreset(e.target.value)}
-                  className="w-full h-9 rounded-md border border-hairline-strong bg-background px-3 text-xs focus:border-brand"
-                >
-                  <option value="">-- Choose Preset Specs --</option>
-                  {Object.keys(PORTAL_PRESETS).map((k) => (
-                    <option key={k} value={k}>
-                      {PORTAL_PRESETS[k].name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {!lockLimits && (
+                <div>
+                  <span className="text-xs font-medium text-muted-foreground block mb-1.5">Apply Exam / Form Preset</span>
+                  <select
+                    value={presetKey}
+                    onChange={(e) => applyPreset(e.target.value)}
+                    className="w-full h-9 rounded-md border border-hairline-strong bg-background px-3 text-xs focus:border-brand"
+                  >
+                    <option value="">-- Choose Preset Specs --</option>
+                    {Object.keys(PORTAL_PRESETS).map((k) => (
+                      <option key={k} value={k}>
+                        {PORTAL_PRESETS[k].name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="border-t border-hairline pt-4 space-y-3">
                 <span className="text-xs font-semibold eyebrow block">Resize Settings</span>
@@ -1224,6 +1277,9 @@ export function SignatureWorkflowTool({
   minKb,
   defaultPresetKey,
   defaultFormat,
+  densityDpi,
+  defaultInkColor,
+  lockLimits = false,
   onSourceChange,
   targetFromUrl = false,
 }: SignatureWorkflowProps) {
@@ -1250,6 +1306,9 @@ export function SignatureWorkflowTool({
           minKb={minKb}
           defaultPresetKey={defaultPresetKey}
           defaultFormat={defaultFormat}
+          densityDpi={densityDpi}
+          defaultInkColor={defaultInkColor}
+          lockLimits={lockLimits}
           onSourceChange={onSourceChange}
         />
       )}

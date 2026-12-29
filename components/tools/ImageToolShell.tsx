@@ -4,6 +4,7 @@ import * as React from "react";
 import { RotateCcw, AlertCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Uploader } from "@/components/tool/Uploader";
+import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { CropMarks } from "@/components/site/CropMarks";
 import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
@@ -12,6 +13,7 @@ import {
   consumeWorkflowPayload,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
+import { cn } from "@/lib/utils";
 
 export interface ToolSource extends LoadedImage {
   file: File;
@@ -23,6 +25,8 @@ export interface ToolSource extends LoadedImage {
    * 12MP phone photo. This downscaled copy is a few KB and avoids that spike.
    */
   thumbUrl: string;
+  /** When it was chosen (performance.now()), before it was opened. See touchedSince. */
+  pickedAt: number;
   /** Came straight from another tool of ours, not from the visitor's files. */
   handedOver?: boolean;
 }
@@ -61,8 +65,11 @@ export function ImageToolShell({
   acceptedWorkflowKinds,
   uploaderTitle,
   uploaderHint,
+  uploaderButton,
   allowCamera = false,
   bulk,
+  uploaderVariant,
+  uploaderArt,
   ownSize = false,
 }: {
   children: (source: ToolSource, reset: () => void) => React.ReactNode;
@@ -71,6 +78,8 @@ export function ImageToolShell({
   /** Override the dropzone copy (e.g. for signature scans, not photos). */
   uploaderTitle?: string;
   uploaderHint?: string;
+  /** See UploaderProps.buttonLabel. */
+  uploaderButton?: string;
   /** Offer "Take a photo" next to upload — for photo inputs, not signature scans. */
   allowCamera?: boolean;
   /**
@@ -78,7 +87,15 @@ export function ImageToolShell({
    * it the tool takes one image, as before. The picker allows many files only
    * after hydration, so the static HTML is unchanged.
    */
-  bulk?: (files: File[], exit: () => void) => React.ReactNode;
+  bulk?: (files: File[], exit: () => void, pickedAt: number) => React.ReactNode;
+  /**
+   * Style only: put the upload box on the redesigned navy card until a photo is
+   * loaded. The working tool keeps its own light panel. Needs
+   * app/refined/base.css and resizer.css. Left out, nothing changes.
+   */
+  uploaderVariant?: "solo";
+  /** Drawing for that card. Rendered on the server and passed in by the page. */
+  uploaderArt?: React.ReactNode;
   /** Name the photo's own pixels, not those of the smaller copy a phone works on. */
   ownSize?: boolean;
 }) {
@@ -91,16 +108,23 @@ export function ImageToolShell({
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [bulkFiles, setBulkFiles] = React.useState<File[] | null>(null);
+  const bulkPickedAt = React.useRef(0);
+  const openBulk = (files: File[]) => {
+    bulkPickedAt.current = performance.now();
+    setBulkFiles(files);
+  };
+  useTouchWatch();
   const manyRef = React.useRef<HTMLInputElement>(null);
 
   const loadFile = React.useCallback(async (file: File, handedOver = false) => {
+    const pickedAt = performance.now();
     setLoading(true);
     setError(null);
     try {
       const decodable = await ensureDecodable(file);
       const loaded = await loadImageFromFile(decodable);
       const thumbUrl = makeThumbDataUrl(loaded.image, loaded.size);
-      setSource({ ...loaded, file: decodable, thumbUrl, handedOver });
+      setSource({ ...loaded, file: decodable, thumbUrl, pickedAt, handedOver });
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -131,29 +155,50 @@ export function ImageToolShell({
 
   const named = source && ((ownSize && source.originalSize) || source.size);
 
+  const errorNote = error && (
+    <div data-upload-error role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+      <span>{error}</span>
+    </div>
+  );
+  const uploader = !source && !loading && !bulkFiles && (
+    <Uploader
+      onFile={onFile}
+      onFiles={bulk && mounted ? (files) => { setError(null); openBulk(files); } : undefined}
+      title={uploaderTitle}
+      hint={uploaderHint}
+      buttonLabel={uploaderButton}
+      allowCamera={allowCamera && mounted}
+      variant={uploaderVariant}
+      art={uploaderArt}
+    />
+  );
+  const progress = loading && <ProcessingState label="Reading your image…" bare={!!uploaderVariant} />;
+
+  if (uploaderVariant && !source && !bulkFiles) {
+    return (
+      <div className="rf-tray rf-tray-solo">
+        <div className="rf-tray-drop">
+          {errorNote && <div className="rf-tray-sheet">{errorNote}</div>}
+          {uploader}
+          {progress && <div className="rf-tray-sheet">{progress}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  // The empty box is a card already; the frame is for the working tool.
+  const working = !!source || !!bulkFiles;
   return (
-    <div className="panel">
-      <div className="space-y-6 p-6">
-        {error && (
-          <div data-upload-error className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-            <span>{error}</span>
-          </div>
-        )}
+    <div className={cn(working && "panel", uploaderVariant && "rf-work")}>
+      <div className={cn("space-y-6", working && "p-4 sm:p-6")}>
+        {errorNote}
 
-        {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null))}
+        {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null), bulkPickedAt.current)}
 
-        {!source && !loading && !bulkFiles && (
-          <Uploader
-            onFile={onFile}
-            onFiles={bulk && mounted ? (files) => { setError(null); setBulkFiles(files); } : undefined}
-            title={uploaderTitle}
-            hint={uploaderHint}
-            allowCamera={allowCamera && mounted}
-          />
-        )}
+        {uploader}
 
-        {loading && <ProcessingState label="Reading your image…" />}
+        {progress}
 
         {source && (
           <div className="space-y-6">
@@ -161,7 +206,7 @@ export function ImageToolShell({
               <p className="spec min-w-0 max-w-full truncate normal-case tracking-[0.04em]">
                 {source.file.name} · {named?.width}×{named?.height}px
               </p>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap gap-2">
                 {bulk && (
                   // Shown only once a visitor's own photo is loaded, so it tells
                   // them about bulk without changing the page text Google sees.
@@ -192,7 +237,7 @@ export function ImageToolShell({
                   // Keep the photo already chosen, then the new ones.
                   const all = [source.file, ...images];
                   reset();
-                  setBulkFiles(all);
+                  openBulk(all);
                 }}
               />
             )}

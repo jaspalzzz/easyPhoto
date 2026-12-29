@@ -11,9 +11,11 @@ import { ensureDecodable } from "@/lib/heic";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
 import { useNumericField } from "@/components/tool/useNumericField";
+import { touchedSince, useTouchWatch } from "@/components/tool/useShowOnce";
 import { SignaturePad } from "./SignaturePad";
 import { SignatureOverlay, type Placement } from "./SignatureOverlay";
 import { signatureErrorMessage } from "@/lib/signatureErrors";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "sign-image";
@@ -216,8 +218,10 @@ export function SignImageTool() {
     const sideBySide = window.matchMedia("(min-width: 768px)").matches;
     if (hidden) (sideBySide ? workRef.current : frame)?.scrollIntoView({ block: "start" });
   };
+  const pickedAtRef = React.useRef(0);
+  useTouchWatch();
   React.useEffect(() => {
-    if (photoImage) showWork();
+    if (photoImage && !touchedSince(pickedAtRef.current)) showWork();
   }, [photoImage]);
   React.useEffect(() => {
     if (!showPhotoRef.current || placements.length === 0) return;
@@ -306,6 +310,7 @@ export function SignImageTool() {
       setError("Please select a valid image file (JPG, PNG, WebP, HEIC).");
       return;
     }
+    pickedAtRef.current = performance.now();
     setError(null);
     setBusy(true);
     setPlacements([]);
@@ -646,7 +651,7 @@ export function SignImageTool() {
   );
 
   return (
-    <ToolCard>
+    <ToolCard bare={!baseFile && !busy}>
       <CardContent className="space-y-5 p-6">
         {/* Upload Zone */}
         {!baseFile && !busy && (
@@ -672,11 +677,12 @@ export function SignImageTool() {
                 loadFile(e.dataTransfer.files[0]);
               }
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight text-sm">Select photo or document image, or drop it here</p>
-            <p className="text-xs text-muted-foreground">The photo or page you want to sign · JPG, PNG, WebP or HEIC</p>
+            <DropFace
+              title="Select photo or document image, or drop it here"
+              hint="The photo or page you want to sign · JPG, PNG, WebP or HEIC"
+            />
             <input
               id="image-signer-file-input"
               ref={fileInputRef}

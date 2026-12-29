@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { effectivePrintMm, type CountrySpec } from "@/lib/countrySpecs";
 import type { Preset } from "@/store/useToolStore";
+import { isPrintSizeNote } from "@/lib/headPositioning";
 import { compressToCap, encode } from "@/lib/compress";
 import { generatePrintSheet, getSheetLayout, maxCopiesPerSheet } from "@/lib/printSheet";
 import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
@@ -23,12 +24,16 @@ interface ExportPanelProps {
   digital: Preset;
   /** The photo is being made again: no download until it matches the screen. */
   updating?: boolean;
+  /** The photo check. Below the main download, or above it when it has a warning. */
+  check: React.ReactNode;
+  /** The main download, for bringing it onto the screen. */
+  mainDownload?: React.Ref<HTMLDivElement>;
 }
 
 /** The DPI at which the picture prints at the document's own size. */
 const printDpiOf = (canvas: HTMLCanvasElement, heightMm: number) => Math.round((canvas.height / heightMm) * 25.4);
 
-export function ExportPanel({ spec, print, digital, updating = false }: ExportPanelProps) {
+export function ExportPanel({ spec, print, digital, updating = false, check, mainDownload }: ExportPanelProps) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [digitalInfo, setDigitalInfo] = React.useState<
     { text: string; warn: boolean } | null
@@ -40,7 +45,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
   const [gapMm, setGapMm] = React.useState(3);
 
   const capKb = spec.digital.fileSizeKb?.max ?? null;
-  const base = spec.id;
+  const base = spec.fileBase ?? `${spec.id}-passport`;
   const photoMm = effectivePrintMm(spec);
   
   // Calculate dynamic capacity based on custom margins and size
@@ -63,7 +68,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
     setBusy("print-jpg");
     try {
       const blob = await setBlobDensityDpi(await encode(print.canvas, "image/jpeg", 0.95), print.dpi);
-      download(blob, `${base}-passport-print-${print.dpi}dpi.jpg`, "passport-photo");
+      download(blob, `${base}-print-${print.dpi}dpi.jpg`, "passport-photo");
     } finally {
       setBusy(null);
     }
@@ -73,7 +78,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
     setBusy("print-png");
     try {
       const blob = await encode(print.canvas, "image/png");
-      download(blob, `${base}-passport-print-${print.dpi}dpi.png`, "passport-photo");
+      download(blob, `${base}-print-${print.dpi}dpi.png`, "passport-photo");
     } finally {
       setBusy(null);
     }
@@ -91,7 +96,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
         marginMm,
         gapMm,
       });
-      download(blob, `${base}-passport-${paperSize}-print-sheet.pdf`, "passport-photo");
+      download(blob, `${base}-${paperSize}-print-sheet.pdf`, "passport-photo");
     } finally {
       setBusy(null);
     }
@@ -117,7 +122,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
           densityDpi: digitalDpi,
         });
         setDigitalBlob(res.blob);
-        download(res.blob, `${base}-passport-digital.jpg`, "passport-photo");
+        download(res.blob, `${base}-digital.jpg`, "passport-photo");
         const downscaled =
           res.scale < 1 ? `, resized to ${res.width}×${res.height}px` : "";
         setDigitalInfo(
@@ -134,7 +139,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
       } else {
         const blob = await setBlobDensityDpi(await encode(digital.canvas, "image/jpeg", 0.92), digitalDpi);
         setDigitalBlob(blob);
-        download(blob, `${base}-passport-digital.jpg`, "passport-photo");
+        download(blob, `${base}-digital.jpg`, "passport-photo");
         setDigitalInfo({
           text: `${formatKb(blob.size)} (no portal size cap on record)`,
           warn: false,
@@ -151,19 +156,21 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (updating) return;
-    handoff(await encode(digital.canvas, "image/jpeg", 0.95), `${base}-passport.jpg`, href);
+    handoff(await encode(digital.canvas, "image/jpeg", 0.95), `${base}.jpg`, href);
   };
 
   const onShareDigital = async () => {
     if (!digitalBlob) return;
-    await shareFile(digitalBlob, `${base}-passport-digital.jpg`, "Passport photo for upload");
+    await shareFile(digitalBlob, `${base}-digital.jpg`, "Passport photo for upload");
   };
+
+  const warned = print.result.warnings.some((w) => !isPrintSizeNote(w));
 
   return (
     <div className="space-y-3.5">
-      <h3 className="eyebrow">Download</h3>
+      {warned && check}
 
-      <ToolLimitationsNotice />
+      <h3 className="eyebrow">Download</h3>
 
       {/* Online upload — first on mobile; this is the primary need for portal applicants */}
       <div className="rounded-md border border-hairline">
@@ -175,16 +182,17 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
             {digital.result.output.width}×{digital.result.output.height}px ·{" "}
             {digitalDpi} dpi{capKb ? ` · ≤ ${capKb} KB` : ""}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div ref={mainDownload} className="flex scroll-mb-40 flex-wrap items-center gap-2">
             <Button
               id="digital-jpg-download-btn"
-              size="sm"
+              variant="cta"
+              className="w-full sm:w-auto"
               onClick={onDigital}
               disabled={busy !== null || updating}
               aria-busy={busy === "digital"}
               aria-label={busy === "digital" ? "Generating JPG for upload…" : "Download JPG for upload"}
             >
-              {busy === "digital" ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />} JPG for upload
+              {busy === "digital" ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />} Download JPG for upload
             </Button>
             {digitalBlob && "share" in navigator && (
               <Button
@@ -212,7 +220,7 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
       {digitalBlob && (
         <WorkflowNextSteps
           getBlob={async () => digitalBlob}
-          filename={`${base}-passport-digital.jpg`}
+          filename={`${base}-digital.jpg`}
           assetKind="photo"
           // No compliance pre-check step here: that checker measures files
           // against EXAM specs, so a correct passport photo handed to it was
@@ -228,6 +236,8 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
           ]}
         />
       )}
+
+      {!warned && check}
 
       <div className="rounded-md border border-hairline">
         <div className="flex items-center gap-2 border-b border-hairline px-3 py-2 text-[14px] font-semibold">
@@ -360,6 +370,8 @@ export function ExportPanel({ spec, print, digital, updating = false }: ExportPa
           )}
         </div>
       </div>
+
+      <ToolLimitationsNotice />
 
       {/* Cross-promotion CTA */}
       <div className="rounded-md border border-hairline-strong bg-brand/5 p-3.5 text-xs space-y-1.5 mt-1.5">

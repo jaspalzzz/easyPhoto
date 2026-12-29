@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Download, FileUp, ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck } from "lucide-react";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { pdfNextSteps } from "@/components/site/pdfNextSteps";
 import { pdfToCanvases, PdfTooLargeError, PdfEncryptedError } from "@/lib/pdfToImages";
 import { splitPdf } from "@/lib/pdfMergeSplit";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 
 interface PageItem {
@@ -113,7 +114,7 @@ export function PdfSplitTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={!file && !busy}>
       <CardContent className="space-y-5 p-6">
         {/* Upload Zone */}
         {!file && !busy && (
@@ -138,14 +139,13 @@ export function PdfSplitTool() {
                 void loadFile(e.dataTransfer.files[0]);
               }
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox()}
           >
-            <FileUp className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight">Choose a PDF, or drop it here</p>
-            <p className="text-xs text-muted-foreground">Select a multi-page PDF to extract individual pages.</p>
-            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft">
-              <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed locally in your browser
-            </p>
+            <DropFace
+              title="Choose a PDF, or drop it here"
+              hint="Select a multi-page PDF to extract individual pages."
+              note={<><ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} /> Processed locally in your browser</>}
+            />
             <input
               ref={inputRef}
               type="file"

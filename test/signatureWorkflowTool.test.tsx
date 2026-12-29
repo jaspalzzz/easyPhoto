@@ -159,3 +159,50 @@ it("locks the shape of the cropped signature, and goes back to its size when emp
   await wait(500);
   expect(h.exact.mock.calls.at(-1)!.slice(1, 3)).toEqual([360, 60]);
 });
+
+// Taking the picture and Download away for each new setting moved the settings
+// 430 px up and back on a phone (29 Dec 2026).
+it("keeps the last picture, with Download off, while a new setting is applied", async () => {
+  await show({ defaultTab: "resize" });
+  const picture = box.querySelector('img[alt="Processed signature preview"]')!;
+  const download = () => box.querySelector<HTMLButtonElement>("#sig-download")!;
+  expect(download().disabled).toBe(false);
+
+  let finish!: () => void;
+  const held = new Promise<void>((r) => { finish = r; });
+  h.cap.mockImplementation(async (canvas: HTMLCanvasElement) => { await held; return { canvas, blob: new Blob(["xy"]), underCap: true }; });
+  h.exact.mockImplementation(async (_c, width: number, height: number) => { await held; return Object.assign(document.createElement("canvas"), { width, height }); });
+  await type("#sig-resize-target-kb", "30");
+  // From the first key press: the work itself starts a moment later.
+  expect(download().disabled).toBe(true);
+  await wait(400);
+  expect(box.contains(picture)).toBe(true);
+  expect(download().disabled).toBe(true);
+  expect(box.textContent).toContain("Processing signature");
+
+  await act(async () => finish());
+  await wait(50);
+  expect(box.contains(picture)).toBe(true);
+  expect(download().disabled).toBe(false);
+
+  // It never comes back between the wait and the work: a press there saved the old file.
+  const seen: boolean[] = [];
+  const watch = new MutationObserver(() => seen.push(download().disabled));
+  watch.observe(box, { subtree: true, attributes: true, childList: true, characterData: true });
+  await type("#sig-resize-target-kb", "40");
+  await wait(500);
+  watch.disconnect();
+  expect(seen.indexOf(true)).toBeGreaterThanOrEqual(0);
+  expect(seen.join().replace(/^(false,)*/, "")).toMatch(/^(true,)+(false,?)+$/);
+  expect(download().disabled).toBe(false);
+}, 10_000);
+
+it("switches Download off from the first move of an ink slider too", async () => {
+  await show();
+  const download = () => box.querySelector<HTMLButtonElement>("#sig-download")!;
+  expect(download().disabled).toBe(false);
+  await type('input[type="range"][id*="stroke"]', "1");
+  expect(download().disabled).toBe(true);
+  await wait(500);
+  expect(download().disabled).toBe(false);
+});

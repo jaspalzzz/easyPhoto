@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDown } from "lucide-react";
 import { PORTAL_KEYS, type PortalSpec } from "@/lib/portalPresets";
 import {
+  formatIsoDate,
   getPortalSpec,
   specProvenance,
   relatedPortals,
@@ -30,6 +31,7 @@ import { examGuideLinks } from "@/lib/examGuides";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { SupportCard } from "@/components/site/SupportCard";
 import { AdSlot } from "@/components/site/AdSlot";
+import { ExamNoticesTable } from "@/components/site/ExamNoticesTable";
 import { SideAdFrame } from "@/components/site/SideAdFrame";
 import { examPageLastModified } from "@/lib/examPageDates";
 import { EXAM_GUIDES } from "@/components/site/exam";
@@ -234,7 +236,7 @@ export default async function Page({
 
   return (
     <SideAdFrame>
-      <div className="container max-w-4xl space-y-8 py-10">
+      <div className="container max-w-4xl space-y-8 pb-10 pt-4">
         <JsonLd
           schema={[
             breadcrumbSchema(crumbs),
@@ -258,7 +260,7 @@ export default async function Page({
           ]}
         />
 
-        <Breadcrumbs crumbs={crumbs} />
+        <Breadcrumbs crumbs={crumbs} className="!mt-0" />
 
         {/* Phones, pages with the resizer: the heading and the intro (which
             states the figures), then the resizer, then the byline and source
@@ -267,7 +269,7 @@ export default async function Page({
             join this column (display: contents) so CSS order can place them; the
             HTML order — what Google reads — is unchanged. Desktop and guide pages
             are untouched. */}
-        <div className={`space-y-8${guide ? "" : " max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0"}`}>
+        <div className={`!mt-4 space-y-8${guide ? "" : " max-md:flex max-md:flex-col max-md:gap-6 max-md:space-y-0"}`}>
         <header className={`space-y-3 border-b border-hairline pb-7${guide ? "" : " max-md:contents"}`}>
           <h1 className="text-3xl font-semibold tracking-tightest sm:text-[36px]">
             {EXAM_REQUIREMENTS_H1_OVERRIDES[exam] ?? (
@@ -346,7 +348,7 @@ export default async function Page({
                 not shown. */}
             <AdSlot
               placement="exam-top"
-              className={`!my-0 max-md:order-1 max-md:!mt-4 ${laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first"}`}
+              className={`!my-0 max-md:order-1 max-md:!mt-4 ${laptopToolFirst ? "md:order-1 md:!mt-4" : "md:order-first md:!mb-4"}`}
             />
 
             {/* The spec table — the authoritative, citable data */}
@@ -402,7 +404,7 @@ export default async function Page({
                 transactional ranking had no indexable page to migrate to. The H1
                 stays "Photo … Size" (protects the informational rankings); this H2
                 carries the "resize" intent. */}
-            <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 max-md:order-first sm:p-6">
+            <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-4 max-md:order-first sm:p-6">
               <div>
                 <h2 className="text-base font-semibold tracking-tight">
                   {spec.noPhotoUpload ? (
@@ -490,6 +492,10 @@ export default async function Page({
         {/* Below the resizer and its result, never inside it. */}
         <AdSlot placement="exam-mid" className="!my-0" />
 
+        {!guide && spec.notices && spec.notices.length > 0 && (
+          <ExamNoticesTable authority={spec.name.split(" (")[0]} intro={spec.noticesIntro} notices={spec.notices} />
+        )}
+
         {!guide && spec.applicationNotes && spec.applicationNotes.length > 0 && (
           <section className="space-y-3 border-t border-hairline pt-8">
             <h2 className="text-lg font-semibold">
@@ -512,6 +518,20 @@ export default async function Page({
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
               {spec.context}
             </p>
+            {spec.contextSources && (
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                {spec.contextSources.about}:{" "}
+                {spec.contextSources.links.map((link, i) => (
+                  <Fragment key={link.url}>
+                    {i > 0 && " and "}
+                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-brand underline">
+                      {link.label}
+                    </a>
+                  </Fragment>
+                ))}
+                , checked {formatIsoDate(spec.contextSources.checkedOn)}.
+              </p>
+            )}
           </section>
         )}
 

@@ -13,6 +13,7 @@ import { loadImageFromFile } from "@/lib/pipeline";
 import { imagesToPdf } from "@/lib/imagesToPdf";
 import { ensureDecodable } from "@/lib/heic";
 import { downloadBlob } from "@/lib/download";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 
 /**
@@ -244,7 +245,7 @@ export function DocumentScannerTool() {
   };
 
   return (
-    <ToolCard>
+    <ToolCard bare={pages.length === 0}>
       <CardContent className="space-y-5 p-6">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div
@@ -259,13 +260,14 @@ export function DocumentScannerTool() {
               e.preventDefault();
               void addFiles(e.dataTransfer.files);
             }}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors hover:bg-accent/40"
+            className={dropBox({ quiet: pages.length > 0 })}
           >
-            <Plus className="h-8 w-8 text-brand" strokeWidth={1.75} />
-            <p className="font-semibold tracking-tight">Add pages</p>
-            <p className="text-sm text-ink-soft">
-              JPG, PNG or HEIC — drag and drop, or browse
-            </p>
+            <DropFace
+              quiet={pages.length > 0}
+              title="Add pages"
+              hint="JPG, PNG or HEIC — drag and drop, or browse"
+              icon={<Plus strokeWidth={1.75} aria-hidden="true" />}
+            />
           </div>
 
           <button

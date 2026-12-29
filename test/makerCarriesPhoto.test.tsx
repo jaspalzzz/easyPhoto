@@ -48,7 +48,7 @@ afterEach(() => {
 it("takes the finished photo along to the size tool", async () => {
   const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
   const preset = { canvas, dpi: 300, previewUrl: "", result: { output: { width: 413, height: 531 }, warnings: [], achieved: {} } } as never;
-  await act(async () => root.render(<ExportPanel spec={COUNTRY_SPECS.india} print={preset} digital={preset} />));
+  await act(async () => root.render(<ExportPanel spec={COUNTRY_SPECS.india} print={preset} digital={preset} check={null} />));
   await act(async () => box.querySelector<HTMLAnchorElement>("#promo-compress-20kb")!.click());
   expect(h.push).toHaveBeenCalledWith("/tools/resize-kb/?target=20");
   expect(consumeWorkflowPayload(WORKFLOW_GENERIC_IMAGE_KINDS)?.blob.size).toBe(5);

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BLOG_POSTS } from "@/lib/blog";
 import { isDeindexed } from "@/lib/deindexed";
+import { GuideArt } from "@/components/site/art/homeArt";
 
 /**
  * Latest written guides, surfaced on the homepage.
@@ -21,42 +22,34 @@ export function LatestGuides() {
     .slice(0, 6);
 
   return (
-    <section className="border-t border-hairline bg-paper">
-      <div className="container py-14 sm:py-20">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+    <section className="rf-band rf-on-white">
+      <div className="container">
+        <div className="rf-heading rf-with-link rf-guides-head">
           <div>
-            <h2 className="text-2xl font-semibold tracking-tightest text-ink sm:text-[30px]">
-              Guides to the rules
-            </h2>
-            <p className="mt-1.5 max-w-2xl text-[15px] leading-relaxed text-muted-foreground">
+            <h2>Guides to the rules</h2>
+            <p>
               What each authority actually publishes, traced to the notice it came
               from — and what it does not publish, said plainly.
             </p>
           </div>
-          <Link
-            href="/blog/"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline"
-          >
-            All guides <ArrowRight className="h-4 w-4" strokeWidth={2} />
+          <Link href="/blog/" className="rf-link">
+            All guides <ArrowRight className="rf-ic rf-arrow" />
           </Link>
         </div>
 
-        <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {posts.map((post) => (
-            <Link
-              key={post.slug}
-              href={`/blog/${post.slug}/`}
-              className="ep-card group flex flex-col gap-2 p-5"
-            >
-              <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-faint">
+        <div className="rf-guides">
+          {posts.map((post, i) => (
+            <Link key={post.slug} href={`/blog/${post.slug}/`} className="rf-guide">
+              {i === 0 && (
+                <span className="rf-guide-art">
+                  <GuideArt />
+                </span>
+              )}
+              <p className="rf-guide-date">
                 {post.date} · {post.readMins} min read
               </p>
-              <h3 className="text-[15px] font-semibold leading-snug text-ink group-hover:text-brand">
-                {post.title}
-              </h3>
-              <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
-                {post.excerpt}
-              </p>
+              <h3>{post.title}</h3>
+              <p>{post.excerpt}</p>
             </Link>
           ))}
         </div>

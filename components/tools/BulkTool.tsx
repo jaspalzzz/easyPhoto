@@ -36,6 +36,7 @@ import {
   type PdfResult,
 } from "@/lib/bulkProcess";
 import { withTimeout } from "@/lib/withTimeout";
+import { touchedSince } from "@/components/tool/useShowOnce";
 import { GENERAL_BULK_PRESETS, examBulkPresets, type BulkPreset } from "@/lib/bulkPresets";
 import { listedPortalSpecs, specProvenance } from "@/lib/specRegistry";
 import { downloadBlob } from "@/lib/download";
@@ -161,6 +162,8 @@ interface BulkToolProps {
    * every other setting under More options, like the single-photo screen.
    */
   simple?: boolean;
+  /** When the files were chosen (performance.now()). See touchedSince. */
+  pickedAt?: number;
   /** Settings to start from instead of the defaults. */
   initialSettings?: Partial<BulkSettings>;
 }
@@ -207,6 +210,7 @@ export function BulkTool({
   formatFirst = false,
   removeBackground = false,
   simple = false,
+  pickedAt = 0,
   initialSettings,
 }: BulkToolProps) {
   const TOOL = tool;
@@ -282,12 +286,13 @@ export function BulkTool({
   const [nothingMade, setNothingMade] = React.useState<string | null>(null);
   // Simple layout: the photos just chosen and the sizes come onto the screen together.
   React.useEffect(() => {
-    if (simple) sizeStep.current?.scrollIntoView({ block: "nearest" });
-  }, [simple]);
+    if (simple && !touchedSince(pickedAt)) sizeStep.current?.scrollIntoView({ block: "nearest" });
+  }, [simple, pickedAt]);
   // Then the progress, and the verdict with its download, which can be taller.
   React.useEffect(() => {
     if (!simple) return;
-    workRow.current?.scrollIntoView({ block: "nearest" });
+    const opening = !wasRunning.current && !running;
+    if (!opening || !touchedSince(pickedAt)) workRow.current?.scrollIntoView({ block: "nearest" });
     // The size tapped was switched off during the run, which drops the focus.
     // Only after a run: on opening, Space or Enter would have started one.
     const ended = wasRunning.current && !running;
@@ -296,7 +301,7 @@ export function BulkTool({
       const next = workRow.current?.querySelector("button") ?? sizeStep.current?.querySelector("button");
       next?.focus({ preventScroll: true });
     }
-  }, [simple, running]);
+  }, [simple, running, pickedAt]);
   // An error sits by the sizes, also when the button pressed was further down.
   React.useEffect(() => {
     if (simple && error) sizeStep.current?.scrollIntoView({ block: "nearest" });

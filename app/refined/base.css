@@ -1,0 +1,584 @@
+/*
+ * Shared styles for the redesigned pages (home and the KB resizer): design
+ * tokens, text, buttons, the upload box and the FAQ. home.css and resizer.css
+ * build on this file; the site-wide footer has its own, footer.css.
+ *
+ * - Next.js keeps a page's stylesheet loaded after a client-side navigation,
+ *   so every class starts with rf- and nothing here styles a bare element.
+ *   Elements are only styled inside an rf- section, so the working tool UI
+ *   that the resizer shows after an upload keeps its own look.
+ * - Breakpoints are in em and text is in rem, so a visitor with larger browser
+ *   text gets the narrower layout instead of an overflowing one.
+ * - Gold means "press this" or "this photo is finished". Red and green only
+ *   mean fail and pass.
+ * - Chrome 109, the last version for Windows 7, has no subgrid: each use has a
+ *   plain grid to fall back to.
+ */
+
+/* ---------- tokens ---------- */
+.rf {
+  /* colour: shades of the brand navy and paper. Navy 800/900, the gold, --r-m and --mono are in drop.css, which every page loads. */
+  --navy-700: hsl(212 64% 24%);
+  --navy-600: hsl(212 58% 32%);
+  --navy-line: hsl(212 40% 38%);
+  --navy-text: hsl(212 40% 86%);
+  --tint-1: hsl(212 44% 96%);
+  --tint-2: hsl(212 42% 92%);
+  --tint-3: hsl(212 38% 86%);
+  --red: hsl(4 64% 40%);
+  --fail-on-navy: hsl(8 88% 83%);
+  --pass-on-navy: hsl(150 48% 72%);
+
+  /* roles: these change in the dark theme, see the .dark block below */
+  --band-white: #fff;
+  --sheet: #fff;
+  --warm-top: hsl(39 34% 94%);
+  --warm-ground: linear-gradient(var(--warm-top), hsl(var(--paper)) 420px);
+  --panel: linear-gradient(160deg, var(--tint-2), var(--tint-3));
+  --soft: hsl(220 20% 36%);
+  --link: var(--navy-700);
+  --link-soft: var(--navy-600);
+  --underline: hsl(212 30% 68%);
+  --rule: hsl(var(--hairline));
+  --field-line: hsl(212 18% 56%);
+  --tick: hsl(212 30% 62%);
+  --key: #fff;
+  --key-line: hsl(212 30% 80%);
+  --key-edge: hsl(212 32% 76%);
+  --row-hover: var(--tint-1);
+  --fail: var(--red);
+  --pass: hsl(151 45% 27%);
+  --edge-light: hsl(212 60% 52% / 0.7);
+
+  /* one spacing step for sections, one for cards */
+  --band: 20px;
+  --gap: 14px;
+  --card-pad: 16px;
+
+  /* radii: small chips, cards */
+  --r-s: 6px;
+  --r-l: 16px;
+
+  /* shadows: a card at rest, a card that matters, a paper print */
+  --shadow-card: 
+    0 0 0 1px hsl(222 40% 20% / 0.08),
+    0 1px 2px hsl(222 47% 11% / 0.06),
+    0 14px 26px -18px hsl(222 47% 11% / 0.3);
+  --shadow-high: 
+    0 0 0 1px hsl(222 40% 20% / 0.1),
+    0 2px 4px hsl(222 47% 11% / 0.08),
+    0 30px 48px -28px hsl(218 60% 14% / 0.6);
+  --shadow-print: 0 1px 2px hsl(222 47% 11% / 0.18), 0 12px 20px -12px hsl(222 47% 11% / 0.45);
+
+  --display: var(--font-display), sans-serif;
+}
+
+/* The site's own dark theme (class on <html>). Only the roles change; photos, prints and gold stay as they are. */
+.dark .rf {
+  --band-white: hsl(222 31% 11.5%);
+  --sheet: hsl(221 27% 16%);
+  --warm-top: hsl(221 30% 14%);
+  --warm-ground: linear-gradient(var(--warm-top), hsl(var(--paper)) 420px);
+  --panel: linear-gradient(160deg, hsl(212 30% 76%), hsl(212 28% 64%));
+  --soft: hsl(218 20% 74%);
+  --link: hsl(211 82% 80%);
+  --link-soft: hsl(211 58% 74%);
+  --underline: hsl(211 40% 50%);
+  --rule: hsl(220 20% 27%);
+  --field-line: hsl(216 18% 52%);
+  --tick: hsl(212 26% 46%);
+  --key: hsl(219 29% 22%);
+  --key-line: hsl(216 26% 38%);
+  --key-edge: hsl(220 34% 9%);
+  --row-hover: hsl(219 28% 20%);
+  --fail: hsl(6 86% 78%);
+  --pass: hsl(150 46% 66%);
+  --edge-light: hsl(212 50% 56% / 0.9);
+  --shadow-card: 0 0 0 1px hsl(218 24% 28%), 0 14px 26px -18px hsl(222 60% 3% / 0.9);
+  --shadow-high: 0 0 0 1px hsl(214 32% 32%), 0 30px 48px -28px hsl(222 60% 3%);
+  --shadow-print: 0 12px 20px -12px hsl(222 60% 3%);
+}
+
+/* ---------- text ---------- */
+.rf {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: hsl(var(--ink));
+}
+:where(.rf-hero, .rf-band, .rf-tray, .rf-tool-head, .rf-howto, .rf-related, .rf-faq) :is(h1, h2, h3, h4) {
+  font-family: var(--display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: inherit;
+  text-wrap: balance;
+}
+:where(.rf-hero, .rf-band, .rf-tray, .rf-tool-head, .rf-howto, .rf-related, .rf-faq) p {
+  text-wrap: pretty;
+}
+.rf-kicker {
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--link-soft);
+}
+.rf-card {
+  background: var(--sheet);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow-card);
+}
+
+/* The page background must reach the footer: this takes back the footer's own margin (footer.css), which is for
+   the other pages. Not a :has() rule on the footer, which made the browser check every element of the page. */
+.rf {
+  margin-bottom: -80px;
+}
+
+/* ---------- icons and drawings ---------- */
+.rf-ic,
+.rf-art,
+.rf-doc,
+.rf-tool-art,
+.rf-fault {
+  display: block;
+  flex: none;
+}
+.rf-ic {
+  width: 18px;
+  height: 18px;
+}
+.rf-art {
+  width: 100%;
+  height: auto;
+}
+.rf-sprite {
+  position: absolute;
+}
+/* Small screens show the logo figure where a face would be too small to read. */
+.rf-as-mark {
+  display: none;
+}
+.rf-task-art {
+  display: grid;
+  place-items: center;
+  height: 88px;
+  padding: 5px;
+  overflow: hidden;
+  border-radius: var(--r-m);
+  background: var(--panel);
+}
+.rf-task-art .rf-art {
+  height: 100%;
+}
+/* One print in a drawing lifts when its card or upload box is pointed at. */
+.rf-lift {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+:is(a, .rf-drop, .rf-card):hover .rf-lift {
+  transform: translateY(-6px);
+}
+
+/* ---------- focus ---------- */
+:is(.rf-hero, .rf-band, .rf-tray, .rf-tool-head, .rf-crumbs, .rf-howto, .rf-related, .rf-faq) :is(a, button, summary, input, [tabindex]):focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--navy-900), 0 0 0 7px var(--navy-900);
+}
+:is(.rf-hero, .rf-band, .rf-tray, .rf-tool-head, .rf-crumbs, .rf-howto, .rf-related, .rf-faq) :is(a, button, summary) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ---------- controls ---------- */
+.rf-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--link);
+  white-space: nowrap;
+}
+.rf-arrow {
+  transition: transform 0.18s ease-out;
+}
+a.rf-link:hover,
+a:hover > .rf-link,
+a:hover > div > .rf-link {
+  text-decoration: underline 2px var(--gold);
+  text-underline-offset: 5px;
+}
+a:hover .rf-arrow {
+  transform: translateX(3px);
+}
+.rf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rf-chips a,
+.rf-tabs button {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px 2px;
+  border-radius: var(--r-s);
+  font-size: 0.90625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.rf-chips a,
+.rf-tabs button,
+.rf-sizes a {
+  color: var(--link);
+  background: var(--key);
+  box-shadow: inset 0 0 0 1px var(--key-line), inset 0 -3px 0 var(--key-edge);
+  transition: transform 0.12s ease-out;
+}
+:is(.rf-chips a, .rf-tabs button, .rf-sizes a):hover {
+  box-shadow: inset 0 0 0 1px var(--link-soft), inset 0 -3px 0 var(--link-soft);
+}
+:is(.rf-chips a, .rf-tabs button, .rf-sizes a):active {
+  transform: translateY(2px);
+  box-shadow: inset 0 0 0 1px var(--link-soft);
+}
+
+/* ---------- upload box (components/tool/Uploader.tsx) ----------
+   The box itself, its button and its corners are in drop.css. */
+/* .rf-tray is the raised card, .rf-tray-drop its navy part. .rf-tray-solo is a card with nothing under the navy part. */
+.rf-tray {
+  margin: 0 -10px;
+  border-radius: var(--r-l);
+  background: var(--sheet);
+  box-shadow: var(--shadow-high);
+}
+.rf-tray-drop {
+  padding: 14px 10px;
+  border-radius: var(--r-l) var(--r-l) 0 0;
+  color: #fff;
+  background: var(--navy-surface);
+  box-shadow: inset 0 1px 0 var(--edge-light);
+}
+.rf-tray-solo {
+  margin-bottom: 48px;
+}
+.rf-tray-solo .rf-tray-drop {
+  padding: 10px;
+  border-radius: var(--r-l);
+}
+
+/* home: one closed, dashed box to drop into */
+.rf-drop-hero {
+  padding: 16px 14px 14px;
+}
+.rf-drop-hero .rf-art {
+  height: 100px;
+}
+.rf-drop-hero .rf-btn-gold {
+  min-height: 60px;
+  font-size: 1.0625rem;
+}
+.rf-drop-line {
+  position: absolute;
+  inset: 0;
+  border: 2px dashed var(--gold);
+  border-radius: var(--r-m);
+  pointer-events: none;
+}
+:is(.rf-drop:hover, .rf-drop.rf-is-over) .rf-drop-line {
+  inset: 5px;
+}
+
+/* tool page: four corners around the box */
+.rf-drop-solo {
+  padding: 12px;
+}
+.rf-drop-solo .rf-art {
+  height: 84px;
+}
+.rf-drop-solo .rf-btn-gold {
+  min-height: 54px;
+}
+/* The print hangs just off its box in the form and settles in on hover, focus and drag-over. */
+.rf-settle {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform: translate(16px, -17px) rotate(9deg);
+  transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  animation: rf-arrive 0.8s cubic-bezier(0.2, 0.8, 0.25, 1) 0.15s backwards;
+}
+:is(.rf-drop:hover, .rf-drop:focus-visible, .rf-drop:active, .rf-drop.rf-is-over) .rf-settle {
+  transform: none;
+}
+@keyframes rf-arrive {
+  from {
+    transform: translate(64px, -52px) rotate(22deg);
+    opacity: 0;
+  }
+}
+
+.rf-tray-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-left: 8px;
+  font-size: 0.90625rem;
+  color: var(--navy-text);
+}
+/* The camera is the second choice, so it stays quieter than the gold button. */
+.rf-btn-line {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px 12px;
+  border-radius: var(--r-m);
+  font-size: 0.96875rem;
+  font-weight: 500;
+  text-align: left; /* a label on two lines stays beside its icon */
+  color: #fff;
+  background: hsl(212 60% 60% / 0.12);
+  box-shadow: inset 0 0 0 1px hsl(212 40% 62% / 0.55);
+}
+.rf-btn-line:hover {
+  background: hsl(212 60% 60% / 0.26);
+}
+.rf-btn-line:active {
+  background: hsl(212 60% 60% / 0.36);
+}
+.rf-btn-line:disabled {
+  pointer-events: none;
+  opacity: 0.6;
+}
+
+/* A light sheet on the navy card, for parts that keep the site's own controls:
+   the open camera, an upload error, "Reading your image". */
+.rf-tray-sheet {
+  padding: 16px;
+  font-size: 1rem;
+  border-radius: var(--r-m);
+  color: hsl(var(--ink));
+  background: var(--sheet);
+}
+.rf-tray-sheet button {
+  min-height: 44px;
+}
+.rf-tray-sheet + * {
+  margin-top: 10px;
+}
+
+/* The site's error red is too dark to read on the dark theme's sheet. */
+.rf-tray-sheet [data-upload-error] {
+  color: var(--fail);
+  border-color: var(--fail);
+}
+/* One line under the upload box, not a whole step. */
+.rf-tray-note {
+  margin-top: 10px;
+  padding: 8px;
+}
+
+/* ---------- questions ---------- */
+.rf-faq {
+  display: grid;
+  gap: 14px;
+}
+.rf-faq h2 {
+  font-size: 1.5625rem;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+.rf-faq-list {
+  margin: 0 -10px;
+  padding: 0 16px;
+}
+.rf-faq details + details {
+  border-top: 1px solid var(--rule);
+}
+.rf-faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 50px;
+  padding: 6px 0;
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-wrap: balance;
+  cursor: pointer;
+  list-style: none;
+}
+.rf-faq summary::-webkit-details-marker {
+  display: none;
+}
+.rf-faq summary:hover {
+  color: var(--link-soft);
+}
+.rf-faq summary .rf-ic {
+  color: var(--link);
+  transition: transform 0.18s ease-out;
+}
+.rf-faq [open] summary .rf-ic {
+  transform: rotate(180deg);
+}
+.rf-faq details p {
+  max-width: 42.9em;
+  padding: 0 0 18px;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--soft);
+}
+
+/* ---------- by width ---------- */
+@media (max-width: 39.99em) {
+  .rf-task-art .rf-as-face {
+    display: none;
+  }
+  .rf-task-art .rf-as-mark {
+    display: inline;
+  }
+}
+@media (max-width: 23.74em) {
+  .rf-chips a {
+    font-size: 0.875rem;
+  }
+}
+/* 400% zoom on a laptop lands here: long labels wrap instead of scrolling sideways. */
+@media (max-width: 21.87em) {
+  .rf-btn-line,
+  .rf-link {
+    white-space: normal;
+  }
+}
+@media (min-width: 40em) {
+  .rf {
+    --band: 60px;
+    --gap: 22px;
+    --card-pad: 24px;
+  }
+  .rf-tray,
+  .rf-faq-list {
+    margin-left: 0;
+    margin-right: 0;
+  }
+  .rf-tray-drop {
+    padding: 18px 20px 16px;
+  }
+  /* Keeps the box as far from the ads above and beside it as it was before the redesign. */
+  .rf-tray-solo .rf-tray-drop {
+    padding: 25px;
+  }
+  .rf-drop-hero {
+    padding: 16px 24px 14px;
+  }
+  .rf-drop-hero .rf-art {
+    height: 104px;
+    margin-bottom: 12px;
+  }
+  .rf-drop-hero .rf-btn-gold {
+    max-width: 25rem;
+    min-height: 62px;
+    font-size: 1.15625rem;
+  }
+  .rf-drop-hero .rf-drop-sub {
+    max-width: none;
+    margin-top: 14px;
+  }
+  .rf-drop-hero .rf-drop-formats {
+    margin-top: 3px;
+  }
+  .rf-drop-solo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: center;
+    padding: 14px 20px 14px 12px;
+  }
+  .rf-drop-solo .rf-art {
+    width: 100%;
+    height: 172px;
+    margin: 0;
+  }
+  .rf-drop-solo .rf-btn-gold {
+    font-size: 1.03125rem;
+  }
+  .rf-drop-solo .rf-drop-formats {
+    margin-top: 7px;
+  }
+  .rf-tray-sheet:not(.rf-tray-note) {
+    padding: 24px;
+  }
+  .rf-chips a {
+    min-width: auto;
+  }
+  .rf-task-art {
+    height: 168px;
+    padding: 10px;
+  }
+  .rf-faq h2 {
+    font-size: 2rem;
+  }
+}
+@media (min-width: 64em) {
+  .rf {
+    --band: 76px;
+    --gap: 24px;
+    font-size: 1rem;
+  }
+  .rf-tray-drop {
+    padding: 13px 18px;
+  }
+  .rf-drop-hero {
+    padding: 12px 24px 11px;
+  }
+  .rf-drop-hero .rf-art {
+    height: 92px;
+    margin-bottom: 11px;
+  }
+  .rf-drop-solo {
+    gap: 28px;
+    padding: 14px 32px 14px 24px;
+  }
+  .rf-task-art {
+    height: 160px;
+  }
+  .rf-faq {
+    grid-template-columns: 340px 1fr;
+    gap: 44px;
+  }
+  .rf-faq h2 {
+    font-size: 2.25rem;
+    line-height: 1.1;
+  }
+  .rf-faq-list {
+    padding: 4px 26px;
+  }
+  .rf-faq summary {
+    min-height: 62px;
+    font-size: 1.0625rem;
+  }
+}
+@media (min-width: 64em) and (max-width: 74.99em) {
+  .rf-drop-solo {
+    gap: 16px;
+    padding: 14px 24px 14px 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rf [class*="rf-"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

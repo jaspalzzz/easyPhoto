@@ -8,7 +8,7 @@ export interface FaqItem {
 export const HOME_FAQ: FaqItem[] = [
   {
     q: "Is it really free? Is there a watermark?",
-    a: "Yes, it is free, with no watermark and no sign-up. You download the full-quality file. Optional tips help pay for the site, which will also carry ads.",
+    a: "Yes, it is free, with no watermark and no sign-up. You download the full-quality file. Optional tips and ads help pay for the site.",
   },
   {
     q: "What can the photo checks confirm?",
@@ -31,12 +31,35 @@ export const HOME_FAQ: FaqItem[] = [
 export function Faq({
   items = HOME_FAQ,
   noSchema = false,
+  variant,
 }: {
   items?: FaqItem[];
   /** Pass true when the parent already emits FAQPage in its @graph to avoid a
    *  duplicate orphaned <script> block. The accordion is still rendered. */
   noSchema?: boolean;
+  /** Style only: the redesigned pages' look. Needs app/refined/base.css. */
+  variant?: "refined";
 }) {
+  if (variant === "refined") {
+    return (
+      <section className="rf-faq">
+        <h2>Frequently asked questions</h2>
+        <div className="rf-card rf-faq-list">
+          {items.map((item) => (
+            <details key={item.q}>
+              <summary>
+                {item.q}
+                <ChevronDown className="rf-ic" aria-hidden="true" />
+              </summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+        {!noSchema && <FaqJsonLd items={items} />}
+      </section>
+    );
+  }
+
   return (
     <section>
       <div className="border-b border-hairline pb-4">

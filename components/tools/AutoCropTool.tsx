@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import {
-  FileImage,
   Loader2,
   Download,
   RefreshCcw,
@@ -16,6 +15,7 @@ import { track } from "@/lib/analytics";
 import { detectFace } from "@/lib/faceDetection";
 import { computeCrop, renderToCanvas } from "@/lib/headPositioning";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
+import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { downloadBlob } from "@/lib/download";
 
 /** Ids must be COUNTRY_SPECS keys — "eu"/"au" silently matched nothing. */
@@ -172,9 +172,9 @@ export function AutoCropTool() {
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
+          className={busy ? `flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed transition-colors ${
             dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
-          }`}
+          }` : dropBox({ over: dragging })}
         >
           <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onInput} />
           {busy ? (
@@ -183,13 +183,10 @@ export function AutoCropTool() {
               <p className="text-sm font-medium text-ink">Detecting face &amp; cropping…</p>
             </div>
           ) : (
-            <>
-              <FileImage className="h-8 w-8 text-muted-foreground" />
-              <div className="text-center">
-                <p className="font-medium text-ink">Drop your photo here</p>
-                <p className="mt-1 text-sm text-muted-foreground">The face will be detected and centred automatically</p>
-              </div>
-            </>
+            <DropFace
+              title="Drop your photo here"
+              hint="The face will be detected and centred automatically"
+            />
           )}
         </div>
       )}

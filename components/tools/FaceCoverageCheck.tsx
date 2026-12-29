@@ -5,19 +5,21 @@ import { Loader2, ScanFace } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ToolSource } from "./ImageToolShell";
 import {
+  closerCropTarget,
   coveragePercent as pct,
   faceReceiptCheck,
   headCoverage,
   headInCrop,
   planCloserCrop,
   type CropRect,
+  type FaceCoverageRule,
   type FaceFinding,
 } from "@/lib/faceCoverage";
 import { measureFace, type MeasuredFace } from "@/lib/measureFace";
 
 /**
  * Measures how much of the photo the head fills against a published minimum
- * (UPSC: 75%) and offers a closer crop the person sees and can undo. Runs the
+ * (UPSC: 75%, NTA: 80%) and offers a closer crop the person sees and can undo. Runs the
  * face detector the site already uses, loaded only when a photo is chosen; if
  * it can't run, the photo tool keeps working without the check.
  */
@@ -26,22 +28,20 @@ type Check = { state: "checking" } | MeasuredFace;
 
 export function FaceCoverageCheck({
   source,
-  min,
-  authority,
+  rule,
   crop,
   onCropChange,
   onFinding,
 }: {
   source: ToolSource;
-  /** Published minimum share of the photo the head must fill (0–1). */
-  min: number;
-  /** Who sets the rule, for the message ("UPSC"). */
-  authority: string;
+  /** The published minimum and who sets it. */
+  rule: FaceCoverageRule;
   crop: CropRect | null;
   onCropChange: (crop: CropRect | null) => void;
   /** The finding as a receipt line, so the result can't contradict it. */
   onFinding: (line: ReturnType<typeof faceReceiptCheck>) => void;
 }) {
+  const { min, authority, refusalsPublished } = rule;
   const [check, setCheck] = React.useState<Check>({ state: "checking" });
 
   React.useEffect(() => {
@@ -107,14 +107,14 @@ export function FaceCoverageCheck({
   if (check.state === "noFace") {
     return (
       <p className={`${box} text-ink`} role="status">
-        We couldn&apos;t find a face in this photo, and {authority}&apos;s form refuses photos where it
-        can&apos;t detect one. Use a front-facing photo with both ears showing and no dark glasses.
+        We couldn&apos;t find a face in this photo
+        {refusalsPublished && `, and ${authority}'s form refuses photos where it can't detect one`}. Use a front-facing photo with both ears showing and no dark glasses.
       </p>
     );
   }
 
   const { head, coverage, cut, faces } = check;
-  const plan = crop ? null : planCloserCrop(head, source.size.width, source.size.height);
+  const plan = crop ? null : planCloserCrop(head, source.size.width, source.size.height, closerCropTarget(min));
   const afterCrop = crop ? headCoverage(headInCrop(head, crop), crop.width, crop.height) : null;
   const shown = afterCrop ?? coverage;
   const meets = shown >= min;
@@ -137,8 +137,10 @@ export function FaceCoverageCheck({
       )}
       {cut && !crop && (
         <p className="text-muted-foreground">
-          Your head looks cut off at the side of the photo. {authority} refuses photos where the face is
-          too close — use one that shows your whole head and both ears.
+          Your head looks cut off at the side of the photo.{" "}
+          {refusalsPublished
+            ? `${authority} refuses photos where the face is too close — use one that shows your whole head and both ears.`
+            : "Use one that shows your whole head and both ears."}
         </p>
       )}
       {!meets && !cut && plan && (

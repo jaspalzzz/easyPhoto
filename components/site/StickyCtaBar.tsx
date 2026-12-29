@@ -7,7 +7,7 @@ import { ArrowRight, ShieldCheck } from "lucide-react";
 /**
  * StickyCtaBar — fixed mobile-only CTA bar that slides up from the bottom
  * after a short delay. Gives users a persistent action path after they scroll
- * past the hero CTA. Hidden on md+ screens (desktop already has inline CTAs).
+ * past the tool it leads to. Hidden on md+ screens (desktop already has inline CTAs).
  *
  * Safe-area padding handles iPhone home indicator and Android navigation bar.
  */
@@ -23,13 +23,25 @@ export function StickyCtaBar({
   const [visible, setVisible] = React.useState(false);
 
   React.useEffect(() => {
-    const timer = setTimeout(() => setVisible(true), 700);
-    return () => clearTimeout(timer);
-  }, []);
+    // The bar leads to the tool, so it goes while the tool is on the screen: it
+    // lay over the finished photo and its Download.
+    const target = document.getElementById(href.replace(/^#/, ""));
+    let watch: IntersectionObserver | undefined;
+    const timer = setTimeout(() => {
+      if (!target || typeof IntersectionObserver === "undefined") return setVisible(true);
+      watch = new IntersectionObserver(([entry]) => setVisible(!entry.isIntersecting));
+      watch.observe(target);
+    }, 700);
+    return () => {
+      clearTimeout(timer);
+      watch?.disconnect();
+    };
+  }, [href]);
 
   return (
     <div
       aria-label="Quick access"
+      inert={!visible}
       data-sticky-cta
       className={[
         "fixed bottom-0 left-0 right-0 z-40 px-3 pb-3 md:hidden",

@@ -516,7 +516,7 @@ export function ExamPackageTool() {
                     phone screens down and was 7% viewable. Only while the list
                     is long enough to scroll past it; a full row of its own,
                     clear of the cards. */}
-                {groupIndex === 1 && <AdSlot placement="tool-content" />}
+                {groupIndex === 1 && <AdSlot placement="tool-content" className="pt-1" />}
                 <div className="min-w-0 space-y-2.5">
                   <h4 className="eyebrow text-ink-soft">{group.label}</h4>
                   <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
@@ -775,14 +775,8 @@ export function ExamPackageTool() {
                   </p>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <AssetCard asset={photo} onDownload={() => download(photo)} />
-                  {signature && (
-                    <AssetCard asset={signature} onDownload={() => download(signature)} />
-                  )}
-                </div>
-
-                {/* Primary action: one portal-named ZIP with every file + a README.
+                {/* Before the two pictures: under them it was off a phone's screen.
+                    Primary action: one portal-named ZIP with every file + a README.
                     h-auto + whitespace-normal override the Button component's
                     default single-line-fixed-height styling — with the
                     "(photo + signature)" suffix, this text is long enough to
@@ -804,6 +798,13 @@ export function ExamPackageTool() {
                   Download all as ZIP
                   {signature ? " (photo + signature)" : ""}
                 </Button>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <AssetCard asset={photo} onDownload={() => download(photo)} />
+                  {signature && (
+                    <AssetCard asset={signature} onDownload={() => download(signature)} />
+                  )}
+                </div>
 
                 <SupportInline />
 

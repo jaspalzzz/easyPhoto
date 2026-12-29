@@ -42,6 +42,7 @@ function makeSource(): ToolSource {
     url: "blob:original",
     thumbUrl: "data:image/jpeg;base64,thumb",
     file: new File(["x"], "portrait.jpg", { type: "image/jpeg" }),
+    pickedAt: 0,
   };
 }
 

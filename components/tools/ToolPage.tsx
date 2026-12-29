@@ -31,6 +31,8 @@ export function ToolPage({
   inlineResultAd = false,
   inlineContentAd = false,
   phoneToolFirst = false,
+  variant,
+  relatedArt,
 }: {
   title: string;
   blurb: string;
@@ -72,7 +74,17 @@ export function ToolPage({
    * page so each page's effect can be measured (docs/plan-500k-2027.md §2a).
    */
   phoneToolFirst?: boolean;
+  /**
+   * Style only: the redesigned KB resizer's look. Needs app/refined/base.css
+   * and resizer.css, and an `.rf-resizer` wrapper around this component. It
+   * does not draw `hero`, `heroLeftBelow`, `aside` or `dateModified`'s byline,
+   * which that page doesn't use. Left out, the page looks as it always has.
+   */
+  variant?: "refined";
+  /** Drawings for the related tools, by catalog slug. Used by the refined look only. */
+  relatedArt?: Record<string, React.ReactNode>;
 }) {
+  const refined = variant === "refined";
   const related = slug ? relatedTools(slug) : [];
   // With phoneToolFirst the top banner lands right above ToolDepth on phones.
   // A tool with no ToolDepth text would then show two ads with nothing between
@@ -102,7 +114,23 @@ export function ToolPage({
   // own path segment (e.g. a Hinglish landing with no catalog entry).
   const supportTool = slug ?? urlPath?.split("/").filter(Boolean).pop();
 
-  const headerInner = (
+  const headerInner = refined ? (
+    <header className="rf-tool-head">
+      <div>
+        {category && <p className="rf-kicker">{category.group}</p>}
+        <h1>{title}</h1>
+        <p>{blurb}</p>
+      </div>
+      <p className="rf-tool-assure">
+        <ShieldCheck className="rf-ic" />
+        <span>Files never uploaded</span>
+        <span aria-hidden>·</span>
+        <span>No sign-up</span>
+        <span aria-hidden>·</span>
+        <span>No watermark</span>
+      </p>
+    </header>
+  ) : (
     <header className="flex items-start gap-4">
       {entry && (
         <ToolIconTile
@@ -114,7 +142,7 @@ export function ToolPage({
       <div className="min-w-0">
         <div className="space-y-2">
           {category && (
-            <span className="eyebrow block text-[#7a5c06]">{category.group}</span>
+            <span className="eyebrow block text-[#7a5c06] dark:text-cta">{category.group}</span>
           )}
           <h1 className="text-[30px] font-semibold leading-tight tracking-tight text-ink sm:text-[30px]">
             {title}
@@ -146,7 +174,7 @@ export function ToolPage({
   const maxW = aside ? "max-w-6xl" : wide ? "max-w-5xl" : "max-w-3xl";
 
   const page = (
-      <div className={`container py-10 ${maxW}`}>
+      <div className={refined ? "container rf-tool-main" : `container pb-10 pt-4 ${maxW}`}>
         {urlPath && (
           <JsonLd
             schema={[
@@ -162,9 +190,11 @@ export function ToolPage({
             ]}
           />
         )}
-        <Breadcrumbs crumbs={crumbs} />
+        <Breadcrumbs crumbs={crumbs} variant={variant} />
 
-        {hero ? (
+        {refined ? (
+          headerInner
+        ) : hero ? (
           <div className="mt-4 grid items-center gap-8 lg:grid-cols-2">
             {headerInner}
             <div className="min-w-0">{hero}</div>
@@ -219,7 +249,26 @@ export function ToolPage({
           <p className="mt-4 text-xs text-muted-foreground">{footnote}</p>
         )}
 
-        {related.length > 0 && (
+        {related.length > 0 && refined && (
+          <section className="rf-related">
+            <h2>Related tools</h2>
+            <div>
+              {related.map((t) => (
+                <TrackedLink
+                  key={t.slug}
+                  href={`/tools/${t.slug}/`}
+                  event={{ name: "related_tool_click", from: slug!, to: t.slug }}
+                >
+                  <span className="rf-task-art">{relatedArt?.[t.slug]}</span>
+                  <span>{t.title}</span>
+                  <ArrowRight className="rf-ic rf-arrow" />
+                </TrackedLink>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {related.length > 0 && !refined && (
           <section className="mt-12">
             <h2 className="eyebrow mb-4">Related tools</h2>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -245,11 +294,14 @@ export function ToolPage({
           <AdSlot placement="tool-content" className="mb-0 !mt-12" />
         )}
 
-        {faqItems && faqItems.length > 0 && (
-          <section className="mt-12">
-            <Faq items={faqItems} noSchema />
-          </section>
-        )}
+        {faqItems && faqItems.length > 0 &&
+          (refined ? (
+            <Faq items={faqItems} noSchema variant="refined" />
+          ) : (
+            <section className="mt-12">
+              <Faq items={faqItems} noSchema />
+            </section>
+          ))}
 
         {/* No site-wide "more tools" card block here: the same six cards on every
             tool page were the most repeated text on the site (1 Nov 2026 review).

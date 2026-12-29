@@ -51,7 +51,7 @@ export function KbResizeLanding({ kb }: { kb: number }) {
   ];
 
   return (
-    <div className="container max-w-3xl py-10">
+    <div className="container max-w-3xl pb-10 pt-4">
       <JsonLd
         schema={[
           breadcrumbSchema(crumbs),

@@ -25,11 +25,19 @@ Card.displayName = "Card";
  */
 const ToolCard = React.forwardRef<
   HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
+  React.HTMLAttributes<HTMLDivElement> & {
+    /** No frame while only the upload box shows: that box is a card already. */
+    bare?: boolean;
+  }
+>(({ className, bare = false, ...props }, ref) => (
   <Card
     ref={ref}
-    className={cn("rounded-3xl border-hairline-strong shadow-tool dark:shadow-tool-dark", className)}
+    className={cn(
+      bare
+        ? "border-0 bg-transparent shadow-none [&>*]:!p-0"
+        : "rounded-3xl border-hairline-strong shadow-tool dark:shadow-tool-dark",
+      className
+    )}
     {...props}
   />
 ));

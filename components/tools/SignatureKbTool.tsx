@@ -14,6 +14,7 @@ import {
 import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
 import { whiteToTransparent, trimToContent } from "@/lib/signature";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { downloadBlob } from "@/lib/download";
 import { formatKb, kbFloorBytes } from "@/lib/utils";
@@ -32,6 +33,8 @@ interface Out {
   height: number;
   underCap: boolean;
   format: "png" | "jpeg";
+  /** The settings it was made with. */
+  settings: string;
 }
 
 interface BodyProps {
@@ -60,11 +63,18 @@ function Body({
   const dThreshold = useDebouncedValue(threshold, 180);
   const [busy, setBusy] = React.useState(false);
   const [out, setOut] = React.useState<Out | null>(null);
+  // Download is off from a change until the file made with it is ready.
+  const settings = [threshold, inkControls.inkContrast, inkControls.strokeWidth].join();
+  const settledSettings = [dThreshold, inkControls.processedInkContrast, inkControls.processedStrokeWidth].join();
   const [error, setError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
   }, [toolName]);
+
+  // The signature just chosen and its Download come onto the screen together.
+  const resultStep = React.useRef<HTMLDivElement>(null);
+  const showResult = useShowOnce(resultStep, source.pickedAt);
 
   // Revoke the preview's object URL when replaced or on unmount.
   React.useEffect(() => {
@@ -143,6 +153,7 @@ function Body({
           height,
           underCap,
           format: outputFormat,
+          settings: settledSettings,
         });
 
         const duration = typeof performance !== "undefined" ? performance.now() - t0 : 0;
@@ -173,6 +184,7 @@ function Body({
   }, [
     source,
     dThreshold,
+    settledSettings,
     inkControls.inkColor,
     inkControls.customInkColor,
     inkControls.processedInkContrast,
@@ -194,7 +206,7 @@ function Body({
   return (
     <div className="space-y-4">
       <PreviewFrame checker={outputFormat === "png"}>
-        {busy || !out ? (
+        {!out ? (
           <div className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> Processing…
           </div>
@@ -202,8 +214,9 @@ function Body({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={out.url}
+            onLoad={showResult}
             alt={outputFormat === "png" ? "Transparent signature" : "Signature on white background"}
-            className="max-h-[240px] w-auto"
+            className={`max-h-[240px] w-auto${busy ? " opacity-60" : ""}`}
           />
         )}
       </PreviewFrame>
@@ -213,6 +226,38 @@ function Body({
           {error}
         </p>
       )}
+
+      {/* Right under the signature, before the settings most people never need.
+          It stays while a setting is being changed, so the slider doesn't jump. */}
+      <div ref={resultStep} className="min-h-[94px] scroll-mb-40 scroll-mt-20">
+      {out && (
+        <div className="space-y-2 rounded-md border border-hairline bg-card p-3 text-sm" aria-busy={busy}>
+          <p className="font-mono text-[14px]">
+            Result: <strong className="font-semibold">{formatKb(out.bytes)}</strong> · {out.width}×
+            {out.height}px · {out.format === "jpeg" ? "JPG" : "transparent PNG"}
+          </p>
+          {minKb && out.bytes < kbFloorBytes(minKb) && (
+            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
+              This file is below the portal&apos;s {minKb} KB minimum.
+            </p>
+          )}
+          {!out.underCap && (
+            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
+              Couldn&apos;t get under {kb} KB without losing too much detail.
+              This is the smallest clean version. Try a tighter scan.
+            </p>
+          )}
+          <Button
+            variant="cta"
+            size="sm"
+            onClick={handleDownload}
+            disabled={busy || out.settings !== settings}
+          >
+            <Download className="h-4 w-4" strokeWidth={1.75} /> Download {out.format === "jpeg" ? "JPG" : "PNG"}
+          </Button>
+        </div>
+      )}
+      </div>
 
       <label className="block text-sm">
         <span className="mb-1 flex items-center justify-between">
@@ -233,32 +278,6 @@ function Body({
         <SignatureInkControls controls={inkControls} idPrefix="sig-kb-ink" />
       </div>
 
-      {out && !busy && (
-        <div className="space-y-2 rounded-md border border-hairline bg-card p-3 text-sm">
-          <p className="font-mono text-[14px]">
-            Result: <strong className="font-semibold">{formatKb(out.bytes)}</strong> · {out.width}×
-            {out.height}px · {out.format === "jpeg" ? "JPG" : "transparent PNG"}
-          </p>
-          {minKb && out.bytes < kbFloorBytes(minKb) && (
-            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
-              This file is below the portal&apos;s {minKb} KB minimum.
-            </p>
-          )}
-          {!out.underCap && (
-            <p className="border-l-2 border-amber-500 pl-3 text-amber-700 dark:text-amber-300">
-              Couldn&apos;t get under {kb} KB without losing too much detail.
-              This is the smallest clean version. Try a tighter scan.
-            </p>
-          )}
-          <Button
-            variant="cta"
-            size="sm"
-            onClick={handleDownload}
-          >
-            <Download className="h-4 w-4" strokeWidth={1.75} /> Download {out.format === "jpeg" ? "JPG" : "PNG"}
-          </Button>
-        </div>
-      )}
       {out && !busy && (
         <WorkflowNextSteps
           getBlob={async () => {

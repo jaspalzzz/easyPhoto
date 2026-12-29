@@ -14,7 +14,9 @@ import sitemap from "@/app/sitemap";
 import type { FaqItem } from "@/components/site/Faq";
 import type { CountrySpec } from "@/lib/countrySpecs";
 import { EXAM_GUIDES } from "@/components/site/exam";
+import { JEE_NEET_FAQ } from "@/components/site/exam/JeeNeetGuide";
 import { countryFaqItems } from "@/lib/faqs";
+import { JEE_NEET_PAGE } from "@/lib/jeeNeetPage";
 import { getMakerContent } from "@/lib/makerContent";
 import { getMakerPage, labelWithDoc, makerSpec, type MakerKind } from "@/lib/makerPages";
 import { PORTAL_PRESETS, type PortalSpec } from "@/lib/portalPresets";
@@ -54,6 +56,13 @@ export function examTemplatePages(): ExamTemplatePage[] {
     const expansion = spec.name.match(/\(([^)]+)\)/)?.[1] ?? "";
     return [{ route, id, spec, names: longestFirst([spec.name, shortName, expansion]), faqItems: EXAM_GUIDES[id]?.faq ?? spec.faq ?? [] }];
   });
+}
+
+/** Exam pages with their own route file, so no preset lists them. */
+export function jointExamPages(): TemplatePage[] {
+  return indexedRoutes()
+    .filter((route) => route === JEE_NEET_PAGE.path)
+    .map((route) => ({ route, names: longestFirst([JEE_NEET_PAGE.name, "JEE Main and NEET", "JEE Main", "NEET UG", "NEET"]), faqItems: JEE_NEET_FAQ }));
 }
 
 export function makerTemplatePages(): MakerTemplatePage[] {

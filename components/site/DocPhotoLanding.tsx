@@ -77,7 +77,7 @@ export function DocPhotoLanding({
   // With ads, the column is narrower; from 1024 px SideAdFrame sets it to the
   // same width as every other page with ads, with a side unit on each side.
   const page = (
-    <div className={`container py-10 ${withAds ? "max-w-5xl" : "max-w-6xl"}`}>
+    <div className={`container pb-10 pt-4 ${withAds ? "max-w-5xl" : "max-w-6xl"}`}>
       {/* Preload the above-fold hero image so it is the LCP candidate, not a
           late-discovered asset. Place it before the JsonLd to maximise parse order. */}
       <link
