@@ -81,6 +81,16 @@ describe("Tools menu on a laptop", () => {
     expect(tools().getAttribute("aria-haspopup")).toBe("dialog");
   });
 
+  // Both opened, and what the visitor typed went to the menu behind the palette.
+  it("leaves Ctrl+K to the command palette", async () => {
+    const ctrlK = () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
+    await ctrlK();
+    expect(expanded()).toBe("false");
+    await click(tools());
+    await ctrlK();
+    expect(expanded()).toBe("false");
+  });
+
   it("claims no trend: the list is fixed", () => {
     expect(fs.readFileSync("components/site/MainNav.tsx", "utf8")).not.toMatch(/trending|this week/i);
   });
