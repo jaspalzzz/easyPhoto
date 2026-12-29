@@ -1343,7 +1343,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const photoEditControls = photoEdit && (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <Button ref={cropButton} variant="outline" onClick={openCrop} disabled={busy || held || whitening}>
+        <Button ref={cropButton} variant="outline" className="h-auto min-h-10 max-w-full whitespace-normal" onClick={openCrop} disabled={busy || held || whitening}>
           <Crop className="h-4 w-4" strokeWidth={1.75} /> Adjust crop
         </Button>
         {white ? (
@@ -1837,7 +1837,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           {!autoMake && downloadButtons}
 
           {onSignature && !asDocument && (
-            <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal sm:w-auto" onClick={onSignature}>
+            <Button variant="outline" className="h-auto min-h-10 w-full whitespace-normal px-2 sm:w-auto sm:px-4" onClick={onSignature}>
               <PenLine className="h-4 w-4" strokeWidth={1.75} /> Now your signature
             </Button>
           )}
