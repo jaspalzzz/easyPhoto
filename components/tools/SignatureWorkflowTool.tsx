@@ -8,7 +8,7 @@ import { Download, ShieldCheck, Eraser, Crop, Maximize2, Info, FileStack } from 
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
-import { fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "@/lib/imaging";
+import { canvasToBlob, fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "@/lib/imaging";
 import {
   SIGNATURE_CLEAN_DEFAULTS,
   signatureExportFormat,
@@ -17,6 +17,8 @@ import {
   signatureTrimAttach,
   alphaRowHits,
   countStackedSignatures,
+  getContentBBox,
+  signatureUploadTrim,
   whiteToTransparent,
   trimToContent,
   padToAspect,
@@ -34,6 +36,8 @@ const QUICK_EXAMS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "ibps", label: "IBPS" },
   { key: "upsc", label: "UPSC" },
 ];
+import { NoSignatureError } from "@/lib/signatureErrors";
+import { cutPaleInk, FAINT_ALPHA, findPaleInk, type PaleInk } from "@/lib/signatureInk";
 import { compressToCap } from "@/lib/compress";
 import { padBlobToMin } from "@/lib/padBytes";
 import { track, deviceClass } from "@/lib/analytics";
@@ -55,6 +59,8 @@ interface SignatureWorkflowProps {
   /** Honour a `?target=<kb>` URL preset (the standalone /tools/signature-resize/ page). */
   targetFromUrl?: boolean;
   autoCropDefault?: boolean;
+  /** Keep the full size until an exam or a KB size is chosen (the page that only removes the paper). */
+  keepFullSize?: boolean;
   toolName?: string;
   /** Portal minimum file size (KB band floor) — output is padded up to it. */
   minKb?: number;
@@ -102,6 +108,7 @@ function Body({
   defaultTab = "clean",
   defaultKb = 20,
   autoCropDefault = true,
+  keepFullSize = false,
   toolName = "signature-workflow",
   minKb: pageMinKb,
   defaultPresetKey,
@@ -112,6 +119,7 @@ function Body({
   defaultTab?: Tab;
   defaultKb?: number;
   autoCropDefault?: boolean;
+  keepFullSize?: boolean;
   toolName?: string;
   minKb?: number;
   defaultPresetKey?: string;
@@ -156,12 +164,14 @@ function Body({
     initialPreset?.sigWidthPx && initialPreset.sigHeightPx ? "pixels" : "kb"
   );
   const [targetKb, setTargetKb] = React.useState(initialPreset?.sigLimitKb ?? defaultKb);
+  /** No KB limit: nobody has asked for one yet. */
+  const [noLimit, setNoLimit] = React.useState(keepFullSize && !initialPreset?.sigLimitKb);
   
   // Custom Dimension Resizing
   const [width, setWidth] = React.useState<number>(initialPreset?.sigWidthPx ?? 0);
   const [height, setHeight] = React.useState<number>(initialPreset?.sigHeightPx ?? 0);
   const [lock, setLock] = React.useState(true);
-  // Stable aspect ratio derived from source on first pipeline output — not from stale `out`
+  // Shape of the cleaned (and cropped) signature, before any resizing.
   const lockedAspectRef = React.useRef<number | null>(null);
 
   // Eraser Settings
@@ -174,12 +184,18 @@ function Body({
   const [smoothing, setSmoothing] = React.useState(0);
 
   // White-paper copy of the current upload (see Step 1 of the pipeline).
-  const whitenedRef = React.useRef<{ image: ToolSource["image"]; canvas: HTMLCanvasElement } | null>(null);
+  const whitenedRef = React.useRef<{
+    image: ToolSource["image"];
+    canvas: HTMLCanvasElement;
+    /** Set when the ink is too pale for the usual cut; undefined until measured. */
+    pale?: PaleInk | null;
+  } | null>(null);
 
   // Output Result State
   const [busy, setBusy] = React.useState(false);
   const [processingError, setProcessingError] = React.useState<string | null>(null);
   const [cropWarning, setCropWarning] = React.useState(false);
+  const [faint, setFaint] = React.useState(false);
   // Pre-crop cleaned canvas URL — used as eraser drawing surface so coordinates stay in source space
   const [cleanedUrl, setCleanedUrl] = React.useState<string | null>(null);
   const [out, setOut] = React.useState<{
@@ -277,12 +293,16 @@ function Body({
   const erase = (to: { x: number; y: number }) => {
     const from = lastPointRef.current ?? to;
     lastPointRef.current = to;
+    const shown = imgRef.current?.getBoundingClientRect();
+    if (!shown?.width) return;
+    // The brush is as wide as it looks: 15 px of a large photo was 2 px under a finger.
+    const perScreenPx = source.size.width / shown.width;
     const stroke = (ctx: CanvasRenderingContext2D | null | undefined, scale: number, colour: string) => {
       if (!ctx) return;
       ctx.strokeStyle = colour;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.lineWidth = brushSize * 2 * scale;
+      ctx.lineWidth = brushSize * 2 * perScreenPx * scale;
       ctx.beginPath();
       ctx.moveTo(from.x * scale, from.y * scale);
       ctx.lineTo(to.x * scale, to.y * scale);
@@ -291,8 +311,7 @@ function Body({
     // Solid mask: the pipeline cuts it out of the signature.
     stroke(eraserCanvasRef.current?.getContext("2d"), 1, "black");
     const trail = trailRef.current;
-    const shown = imgRef.current?.getBoundingClientRect();
-    if (!trail || !shown) return;
+    if (!trail) return;
     if (trail.width !== Math.round(shown.width) || trail.height !== Math.round(shown.height)) {
       trail.width = Math.round(shown.width);
       trail.height = Math.round(shown.height);
@@ -326,24 +345,41 @@ function Body({
         // than the clean threshold, so without this the whole sheet read as
         // ink: auto-crop kept it all and the JPG came out grey with a tiny
         // signature. Built once per image; option changes reuse it.
-        let whitened = whitenedRef.current?.image === source.image ? whitenedRef.current.canvas : null;
-        if (!whitened) {
-          const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
-          if (cancelled) return;
-          whitened = whitenedPaperCopy(source.image, source.size.width, source.size.height);
-          whitenedRef.current = { image: source.image, canvas: whitened };
+        let paper = whitenedRef.current?.image === source.image ? whitenedRef.current : null;
+        const { whitenedPaperCopy } = await import("@/lib/paperFlatten");
+        if (cancelled) return;
+        if (!paper) {
+          paper = { image: source.image, canvas: whitenedPaperCopy(source.image, source.size.width, source.size.height) };
+          whitenedRef.current = paper;
         }
-        const base = imageToCanvas(whitened, source.size.width, source.size.height);
+        const base = imageToCanvas(paper.canvas, source.size.width, source.size.height);
         
         // Step 2: Clean background & adjust ink
-        const cleaned = whiteToTransparent(base, {
+        const cut = {
           threshold: dThreshold,
           softness: dSoftness,
           inkColor: inkControls.inkColor,
           customInkColor: inkControls.customInkColor,
           inkContrast: inkControls.processedInkContrast,
           strokeWidth: inkControls.processedStrokeWidth,
-        });
+        };
+        let cleaned = whiteToTransparent(base, cut);
+        // Pencil and thin pale ink faded or vanished in that cut, so it is done
+        // again more carefully. Not once the person sets the strength themself.
+        if (dThreshold === SIGNATURE_CLEAN_DEFAULTS.threshold && dSoftness === SIGNATURE_CLEAN_DEFAULTS.softness) {
+          if (paper.pale === undefined) {
+            paper.pale = findPaleInk(cleaned, (opts) =>
+              whitenedPaperCopy(source.image, source.size.width, source.size.height, opts));
+          }
+          if (paper.pale) cleaned = cutPaleInk(paper.pale, cut);
+        }
+        if (
+          paper.pale &&
+          !getContentBBox(cleaned, { ...signatureUploadTrim(cleaned.width, cleaned.height) })
+        ) {
+          throw new NoSignatureError();
+        }
+        setFaint(!!paper.pale && paper.pale.strength < FAINT_ALPHA);
 
         // Apply Eraser Mask if it exists
         if (eraserCanvasRef.current && eraserVersion > 0) {
@@ -388,6 +424,10 @@ function Body({
           }
         }
 
+        // "Lock Aspect Ratio" keeps this shape. The uploaded photo's own shape
+        // left wide white bands around a cropped signature.
+        lockedAspectRef.current = finalCanvas.width / finalCanvas.height;
+
         // Count stacked signatures on the cleaned (transparent) image, before
         // any flattening, so the white paper can't read as ink.
         const stacked =
@@ -430,7 +470,17 @@ function Body({
         let resultCanvas = renderCanvas;
         let isUnderCap = true;
 
-        if (resizeMode === "kb") {
+        if (noLimit) {
+          if (resizeMode === "pixels") {
+            resultCanvas = await fitToExactFrame(
+              renderCanvas,
+              dWidth || renderCanvas.width,
+              dHeight || renderCanvas.height,
+              bgFormat === "jpeg" ? "#ffffff" : undefined
+            );
+          }
+          resultBlob = await canvasToBlob(resultCanvas, bgFormat === "jpeg" ? "image/jpeg" : "image/png", 0.95);
+        } else if (resizeMode === "kb") {
           if (bgFormat === "jpeg") {
             // High-quality JPEG binary search compression
             const compressed = await compressToCap(renderCanvas, dTargetKb, {
@@ -500,11 +550,6 @@ function Body({
 
         if (cancelled) return;
 
-        // Capture a stable aspect ratio from the source on the first run
-        if (lockedAspectRef.current === null && source.size.height > 0) {
-          lockedAspectRef.current = source.size.width / source.size.height;
-        }
-
         setOut({
           url: resultCanvas.toDataURL(bgFormat === "jpeg" ? "image/jpeg" : "image/png"),
           blob: resultBlob,
@@ -525,7 +570,11 @@ function Body({
       } catch (err) {
         console.error("Signature processing error:", err);
         if (!cancelled) {
-          setProcessingError("Processing failed — try a different image or adjust the settings.");
+          // Nothing to save: an empty picture must not look like a result.
+          setOut(null);
+          setProcessingError(
+            err instanceof NoSignatureError ? err.message : "Processing failed — try a different image or adjust the settings."
+          );
           track({
             name: "tool_failure",
             tool: toolName,
@@ -555,6 +604,7 @@ function Body({
     dPadding,
     resizeMode,
     dTargetKb,
+    noLimit,
     dWidth,
     dHeight,
     eraserVersion,
@@ -578,6 +628,7 @@ function Body({
       if (preset.sigLimitKb) {
         setResizeMode("kb");
         setTargetKb(preset.sigLimitKb);
+        setNoLimit(false);
       }
       setBgFormat(signatureExportFormat(preset));
       
@@ -595,7 +646,9 @@ function Body({
 
   const handleWidthChange = (val: number) => {
     setWidth(val);
-    if (lock) {
+    // Emptied: back to the signature's own size.
+    if (!val) setHeight(0);
+    else if (lock) {
       const aspect = lockedAspectRef.current ?? (out ? out.w / out.h : null);
       if (aspect) setHeight(Math.max(1, Math.round(val / aspect)));
     }
@@ -603,7 +656,8 @@ function Body({
 
   const handleHeightChange = (val: number) => {
     setHeight(val);
-    if (lock) {
+    if (!val) setWidth(0);
+    else if (lock) {
       const aspect = lockedAspectRef.current ?? (out ? out.w / out.h : null);
       if (aspect) setWidth(Math.max(1, Math.round(val * aspect)));
     }
@@ -613,9 +667,11 @@ function Body({
   // between the state above and here, so the hook order stays stable.
   const widthField = useNumericField(width || (out ? out.w : 0), handleWidthChange, {
     min: 1,
+    empty: 0,
   });
   const heightField = useNumericField(height || (out ? out.h : 0), handleHeightChange, {
     min: 1,
+    empty: 0,
   });
 
   const handleDownload = () => {
@@ -698,6 +754,12 @@ function Body({
           </p>
         )}
 
+        {faint && out && !busy && (
+          <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+            Your signature looks faint. For a clearer one, sign with a dark pen.
+          </p>
+        )}
+
         {cropWarning && autoCrop && (
           <p className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
             Auto-crop found no ink content — check your threshold settings.
@@ -724,7 +786,7 @@ function Body({
               <p className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 {resizeMode === "kb"
                   ? `Could not fit under ${targetKb} KB without losing detail. ${bgFormat === "png" ? "Try the JPG format or a higher limit." : "Try a higher target limit or crop closer."}`
-                  : `Could not fit under ${targetKb} KB at ${out.w}×${out.h}px. Try the JPG format or a higher limit.`}
+                  : `Could not fit under ${targetKb} KB at ${out.w}×${out.h}px. ${bgFormat === "png" ? "Try the JPG format or a higher limit." : "Try a higher limit."}`}
               </p>
             )}
 
@@ -1090,23 +1152,7 @@ function Body({
                   </button>
                 </div>
 
-                {resizeMode === "kb" ? (
-                  <label className="block text-sm pt-2">
-                    <span className="mb-1 flex items-center justify-between">
-                      <span className="eyebrow">Target File Size</span>
-                      <span className="font-mono text-xs text-brand font-semibold">Under {targetKb} KB</span>
-                    </span>
-                    <input
-                      id="sig-resize-target-kb"
-                      type="range"
-                      min={minTargetKb}
-                      max={SIGNATURE_MAX_KB}
-                      value={targetKb}
-                      onChange={(e) => setTargetKb(Math.max(minTargetKb, Number(e.target.value)))}
-                      className="w-full cursor-pointer accent-brand"
-                    />
-                  </label>
-                ) : (
+                {resizeMode === "pixels" && (
                   <div className="space-y-3 pt-2">
                     <div className="grid grid-cols-2 gap-3">
                       <label className="text-xs">
@@ -1141,6 +1187,25 @@ function Body({
                     </label>
                   </div>
                 )}
+
+                <label className="block text-sm pt-2">
+                  <span className="mb-1 flex items-center justify-between">
+                    <span className="eyebrow">Target File Size</span>
+                    <span className="font-mono text-xs text-brand font-semibold">{noLimit ? "No limit" : `Under ${targetKb} KB`}</span>
+                  </span>
+                  <input
+                    id="sig-resize-target-kb"
+                    type="range"
+                    min={minTargetKb}
+                    max={SIGNATURE_MAX_KB}
+                    value={noLimit ? SIGNATURE_MAX_KB : targetKb}
+                    onChange={(e) => {
+                      setNoLimit(false);
+                      setTargetKb(Math.max(minTargetKb, Number(e.target.value)));
+                    }}
+                    className="w-full cursor-pointer accent-brand"
+                  />
+                </label>
               </div>
             </div>
           )}
@@ -1154,6 +1219,7 @@ export function SignatureWorkflowTool({
   defaultTab = "clean",
   defaultKb = 20,
   autoCropDefault = true,
+  keepFullSize = false,
   toolName = "signature-workflow",
   minKb,
   defaultPresetKey,
@@ -1179,6 +1245,7 @@ export function SignatureWorkflowTool({
           defaultTab={defaultTab}
           defaultKb={urlKb ?? defaultKb}
           autoCropDefault={autoCropDefault}
+          keepFullSize={keepFullSize}
           toolName={toolName}
           minKb={minKb}
           defaultPresetKey={defaultPresetKey}

@@ -24,9 +24,9 @@ afterEach(() => {
 });
 
 /** Harness exposing a single numeric field plus the value it has committed. */
-function Harness({ min, max }: { min?: number; max?: number }) {
+function Harness({ min, max, empty }: { min?: number; max?: number; empty?: number }) {
   const [value, setValue] = React.useState(50);
-  const field = useNumericField(value, setValue, { min, max });
+  const field = useNumericField(value, setValue, { min, max, empty });
   return (
     <>
       <input aria-label="field" type="text" {...field} />
@@ -215,5 +215,15 @@ describe("no input clamps on every keystroke", () => {
         `impossible to enter. Use useNumericField (components/tool/useNumericField) ` +
         `or clamp in onBlur instead:\n${offenders.join("\n")}`
     ).toEqual([]);
+  });
+});
+
+// Emptying the width of a signature made a 1 × 1 px file.
+describe("a field that can be automatic", () => {
+  it("commits its own empty value, not the minimum, when left empty", () => {
+    act(() => root.render(<Harness min={1} empty={0} />));
+    typeInto(input(), "");
+    blur(input());
+    expect(committed()).toBe("0");
   });
 });

@@ -32,6 +32,7 @@ export default function Page() {
         defaultTab="clean"
         autoCropDefault={true}
         defaultKb={20}
+        defaultFormat="jpeg"
         toolName={tool.slug}
       />
       <AdSlot placement="tool-result" />
