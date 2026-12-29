@@ -175,6 +175,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
     cropping && <p id={id} className="w-full text-sm font-medium">Press Apply crop or Cancel first.</p>;
 
   const warned = print.result.warnings.some((w) => !isPrintSizeNote(w));
+  const printSizeNote = print.result.warnings.find(isPrintSizeNote);
 
   return (
     <div className="space-y-3.5">
@@ -289,6 +290,8 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
             </Button>
           </div>
         </div>
+
+        {printSizeNote && <p className="px-3 pb-3 text-xs leading-relaxed text-muted-foreground">{printSizeNote}</p>}
 
         {/* Printable sheet customizer settings */}
         <div className="pt-3.5 pb-4 px-3 border-t border-hairline space-y-3">

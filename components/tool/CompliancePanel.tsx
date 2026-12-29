@@ -2,7 +2,7 @@
 
 import { CheckCircle2, AlertTriangle, Info, Camera } from "lucide-react";
 import type { CountrySpec } from "@/lib/countrySpecs";
-import { DEFAULT_MAX_UPSCALE, needsNewPhoto, type CropResult } from "@/lib/headPositioning";
+import { DEFAULT_MAX_UPSCALE, isPrintSizeNote, needsNewPhoto, type CropResult } from "@/lib/headPositioning";
 import { cn } from "@/lib/utils";
 
 interface CompliancePanelProps {
@@ -18,7 +18,9 @@ interface CompliancePanelProps {
  * this panel never invents its own pass/fail logic.
  */
 export function CompliancePanel({ spec, result, backgroundKept = false }: CompliancePanelProps) {
-  const { achieved, warnings } = result;
+  const { achieved } = result;
+  // ExportPanel says it beside the print file: it is no fault of the photo.
+  const warnings = result.warnings.filter((w) => !isPrintSizeNote(w));
   const band = spec.headPercentOfFrame;
   const headInBand =
     !band ||
@@ -70,23 +72,15 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
             Background not changed <span className="text-muted-foreground">(needed: {spec.background.description})</span>
           </CheckItem>
         ) : (
-          <li className="flex items-start gap-2.5">
+          <CheckItem ok>
+            Background: <span className="text-muted-foreground">{spec.background.description}</span>
+            {/* Round and after the words: in front of them it looked like an empty tick box. */}
             <span
-              className="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-[3px] border border-hairline-strong"
+              className="ml-1.5 inline-block h-3 w-3 rounded-full border border-hairline-strong align-[-1px]"
               style={{ backgroundColor: spec.background.hex }}
               aria-hidden
             />
-            <span>
-              Background{" "}
-              <span className="font-mono text-[14px] uppercase">
-                {spec.background.hex}
-              </span>
-              <span className="text-muted-foreground">
-                {": "}
-                {spec.background.description}
-              </span>
-            </span>
-          </li>
+          </CheckItem>
         )}
       </ul>
 
