@@ -258,21 +258,26 @@ export function BulkTool({
     probe.toBlob((b) => setWebpSavable(!!b && b.type === "image/webp"), "image/webp");
   }, []);
 
-  // What is set under More options (the simple layout names it on the closed panel).
-  const inUse = [
-    preset && preset.group === "exam" && preset.label,
-    form.output !== "jpeg" ? (form.output === "pdf" ? "one PDF" : FORMAT_LABEL[form.output]) : preset?.id === "to-jpg" && "JPG",
+  // What is set under More options, named on the closed panel.
+  const optionsInUse = [
     form.sizeMode === "pixels" && "pixels",
     form.sizeMode === "physical" && "printed size",
     form.minKb.trim() && "minimum KB",
     form.dpi && "DPI",
     form.numbered && "numbered names",
   ].filter((name): name is string => !!name);
+  const inUse = [
+    preset && preset.group === "exam" && preset.label,
+    form.output !== "jpeg" ? (form.output === "pdf" ? "one PDF" : FORMAT_LABEL[form.output]) : preset?.id === "to-jpg" && "JPG",
+    ...optionsInUse,
+  ].filter((name): name is string => !!name);
+  // The converter shows "Save as" itself and keeps the KB limit in there.
+  const converterInUse = form.maxKb.trim() ? [`under ${form.maxKb.trim()} KB`, ...optionsInUse] : optionsInUse;
 
   const [moreOpen, setMoreOpen] = React.useState(false);
   const workRow = React.useRef<HTMLDivElement>(null);
   const sizeStep = React.useRef<HTMLDivElement>(null);
-  /** Files were on screen, and a change took them away. */
+  /** Files were on screen and something changed: the simple layout took them away, the full form keeps them and says so. */
   const [outdated, setOutdated] = React.useState(false);
   /** One more for each error, so the same words come onto the screen again. */
   const [errorCount, setErrorCount] = React.useState(0);
@@ -307,13 +312,14 @@ export function BulkTool({
     setPresetId("custom");
     // The simple layout says "In use: pixels" beside a big Download, so files made
     // without them can't stay. Another KB is fine: the result names its own.
-    if (!simple) return;
-    if (Object.keys(patch).some((key) => key !== "maxKb")) dropOutput();
+    if (!simple) markOutdated();
+    else if (Object.keys(patch).some((key) => key !== "maxKb")) dropOutput();
   };
 
   const choosePreset = (id: string) => {
     setPresetId(id);
     if (simple) dropOutput();
+    else markOutdated();
     const chosen = presets.find((p) => p.id === id);
     if (chosen) setForm((f) => settingsToForm(chosen.settings, f));
     else setForm((f) => settingsToForm(DEFAULT_BULK_SETTINGS, f));
@@ -325,6 +331,11 @@ export function BulkTool({
     setPdf(null);
     setError(null);
     setNothingMade(null);
+  };
+
+  /** The full form keeps the files (a run can take minutes on a phone), but not as if they were up to date. */
+  const markOutdated = () => {
+    if (hasOutput) setOutdated(true);
   };
 
   /** The files on screen no longer match what is asked for. */
@@ -450,6 +461,11 @@ export function BulkTool({
       setZipping(false);
     }
   };
+
+  // One photo is saved as it is: an upload form doesn't take a ZIP.
+  const onlyFile = results.length === 1 && results[0].ok && results[0].blob ? results[0] : null;
+  const download = () => (onlyFile ? downloadBlob(onlyFile.blob!, onlyFile.outputName, TOOL) : void downloadZip());
+  const onlyFileLabel = onlyFile && `Download ${onlyFile.outputName.split(".").pop()!.toUpperCase()}`;
 
   const minAllowed = supportsMinKb(typedSettings);
   const dpiAllowed = supportsDpi(typedSettings);
@@ -872,9 +888,9 @@ export function BulkTool({
                       minKb={madeWith?.minKb ?? null}
                     />
                     {summary.passed > 0 && (
-                      <Button variant="cta" size="lg" className="w-full" onClick={downloadZip} disabled={zipping}>
+                      <Button variant="cta" size="lg" className="w-full" onClick={download} disabled={zipping}>
                         {zipping ? <Loader2 className="h-5 w-5 animate-spin" strokeWidth={1.75} /> : <Download className="h-5 w-5" strokeWidth={1.75} />}
-                        Download {summary.passed < files.length ? summary.passed : files.length > 1 ? "all" : ""} as ZIP
+                        {onlyFileLabel ?? `Download ${summary.passed < files.length ? summary.passed : "all"} as ZIP`}
                       </Button>
                     )}
                   </>
@@ -911,6 +927,29 @@ export function BulkTool({
     );
   }
 
+  const settingsFields = (
+    <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
+      <legend className="sr-only">{formatFirst ? "More options for every image" : "What to do with every image"}</legend>
+
+      {presetField}
+
+      {formatFirst ? sizeField : <div className="grid gap-5 sm:grid-cols-2">{sizeField}{outputField}</div>}
+
+      {frameFields}
+
+      <div className="grid gap-5 sm:grid-cols-3">
+        <div>
+          <label htmlFor="bulk-max" className={LABEL}>{form.output === "pdf" ? "PDF under (KB)" : "Each under (KB)"}</label>
+          <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} />
+        </div>
+        {minField}
+        {dpiField}
+      </div>
+
+      {namesFields}
+    </fieldset>
+  );
+
   return (
     <div className="space-y-6">
       {header}
@@ -921,29 +960,14 @@ export function BulkTool({
         </p>
       )}
 
-      {/* Settings */}
-      <fieldset disabled={running} className="space-y-5" onBlur={() => setShowProblems(true)}>
-        <legend className="sr-only">What to do with every image</legend>
-
-        {presetField}
-
-        <div className="grid gap-5 sm:grid-cols-2">
-          {formatFirst ? <>{outputField}{sizeField}</> : <>{sizeField}{outputField}</>}
-        </div>
-
-        {frameFields}
-
-        <div className="grid gap-5 sm:grid-cols-3">
-          <div>
-            <label htmlFor="bulk-max" className={LABEL}>{form.output === "pdf" ? "PDF under (KB)" : "Each under (KB)"}</label>
-            <input id="bulk-max" inputMode="numeric" placeholder="No limit" className={INPUT} value={form.maxKb} onChange={(e) => update({ maxKb: e.target.value })} />
-          </div>
-          {minField}
-          {dpiField}
-        </div>
-
-        {namesFields}
-      </fieldset>
+      {/* Settings. The converter asks one question first; the rest waits under More options. */}
+      {!formatFirst && settingsFields}
+      {formatFirst && (
+        <fieldset disabled={running} className="sm:max-w-sm">
+          <legend className="sr-only">What to do with every image</legend>
+          {outputField}
+        </fieldset>
+      )}
 
       {problemList}
 
@@ -951,7 +975,7 @@ export function BulkTool({
       <div className="flex flex-wrap items-center gap-3">
         {!running ? (
           // One orange action per screen: once there's something to download, that's it.
-          <Button variant={hasOutput ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
+          <Button variant={hasOutput && !outdated ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
             {form.output === "pdf" ? `Make one PDF of ${plural(files.length, "image", "images")}` : `Process ${plural(files.length, "image", "images")}`}
           </Button>
         ) : (
@@ -970,6 +994,12 @@ export function BulkTool({
 
       {errorNote}
 
+      {outdated && hasOutput && !running && (
+        <p role="status" className="text-sm text-amber-900 dark:text-amber-200">
+          You changed something after these files were made. Press the button above to make new ones.
+        </p>
+      )}
+
       {/* PDF run that made no file */}
       {pdfProblem}
 
@@ -985,14 +1015,25 @@ export function BulkTool({
               {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
             </p>
             {!running && summary.passed > 0 && (
-              <Button variant="cta" onClick={downloadZip} disabled={zipping || summary.passed === 0}>
+              <Button variant={outdated ? "outline" : "cta"} onClick={download} disabled={zipping || summary.passed === 0}>
                 {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
-                {summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`}
+                {onlyFileLabel ?? (summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`)}
               </Button>
             )}
           </div>
           {resultList}
         </div>
+      )}
+
+      {formatFirst && (
+        <MoreOptions
+          open={moreOpen}
+          onToggle={() => setMoreOpen((open) => !open)}
+          inUse={converterInUse}
+          contents="Pixels, cm, a KB limit, DPI, file names"
+        >
+          {settingsFields}
+        </MoreOptions>
       )}
 
       {/* Before a run: the files, removable */}

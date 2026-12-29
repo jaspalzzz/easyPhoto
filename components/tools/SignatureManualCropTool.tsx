@@ -369,33 +369,6 @@ function Body({ source }: { source: ToolSource }) {
         </Button>
       </div>
 
-      {/* Right under the picture: it was 1,106 px down a 390 px phone (28 Dec 2026). */}
-      <div ref={downloadRow} className="flex scroll-mb-40 scroll-mt-20 items-center gap-2">
-        <Button variant="cta" size="sm" disabled={!hasCrop} onClick={() => onDownload("image/png")}>
-          <Download className="h-4 w-4" strokeWidth={1.75} /> Download PNG
-        </Button>
-        <Button size="sm" variant="outline" disabled={!hasCrop} onClick={() => onDownload("image/jpeg")}>
-          <Download className="h-4 w-4" strokeWidth={1.75} /> JPG
-        </Button>
-      </div>
-
-      {/* Mobile scroll affordance — not touch-none, reliable swipe target */}
-      <div
-        className="flex min-h-[44px] items-center justify-center gap-1.5 sm:hidden"
-        aria-hidden="true"
-      >
-        <div className="h-1 w-8 rounded-full bg-foreground/20" />
-        <span className="text-xs text-muted-foreground">swipe here to scroll</span>
-        <div className="h-1 w-8 rounded-full bg-foreground/20" />
-      </div>
-
-      <p className="rounded-md border border-brand/25 bg-brand-soft/20 p-3 text-sm text-foreground">
-        <strong>Drag the box</strong> around your signature — everything dimmed is
-        removed, the bright area is kept. Drag a corner to resize, drag the middle
-        to move, or draw a new box on empty space. Tap{" "}
-        <strong>Auto-detect</strong> to snap it to the ink.
-      </p>
-
       {/* Competitors that rank for "crop signature from image" either crop
           (onlinepngtools) or remove the background (remove.bg); this does both. */}
       <fieldset>
@@ -418,6 +391,33 @@ function Body({ source }: { source: ToolSource }) {
           ))}
         </div>
       </fieldset>
+
+      {/* Right under the picture: it was 1,106 px down a 390 px phone (28 Dec 2026). */}
+      <div ref={downloadRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-2">
+        <Button variant="cta" size="sm" disabled={!hasCrop} onClick={() => onDownload("image/png")}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download PNG
+        </Button>
+        <Button size="sm" variant="outline" disabled={!hasCrop} onClick={() => onDownload("image/jpeg")}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download JPG
+        </Button>
+      </div>
+
+      {/* Mobile scroll affordance — not touch-none, reliable swipe target */}
+      <div
+        className="flex min-h-[44px] items-center justify-center gap-1.5 sm:hidden"
+        aria-hidden="true"
+      >
+        <div className="h-1 w-8 rounded-full bg-foreground/20" />
+        <span className="text-xs text-muted-foreground">swipe here to scroll</span>
+        <div className="h-1 w-8 rounded-full bg-foreground/20" />
+      </div>
+
+      <p className="rounded-md border border-brand/25 bg-brand-soft/20 p-3 text-sm text-foreground">
+        <strong>Drag the box</strong> around your signature — everything dimmed is
+        removed, the bright area is kept. Drag a corner to resize, drag the middle
+        to move, or draw a new box on empty space. Tap{" "}
+        <strong>Auto-detect</strong> to snap it to the ink.
+      </p>
 
       {/* Live result — the actual output, no toggle to interpret. */}
       {hasCrop && preview && (

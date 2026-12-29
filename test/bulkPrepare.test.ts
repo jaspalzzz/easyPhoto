@@ -21,11 +21,12 @@ vi.mock("@/lib/imaging", () => ({
   imageToCanvas,
   canvasToBlob,
   cropAndResizeToExact: vi.fn(),
-  fitToExactFrame: vi.fn(),
+  padToExact: vi.fn(),
   picaResizeTo: vi.fn(),
   pngUnderKb: vi.fn(),
 }));
 
+import { padToExact } from "@/lib/imaging";
 import { buildPdf, oneAtATime, processFiles, stopAfterFailuresInARow } from "@/lib/bulkProcess";
 import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS, type BulkSettings } from "@/lib/bulk";
 
@@ -210,5 +211,18 @@ describe("buildPdf sharpness", () => {
     const made = await buildPdf([file("a.jpg")], { ...DEFAULT_BULK_SETTINGS, output: "pdf", format: "jpeg", maxKb: 50 }, () => {});
     expect(made.lowestDpi).toBeGreaterThan(15);
     expect(made.lowestDpi).toBeLessThan(25);
+  });
+});
+
+// "Fit inside" used the signature framer, whose 4% margin put a white border
+// around photos that already had the asked shape.
+describe('"Fit inside" exact pixels', () => {
+  it("fills the frame, and keeps a PNG's empty space see-through", async () => {
+    const inside: BulkSettings = { ...png, frame: { kind: "pixels", width: 400, height: 300, fit: "pad" } };
+    vi.mocked(padToExact).mockResolvedValue({ width: 400, height: 300 } as HTMLCanvasElement);
+    await processFiles([file("a.png")], inside, () => {});
+    expect(padToExact).toHaveBeenCalledWith(expect.anything(), 400, 300, "");
+    await processFiles([file("a.png")], { ...inside, format: "jpeg" }, () => {});
+    expect(padToExact).toHaveBeenLastCalledWith(expect.anything(), 400, 300, "#ffffff");
   });
 });

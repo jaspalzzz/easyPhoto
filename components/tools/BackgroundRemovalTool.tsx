@@ -3,13 +3,14 @@
 import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Palette, Crop, Minimize2, Loader2 } from "lucide-react";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ScanProgress } from "@/components/site/ScanProgress";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
-import { removeBgSmart } from "@/lib/segmentation";
+import { CUTOUT_FAILED, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { withTimeout } from "@/lib/withTimeout";
@@ -19,6 +20,8 @@ const TOOL = "background-removal";
 const BULK_TOOL = "background-removal-bulk";
 
 function Body({ source }: { source: ToolSource }) {
+  const downloadRow = React.useRef<HTMLDivElement>(null);
+  const showDownload = useShowOnce(downloadRow, source.pickedAt);
   const [busy, setBusy] = React.useState(false);
   const [url, setUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -53,7 +56,7 @@ function Body({ source }: { source: ToolSource }) {
         track({ name: "tool_success", tool: TOOL, device: deviceClass() });
       } catch {
         if (!cancelled) {
-          setError("Background removal didn't finish — the first run can take a little longer on a slow connection. Wait a moment and try again; your photo is safe on your device.");
+          setError(CUTOUT_FAILED);
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -106,13 +109,15 @@ function Body({ source }: { source: ToolSource }) {
       <div className="relative">
         <PreviewFrame checker>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Background removed" className="max-h-[360px] w-auto" />
+          <img src={url} alt="Background removed" className="max-h-[360px] w-auto" onLoad={showDownload} />
         </PreviewFrame>
         <CropMarks size={16} inset={8} />
       </div>
-      <Button variant="cta" onClick={onDownload}>
-        <Download className="h-4 w-4" strokeWidth={1.75} /> Download transparent PNG
-      </Button>
+      <div ref={downloadRow} className="scroll-mb-4">
+        <Button variant="cta" onClick={onDownload}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download transparent PNG
+        </Button>
+      </div>
 
       <WorkflowNextSteps
         getBlob={async () => {

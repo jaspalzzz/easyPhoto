@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { preload } from "react-dom";
@@ -165,7 +166,14 @@ export default function RootLayout({
           </div>
         </header>
 
-        <main id="main-content" className="flex-1">{children}</main>
+        {/* The keyed Fragment is not decoration. `children` can still be loading
+            when React reaches <main>; React then retries <main> itself and loses
+            its place in the page, throws error #418 and rebuilds everything the
+            visitor sees. With a Fragment in between, React retries only the
+            Fragment. It must keep its key: without one React drops it. */}
+        <main id="main-content" className="flex-1">
+          <Fragment key="page">{children}</Fragment>
+        </main>
 
         <Footer />
         <AnalyticsBeacon />

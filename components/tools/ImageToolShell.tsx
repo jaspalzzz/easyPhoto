@@ -204,7 +204,7 @@ export function ImageToolShell({
               <p className="spec min-w-0 max-w-full truncate normal-case tracking-[0.04em]">
                 {source.file.name} · {named?.width}×{named?.height}px
               </p>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap gap-2">
                 {bulk && (
                   // Shown only once a visitor's own photo is loaded, so it tells
                   // them about bulk without changing the page text Google sees.

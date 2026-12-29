@@ -40,15 +40,16 @@ const bitmap = () => ({ ...BMP, close: vi.fn() }) as unknown as ImageBitmap;
 /** The "File size" line the checker shows for this file against an exam. */
 const sizeLine = (s: PortalSpec, kind: "photo" | "signature" = "photo") =>
   checkCompliance(
-    { bytes: FILE_BYTES, ...BMP, type: "image/jpeg", backgroundLight: false },
+    { bytes: FILE_BYTES, ...BMP, type: "image/jpeg", background: "other" },
     s,
     kind
   ).checks.find((c) => c.label === "File size")!.detail;
 
 // Two exams whose size verdicts read differently, so the visible "File size"
 // line tells us which exam the shown result was checked against.
-const EXAM_A = SPECS[0];
-const EXAM_B = SPECS.find((s) => sizeLine(s) !== sizeLine(EXAM_A))!;
+const UPLOADS = SPECS.filter((s) => !s.noPhotoUpload);
+const EXAM_A = UPLOADS[0];
+const EXAM_B = UPLOADS.find((s) => sizeLine(s) !== sizeLine(EXAM_A))!;
 const WITH_SIG = SPECS.find((s) => s.sigLimitKb != null)!;
 const NO_SIG = SPECS.find((s) => s.sigLimitKb == null)!;
 const NO_SIG_MESSAGE = "doesn't specify a separate signature upload";
@@ -199,5 +200,26 @@ describe("ComplianceCheckerTool — no signature check for an exam without a sig
     expect(createImageBitmap).not.toHaveBeenCalled();
     expect(container.textContent).toContain(NO_SIG_MESSAGE);
     expect(container.textContent).not.toContain("File size");
+  });
+});
+
+describe("ComplianceCheckerTool — a score only for a file that can be judged", () => {
+  it("says a live-photo form takes no photo file, and offers the signature check", async () => {
+    await mountWithHandoff("photo", "ssc");
+    await flush();
+    expect(container.textContent).toContain("takes your photo live");
+    expect(container.textContent).not.toContain("/100");
+    expect(createImageBitmap).not.toHaveBeenCalled();
+    const button = [...container.querySelectorAll("button")].find((b) => b.textContent === "Check my signature")!;
+    await act(async () => button.click());
+    expect(container.querySelector("input[type=file]")).not.toBeNull();
+  });
+
+  it("gives a broken or renamed file a message, not a score", async () => {
+    createImageBitmap.mockRejectedValue(new Error("decode"));
+    await mountWithHandoff("photo", EXAM_A.id);
+    await flush();
+    expect(container.textContent).toContain("can't be opened as a picture");
+    expect(container.textContent).not.toContain("/100");
   });
 });

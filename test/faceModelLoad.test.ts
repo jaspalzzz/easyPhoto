@@ -35,6 +35,7 @@ function landmarker(faces = 1) {
   return {
     detect: vi.fn(() => ({ faceLandmarks: Array.from({ length: faces }, () => pts) })),
     close: vi.fn(),
+    setOptions: vi.fn(async () => {}),
   };
 }
 
@@ -116,5 +117,18 @@ describe("face model load", () => {
       .mockResolvedValueOnce(landmarker(0));
     await expect(detectFace(IMAGE, SIZE)).rejects.toBeInstanceOf(NoFaceError);
     expect(vision.createFromOptions).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("how many faces are looked for", () => {
+  it("looks for two only when asked, and goes back to one", async () => {
+    const lm = landmarker(2);
+    vision.createFromOptions.mockResolvedValue(lm);
+    await detectFace(IMAGE, SIZE);
+    expect(lm.setOptions).not.toHaveBeenCalled();
+    expect((await detectFace(IMAGE, SIZE, 2)).faceCount).toBe(2);
+    expect(lm.setOptions).toHaveBeenLastCalledWith({ numFaces: 2 });
+    await detectFace(IMAGE, SIZE);
+    expect(lm.setOptions).toHaveBeenLastCalledWith({ numFaces: 1 });
   });
 });

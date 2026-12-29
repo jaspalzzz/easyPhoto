@@ -71,8 +71,11 @@ export const FACE_MODEL_LOAD_ERROR =
 
 // Lazy singleton so the heavy model only loads once, on first use.
 let landmarkerPromise: Promise<unknown> | null = null;
+/** How many faces the loaded model looks for. */
+let facesSought = 1;
 
 async function loadLandmarker() {
+  facesSought = 1;
   const { FilesetResolver, FaceLandmarker } = await import(
     "@mediapipe/tasks-vision"
   );
@@ -82,7 +85,7 @@ async function loadLandmarker() {
     FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
       runningMode: "IMAGE",
-      numFaces: 1,
+      numFaces: facesSought,
     });
   // GPU is faster, but its delegate fails to init on some browsers/older
   // Android (no WebGL2, blocked GPU). Fall back to CPU so detection still
@@ -146,13 +149,20 @@ export async function disposeLandmarker(): Promise<void> {
  * Detect a single face and return measurements in source-image pixels.
  * @param image a loaded HTMLImageElement / ImageBitmap / canvas
  * @param size  the natural pixel dimensions of the image
+ * @param maxFaces 2 to learn whether someone else is in the picture. The makers
+ *   need one face only, so they don't pay for a second search.
  */
 export async function detectFace(
   image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
-  size: { width: number; height: number }
+  size: { width: number; height: number },
+  maxFaces: 1 | 2 = 1
 ): Promise<DetectionResult> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const landmarker = (await getLandmarker()) as any;
+  if (facesSought !== maxFaces) {
+    await landmarker.setOptions({ numFaces: maxFaces });
+    facesSought = maxFaces;
+  }
   const res = landmarker.detect(image);
   const faces = res?.faceLandmarks ?? [];
   if (faces.length === 0) {

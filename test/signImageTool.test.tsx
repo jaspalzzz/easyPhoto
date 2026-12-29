@@ -202,6 +202,27 @@ describe("SignImageTool", () => {
     await click(/Save Image/);
     expect(container.querySelector('[role="status"]')?.textContent).toMatch(/Quality was reduced to fit 50 KB/);
   });
+
+  // An 11 MP photo stopped shrinking at a fifth of its size and stayed over 20 KB; a 2 MP copy fitted.
+  it("lets a big camera photo shrink as far as a small one", async () => {
+    compressToCap.mockClear();
+    vi.stubGlobal("Image", class {
+      width = 2736;
+      height = 3648;
+      onload?: () => void;
+      set src(_: string) { queueMicrotask(() => this.onload?.()); }
+    });
+    compressToCap.mockResolvedValue({ blob: new Blob(["x"]), bytes: 20_000, underCap: true, qualityReduced: false, width: 500, height: 400 });
+    await photo();
+    await signature();
+    const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
+    await act(async () => limit.click());
+    await click(/Save Image/);
+    const [canvas, , options] = compressToCap.mock.calls[0];
+    const shortSide = Math.min(canvas.width, canvas.height);
+    expect(shortSide).toBeGreaterThan(1500);
+    expect(shortSide * options.minScale).toBeLessThanOrEqual(240);
+  });
 });
 
 describe("startingPlacement", () => {

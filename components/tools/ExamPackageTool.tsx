@@ -27,23 +27,14 @@ import {
   type PortalCategory,
 } from "@/lib/specRegistry";
 import { ensureDecodable } from "@/lib/heic";
-import {
-  cropAndResizeToExact,
-  cropToAspectRatio,
-  fitToExactFrame,
-  flattenForJpeg,
-  imageToCanvas,
-  matchesAspectRatio,
-  pngUnderKb,
-} from "@/lib/imaging";
-import { compressToCap } from "@/lib/compress";
-import { padBlobToMin } from "@/lib/padBytes";
+import { imageToCanvas, matchesAspectRatio } from "@/lib/imaging";
+import { makeExamPhoto, makeExamSignature, withinSides, type ExamFile } from "@/lib/examFiles";
+import { signatureErrorMessage } from "@/lib/signatureErrors";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck, type FaceFinding } from "@/lib/faceCoverage";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { useExamSearch } from "@/components/tools/ExamSearch";
-import { whiteToTransparent, trimToContent, signatureExportFormat } from "@/lib/signature";
 import { downloadBlob } from "@/lib/download";
 import { formatKb, kbCapBytes, kbFloorBytes } from "@/lib/utils";
 import { displayFileFormatBundle } from "@/lib/fileFormats";
@@ -88,18 +79,24 @@ const GROUPED_EXAMS = CATEGORY_ORDER.map((cat) => ({
   ),
 })).filter((g) => g.items.length > 0);
 
-interface AssetResult {
+interface AssetResult extends ExamFile {
   url: string;
-  blob: Blob;
   bytes: number;
-  width: number;
-  height: number;
-  compliant: boolean;
   kind: "photo" | "signature";
-  format: "jpg" | "png";
-  /** The cap was only met by lowering quality below the normal floor. */
-  qualityReduced?: boolean;
 }
+
+const toAsset = (file: ExamFile, kind: AssetResult["kind"]): AssetResult => ({
+  ...file,
+  url: URL.createObjectURL(file.blob),
+  bytes: file.blob.size,
+  kind,
+});
+
+const sideRangeText = (sides: { min: number; max: number }) => `each side ${sides.min}–${sides.max} px`;
+
+/** The name the authority asks for (UPSC: photo.jpg), or our own. */
+const assetFileName = (spec: PortalSpec, asset: AssetResult) =>
+  `${(asset.kind === "photo" ? spec.photoFileName : spec.sigFileName) ?? `${spec.id}-${asset.kind}`}.${asset.format}`;
 
 /** Decode a File (incl. HEIC) into a canvas at its natural size. */
 async function fileToCanvas(file: File): Promise<HTMLCanvasElement> {
@@ -204,6 +201,12 @@ export function ExamPackageTool() {
   // and Voter ID, 12 Dec 2026). Bring the step's top into view instead.
   const stepsTop = React.useRef<HTMLElement>(null);
   const revealStep = React.useRef(false);
+  // Files carried over from another tool: the next step is below the page's
+  // heading and search box, and nothing on the first screen said they arrived.
+  const [carriedOver, setCarriedOver] = React.useState(false);
+  React.useEffect(() => {
+    if (carriedOver) stepsTop.current?.scrollIntoView({ block: "start" });
+  }, [carriedOver]);
   React.useEffect(() => {
     if (!revealStep.current || step === "exam") return;
     revealStep.current = false;
@@ -234,61 +237,9 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
-      const sourceCanvas = await fileToCanvas(file);
-      const hasRequiredDimensions = !!(spec.photoWidthPx && spec.photoHeightPx);
-      const hasRequiredAspect =
-        !hasRequiredDimensions &&
-        !!spec.photoAspectRatio &&
-        Number.isFinite(spec.photoAspectRatio) &&
-        spec.photoAspectRatio > 0;
-      const canvas = hasRequiredDimensions
-        ? await cropAndResizeToExact(
-            sourceCanvas,
-            spec.photoWidthPx!,
-            spec.photoHeightPx!,
-            "#ffffff"
-          )
-        : hasRequiredAspect
-          ? cropToAspectRatio(sourceCanvas, spec.photoAspectRatio!, "#ffffff")
-        : sourceCanvas;
-      const res = await compressToCap(canvas, spec.photoLimitKb, {
-        // Let dimensions shrink to reach a tight KB cap, matching the standalone
-        // resizers. When the portal DOES publish a pixel minimum, minDimensions
-        // below raises the floor (compressToCap takes the max), so this never
-        // undercuts a required size. Without it, a portal with no fixed pixel
-        // size (SSC, UPSC, RRB) can only drop quality — which bottoms out above
-        // a tight cap like SSC's 50 KB and blocks the workflow at "Next".
-        minScale: hasRequiredDimensions ? 1 : 0.1,
-        minDimensions:
-          spec.photoWidthPx && spec.photoHeightPx
-            ? { width: spec.photoWidthPx, height: spec.photoHeightPx }
-            : undefined,
-        // Portals reject files below the band's floor too — pad up to it.
-        minKb: spec.photoMinKb,
-        densityDpi: spec.dpi,
-        // A fixed pixel frame can't shrink to reach the cap (e.g. Driving
-        // Licence 420×525 ≤ 20 KB), so only there may quality drop further.
-        allowLowQualityFallback: hasRequiredDimensions,
-      });
+      const made = await makeExamPhoto(await fileToCanvas(file), spec);
       if (photo?.url) URL.revokeObjectURL(photo.url);
-      const photoCompliant =
-        res.underCap &&
-        (!spec.photoMinKb || res.bytes >= kbFloorBytes(spec.photoMinKb)) &&
-        (!hasRequiredDimensions ||
-          (res.width === spec.photoWidthPx && res.height === spec.photoHeightPx)) &&
-        (!hasRequiredAspect ||
-          matchesAspectRatio(res.width, res.height, spec.photoAspectRatio!));
-      setPhoto({
-        url: URL.createObjectURL(res.blob),
-        blob: res.blob,
-        bytes: res.bytes,
-        width: res.width,
-        height: res.height,
-        compliant: photoCompliant,
-        kind: "photo",
-        format: "jpg",
-        qualityReduced: res.qualityReduced,
-      });
+      setPhoto(toAsset(made, "photo"));
       setPhotoSource(file);
       return true;
     } catch (e) {
@@ -306,76 +257,13 @@ export function ExamPackageTool() {
     setBusy(true);
     setError(null);
     try {
-      const canvas = await fileToCanvas(file);
-      const cleaned = whiteToTransparent(canvas, {
-        threshold: 210,
-        softness: 35,
-        inkColor: "original",
-      });
-      const { canvas: trimmed, bbox } = trimToContent(cleaned, {
-        mode: "alpha",
-        padding: 8,
-      });
-      if (!bbox) throw new Error("No signature detected.");
-      const hasRequiredDimensions = !!(spec.sigWidthPx && spec.sigHeightPx);
-      const signatureFormat: "jpg" | "png" = signatureExportFormat(spec) === "jpeg" ? "jpg" : "png";
-      const framed = hasRequiredDimensions
-        ? await fitToExactFrame(
-            trimmed,
-            spec.sigWidthPx!,
-            spec.sigHeightPx!,
-            signatureFormat === "jpg" ? "#ffffff" : undefined
-          )
-        : trimmed;
-
-      let sigBlob: Blob;
-      let sigWidth: number;
-      let sigHeight: number;
-      let underCap: boolean;
-      if (signatureFormat === "jpg") {
-        const jpegCanvas = hasRequiredDimensions ? framed : flattenForJpeg(framed);
-        const res = await compressToCap(jpegCanvas, spec.sigLimitKb, {
-          minScale: hasRequiredDimensions ? 1 : 0.05,
-          minDimensions: hasRequiredDimensions
-            ? { width: spec.sigWidthPx!, height: spec.sigHeightPx! }
-            : undefined,
-          minKb: spec.sigMinKb,
-          maxQuality: 1,
-        });
-        sigBlob = res.blob;
-        sigWidth = res.width;
-        sigHeight = res.height;
-        underCap = res.underCap;
-      } else {
-        const res = await pngUnderKb(framed, spec.sigLimitKb, hasRequiredDimensions ? 1 : 0.05);
-        sigBlob =
-          spec.sigMinKb && res.underCap && res.blob.size < kbFloorBytes(spec.sigMinKb)
-            ? await padBlobToMin(res.blob, kbFloorBytes(spec.sigMinKb))
-            : res.blob;
-        sigWidth = res.canvas.width;
-        sigHeight = res.canvas.height;
-        underCap = res.underCap;
-      }
+      const made = await makeExamSignature(await fileToCanvas(file), spec);
       if (signature?.url) URL.revokeObjectURL(signature.url);
-      const sigCompliant =
-        underCap &&
-        (!spec.sigMinKb || sigBlob.size >= kbFloorBytes(spec.sigMinKb)) &&
-        (!hasRequiredDimensions ||
-          (sigWidth === spec.sigWidthPx && sigHeight === spec.sigHeightPx));
-      setSignature({
-        url: URL.createObjectURL(sigBlob),
-        blob: sigBlob,
-        bytes: sigBlob.size,
-        width: sigWidth,
-        height: sigHeight,
-        compliant: sigCompliant,
-        kind: "signature",
-        format: signatureFormat,
-      });
+      setSignature(toAsset(made, "signature"));
       return true;
     } catch (e) {
       console.error(e);
-      setError("Could not detect a signature. Use a dark signature on white paper.");
+      setError(signatureErrorMessage(e));
       track({ name: "tool_failure", tool: "exam-package", device: deviceClass(), reason: "signature-error" });
       return false;
     } finally {
@@ -421,6 +309,7 @@ export function ExamPackageTool() {
         } else {
           setStep("done");
         }
+        setCarriedOver(true);
       } finally {
         // Assets now live in component state; do not surprise a later, separate
         // Exam Kit visit by replaying this completed handoff.
@@ -438,7 +327,7 @@ export function ExamPackageTool() {
   };
 
   const download = (asset: AssetResult) => {
-    downloadBlob(asset.blob, `${examId}-${asset.kind}.${asset.format}`, "exam-package");
+    if (spec) downloadBlob(asset.blob, assetFileName(spec, asset), "exam-package");
   };
 
   const [zipping, setZipping] = React.useState(false);
@@ -452,8 +341,8 @@ export function ExamPackageTool() {
       const JSZip = (await import("jszip")).default;
       const zip = new JSZip();
       const base = examId;
-      zip.file(`${base}-photo.jpg`, photo.blob);
-      if (signature) zip.file(`${base}-signature.${signature.format}`, signature.blob);
+      zip.file(assetFileName(spec, photo), photo.blob);
+      if (signature) zip.file(assetFileName(spec, signature), signature.blob);
 
       const examName = spec.name;
       const readme = [
@@ -462,9 +351,9 @@ export function ExamPackageTool() {
         `processed in your browser.`,
         ``,
         `Files in this kit:`,
-        `  • ${base}-photo.jpg   — ${photo.width}x${photo.height}px, ${formatKb(photo.bytes)}${livePhoto ? " (spare copy; this exam takes the photo live in the form)" : ""}`,
+        `  • ${assetFileName(spec, photo)} — ${photo.width}x${photo.height}px, ${formatKb(photo.bytes)}${livePhoto ? " (spare copy; this exam takes the photo live in the form)" : ""}`,
         signature
-          ? `  • ${base}-signature.${signature.format} — ${signature.width}x${signature.height}px, ${formatKb(signature.bytes)}`
+          ? `  • ${assetFileName(spec, signature)} — ${signature.width}x${signature.height}px, ${formatKb(signature.bytes)}`
           : null,
         ``,
         `Spec this kit was sized to:`,
@@ -723,18 +612,32 @@ export function ExamPackageTool() {
 
         {/* Step 3: signature */}
         {step === "signature" && spec && (
-          <StepUpload
-            kind="signature"
-            label="Upload a scan/photo of your signature"
-            asset={signature}
-            busy={busy}
-            onFile={processSignature}
-            onNext={finish}
-            onBack={() => setStep("photo")}
-            nextLabel="Finish"
-            targetKb={spec.sigLimitKb!}
-            minKb={spec.sigMinKb}
-          />
+          <div className="space-y-4">
+            {spec.sigCopies && spec.sigCopies > 1 && signature?.stacked !== spec.sigCopies && (
+              <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+                {spec.name.split(" (")[0]} needs your signature {spec.sigCopies} times, one below another, on one image.
+                Sign {spec.sigCopies} times in black ink on plain white paper, leave clear space between them, then
+                photograph or scan the whole sheet.
+              </p>
+            )}
+            <StepUpload
+              kind="signature"
+              label="Upload a scan/photo of your signature"
+              asset={signature}
+              busy={busy}
+              onFile={processSignature}
+              onNext={finish}
+              onBack={() => setStep("photo")}
+              nextLabel="Finish"
+              targetKb={spec.sigLimitKb!}
+              minKb={spec.sigMinKb}
+            />
+            {signature?.faint && !busy && (
+              <p className="text-sm text-muted-foreground">
+                Your signature looks faint. For a clearer one, sign with a dark pen.
+              </p>
+            )}
+          </div>
         )}
 
         {/* Step 4: done */}
@@ -791,6 +694,15 @@ export function ExamPackageTool() {
                               },
                             ]
                           : []),
+                      ...(spec.photoSidePx
+                        ? [
+                            {
+                              label: "Photo dimensions",
+                              value: `${photo.width}×${photo.height}px (needs ${sideRangeText(spec.photoSidePx)})`,
+                              ok: withinSides(photo.width, photo.height, spec.photoSidePx),
+                            },
+                          ]
+                        : []),
                       ...(spec.faceCoverage
                         ? [faceReceiptCheck(faceFinding, spec.faceCoverage.min)]
                         : []),
@@ -819,6 +731,24 @@ export function ExamPackageTool() {
                             },
                           ]
                         : []),
+                      ...(signature && spec.sigSidePx
+                        ? [
+                            {
+                              label: "Signature dimensions",
+                              value: `${signature.width}×${signature.height}px (needs ${sideRangeText(spec.sigSidePx)})`,
+                              ok: withinSides(signature.width, signature.height, spec.sigSidePx),
+                            },
+                          ]
+                        : []),
+                      ...(signature?.stacked !== undefined && spec.sigCopies
+                        ? [
+                            {
+                              label: "Signatures on the image",
+                              value: `${signature.stacked} found (needs ${spec.sigCopies}, one below another)`,
+                              ok: signature.stacked === spec.sigCopies,
+                            },
+                          ]
+                        : []),
                       {
                         label: "Format",
                         value: signature
@@ -838,14 +768,8 @@ export function ExamPackageTool() {
                   </p>
                 )}
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <AssetCard asset={photo} onDownload={() => download(photo)} />
-                  {signature && (
-                    <AssetCard asset={signature} onDownload={() => download(signature)} />
-                  )}
-                </div>
-
-                {/* Primary action: one portal-named ZIP with every file + a README.
+                {/* Before the two pictures: under them it was off a phone's screen.
+                    Primary action: one portal-named ZIP with every file + a README.
                     h-auto + whitespace-normal override the Button component's
                     default single-line-fixed-height styling — with the
                     "(photo + signature)" suffix, this text is long enough to
@@ -867,6 +791,13 @@ export function ExamPackageTool() {
                   Download all as ZIP
                   {signature ? " (photo + signature)" : ""}
                 </Button>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <AssetCard asset={photo} onDownload={() => download(photo)} />
+                  {signature && (
+                    <AssetCard asset={signature} onDownload={() => download(signature)} />
+                  )}
+                </div>
 
                 <SupportInline />
 

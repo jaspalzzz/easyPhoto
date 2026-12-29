@@ -20,6 +20,17 @@ import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "sign-image";
 
+/** Under a KB limit the short side may shrink to this many pixels, however many the camera made. */
+const SIGNED_MIN_SHORT_SIDE = 240;
+
+/**
+ * How far a signed photo may shrink to fit a KB limit. A share of its own size
+ * alone stopped an 11 MP phone photo at 600 px wide and over 20 KB, while a
+ * 2 MP copy of the same photo fitted.
+ */
+const signedMinScale = (width: number, height: number) =>
+  Math.min(0.2, SIGNED_MIN_SHORT_SIDE / Math.min(width, height));
+
 /**
  * Whether the signed image is saved as a PNG: only when the uploaded file is a
  * PNG and no KB limit is set (a KB limit needs JPG compression).
@@ -504,7 +515,7 @@ export function SignImageTool() {
       if (limitKb) {
         // Loaded on demand: most people save without a KB limit.
         const { compressToCap } = await import("@/lib/compress");
-        const res = await compressToCap(canvas, maxKb, { minScale: 0.2 });
+        const res = await compressToCap(canvas, maxKb, { minScale: signedMinScale(canvas.width, canvas.height) });
         blob = res.blob;
         setSavedInfo(
           res.underCap

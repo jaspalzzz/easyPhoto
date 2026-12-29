@@ -25,6 +25,10 @@
 
 import type { CountrySpec } from "./countrySpecs";
 
+const PRINT_SIZE_NOTE = "This print-size file";
+/** The line about the print file's pixels. It is no fault of the photo. */
+export const isPrintSizeNote = (warning: string) => warning.startsWith(PRINT_SIZE_NOTE);
+
 export interface FaceMeasurements {
   chinY: number;
   crownY: number;
@@ -48,6 +52,12 @@ export interface ComputeCropOpts {
    * this changes resolution and not framing.
    */
   exactOutput?: { width: number; height: number };
+  /**
+   * The background was replaced by a plain colour, so the frame may run past
+   * the photo's sides and top (more of the same colour) and the head stays
+   * centred. Only the bottom may not: the body must reach it.
+   */
+  plainBackground?: boolean;
   /**
    * User-facing sentence appended to the "smaller than the online-upload
    * minimum" warning, naming the download in the calling tool that does meet
@@ -205,8 +215,12 @@ export function computeCrop(
       cropTopY + cropH > src.height;
     if (outOfBounds) {
       warnings.push(PAST_EDGES_WARNING);
-      cropLeftX = Math.max(0, Math.min(cropLeftX, src.width - cropW));
-      cropTopY = Math.max(0, Math.min(cropTopY, src.height - cropH));
+      if (opts.plainBackground) {
+        cropTopY = Math.min(cropTopY, src.height - cropH);
+      } else {
+        cropLeftX = keepInside(cropLeftX, cropW, src.width);
+        cropTopY = keepInside(cropTopY, cropH, src.height);
+      }
     }
   }
 
@@ -215,7 +229,7 @@ export function computeCrop(
     (outW < spec.digital.pxMin.width || outH < spec.digital.pxMin.height)
   )
     warnings.push(
-      `This print-size file (${outW}×${outH} px) is smaller than the ` +
+      `${PRINT_SIZE_NOTE} (${outW}×${outH} px) is smaller than the ` +
         `${spec.digital.pxMin.width}×${spec.digital.pxMin.height} px minimum ` +
         `for online upload. ` +
         (opts.digitalUploadHint ?? "Use it for printing only.")
@@ -238,6 +252,12 @@ export function computeCrop(
   };
 }
 
+/** Move a frame side onto the photo; when the frame is longer than the photo, keep the whole photo in it. */
+function keepInside(start: number, length: number, photo: number): number {
+  const slack = photo - length;
+  return Math.max(Math.min(0, slack), Math.min(start, Math.max(0, slack)));
+}
+
 /**
  * Browser-only: render a computed crop to a canvas at exact output pixels.
  * @param image  loaded <img>/ImageBitmap (the SOURCE)
@@ -253,6 +273,9 @@ export function renderToCanvas(
   canvas.height = output.height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Could not acquire 2D canvas context.");
+  // A frame larger than the photo would leave empty pixels, black in a JPG.
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillRect(0, 0, output.width, output.height);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(
     image,
