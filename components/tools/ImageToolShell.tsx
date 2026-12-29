@@ -27,6 +27,8 @@ export interface ToolSource extends LoadedImage {
   thumbUrl: string;
   /** When it was chosen (performance.now()), before it was opened. See touchedSince. */
   pickedAt: number;
+  /** Came straight from another tool of ours, not from the visitor's files. */
+  handedOver?: boolean;
 }
 
 /** Downscaled JPEG data URL of a loaded image — cheap preview, tiny memory. */
@@ -114,7 +116,7 @@ export function ImageToolShell({
   useTouchWatch();
   const manyRef = React.useRef<HTMLInputElement>(null);
 
-  const loadFile = React.useCallback(async (file: File) => {
+  const loadFile = React.useCallback(async (file: File, handedOver = false) => {
     const pickedAt = performance.now();
     setLoading(true);
     setError(null);
@@ -122,7 +124,7 @@ export function ImageToolShell({
       const decodable = await ensureDecodable(file);
       const loaded = await loadImageFromFile(decodable);
       const thumbUrl = makeThumbDataUrl(loaded.image, loaded.size);
-      setSource({ ...loaded, file: decodable, thumbUrl, pickedAt });
+      setSource({ ...loaded, file: decodable, thumbUrl, pickedAt, handedOver });
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -140,10 +142,10 @@ export function ImageToolShell({
     const payload = consumeWorkflowPayload(acceptedWorkflowKinds);
     if (!payload) return;
     const file = new File([payload.blob], payload.filename, { type: payload.blob.type });
-    void loadFile(file);
+    void loadFile(file, true);
   }, [acceptedWorkflowKinds, loadFile]);
 
-  const onFile = loadFile;
+  const onFile = (file: File) => loadFile(file);
 
   const reset = () => {
     if (source?.url) URL.revokeObjectURL(source.url);

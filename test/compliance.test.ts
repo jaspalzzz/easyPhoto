@@ -135,7 +135,7 @@ describe("checkCompliance — each form's own rules", () => {
     expect(find(checkCompliance(facts({ width: 210, height: 240 }), exact, "photo"), "Dimensions")?.status).toBe("warn");
     const preferred = find(checkCompliance(facts({ width: 210, height: 240 }), spec("ibps"), "photo"), "Dimensions");
     expect(preferred).toMatchObject({ status: "pass", detail: expect.stringContaining("close to") });
-    for (const id of ["sbi", "rbi", "fci"]) {
+    for (const id of ["sbi", "rbi", "fci", "lic", "irdai"]) {
       expect(find(checkCompliance(facts({ width: 199, height: 230 }), spec(id), "photo"), "Dimensions")?.status).toBe("pass");
     }
   });
