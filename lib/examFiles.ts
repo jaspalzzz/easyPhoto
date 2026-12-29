@@ -50,29 +50,50 @@ const withinBand = (bytes: number, maxKb: number, minKb: number | undefined) =>
 const smallestScale = (canvas: HTMLCanvasElement, sides: Sides | undefined, otherwise: number) =>
   sides ? Math.min(1, sides.min / Math.min(canvas.width, canvas.height)) : otherwise;
 
+/** What is known about the face in a photo that was cut to an exam's shape. */
+export type FaceInCut =
+  /** The photo already had the shape, so nothing was cut. */
+  | "uncut"
+  | "found"
+  /** Looked, and found no single face, or one that doesn't fit in the shape whole. */
+  | "missing"
+  /** Couldn't look, or not in time. */
+  | "unchecked";
+
 /**
- * The photo in the exam's shape, cut so that the whole head stays in. Unchanged when it
- * has the shape already, or when no single face is found: makeExamPhoto then cuts it.
+ * The photo in the exam's shape, cut round the head as on the exam's own page: head and
+ * shoulders where the exam's page frames it so, otherwise as much of the photo as the shape
+ * allows. Without a head to go by the photo is unchanged, makeExamPhoto cuts its middle, and
+ * `face` says so: tell the visitor to check the picture.
  */
-export async function cropWithHead(source: HTMLCanvasElement, spec: PortalSpec): Promise<HTMLCanvasElement> {
+export async function cutExamPhoto(
+  source: HTMLCanvasElement,
+  spec: PortalSpec,
+): Promise<{ canvas: HTMLCanvasElement; face: FaceInCut }> {
   const aspect =
     spec.photoWidthPx && spec.photoHeightPx ? spec.photoWidthPx / spec.photoHeightPx : spec.photoAspectRatio;
-  const box = aspect && startingCrop(source, aspect);
-  if (!box) return source;
+  if (!aspect || (!spec.photoFrameHead && !startingCrop(source, aspect))) return { canvas: source, face: "uncut" };
   try {
-    const { headBoxMover } = await import("@/lib/headBox");
-    const cut = (await headBoxMover(source, { width: source.width, height: source.height }, true))?.(box);
-    if (!cut) return source;
-    const out = document.createElement("canvas");
-    out.width = Math.round(cut.width);
-    out.height = Math.round(cut.height);
-    out.getContext("2d")!.drawImage(source, cut.x, cut.y, cut.width, cut.height, 0, 0, out.width, out.height);
-    return out;
+    const { cutRoundHead, findHead } = await import("@/lib/headBox");
+    const size = { width: source.width, height: source.height };
+    const look = await findHead(source, size);
+    if (look.state !== "found") return { canvas: source, face: look.state };
+    const cut = cutRoundHead(look.head, size, aspect, spec.photoFrameHead);
+    if (!cut) return { canvas: source, face: "missing" };
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(cut.width);
+    canvas.height = Math.round(cut.height);
+    canvas.getContext("2d")!.drawImage(source, cut.x, cut.y, cut.width, cut.height, 0, 0, canvas.width, canvas.height);
+    return { canvas, face: "found" };
   } catch (err) {
     console.warn("[exam-kit] could not find the head", err);
-    return source;
+    return { canvas: source, face: "unchecked" };
   }
 }
+
+/** The picture from cutExamPhoto, for a caller that doesn't say what became of the face. */
+export const cropWithHead = async (source: HTMLCanvasElement, spec: PortalSpec): Promise<HTMLCanvasElement> =>
+  (await cutExamPhoto(source, spec)).canvas;
 
 export async function makeExamPhoto(source: HTMLCanvasElement, spec: PortalSpec): Promise<ExamFile> {
   const frame =
