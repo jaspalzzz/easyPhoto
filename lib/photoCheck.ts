@@ -79,7 +79,7 @@ export async function checkPhotoQuality(
 
     checks.push(
       det.faceCount === 1
-        ? { label: "One person only", status: "pass", detail: "Only you are in the frame." }
+        ? { label: "One person only", status: "pass", detail: "Only one face was found." }
         : {
             label: "One person only",
             status: "fail",
