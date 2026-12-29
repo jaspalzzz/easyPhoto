@@ -6,7 +6,7 @@
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
@@ -17,10 +17,14 @@ import { ExportPanel } from "@/components/tool/ExportPanel";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import { computeCrop, isPrintSizeNote } from "@/lib/headPositioning";
 
+const roots: ReturnType<typeof createRoot>[] = [];
+afterEach(() => act(() => roots.splice(0).forEach((root) => root.unmount())));
 const render = async (node: React.ReactNode) => {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
   const box = document.createElement("div");
-  await act(async () => createRoot(box).render(node));
+  const root = createRoot(box);
+  roots.push(root);
+  await act(async () => root.render(node));
   return box;
 };
 const india = COUNTRY_SPECS.india!;
