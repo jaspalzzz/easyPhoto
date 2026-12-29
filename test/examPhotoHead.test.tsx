@@ -235,6 +235,8 @@ describe("a document on a photo's page", () => {
     await tap("Keep it whole");
     await tap("It's a photo");
     expect(button("Download JPG")).toBeUndefined();
+    // The button just pressed is gone; the keyboard is on the next one to press.
+    expect(document.activeElement).toBe(button("Compress to size"));
     await tap("Compress to size");
     expect(text()).toContain("Voter ID");
     expect(text()).toContain("If this is an ID card");

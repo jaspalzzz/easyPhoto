@@ -1316,8 +1316,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     setHeadDoneFor(null);
     setWhiteFor(null);
     setResult(null);
-    // Back to a photo, the face is looked for again first.
-    setMakeNext(on ? {} : null);
+    if (on) return setMakeNext({});
+    // Back to a photo, the face is looked for again first. This button goes away, so the
+    // keyboard moves to the one that makes the photo.
+    sizeStep.current?.scrollIntoView({ block: "nearest" });
+    sizeStep.current?.querySelector("button")?.focus({ preventScroll: true });
   };
   const documentNote = asDocument ? (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
