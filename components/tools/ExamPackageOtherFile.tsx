@@ -13,20 +13,22 @@ export function KitOtherFile({ kind, form, file }: { kind: KitKind; form: KitFor
   const next = kind === "photo" ? "signature" : "photo";
   return (
     <KitArrived files={[asset?.blob]} busy={!!busy}>
-      <p role="status">
+      {/* Two lines on a phone when the file is ready, one for the button: the upload box below stays where it is. */}
+      <p role="status" className="min-h-10 sm:min-h-0">
         {!asset && error
           ? error.text
           : asset && !busy
-            ? `Your ${kind} is here (${formatKb(asset.bytes)}). Now add your ${next}.`
+            ? `Your ${kind} is here. Now add your ${next}.`
             : busy}
       </p>
       <button
         type="button"
+        aria-label={asset ? `Download ${kind} (${formatKb(asset.bytes)})` : undefined}
         disabled={!asset || !!busy}
         onClick={() => asset && saveKitFile(form, asset)}
         className="py-1 font-semibold text-brand underline underline-offset-2 disabled:invisible"
       >
-        Download {kind}
+        Download{asset && ` (${formatKb(asset.bytes)})`}
       </button>
     </KitArrived>
   );

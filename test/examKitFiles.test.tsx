@@ -391,8 +391,8 @@ describe("a file sent here by another tool", () => {
     expect(text()).toContain("Your signature is here. Choose your exam below.");
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalled();
     await tap("IBPS");
-    expect(text()).toMatch(/Your signature is here \([\d.]+ KB\)\. Now add your photo\./);
-    await tap("Download signature");
+    expect(text()).toMatch(/Your signature is here\. Now add your photo\.Download \([\d.]+ KB\)/);
+    await tap("Download (");
     expect(h.save.mock.calls[0][1]).toBe("ibps-signature.jpg");
   });
 
@@ -412,7 +412,7 @@ describe("a file sent here by another tool", () => {
     await act(async () => root.render(<ExamPackageTool />));
     expect(text()).not.toContain("Which exam or form");
     await settle();
-    expect(text()).toMatch(/Your photo is here \([\d.]+ KB\)\. Now add your signature\./);
+    expect(text()).toContain("Your photo is here. Now add your signature.");
     expect(h.photo.mock.calls[0][1]).toMatchObject({ id: "gate" });
   });
 
