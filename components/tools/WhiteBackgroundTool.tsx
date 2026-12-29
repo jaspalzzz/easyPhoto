@@ -124,7 +124,6 @@ function Body({ source }: { source: ToolSource }) {
   if (busy || (!url && !error))
     return (
       <div className="min-h-[40rem] sm:min-h-[30rem]">
-        <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
         {url && onWhiteRef.current && (
           // The photo on white is finished: nobody has to wait out a download for it.
           <Button
@@ -137,6 +136,7 @@ function Body({ source }: { source: ToolSource }) {
             Keep it white
           </Button>
         )}
+        <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
       </div>
     );
   if (error)
