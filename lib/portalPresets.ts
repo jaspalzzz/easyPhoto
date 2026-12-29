@@ -62,6 +62,11 @@ export interface PortalSpec {
   photoDimsQualifier?: "preferred" | "minimum";
   sigDimsQualifier?: "preferred" | "minimum";
   /**
+   * The notice prefers both pixel sizes rather than requiring them, but the page
+   * doesn't say so beside the size yet (that is a text change for a text release).
+   */
+  sizeIsPreference?: true;
+  /**
    * The published size in centimetres, when the authority gives centimetres and
    * a scan DPI instead of pixels (PAN). With `pixelsConverted`, pages show this
    * first and the pixel figures only as our conversion.
@@ -427,6 +432,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
   },
   sbi: {
     id: "sbi",
+    // "preferred" in the notice named under source below.
+    sizeIsPreference: true,
     name: "SBI PO / Careers",
     photoLimitKb: 50,
     photoMinKb: 20,
@@ -492,6 +499,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
   },
   rbi: {
     id: "rbi",
+    // "preferred" in the notice named under source below.
+    sizeIsPreference: true,
     name: "RBI (Grade B / Assistant)",
     photoLimitKb: 50,
     photoMinKb: 20,
@@ -1722,6 +1731,8 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
 
   fci: {
     id: "fci",
+    // "preferred" in the notice named under source below.
+    sizeIsPreference: true,
     name: "FCI (Food Corporation of India)",
     photoLimitKb: 50,
     photoMinKb: 20,

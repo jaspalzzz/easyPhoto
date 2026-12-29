@@ -119,7 +119,13 @@ describe("checkCompliance — each form's own rules", () => {
     expect(look("oci", "white")?.status).toBe("warn");
     expect(look("oci", "light")?.status).toBe("pass");
     expect(look("mpsc", "white")?.status).toBe("warn");
-    expect(look("mpsc", "other")).toBeUndefined();
+    // Never left out: the page says a missing row means the form publishes nothing.
+    for (const id of ["mpsc", "crpf"]) for (const seen of ["light", "other"] as const) {
+      expect(look(id, seen)).toMatchObject({ status: "warn", detail: expect.stringContaining("can't judge it") });
+    }
+    // Sky blue and grey are light, and wrong for a form that wants white.
+    for (const id of ["upsc", "nta", "cat", "voter-id", "dsssb"]) expect(look(id, "light")?.status).toBe("warn");
+    for (const id of ["kerala-psc", "rbi", "fci"]) expect(look(id, "light")?.status).toBe("pass");
     expect(look("cat", "white")?.status).toBe("pass");
     expect(look("cat", "other")?.status).toBe("warn");
   });
@@ -129,6 +135,9 @@ describe("checkCompliance — each form's own rules", () => {
     expect(find(checkCompliance(facts({ width: 210, height: 240 }), exact, "photo"), "Dimensions")?.status).toBe("warn");
     const preferred = find(checkCompliance(facts({ width: 210, height: 240 }), spec("ibps"), "photo"), "Dimensions");
     expect(preferred).toMatchObject({ status: "pass", detail: expect.stringContaining("close to") });
+    for (const id of ["sbi", "rbi", "fci"]) {
+      expect(find(checkCompliance(facts({ width: 199, height: 230 }), spec(id), "photo"), "Dimensions")?.status).toBe("pass");
+    }
   });
 
   it("shows a size just over the limit as over it, and takes PNG where the form does", () => {
