@@ -167,6 +167,25 @@ it("says so when the file no longer fits the exam, and puts it right in one tap"
   expect((await saved()).bytes).toBe(19_988);
 });
 
+it("doesn't measure the last file by the next exam while the new one is made", async () => {
+  h.reading.colourOf = () => "blue";
+  await show();
+  await press(/^SSC/);
+  let finish = () => {};
+  h.jpg.mockImplementationOnce((c: HTMLCanvasElement, kb: number) => new Promise((done) => {
+    finish = () => done({ blob: new Blob([new Uint8Array(kb * 1000)]), width: c.width, height: c.height, underCap: true });
+  }));
+  await press(/^IBPS/);
+  expect(button(/^Download/).disabled).toBe(true);
+  expect(box.textContent).not.toContain("This file is different");
+  expect(box.textContent).not.toContain("IBPS Exams: sign in");
+  await act(async () => finish());
+  await wait(50);
+  expect(button(/^Download/).disabled).toBe(false);
+  expect(box.textContent).toContain("IBPS Exams: sign in");
+  expect(box.textContent).not.toContain("This file is different");
+});
+
 it("warns of ink the exam doesn't take, only when the colour is clear, and still lets it be saved", async () => {
   h.reading.colourOf = () => "blue";
   await show();
@@ -184,6 +203,14 @@ it("only names the ink when the colour can't be told, and says nothing about bla
   await press(/^IBPS/);
   expect(box.textContent).toContain("IBPS Exams: sign in black ink.");
   expect(box.textContent).not.toContain("This looks");
+});
+
+it("shows the note on ink under the exam buttons, so they stay under the finger", async () => {
+  h.reading.colourOf = () => "blue";
+  await show();
+  await press(/^RRB/);
+  const note = [...box.querySelectorAll("[role=status]")].find((n) => n.textContent!.includes("black pen"))!;
+  expect(button(/^UPSC/).compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("says nothing about black ink", async () => {

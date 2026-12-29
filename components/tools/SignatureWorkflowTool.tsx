@@ -27,7 +27,6 @@ import {
 import { downloadBlob } from "@/lib/download";
 import { cn, formatKb, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
-import { allowedInk, outsideExam } from "@/lib/signatureExam";
 import type { InkColour } from "@/lib/inkColour";
 import type { SignatureReading } from "@/lib/signatureRead";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
@@ -92,6 +91,8 @@ const PNG_MIN_SIDE = 200;
 
 /** Exams that take a signature file; the rest have no size to apply. */
 const SIGNATURE_EXAMS = Object.keys(PORTAL_PRESETS).filter((key) => PORTAL_PRESETS[key].sigLimitKb);
+
+const examNameOf = (key: string) => PORTAL_PRESETS[key]?.name.split(" (")[0] ?? "this form";
 
 const NOTICE =
   "border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300";
@@ -284,6 +285,8 @@ function Body({
     /** False when auto-crop found no ink to crop to. */
     cropped: boolean;
     notes: SignatureNotes;
+    /** The exam it was made for: the ink it allows, and what of it this file does not meet. */
+    exam: { key: string; ink: InkColour[] | null; needs: string | null } | null;
     /** The settings it was made with. */
     settings: string;
   } | null>(null);
@@ -446,9 +449,13 @@ function Body({
         // Step 1: read the photo. Phone photos of a signature have grey paper,
         // shadows and often the table round it, which all read as ink; see
         // lib/signatureRead.ts.
+        const [{ readSignature }, { allowedInk, outsideExam }] = await Promise.all([
+          import("@/lib/signatureRead"),
+          import("@/lib/signatureExam"),
+        ]);
+        if (cancelled) return;
         let reading = readingRef.current?.source === source ? readingRef.current.reading : null;
         if (!reading) {
-          const { readSignature } = await import("@/lib/signatureRead");
           await nextPaint();
           if (cancelled) return;
           reading = readSignature(source.image, source.size);
@@ -653,16 +660,24 @@ function Body({
 
         if (cancelled) return;
 
+        const file = { bytes: resultBlob.size, w: resultCanvas.width, h: resultCanvas.height, format: bgFormat };
         setOut({
           url: resultCanvas.toDataURL(bgFormat === "jpeg" ? "image/jpeg" : "image/png"),
           blob: resultBlob,
-          bytes: resultBlob.size,
-          w: resultCanvas.width,
-          h: resultCanvas.height,
+          bytes: file.bytes,
+          w: file.w,
+          h: file.h,
           underCap: isUnderCap,
           stacked,
           cropped: clean.cropped,
           notes: clean.notes,
+          exam: selectedPreset
+            ? {
+                key: presetKey,
+                ink: allowedInk(selectedPreset.signatureInk),
+                needs: lockLimits ? null : outsideExam(file, selectedPreset),
+              }
+            : null,
           settings: settledSettings,
         });
 
@@ -728,10 +743,10 @@ function Body({
     toolName,
     minKb,
     requiredCopies,
-    selectedPreset?.dpi,
     densityDpi,
-    selectedPreset?.sigAspectRatio,
-    selectedPreset?.sigSidePx,
+    presetKey,
+    selectedPreset,
+    lockLimits,
   ]);
 
   // The eraser needs the uncropped picture, so what is touched and what is erased line up.
@@ -803,11 +818,13 @@ function Body({
     downloadBlob(out.blob, `${name}.${ext}`, toolName);
   };
 
-  const examName = selectedPreset?.name.split(" (")[0] ?? "this form";
+  const examName = examNameOf(presetKey);
   const notes = out?.notes;
-  const examInk = allowedInk(selectedPreset?.signatureInk);
+  // What the notes say is about the file shown, so also about the exam that was made for.
+  const madeFor = out?.exam;
+  const madeForName = examNameOf(madeFor?.key ?? "");
+  const examInk = madeFor?.ink;
   const inkColour = notes?.inkColour ?? null;
-  const examNeeds = out && selectedPreset && !lockLimits ? outsideExam({ ...out, format: bgFormat }, selectedPreset) : null;
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
@@ -839,25 +856,29 @@ function Body({
             {out ? (
               <figure className={cn("space-y-1.5", busy && "pointer-events-none")} aria-busy={busy}>
                 <PreviewFrame checker={bgFormat === "png"}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    ref={imgRef}
-                    src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
-                    alt="Processed signature preview"
-                    onLoad={showResult}
-                    className={`max-h-[220px] w-auto object-contain select-none ${
-                      bgFormat === "jpeg" ? "bg-white" : ""
-                    } ${busy ? "opacity-40" : ""} ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
-                    draggable={false}
-                    onMouseDown={handleStart}
-                    onMouseMove={handleMove}
-                    onMouseUp={handleEnd}
-                    onMouseLeave={handleEnd}
-                    onTouchStart={handleStart}
-                    onTouchMove={handleMove}
-                    onTouchEnd={handleEnd}
-                    onTouchCancel={handleEnd}
-                  />
+                  {/* As tall for a thin strip as for an exam's shape, so the exam buttons
+                      below stay under the finger; lower on a short phone, for Download. */}
+                  <div className="flex min-h-[100px] items-center">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      ref={imgRef}
+                      src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
+                      alt="Processed signature preview"
+                      onLoad={showResult}
+                      className={`max-h-[220px] ${eraserEnabled ? "" : "max-sm:[@media(max-height:700px)]:max-h-[130px]"} w-auto object-contain select-none ${
+                        bgFormat === "jpeg" ? "bg-white" : ""
+                      } ${busy ? "opacity-40" : ""} ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
+                      draggable={false}
+                      onMouseDown={handleStart}
+                      onMouseMove={handleMove}
+                      onMouseUp={handleEnd}
+                      onMouseLeave={handleEnd}
+                      onTouchStart={handleStart}
+                      onTouchMove={handleMove}
+                      onTouchEnd={handleEnd}
+                      onTouchCancel={handleEnd}
+                    />
+                  </div>
                   {eraserEnabled && (
                     <canvas ref={trailRef} aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
                   )}
@@ -914,17 +935,6 @@ function Body({
               <Notice>Some thin strokes are missing. Take a closer photo of your signature.</Notice>
             )}
             {notes.faint && <Notice>Your signature looks faint. For a clearer one, sign with a dark pen.</Notice>}
-            {examInk && inkColour && !examInk.includes(inkColour) && (
-              <Notice>
-                {examName}: sign in {[...examInk].reverse().join(" or ")} ink. This looks {inkColour}. Sign again with a{" "}
-                {examInk[0]} pen.
-              </Notice>
-            )}
-            {examInk && !inkColour && (
-              <p className="text-xs text-muted-foreground">
-                {examName}: sign in {[...examInk].reverse().join(" or ")} ink.
-              </p>
-            )}
           </>
         )}
 
@@ -964,6 +974,20 @@ function Body({
           </div>
         )}
 
+        {/* Below the exam buttons: a note that comes with a tap on one must not move them. */}
+        {examInk && notes && !notes.looksLikePhoto && !(inkColour && examInk.includes(inkColour)) && (
+          inkColour ? (
+            <Notice>
+              {madeForName}: sign in {[...examInk].reverse().join(" or ")} ink. This looks {inkColour}. Sign again with a{" "}
+              {examInk[0]} pen.
+            </Notice>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {madeForName}: sign in {[...examInk].reverse().join(" or ")} ink.
+            </p>
+          )
+        )}
+
         {/* Holds the place of the box below, so the settings don't move when it comes. */}
         {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
 
@@ -977,7 +1001,7 @@ function Body({
             {out.stacked !== undefined && out.stacked < requiredCopies && (
               <p role="alert" className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 {out.stacked === 0 ? "No signature found" : `Only ${out.stacked} signature${out.stacked === 1 ? "" : "s"} found`} —
-                {" "}{selectedPreset?.name.split(" (")[0] ?? "this form"} needs your signature {requiredCopies} times, one below
+                {" "}{examName} needs your signature {requiredCopies} times, one below
                 another, on one image. Sign {requiredCopies} times on plain white paper with clear space between them, then upload
                 a new photo of the sheet.
               </p>
@@ -991,9 +1015,9 @@ function Body({
               </p>
             )}
 
-            {examNeeds && (
-              <Notice action={`Use ${examName} settings`} onAction={putRight(() => applyPreset(presetKey))}>
-                {examName}: the signature must be {examNeeds}. This file is different.
+            {madeFor?.needs && (
+              <Notice action={`Use ${madeForName} settings`} onAction={putRight(() => applyPreset(madeFor.key))}>
+                {madeForName}: the signature must be {madeFor.needs}. This file is different.
               </Notice>
             )}
 
