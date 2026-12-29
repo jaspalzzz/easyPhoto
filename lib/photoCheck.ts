@@ -41,16 +41,24 @@ function sampleCanvas(
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
+export interface PhotoRules {
+  /** The form asks for a coloured background, so a light one isn't the aim. */
+  colouredBackground?: boolean;
+  /** A name and date strip fills the bottom, so the head is a smaller share. */
+  nameStrip?: boolean;
+}
+
 export async function checkPhotoQuality(
   image: HTMLImageElement | HTMLCanvasElement,
-  size: { width: number; height: number }
+  size: { width: number; height: number },
+  { colouredBackground = false, nameStrip = false }: PhotoRules = {}
 ): Promise<PhotoCheck[]> {
   const checks: PhotoCheck[] = [];
 
   // ── Face geometry (reliable) ───────────────────────────────────────────
   let det: Awaited<ReturnType<typeof detectFace>> | null = null;
   try {
-    det = await detectFace(image, size);
+    det = await detectFace(image, size, 2);
   } catch {
     det = null;
   }
@@ -75,7 +83,7 @@ export async function checkPhotoQuality(
         : {
             label: "One person only",
             status: "fail",
-            detail: `${det.faceCount} faces detected.`,
+            detail: "More than one face was found.",
             fix: "Crop the photo so only the applicant is visible.",
           }
     );
@@ -93,7 +101,9 @@ export async function checkPhotoQuality(
     );
 
     const headPct = Math.round(((det.chinY - det.crownY) / size.height) * 100);
-    if (headPct < 45) {
+    if (nameStrip) {
+      // Our head and eye bands are for a photo without a strip.
+    } else if (headPct < 45) {
       checks.push({
         label: "Head size",
         status: "warn",
@@ -135,7 +145,7 @@ export async function checkPhotoQuality(
 
     // Eye line height — for a correctly framed passport photo the eyes sit in
     // the upper-middle band. Landmark-based but framing-dependent, so warn only.
-    if (det.eyeCenterY != null) {
+    if (det.eyeCenterY != null && !nameStrip) {
       const eyeBand = det.eyeCenterY / size.height;
       checks.push(
         eyeBand >= 0.3 && eyeBand <= 0.55
@@ -204,7 +214,7 @@ export async function checkPhotoQuality(
       }
     }
     const avg = n ? sum / n : 0;
-    checks.push(
+    if (!colouredBackground) checks.push(
       avg >= 200
         ? { label: "Plain light background", status: "pass", detail: "The background looks plain and light." }
         : {

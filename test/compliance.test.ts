@@ -44,7 +44,7 @@ describe("checkCompliance — photo", () => {
   });
 
   it("warns when the background isn't light", () => {
-    const r = checkCompliance(facts({ backgroundLight: false }), ibps, "photo");
+    const r = checkCompliance(facts({ background: "other" }), ibps, "photo");
     expect(r.checks.find((c) => c.label === "Background")?.status).toBe("warn");
   });
 
@@ -96,5 +96,44 @@ describe("overallVerdict", () => {
     expect(overallVerdict("fail", [{ status: "pass" }])).toBe("fail");
     expect(overallVerdict("warn", null)).toBe("warn");
     expect(overallVerdict("pass", [])).toBe("pass");
+  });
+});
+
+/** What the checker told people in the 29 Dec 2026 test, against our own exam records. */
+describe("checkCompliance — each form's own rules", () => {
+  const spec = (id: string) => getPortalSpec(id)!;
+  const find = (r: ReturnType<typeof checkCompliance>, label: string) => r.checks.find((c) => c.label === label);
+
+  it("fails a photo or signature outside the published side range", () => {
+    const big = checkCompliance(facts({ width: 1200, height: 1200 }), spec("oci"), "photo");
+    expect(find(big, "Dimensions")).toMatchObject({ status: "fail", detail: expect.stringContaining("200–900 px") });
+    const small = checkCompliance(facts({ width: 300, height: 100 }), spec("upsc"), "signature");
+    expect(find(small, "Dimensions")).toMatchObject({ status: "fail", detail: expect.stringContaining("350–500 px") });
+    const good = checkCompliance(facts({ width: 350, height: 500 }), spec("upsc"), "signature");
+    expect(find(good, "Dimensions")?.status).toBe("pass");
+  });
+
+  it("judges the background by what the form asks for, not always by white", () => {
+    const look = (id: string, background: FileFacts["background"]) =>
+      find(checkCompliance(facts({ background }), spec(id), "photo"), "Background");
+    expect(look("oci", "white")?.status).toBe("warn");
+    expect(look("oci", "light")?.status).toBe("pass");
+    expect(look("mpsc", "white")?.status).toBe("warn");
+    expect(look("mpsc", "other")).toBeUndefined();
+    expect(look("cat", "white")?.status).toBe("pass");
+    expect(look("cat", "other")?.status).toBe("warn");
+  });
+
+  it("does not call another pixel size a match where the size is an exact rule", () => {
+    const exact = { ...spec("ibps"), photoDimsQualifier: undefined };
+    expect(find(checkCompliance(facts({ width: 210, height: 240 }), exact, "photo"), "Dimensions")?.status).toBe("warn");
+    const preferred = find(checkCompliance(facts({ width: 210, height: 240 }), spec("ibps"), "photo"), "Dimensions");
+    expect(preferred).toMatchObject({ status: "pass", detail: expect.stringContaining("close to") });
+  });
+
+  it("shows a size just over the limit as over it, and takes PNG where the form does", () => {
+    const over = checkCompliance(facts({ bytes: 50.2 * 1024 }), spec("ibps"), "photo");
+    expect(find(over, "File size")?.detail).toMatch(/^50\.[1-9] KB — over the 50 KB/);
+    expect(find(checkCompliance(facts({ type: "image/png" }), spec("tgpsc"), "photo"), "Format")?.status).toBe("pass");
   });
 });
