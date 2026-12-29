@@ -790,7 +790,7 @@ async function finishCutout(
 
 /**
  * Has the background of this picture been removed already? True when a good
- * part of it is fully see-through; a rounded corner or a soft shadow is not.
+ * part of it is fully see-through; a round picture or a soft shadow is not.
  */
 export function isAlreadyCutOut(source: CanvasImageSource, size: { width: number; height: number }): boolean {
   const scale = Math.min(1, 200 / Math.max(size.width, size.height));
@@ -803,5 +803,11 @@ export function isAlreadyCutOut(source: CanvasImageSource, size: { width: number
   const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
   let clear = 0;
   for (let i = 3; i < data.length; i += 4) if (data[i] < 8) clear += 1;
-  return clear > (data.length / 4) * 0.05;
+  if (clear <= (data.length / 4) * 0.05) return false;
+  // A round picture has clear corners and the whole room inside: it reaches both
+  // sides at head height, where a person who was cut out leaves one of them clear.
+  // Looked at just inside the edge, which a circle only touches at its middle.
+  const row = Math.floor(canvas.height * 0.4) * canvas.width;
+  const inset = Math.round(canvas.width * 0.05);
+  return [row + inset, row + canvas.width - 1 - inset].some((p) => data[p * 4 + 3] < 8);
 }

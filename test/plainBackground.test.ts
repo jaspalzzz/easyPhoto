@@ -19,7 +19,7 @@ const look = (paint: Paint) => plainBackgroundMask(picture(paint), W, H, [255, 2
 const person: Paint = (x, y) => {
   if (y > 40 && y < 44 && x > 27 && x < 33) return 255;
   if (y >= 60 || (y > 20 && x > 18 && x < 42)) return 60;
-  return 250;
+  return 253;
 };
 
 describe("plainBackgroundMask", () => {
@@ -32,8 +32,25 @@ describe("plainBackgroundMask", () => {
 
   it("wants the cut-out for anything else on the wall, a shaded wall, or another colour", () => {
     expect(look((x, y) => (x > 3 && x < 9 && y > 25 && y < 32 ? 90 : person(x, y)))).toBeNull();
-    expect(look((x, y) => (person(x, y) === 250 && x > 45 ? 225 : person(x, y)))).toBeNull();
+    expect(look((x, y) => (person(x, y) === 253 && x > 45 ? 225 : person(x, y)))).toBeNull();
     expect(plainBackgroundMask(picture(person), W, H, [220, 220, 220])).toBeNull();
     expect(look(() => 255)).toBeNull();
+    // A real wall that is only nearly white.
+    expect(look((x, y) => (person(x, y) === 253 ? 246 : person(x, y)))).toBeNull();
+  });
+
+  it("wants the cut-out for a shadow beside the head, or a grey wall behind the shoulders", () => {
+    const shadow: Paint = (x, y) => (person(x, y) === 253 && x >= 42 && x < 48 && y > 24 ? 200 : person(x, y));
+    const above: Paint = (x, y) => (person(x, y) === 253 && x > 18 && x < 42 && y > 10 ? 215 : person(x, y));
+    const lowerWall: Paint = (x, y) => (person(x, y) === 253 && y > 32 ? 215 : person(x, y));
+    for (const paint of [shadow, above, lowerWall]) expect(look(paint)).toBeNull();
+  });
+
+  it("does not take the soft edge of the hair for a shadow", () => {
+    const soft: Paint = (x, y) => {
+      const near = person(x - 1, y) !== 253 || person(x + 1, y) !== 253 || person(x, y + 1) !== 253;
+      return person(x, y) === 253 && near ? 170 : person(x, y);
+    };
+    expect(look(soft)).not.toBeNull();
   });
 });
