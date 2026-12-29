@@ -4,7 +4,9 @@
  */
 export const nextPaint = () =>
   new Promise<void>((resolve) => {
-    requestAnimationFrame(() => setTimeout(resolve, 0));
+    const afterDrawing = () => setTimeout(resolve, 0);
     // A page in the background is not drawn.
-    setTimeout(resolve, 100);
+    if (document.hidden) afterDrawing();
+    // Two frames: on a slow phone React's change comes just after the first.
+    else requestAnimationFrame(() => requestAnimationFrame(afterDrawing));
   });
