@@ -75,8 +75,7 @@ describe("processFiles with a prepare step (bulk background removal)", () => {
   });
 
   it("scales a large photo down before the cut-out and says so", async () => {
-    const prepare = vi.fn(async (_image: CanvasImageSource, _file: File, _size: { width: number; height: number }) =>
-      document.createElement("canvas"));
+    const prepare = vi.fn<NonNullable<Parameters<typeof processFiles>[4]>>(async () => document.createElement("canvas"));
     const [result] = await processFiles([file("big.jpg")], png, () => {}, undefined, prepare, 20);
     expect(prepare.mock.calls[0][2]).toEqual({ width: 20, height: 15 });
     expect(result.shrunkFrom).toEqual({ width: 40, height: 30 });
