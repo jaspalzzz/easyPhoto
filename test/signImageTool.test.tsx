@@ -98,6 +98,20 @@ describe("SignImageTool", () => {
     expect(document.activeElement).toBe(signatures()[0]);
   });
 
+  it("reads 2 MB as the limit, not 5 KB", async () => {
+    await photo();
+    await signature();
+    await act(async () => container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].click());
+    const box = container.querySelector<HTMLInputElement>('input[aria-label="KB limit"]')!;
+    await act(async () => {
+      box.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "2 MB");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.blur();
+    });
+    expect(box.value).toBe("2000");
+  });
+
   it("keeps Save above the signature box, so nothing jumps when the signature lands", async () => {
     const order = () => {
       const html = container.innerHTML;

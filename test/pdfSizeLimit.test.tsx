@@ -17,6 +17,7 @@ vi.mock("@/lib/heic", () => ({ ensureDecodable: async (f: File) => f }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), deviceClass: () => "phone" }));
 vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => null }));
 
+import { CompressDocumentTool } from "@/components/tools/CompressDocumentTool";
 import { JpgToPdfTool } from "@/components/tools/JpgToPdfTool";
 import { PdfCompressTool } from "@/components/tools/PdfCompressTool";
 import { sizeName, smallLimit } from "@/lib/pdfSizeLimit";
@@ -105,6 +106,18 @@ describe.each(tools)("$name", ({ run, made, open }) => {
     await tap(run);
     expect(made()).toEqual([20]);
   });
+});
+
+it("Compress a document reads 2 MB as 2 MB too", async () => {
+  await act(async () => root.render(<CompressDocumentTool />));
+  const target = box.querySelector<HTMLInputElement>('input[aria-label="Custom KB target"]')!;
+  await act(async () => {
+    target.focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(target, "2 MB");
+    target.dispatchEvent(new Event("input", { bubbles: true }));
+    target.blur();
+  });
+  expect(target.value).toBe("2000");
 });
 
 it("names sizes the way forms do", () => {

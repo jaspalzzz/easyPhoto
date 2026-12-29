@@ -58,7 +58,7 @@ export function CompressDocumentTool() {
   const [file, setFile] = React.useState<File | null>(null);
   const [docType, setDocType] = React.useState<DocType>(null);
   const [targetKb, setTargetKb] = React.useState(100);
-  const kbField = useNumericField(targetKb, setTargetKb, { min: 1, max: 9999 });
+  const kbField = useNumericField(targetKb, setTargetKb, { min: 1, max: 9999, kb: true });
   const [busy, setBusy] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
