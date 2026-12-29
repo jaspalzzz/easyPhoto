@@ -125,6 +125,20 @@ describe("WhiteBackgroundTool", () => {
     expect(box.querySelector("code")?.textContent).toBe("#A4C8E1");
   });
 
+  it("gives the photo on white back at once while another colour is still being made", async () => {
+    h.dark = (x, y) => y > 0.7 || (y > 0.2 && Math.abs(x - 0.5) < 0.2);
+    let arrive!: (c: HTMLCanvasElement) => void;
+    h.cut.mockReturnValueOnce(new Promise((r) => { arrive = r; }));
+    await open(() => false);
+    await act(async () => { box.querySelector<HTMLButtonElement>('button[aria-label="#A4C8E1"]')!.click(); });
+    expect(box.textContent).not.toContain("Download JPG");
+    await act(async () => { [...box.querySelectorAll("button")].find((b) => b.textContent === "Keep it white")!.click(); });
+    expect(box.textContent).toContain("Download JPG");
+    await act(async () => { arrive(document.createElement("canvas")); }); // the cut-out nobody waits for now
+    expect(box.querySelector("code")?.textContent).toBe("#FFFFFF");
+    expect(box.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("says so when the finished picture can't be drawn, and tries again", async () => {
     const draw = HTMLCanvasElement.prototype.toBlob;
     HTMLCanvasElement.prototype.toBlob = function (done) { done(null); };

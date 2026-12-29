@@ -125,6 +125,18 @@ function Body({ source }: { source: ToolSource }) {
     return (
       <div className="min-h-[40rem] sm:min-h-[30rem]">
         <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
+        {url && onWhiteRef.current && (
+          // The photo on white is finished: nobody has to wait out a download for it.
+          <Button
+            variant="outline"
+            onClick={() => {
+              setHex("#FFFFFF");
+              setBusy(false);
+            }}
+          >
+            Keep it white
+          </Button>
+        )}
       </div>
     );
   if (error)
