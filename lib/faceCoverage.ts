@@ -9,6 +9,20 @@
  * samples, ±1%). UPSC accepted the sample at 84% and rejected 39% and 58%.
  */
 
+/** An authority's published face-size rule. */
+export interface FaceCoverageRule {
+  /** Least share of the photo's area the face must fill (0–1). */
+  min: number;
+  /** Who sets it, for the message ("UPSC"). */
+  authority: string;
+  /**
+   * The authority says it refuses photos with no detectable face or with the
+   * head cut off (UPSC's form and sample photos). Left out, the check still
+   * warns, without claiming what the authority does.
+   */
+  refusalsPublished?: boolean;
+}
+
 export interface Box {
   left: number;
   top: number;
@@ -129,6 +143,12 @@ export function planCloserCrop(head: Box, width: number, height: number, target 
   if (x > head.left + 0.5 || x + cropW < head.right - 0.5 || y + cropH < head.bottom - 0.5) return null;
   return { x: Math.round(x), y: Math.round(y), width: Math.round(cropW), height: Math.round(cropH) };
 }
+
+/**
+ * What a closer crop aims for: 80%, or a little above a higher minimum, so
+ * whole-pixel rounding can't leave the crop just short of the rule.
+ */
+export const closerCropTarget = (min: number) => Math.max(0.8, min + 0.03);
 
 /** The head box in a crop's own coordinates. */
 export function headInCrop(head: Box, crop: CropRect): Box {

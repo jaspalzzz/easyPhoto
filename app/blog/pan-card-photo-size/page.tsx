@@ -136,7 +136,8 @@ export default function Page() {
         </Link>{" "}
         on easyPhoto starts on Protean&apos;s sizes; for UTIITSL, tap
         &ldquo;Use UTIITSL sizes&rdquo; under the tool and it makes the square photo,
-        under 30&nbsp;KB.
+        under 30&nbsp;KB. A square cuts some of a portrait photo away, so check that your
+        whole head is showing, and tap Adjust crop if it isn&apos;t.
       </p>
 
       <h2>What is the signature size for a PAN card application?</h2>
@@ -251,11 +252,7 @@ export default function Page() {
 
       <p>
         In practice you need two different files from the same photo: a portrait
-        JPEG for Protean and a square JPEG for UTIITSL. The{" "}
-        <Link href="/exam-requirements/pan/" className="text-brand underline">
-          easyPhoto PAN card resizer
-        </Link>{" "}
-        makes both, one at a time.
+        JPEG for Protean and a square JPEG for UTIITSL.
       </p>
 
       <h2>Why do PAN card photos and signatures get rejected?</h2>
@@ -315,8 +312,9 @@ export default function Page() {
         </li>
         <li>
           <strong>Upload your signature scan</strong> — photograph or scan your
-          signature on white paper. The tool trims the white border and outputs the
-          right dimensions and KB.
+          signature on white paper. The tool trims the white border and keeps the
+          file under your route&apos;s KB limit. For Protean it also sets the
+          published size.
         </li>
       </ol>
 

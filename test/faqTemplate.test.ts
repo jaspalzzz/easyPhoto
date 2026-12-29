@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import { explain, ratchetCounts, ratchetSet, readFixture } from "@/scripts/quality/ratchet.mjs";
 import {
   examTemplatePages,
+  jointExamPages,
   makerTemplatePages,
   normaliseTemplateText,
   type TemplatePage,
@@ -34,7 +35,7 @@ export const MAX_PAGES_PER_QUESTION = 3;
 const SPLICED_VALUE = /\bdoes not match [A-Z][a-z]/;
 
 function templatePages(): TemplatePage[] {
-  return [...examTemplatePages(), ...makerTemplatePages()];
+  return [...examTemplatePages(), ...jointExamPages(), ...makerTemplatePages()];
 }
 
 /** Normalised question → number of indexed template pages it appears on. */

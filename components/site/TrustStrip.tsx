@@ -28,7 +28,7 @@ const SIGNALS = [
   {
     icon: Gift,
     title: "Free, no watermark",
-    body: "No sign-up and no watermark on your photo. Optional tips help pay for the site, which will also carry ads.",
+    body: "No sign-up and no watermark on your photo. Optional tips and ads help pay for the site.",
     tile: "bg-[hsl(22_89%_50%/0.14)] text-[hsl(22_89%_46%)]",
   },
 ];

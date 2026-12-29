@@ -9,6 +9,8 @@
  * Use lib/specRegistry.ts to surface this on pages and to flag stale specs.
  */
 
+import type { FaceCoverageRule } from "@/lib/faceCoverage";
+
 /** Where a spec's numbers came from. */
 export interface SpecSource {
   /** Official portal / notification URL the numbers were taken from. */
@@ -88,7 +90,7 @@ export interface PortalSpec {
    * an authority publishes one (UPSC: "Face must cover at least 75% or 3/4th of
    * the area in the photo"). The photo tool measures it and offers a closer crop.
    */
-  faceCoverage?: { min: number; authority: string };
+  faceCoverage?: FaceCoverageRule;
   /** File format published for the prepared photograph upload. */
   photoFormat?: string;
   /** Background published for the prepared photograph upload. */
@@ -179,6 +181,8 @@ export interface PortalSpec {
    * resizer pages. Verifiable facts only — no marketing fluff, no guessed numbers.
    */
   context?: string;
+  /** Pages behind facts in `context` that `source` doesn't cover, shown under it. */
+  contextSources?: { about: string; checkedOn: string; links: readonly SpecSource[] };
   /**
    * The authority's current notices, one row per post, when it publishes a
    * separate notice for each (RRB). Each row is read from that notice; the
@@ -271,7 +275,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 20,
     photoFormat: "JPG",
     // UPSC portal form note 3 and instruction PDF §1 (4 Feb 2026), read 10 Oct 2026.
-    faceCoverage: { min: 0.75, authority: "UPSC" },
+    faceCoverage: { min: 0.75, authority: "UPSC", refusalsPublished: true },
     // UPSC "Instructions for Uploading the Photo & Signature" (4 Feb 2026) §1a, §2e: save the
     // photo as "photo" and the signature as "signature", JPG (read 14 Oct 2026).
     photoFileName: "photo",
@@ -412,11 +416,11 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     faq: [
       {
         q: "How do I resize the RRB signature to 140 × 60 pixels?",
-        a: "Sign on plain white paper, take a clear photo or scan, and open it in the resizer on this page. It crops to 140 × 60 pixels and keeps the JPG between 30 and 49 KB, the size RRB's notice sets.",
+        a: "Sign on plain white paper, take a clear photo or scan, and open it in the resizer on this page. It fits your signature inside a 140 × 60 pixel JPG and keeps the file between 30 and 49 KB, the size RRB's notice sets.",
       },
     ],
     context: "RRB recruits through Centralised Employment Notices (CENs), published on every regional RRB website. One notice covers a group of posts, and the notice for your post is the one to follow.",
-    noticesIntro: "RRB's notices from October and November 2026 all set the signature file rules shown above; only the scan box differs. For an earlier notice, such as ALP (CEN 01/2026), check the scan box printed in that notice.",
+    noticesIntro: "The four notices below set the signature file rules shown above. Only the scan box differs: the box on paper that you sign in and then scan. For any other notice, such as ALP (CEN 01/2026), check the box printed in it.",
     notices: [
       {
         post: "NTPC graduate posts",
@@ -450,7 +454,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
       "Sign in running handwriting (joined letters) with a black ink pen on white paper — not in block, capital or separated letters — and keep the signature centred in your notice's scan box, then scan just that box.",
       "RRB lists the signature faults that get an application rejected at any stage: someone else's signature, a non-white background, non-black ink, block or capital letters, a blurred or partly hidden signature, an image that isn't a signature, a blank, or a thumb impression in place of a signature.",
       "Because the photograph is captured live and only the signature is uploaded, the usual advice to prepare both files in advance does not apply here. Spend the preparation time on the signature — it is the only file you control and the only one that can be rejected for a size fault.",
-      "The 35 × 20 mm scan box of the NTPC and isolated-categories notices is a taller shape than the 140 × 60 pixel file, so sign across the middle of the box and keep clear of its top and bottom edges. The Station Master box is a little wider than the file, so leave about 2 mm free at each end instead. Then no stroke is lost when the scan is fitted to 140 × 60.",
+      "The 35 × 20 mm scan box of the NTPC and isolated-categories notices is a taller shape than the 140 × 60 pixel file, so sign across the middle of the box and keep clear of its top and bottom edges. The Station Master box is a little wider than the file, so leave about 2 mm free at each end instead.",
     ],
   },
   ibps: {
@@ -536,8 +540,14 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 10,
     // NTA publishes file-size limits only — the NEET-UG 2026 bulletin (and the
     // UGC-NET bulletin) state no pixel dimensions for the photo or signature.
-    // Aspect ratios kept as crop hints from the conventional "passport size".
-    photoAspectRatio: 3.5 / 4.5,
+    // No photo shape either ("passport size" with no measurement), so the photo
+    // tool doesn't cut to one: a 3.5 : 4.5 cut took hair or chin off a photo
+    // already filled by the face, as the next line asks for.
+    // "80% area of the image should be candidate's face": NEET UG 2026 bulletin
+    // (23 Feb 2026) p. 16; JEE Main 2027 bulletin (24 Oct 2026) p. 8 asks for
+    // "80% face (including ears, without a mask)". Both read 27 Dec 2026; links
+    // in lib/jeeNeetPage.ts.
+    faceCoverage: { min: 0.8, authority: "NTA" },
     sigAspectRatio: 3.5 / 1.5,
     photoFormat: "JPG",
     photoBackground: "White",
@@ -802,7 +812,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 20,
     photoFormat: "JPG",
     // UPSC portal form note 3 and instruction PDF §1 (4 Feb 2026), read 10 Oct 2026.
-    faceCoverage: { min: 0.75, authority: "UPSC" },
+    faceCoverage: { min: 0.75, authority: "UPSC", refusalsPublished: true },
     // UPSC "Instructions for Uploading the Photo & Signature" (4 Feb 2026) §1a, §2e: save the
     // photo as "photo" and the signature as "signature", JPG (read 14 Oct 2026).
     photoFileName: "photo",
@@ -836,7 +846,7 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     sigMinKb: 20,
     photoFormat: "JPG",
     // UPSC portal form note 3 and instruction PDF §1 (4 Feb 2026), read 10 Oct 2026.
-    faceCoverage: { min: 0.75, authority: "UPSC" },
+    faceCoverage: { min: 0.75, authority: "UPSC", refusalsPublished: true },
     // UPSC "Instructions for Uploading the Photo & Signature" (4 Feb 2026) §1a, §2e: save the
     // photo as "photo" and the signature as "signature", JPG (read 14 Oct 2026).
     photoFileName: "photo",
@@ -1380,6 +1390,17 @@ export const PORTAL_PRESETS: Record<string, PortalSpec> = {
     dpi: PAN_SCAN_DPI, // officially mandated scan resolution
     context:
       "A new PAN application (Form 93 for an Indian citizen and Form 95 for a foreign citizen, earlier Forms 49A and 49AA) can be made through Protean (formerly NSDL e-Gov) or UTIITSL. We list Protean's sizes for applications signed with a DSC. UTIITSL's scanning specifications list a 213 × 213 pixel colour JPEG photo at 300 DPI, under 30 KB, and a black-and-white JPEG signature at 600 DPI, under 60 KB. On any other Protean option, follow the limits its form shows.",
+    contextSources: {
+      about: "Form numbers",
+      checkedOn: "2026-12-27",
+      links: [
+        {
+          url: "https://onlineservices.proteantech.in/paam/endUserRegisterContact.html",
+          label: "Protean's application page",
+        },
+        { url: "https://www.pan.utiitsl.com/PAN/", label: "UTIITSL's notice on the new forms" },
+      ],
+    },
     altRoute: {
       primaryLabel: "Protean",
       label: "UTIITSL",

@@ -16,15 +16,17 @@ vi.mock("@/lib/measureFace", () => ({ measureFace: measure }));
 import { renderToStaticMarkup } from "react-dom/server";
 import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
 import { FaceCoverageCheck } from "@/components/tools/FaceCoverageCheck";
-import { faceReceiptCheck } from "@/lib/faceCoverage";
+import { PORTAL_PRESETS } from "@/lib/portalPresets";
+import { faceReceiptCheck, type FaceCoverageRule } from "@/lib/faceCoverage";
 
 const source = { image: {}, size: { width: 1000, height: 1000 }, url: "blob:x", file: new File([], "a.jpg") } as never;
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
-const show = async () => {
+const UPSC = { min: 0.75, authority: "UPSC", refusalsPublished: true };
+const show = async (rule: FaceCoverageRule = UPSC) => {
   await act(async () =>
     root.render(
-      <FaceCoverageCheck source={source} min={0.75} authority="UPSC" crop={null} onCropChange={() => {}} onFinding={() => {}} />,
+      <FaceCoverageCheck source={source} rule={rule} crop={null} onCropChange={() => {}} onFinding={() => {}} />,
     ),
   );
   await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
@@ -38,6 +40,35 @@ afterEach(() => {
   act(() => root.unmount());
   box.remove();
   measure.mockReset();
+});
+
+describe("the face check says only what the authority says", () => {
+  const cutOff = { state: "measured", coverage: 0.9, cut: true, faces: 1, head: { left: -200, top: 0, right: 900, bottom: 950 } };
+
+  it("tells UPSC applicants what UPSC refuses", async () => {
+    measure.mockResolvedValue({ state: "noFace" });
+    await show();
+    expect(box.textContent).toContain("couldn't find a face in this photo, and UPSC's form refuses photos where it can't detect one. Use a front-facing photo");
+    measure.mockResolvedValue(cutOff);
+    act(() => root.unmount());
+    root = createRoot(box);
+    await show();
+    expect(box.textContent).toContain("UPSC refuses photos where the face is too close");
+  });
+
+  it("claims no refusal for NTA, which publishes none", async () => {
+    const nta = PORTAL_PRESETS.nta.faceCoverage!;
+    measure.mockResolvedValue({ state: "noFace" });
+    await show(nta);
+    expect(box.textContent).toContain("couldn't find a face in this photo. Use a front-facing photo");
+    expect(box.textContent).not.toContain("refuse");
+    measure.mockResolvedValue(cutOff);
+    act(() => root.unmount());
+    root = createRoot(box);
+    await show(nta);
+    expect(box.textContent).toContain("Your head looks cut off at the side of the photo. Use one that shows your whole head");
+    expect(box.textContent).not.toContain("refuse");
+  });
 });
 
 describe("the face check holds its height", () => {

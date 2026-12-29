@@ -220,8 +220,6 @@
   X-Robots-Tag: noindex, follow
 /tools/image-to-text/
   X-Robots-Tag: noindex, follow
-/tools/jpg-to-pdf/
-  X-Robots-Tag: noindex, follow
 /tools/linkedin-photo/
   X-Robots-Tag: noindex, follow
 /tools/mask-aadhaar/
@@ -229,8 +227,6 @@
 /tools/ocr/
   X-Robots-Tag: noindex, follow
 /tools/pdf/
-  X-Robots-Tag: noindex, follow
-/tools/pdf-compress/
   X-Robots-Tag: noindex, follow
 /tools/pdf-merge/
   X-Robots-Tag: noindex, follow

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowDown } from "lucide-react";
 import { PORTAL_KEYS, type PortalSpec } from "@/lib/portalPresets";
 import {
+  formatIsoDate,
   getPortalSpec,
   specProvenance,
   relatedPortals,
@@ -517,6 +518,20 @@ export default async function Page({
             <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
               {spec.context}
             </p>
+            {spec.contextSources && (
+              <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                {spec.contextSources.about}:{" "}
+                {spec.contextSources.links.map((link, i) => (
+                  <Fragment key={link.url}>
+                    {i > 0 && " and "}
+                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-brand underline">
+                      {link.label}
+                    </a>
+                  </Fragment>
+                ))}
+                , checked {formatIsoDate(spec.contextSources.checkedOn)}.
+              </p>
+            )}
           </section>
         )}
 
