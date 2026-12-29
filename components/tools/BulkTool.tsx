@@ -202,6 +202,14 @@ async function loadBackgroundRemover(): Promise<ImagePrepare> {
   return oneAtATime(removeBgSmart, CUTOUT_TIMEOUT_MS, CUTOUT_SETTLE_CAP_MS);
 }
 
+/** Ends the wait on Stop. The work itself goes on: a download is then there for the next try. */
+function untilStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const stopped = new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+  return Promise.race([work, stopped]);
+}
+
 export function BulkTool({
   files: initialFiles,
   onExit,
@@ -403,8 +411,9 @@ export function BulkTool({
         setProgress({ done: 0, total: files.length });
         let remover: ImagePrepare;
         try {
-          remover = await loadBackgroundRemover();
+          remover = await untilStopped(loadBackgroundRemover(), controller.signal);
         } catch (e) {
+          if (controller.signal.aborted) return;
           console.error("[bulk] background remover failed to start", e);
           setError(BULK_PROBLEMS.backgroundUnavailable);
           track({ name: "tool_failure", tool: TOOL, device, reason: "model" });
