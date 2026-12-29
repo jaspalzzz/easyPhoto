@@ -69,10 +69,14 @@ export const HEAD_CUT_WARNING =
 const BELOW_PHOTO_WARNING =
   `${HAND_CROP} goes past the bottom of the photo, so there is an empty strip under the shoulders. Move the box up.`;
 
+const HEAD_OUTSIDE_WARNING = `${HAND_CROP} cuts off part of the head. The whole head should be inside the box.`;
+/** How far from the middle a face may be, as a share of the width: 45 to 55% in ISO/IEC 19794-5. */
+const OFF_CENTRE = 0.05;
+
 /** An empty strip narrower than this share of the picture is not worth a new photo. */
 const NARROW_STRIP = 0.03;
-/** Under the shoulders there may be no gap to speak of. */
-const GAP_BELOW = 0.01;
+/** Share of the height that is not worth a word: a gap under the shoulders, a few hairs outside the box. */
+const TOO_LITTLE = 0.01;
 
 /** What is wrong with a frame that a green tick for the head size would hide. */
 export function frameWarnings(
@@ -98,11 +102,20 @@ export function frameWarnings(
       );
     }
   }
+  if (byHand) {
+    const spare = crop.sh * TOO_LITTLE;
+    if (face.crownY < crop.sy - spare || face.chinY > crop.sy + crop.sh + spare) warnings.push(HEAD_OUTSIDE_WARNING);
+    const off = (face.faceCenterX - crop.sx) / crop.sw - 0.5;
+    if (Math.abs(off) > OFF_CENTRE) {
+      const side = off < 0 ? "left" : "right";
+      warnings.push(`${HAND_CROP} has the face too far to the ${side}. Move the box to the ${side}.`);
+    }
+  }
   if (!edges) return warnings;
   // The hair starts in the photo's first rows: there was more of it.
   if (face.crownY <= photo.height * 0.004 && crop.sy < 0) warnings.push(HEAD_CUT_WARNING);
   const cut = cutSides(crop, edges, photo.width, NARROW_STRIP);
   if (cut.left || cut.right) warnings.push(PERSON_CUT_WARNING);
-  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * GAP_BELOW) warnings.push(BELOW_PHOTO_WARNING);
+  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * TOO_LITTLE) warnings.push(BELOW_PHOTO_WARNING);
   return warnings;
 }

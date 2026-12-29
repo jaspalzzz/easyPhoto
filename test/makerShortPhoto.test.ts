@@ -122,6 +122,24 @@ it("a frame set by hand is told which way to move it", () => {
   for (const line of [...said(-400), ...said(1500)]) expect(needsNewPhoto(line)).toBe(false);
 });
 
+it("a frame set by hand that cuts the head or puts it aside is no good framing", () => {
+  // India has no eye rule: with the right head size, the check stayed green (30 Dec 2026).
+  const india = COUNTRY_SPECS.india!;
+  const photo = { width: 2400, height: 3000 };
+  const f = face(2400);
+  const { crop } = computeCrop(f, india, { source: photo, plainBackground: true, personEdges: FREE });
+  const said = (dx: number, dy: number, edges: PersonEdges | null = FREE) =>
+    frameWarnings({ ...crop, sx: crop.sx + dx * crop.sw, sy: crop.sy + dy * crop.sh }, f, india, photo, edges, true);
+  expect(said(0, 0)).toEqual([]);
+  expect(said(0.03, 0.03)).toEqual([]);
+  const cut = "Your crop cuts off part of the head. The whole head should be inside the box.";
+  expect(said(0, 0.15)).toEqual([cut]);
+  expect(said(0, -0.15, null)).toEqual([cut]);
+  expect(said(0.1, 0)).toEqual(["Your crop has the face too far to the left. Move the box to the left."]);
+  expect(said(-0.1, 0)).toEqual(["Your crop has the face too far to the right. Move the box to the right."]);
+  for (const line of [...said(0, 0.15), ...said(0.1, 0)]) expect(needsNewPhoto(line)).toBe(false);
+});
+
 it("both downloads of the maker carry what is said about the frame", async () => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage() {}, fillRect() {}, save() {}, restore() {} } as never);
   HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["x"])); };
