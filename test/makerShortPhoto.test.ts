@@ -76,6 +76,15 @@ describe("a frame wider than the photo", () => {
     expect(warnings).toEqual([PERSON_CUT_WARNING]);
   });
 
+  it("lets a narrow strip pass, as beside a good studio photo", () => {
+    // UK maker, 30 Dec 2026: 2% on each side, called for a new photo.
+    const uk = COUNTRY_SPECS.uk!;
+    const beside = (strip: number) =>
+      frameWarnings({ sx: -strip * 1000, sy: 0, sw: 1000, sh: 1286 }, face(1000), uk, { width: 1000, height: 1286 }, { left: 1150, right: Infinity }, false);
+    expect(beside(0.02)).toEqual([]);
+    expect(beside(0.05)).toEqual([PERSON_CUT_WARNING]);
+  });
+
   it("closes a small gap beside the shoulders with a larger head", () => {
     const narrow = { width: 1600, height: 3000 };
     const { crop, warnings } = auto(face(narrow.width), narrow, { left: 1200, right: 1200 });

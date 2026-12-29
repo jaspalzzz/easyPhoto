@@ -113,7 +113,9 @@ const BELOW_PHOTO_WARNING =
   `${HAND_CROP} goes past the bottom of the photo, so there is an empty strip under the shoulders. Move the box up.`;
 
 /** An empty strip narrower than this share of the picture is not worth a new photo. */
-const NARROW_STRIP = 0.015;
+const NARROW_STRIP = 0.03;
+/** Under the shoulders there may be no gap to speak of. */
+const GAP_BELOW = 0.01;
 
 /** What is wrong with a frame that a green tick for the head size would hide. */
 export function frameWarnings(
@@ -144,6 +146,6 @@ export function frameWarnings(
   if (face.crownY <= photo.height * 0.004 && crop.sy < 0) warnings.push(HEAD_CUT_WARNING);
   const cut = cutSides(crop, edges, photo.width, NARROW_STRIP);
   if (cut.left || cut.right) warnings.push(PERSON_CUT_WARNING);
-  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * NARROW_STRIP) warnings.push(BELOW_PHOTO_WARNING);
+  if (byHand && crop.sy + crop.sh > photo.height + crop.sh * GAP_BELOW) warnings.push(BELOW_PHOTO_WARNING);
   return warnings;
 }
