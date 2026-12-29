@@ -7,7 +7,7 @@ const found = (query: string) =>
 
 it.each([
   ["cgl", "ssc"], ["CHSL", "ssc"], ["bank po", "ibps"], ["clerk", "sbi"], ["up police", "up-police"],
-  ["railway", "rrb"], ["ibps", "ibps"], ["Driving L", "driving-licence"],
+  ["railway", "rrb"], ["ibps", "ibps"], ["Driving L", "driving-licence"], ["tet", "ctet"],
 ])("finds %s", (query, id) => {
   expect(found(query)).toContain(id);
 });

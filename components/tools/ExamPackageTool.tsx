@@ -205,8 +205,18 @@ export function ExamPackageTool() {
   // Files carried over from another tool: the next step is below the page's
   // heading and search box, and nothing on the first screen said they arrived.
   const [carriedOver, setCarriedOver] = React.useState(false);
+  // Not under a finger: the list shown meanwhile has an ad in it.
+  const touched = React.useRef(false);
   React.useEffect(() => {
-    if (carriedOver) stepsTop.current?.scrollIntoView({ block: "start" });
+    const note = () => {
+      touched.current = true;
+    };
+    const events = ["pointerdown", "wheel", "keydown"] as const;
+    events.forEach((e) => window.addEventListener(e, note, { passive: true }));
+    return () => events.forEach((e) => window.removeEventListener(e, note));
+  }, []);
+  React.useEffect(() => {
+    if (carriedOver && !touched.current) stepsTop.current?.scrollIntoView({ block: "start" });
   }, [carriedOver]);
   React.useEffect(() => {
     if (!revealStep.current || step === "exam") return;

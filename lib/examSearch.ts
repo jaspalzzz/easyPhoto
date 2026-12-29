@@ -18,8 +18,8 @@ const ALSO_CALLED: Record<string, string> = {
 
 const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** Whether every word typed starts a word of the exam's name, id or other names. */
+/** Whether every word typed is in the exam's name, id or other names. One or two letters must start a word. */
 export function examMatches(exam: { id: string; name: string }, query: string): boolean {
   const known = ` ${words(`${exam.name} ${exam.id} ${ALSO_CALLED[exam.id] ?? ""}`)}`;
-  return words(query).split(" ").every((word) => known.includes(` ${word}`) || !word);
+  return words(query).split(" ").every((word) => known.includes(word.length < 3 ? ` ${word}` : word));
 }
