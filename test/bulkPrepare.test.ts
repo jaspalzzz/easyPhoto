@@ -294,3 +294,19 @@ describe("photos cut to a width and height", () => {
     expect(made.cropped).toBe(false);
   });
 });
+
+// /convert/: "Each at least 50 KB" alone gave a 7 KB file marked Ready.
+describe("a minimum without a maximum", () => {
+  const jpg = (size: number) => { const b = new Uint8Array(size); b.set([0xff, 0xd8]); b.set([0xff, 0xd9], size - 2); return new Blob([b], { type: "image/jpeg" }); };
+  const convert = async (atUsual: number, atBest: number) => {
+    canvasToBlob.mockImplementation(async (_c: unknown, _type: string, quality?: number) => jpg(quality === 1 ? atBest : atUsual));
+    return (await processFiles([file("a.jpg")], { ...DEFAULT_BULK_SETTINGS, minKb: 50 }, () => {}))[0];
+  };
+  beforeEach(withArrayBuffer);
+
+  it("is met, with more quality where that is enough", async () => {
+    expect((await convert(7_000, 20_000)).bytes).toBeGreaterThanOrEqual(50 * 1024);
+    expect((await convert(30_000, 70_000)).bytes).toBe(70_000);
+    expect((await convert(60_000, 90_000)).bytes).toBe(60_000);
+  });
+});

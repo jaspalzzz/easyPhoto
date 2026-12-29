@@ -24,9 +24,10 @@ import { compressToCap, smallestScale } from "./compress";
 import { ensureDecodable } from "./heic";
 import { canvasToBlob, cropAndResizeToExact, drawPart, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
 import { originalDpi, setBlobDensityDpi } from "./jpegDensity";
+import { padBlobToMin } from "./padBytes";
 import { startingCrop } from "./photoEdit";
 import { loadImageFromFile } from "./pipeline";
-import { kbCapBytes } from "./utils";
+import { kbCapBytes, kbFloorBytes } from "./utils";
 import { withTimeout } from "@/lib/withTimeout";
 
 /** Quality for a JPG or WebP with no size limit: visually lossless, about a third of PNG. */
@@ -225,7 +226,12 @@ async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, ma
       // The browser gave a PNG instead: keep nothing rather than a PNG named .webp.
       return { blob: null, width: 0, height: 0, ok: false, problem: BULK_PROBLEMS.webpUnsupported, qualityReduced: false };
     }
-    if (mimeType === "image/jpeg" && dpi && settings.output === "files") blob = await setBlobDensityDpi(blob, dpi);
+    const jpgFile = mimeType === "image/jpeg" && settings.output === "files";
+    const floor = jpgFile && settings.minKb ? kbFloorBytes(settings.minKb) : 0;
+    // More quality first, and padding only for what is still missing.
+    if (blob.size < floor) blob = await canvasToBlob(canvas, mimeType, 1);
+    if (jpgFile && dpi) blob = await setBlobDensityDpi(blob, dpi);
+    if (blob.size < floor) blob = await padBlobToMin(blob, floor);
     return { blob, width: canvas.width, height: canvas.height, ok: true, problem: null, qualityReduced: false };
   }
 
