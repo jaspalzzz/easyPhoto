@@ -509,6 +509,35 @@ describe("a keyboard", () => {
   });
 });
 
+describe("the exam of last time", () => {
+  it("is one tap away after a download, and only then", async () => {
+    await open();
+    expect(button("Continue with")).toBeUndefined();
+    await tap("UP Police");
+    await add();
+    await tap("Finish");
+    expect(localStorage.getItem("ep:last-exam")).toBeNull();
+    await tap("Download signature");
+    expect(localStorage.getItem("ep:last-exam")).toBe("up-police");
+    await tap("Prepare another exam");
+    await tap("Continue with UP Police");
+    expect(text()).toContain("Upload a scan/photo of your signature");
+  });
+
+  it("isn't offered when storage is off, or for an exam that is gone", async () => {
+    localStorage.setItem("ep:last-exam", "gone");
+    await open();
+    expect(button("Continue with")).toBeUndefined();
+    expect(localStorage.getItem("ep:last-exam")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(box);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("off"); });
+    await open();
+    expect(button("Continue with")).toBeUndefined();
+    expect(button("IBPS")).toBeDefined();
+  });
+});
+
 describe("the search", () => {
   const search = async (query: string) => {
     await act(async () => root.render(<ExamSearchProvider><ExamSearchControls /><ExamPackageTool /></ExamSearchProvider>));

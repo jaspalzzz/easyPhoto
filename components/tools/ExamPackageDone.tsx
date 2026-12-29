@@ -9,12 +9,14 @@ import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { downloadBlob } from "@/lib/download";
 import { kitChecks, kitFileName, kitReadme, photoKbText, sigKbText, type KitAsset, type KitForm } from "@/lib/examPackage";
 import type { FaceFinding } from "@/lib/faceCoverage";
+import { rememberLastExam } from "@/lib/lastExam";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { KitAssetCard, KitBack, KitNotice } from "./ExamPackageStep";
 
 /** One file, under the name its form uses. */
 export function saveKitFile(form: KitForm, asset: KitAsset) {
+  rememberLastExam(form.id);
   downloadBlob(asset.blob, kitFileName(form, asset), "exam-package");
 }
 
@@ -56,7 +58,9 @@ export function KitDone({
       const zip = new JSZip();
       for (const asset of assets) zip.file(kitFileName(form, asset), asset.blob);
       zip.file(`${form.id}-README.txt`, kitReadme(form, photo, signature, needsNameDate));
-      downloadBlob(await zip.generateAsync({ type: "blob" }), `${form.id}-application-kit.zip`, "exam-package");
+      const kit = await zip.generateAsync({ type: "blob" });
+      rememberLastExam(form.id);
+      downloadBlob(kit, `${form.id}-application-kit.zip`, "exam-package");
     } catch (e) {
       console.error(e);
       setZipError(

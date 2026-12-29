@@ -16,6 +16,7 @@ import {
   type PortalCategory,
 } from "@/lib/specRegistry";
 import { findExams } from "@/lib/examSearch";
+import { forgetLastExam, lastExam } from "@/lib/lastExam";
 import {
   kitForm,
   photoKbText,
@@ -63,6 +64,8 @@ function preloadMaker({ spec, livePhoto }: KitForm) {
     .then(({ preloadFaceFinder }) => preloadFaceFinder())
     .catch((err: unknown) => console.warn("[exam-kit] could not preload the face finder", err));
 }
+
+const noSubscription = () => () => {};
 
 const uploadOf = (file: File): KitUpload => ({ file, turns: 0, crop: null });
 
@@ -120,6 +123,11 @@ export function ExamPackageTool() {
   const moved = React.useRef(false);
   /** Shows the file that came along beside the step for the other one. */
   const [besideStep, setBesideStep] = React.useState(false);
+  const savedExam = React.useSyncExternalStore(noSubscription, lastExam, () => null);
+  const lastTime = savedExam ? kitForm(savedExam) : undefined;
+  React.useEffect(() => {
+    if (savedExam && !lastTime) forgetLastExam();
+  }, [savedExam, lastTime]);
 
   const form = React.useMemo(() => kitForm(examId, onAltRoute), [examId, onAltRoute]);
   const spec = form?.spec;
@@ -456,6 +464,22 @@ export function ExamPackageTool() {
                 </p>
               </div>
             </div>
+
+            {/* Its place is kept from the first paint: LAST_EXAM_SCRIPT in lib/lastExam.ts. */}
+            {!examQuery.trim() && (
+              <div className={lastTime ? "min-h-11" : "hidden min-h-11 [[data-last-exam]_&]:block"}>
+                {lastTime && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full border-brand text-brand sm:w-auto"
+                    onClick={() => chooseExam(lastTime.id)}
+                  >
+                    Continue with {lastTime.shortName} <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                  </Button>
+                )}
+              </div>
+            )}
 
             {examQuery.trim() && filteredGroups.length > 0 && (
               <p className="text-[14px] text-muted-foreground">
