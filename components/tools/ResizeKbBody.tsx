@@ -127,6 +127,12 @@ export interface ResizeKbBodyProps {
    */
   photoEdit?: boolean;
   /**
+   * For a form that sets the photo's shape: show the cut and offer "Adjust crop",
+   * and move the cut so that the whole head is inside. A tall photo cut from near
+   * its middle lost the forehead (IBPS, OCI and PAN pages, 29 Dec 2026).
+   */
+  cropToFit?: boolean;
+  /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
    * and say on the result when it wasn't, or when the background is unchanged.
    */
@@ -183,7 +189,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requiredHeight, requiredAspectRatio, sidePx, faceCoverage, downloadName, minKb, minField, quickSizes, simple, sizeOptions, photoEdit: offerWhite, cropToFit, frameHead, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, densityDpi, requirementLabel, examWorkflow, hideNextSteps, onSourceChange }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -197,6 +203,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   // Shared numeric-field behaviour: the field holds what you type (including an
   // empty string) and only clamps on blur, so a target whose first digit is
   // below the floor stays typeable. See components/tool/useNumericField.
+  const photoEdit = offerWhite || cropToFit;
   // Lowest target: above a portal floor far enough that the padded file still
   // fits the cap when 1 KB is counted as 1000 bytes (IBPS 20 KB floor → 21).
   const minTarget = minKb ? minCapKbForFloor(minKb) : 5;
@@ -275,6 +282,29 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       cancelled = true;
     };
   }, [frameHead, editAspect, source]);
+  // cropToFit: the same crop, moved only as far as the head needs.
+  const keepHead = !!cropToFit && !frameHead && !!firstCrop;
+  React.useEffect(() => {
+    if (!keepHead || !firstCrop) return;
+    let cancelled = false;
+    untouched.current = true;
+    import("@/lib/headBox")
+      .then(({ headBoxMover }) => headBoxMover(source.image, source.size))
+      .then((move) => {
+        const rect = move?.(firstCrop);
+        if (!cancelled && rect && untouched.current) setHeadFor({ source, rect });
+      })
+      .catch((err: unknown) => {
+        // Optional: the starting crop stays, and can be adjusted.
+        console.warn("[resize-kb] could not find the head", err);
+      })
+      .finally(() => {
+        if (!cancelled) setHeadDoneFor(source);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [keepHead, firstCrop, source]);
   // Nothing to say once the head is framed, or the person chose the crop.
   const headDoubt =
     frameHead && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
@@ -657,7 +687,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
   const held = heldFor === source && headDoneFor !== source;
   const press = () => {
     const faceComing =
-      buttonFirst && !!frameHead && !!editAspect && headDoneFor !== source && untouched.current;
+      buttonFirst && ((!!frameHead && !!editAspect) || keepHead) && headDoneFor !== source && untouched.current;
     if (faceComing) setHeldFor(source);
     else void run();
   };
@@ -1094,7 +1124,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
           >
             Use original background
           </Button>
-        ) : (
+        ) : offerWhite && (
           <Button ref={backgroundButton} variant="outline" onClick={tapWhite} disabled={busy || held || whitening}>
             Make background white
           </Button>
@@ -1114,7 +1144,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
       )}
       {/* One height for all three, so neither the wait nor its end moves the page.
           With a free crop it is held only from the tap, to keep the photo close. */}
-      <div className={freeCrop && !whitening && !(white && !(simple && result)) && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
+      {offerWhite && <div className={freeCrop && !whitening && !(white && !(simple && result)) && !whiteError ? undefined : "min-h-[8.5rem] sm:min-h-[3.75rem]"}>
         {!white && (autoMake || !whitening) && (
           // Its space is kept, but the wait by Download already says it (autoMake).
           <p className={`text-sm text-muted-foreground${whitening ? " invisible" : ""}`}>
@@ -1125,7 +1155,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
         )}
         {!autoMake && whiteningStatus}
         {!autoMake && !(simple && result) && whiteNote}
-      </div>
+      </div>}
       {!autoMake && whiteErrorNote}
     </div>
   );

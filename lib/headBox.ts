@@ -18,7 +18,7 @@ const SQUARE_STEP = 0.625;
  * of the photo, where the same head is up to twice as large in view. The largest head
  * found is the person in front, not somebody behind them.
  */
-async function findHead(image: HTMLImageElement, size: Size): Promise<Box | null> {
+async function findHead(image: HTMLImageElement | HTMLCanvasElement, size: Size): Promise<Box | null> {
   const whole = await measureFace(image, size);
   if (whole.state === "measured") return whole.faces === 1 ? whole.head : null;
   if (whole.state === "unavailable") return null;
@@ -54,7 +54,7 @@ async function findHead(image: HTMLImageElement, size: Size): Promise<Box | null
  * one, or when the phone is saving data: the face finder is a download of about 15 MB.
  */
 export async function headBoxMover(
-  image: HTMLImageElement,
+  image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
 ): Promise<((box: CropRect) => CropRect | null) | null> {
   if (savingData()) return null;
