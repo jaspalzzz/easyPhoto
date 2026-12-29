@@ -264,18 +264,6 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
         {ready && (
           <div className="space-y-4">
-            {segmentationFailed && (
-              <div className="flex items-start gap-2 border-l-2 border-amber-400 bg-amber-50/60 py-2 pl-3 pr-2 text-xs text-amber-900">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>
-                  We kept your original background on this device. The crop and
-                  sizing are correct and ready to use. For an automatic plain
-                  background, try a photo taken against a clear wall, or open
-                  this page on a laptop or desktop.
-                </span>
-              </div>
-            )}
-
             <div className="grid gap-6 md:grid-cols-2">
               <div className="min-w-0 space-y-3">
                 <div className="flex items-center justify-between">
@@ -386,7 +374,22 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
               <div className="min-w-0">
                 <ExportPanel
-                  check={<CompliancePanel spec={spec} result={print!.result} />}
+                  check={<CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
+                  // Beside Download: the page opens there, and this photo may be refused.
+                  notice={segmentationFailed && (
+                    <div role="alert" className="w-full space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm leading-relaxed text-amber-900">
+                      <p>
+                        <strong>The background was not changed.</strong> The cut-out didn&apos;t finish. Needed for
+                        this photo: {spec.background.description}. Check your internet connection and try again, or use
+                        a photo taken in front of a plain wall.
+                      </p>
+                      {sourceFile && (
+                        <Button variant="outline" onClick={() => pick(sourceFile)}>
+                          <RotateCcw className="h-4 w-4" /> Try again
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   mainDownload={downloadRow}
                   spec={spec}
                   print={print!}

@@ -24,6 +24,8 @@ function Body({ source }: { source: ToolSource }) {
   const [hex, setHex] = React.useState("#FFFFFF");
   const [url, setUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  /** Said above a result that stays: another colour could not be made. */
+  const [colourProblem, setColourProblem] = React.useState<string | null>(null);
   const [retryCount, setRetryCount] = React.useState(0);
   /** Counts the cut-outs made, so that each new one is drawn. */
   const [cutouts, setCutouts] = React.useState(0);
@@ -60,11 +62,16 @@ function Body({ source }: { source: ToolSource }) {
           if (cancelled) return;
           cutoutRef.current = cutout;
         }
+        setColourProblem(null);
         setCutouts((n) => n + 1);
       } catch (e) {
         console.error("[white-background]", e);
         if (!cancelled) {
-          setError(cutoutFailedWords());
+          if (onWhiteRef.current) {
+            // The photo on white is still good: keep it and its Download.
+            setHex("#FFFFFF");
+            setColourProblem(`The colour was not changed: your photo is still on white. ${cutoutFailedWords()}`);
+          } else setError(cutoutFailedWords());
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -134,6 +141,11 @@ function Body({ source }: { source: ToolSource }) {
 
   return (
     <div className="space-y-4">
+      {colourProblem && (
+        <p role="alert" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900">
+          {colourProblem}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <figure className="space-y-1.5">
           <PreviewFrame>

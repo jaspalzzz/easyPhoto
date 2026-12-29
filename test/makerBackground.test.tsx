@@ -3,6 +3,9 @@
  * they kept the old background, called the photo "ready to use" and listed white
  * as its background (29 Dec 2026).
  */
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
@@ -31,6 +34,7 @@ vi.mock("@huggingface/transformers", () => {
   };
 });
 vi.mock("@imgly/background-removal", () => ({ removeBackground: async () => { throw new Error("not on this device"); } }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/heic", () => ({ ensureDecodable: async (file: File) => file }));
 vi.mock("@/lib/faceDetection", () => ({
   detectFace: async () => ({ crownY: 60, chinY: 200, eyeCenterY: 130, faceCenterX: 150, faceXSpan: { min: 100, max: 200 } }),
@@ -53,8 +57,11 @@ vi.mock("@/lib/pipeline", async (orig) => {
 });
 
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
+import { PhotoTool } from "@/components/tool/PhotoTool";
 import { disposeRMBG } from "@/lib/segmentation";
 import { useToolStore } from "@/store/useToolStore";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const photo = () => new File(["x"], "me.jpg", { type: "image/jpeg" });
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130";
@@ -84,5 +91,47 @@ describe("the maker's cut-out", () => {
     await useToolStore.getState().processFile(photo());
     expect(useToolStore.getState().segmented).toBe(true);
     expect(h.dtypes).toEqual(["q8"]);
+  });
+});
+
+describe("a photo whose background could not be changed", () => {
+  let box: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  const spec = COUNTRY_SPECS.us!;
+  beforeEach(async () => {
+    h.load = async () => { throw new TypeError("Failed to fetch"); };
+    box = document.body.appendChild(document.createElement("div"));
+    root = createRoot(box);
+    await act(async () => root.render(<PhotoTool spec={spec} />));
+    await act(async () => { await useToolStore.getState().processFile(photo()); });
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    box.remove();
+  });
+  const alert = () => box.querySelector('[role="alert"]');
+
+  it("says so beside Download, with what the form needs, and never calls it ready", () => {
+    expect(box.textContent).not.toMatch(/ready to use|look good/);
+    expect(alert()?.textContent).toContain("The background was not changed.");
+    expect(alert()?.textContent).toContain(spec.background.description);
+    expect(alert()?.parentElement?.querySelector("#digital-jpg-download-btn")).not.toBeNull();
+  });
+
+  it("does not list the colour as the photo's background", () => {
+    const row = [...box.querySelectorAll("li")].find((li) => li.textContent?.startsWith("Background"));
+    expect(row?.textContent).toContain("not changed");
+    expect(row?.textContent).not.toContain(spec.background.hex);
+  });
+
+  it("changes it on Try again, with the same photo", async () => {
+    h.load = async () => {};
+    await act(async () => {
+      [...box.querySelectorAll("button")].find((b) => b.textContent?.includes("Try again"))!.click();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(useToolStore.getState().sourceFile?.name).toBe("me.jpg");
+    expect(alert()).toBeNull();
+    expect(box.textContent).toContain("background replaced");
   });
 });
