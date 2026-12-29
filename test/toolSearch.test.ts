@@ -138,6 +138,9 @@ describe("searchTools — everyday words", () => {
     ["heic to jpg", "/convert/"],
     ["signature crop", "/tools/signature-crop/"],
     ["up police", "/exam-requirements/up-police/"],
+    ["compress image", "/tools/resize-kb/"],
+    ["image compressor", "/tools/resize-kb/"],
+    ["compress jpg", "/tools/resize-kb/"],
   ])("%s → %s", (query, expected) => {
     expect(paths(query, 8)[0]).toBe(expected);
   });

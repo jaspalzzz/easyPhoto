@@ -23,6 +23,8 @@ export interface SearchItem {
   category: string;
   path: string;
   keywords: string[];
+  /** The page's other name, worth as much as the title shown. */
+  otherTitle?: string;
 }
 
 export interface SearchResult {
@@ -100,7 +102,9 @@ export function buildSearchIndex(): SearchItem[] {
         title: SEARCH_TITLES[tool.slug] ?? tool.title,
         category: group.group,
         path: `/tools/${tool.slug}/`,
-        keywords: [tool.title, tool.blurb, tool.slug, ALSO_SEARCHED[tool.slug] ?? ""],
+        keywords: [tool.blurb, tool.slug, ALSO_SEARCHED[tool.slug] ?? ""],
+        // "compress image" listed eight other pages above the photo resizer.
+        otherTitle: tool.title,
       });
     });
   });
@@ -262,7 +266,7 @@ function prepare(index: readonly SearchItem[]): PreparedItem[] {
   let p = prepared.get(index);
   if (!p) {
     p = index.map((item) => {
-      const titleWords = tokenize(item.title);
+      const titleWords = [...tokenize(item.title), ...tokenize(item.otherTitle ?? "")];
       return {
         item,
         titleWords,
