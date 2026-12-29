@@ -289,7 +289,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, requiredWidth, requi
     let cancelled = false;
     untouched.current = true;
     import("@/lib/headBox")
-      .then(({ headBoxMover }) => headBoxMover(source.image, source.size))
+      .then(({ headBoxMover }) => headBoxMover(source.image, source.size, true))
       .then((move) => {
         const rect = move?.(firstCrop);
         if (!cancelled && rect && untouched.current) setHeadFor({ source, rect });

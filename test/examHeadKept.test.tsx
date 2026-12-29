@@ -31,6 +31,15 @@ it.each(["ibps", "oci", "pan"])("keeps the whole head for %s", async (id) => {
   expect(cut.width / cut.height).toBeCloseTo(shape, 2);
 });
 
+it("leaves the usual space above a head that is low in the picture", async () => {
+  const low = { left: 350, right: 650, top: 760, bottom: 1160 };
+  h.measure.mockResolvedValue({ state: "measured", faces: 1, head: low });
+  await cropWithHead(tall(), getPortalSpec("ibps")!);
+  const [, , y, , height] = h.drawn[0] as [unknown, number, number, number, number];
+  // Shoulders below, not a chin on the bottom edge.
+  expect((low.top - y) / height).toBeCloseTo(0.12, 1);
+});
+
 it("leaves the photo alone when there is no one face to keep", async () => {
   h.measure.mockResolvedValue({ state: "measured", faces: 2, head });
   const photo = tall();

@@ -63,7 +63,7 @@ export async function cropWithHead(source: HTMLCanvasElement, spec: PortalSpec):
   if (!box) return source;
   try {
     const { headBoxMover } = await import("@/lib/headBox");
-    const cut = (await headBoxMover(source, { width: source.width, height: source.height }))?.(box);
+    const cut = (await headBoxMover(source, { width: source.width, height: source.height }, true))?.(box);
     if (!cut) return source;
     const out = document.createElement("canvas");
     out.width = Math.round(cut.width);

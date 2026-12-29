@@ -87,10 +87,12 @@ export function boxAroundHead(
   head: Box,
   box: CropRect,
   size: { width: number; height: number },
+  /** Set the usual space above the head even when the box holds it already. */
+  reframe = false,
 ): CropRect | null {
   const holds = (b: CropRect) =>
     head.left >= b.x && head.right <= b.x + b.width && head.top >= b.y && head.bottom <= b.y + b.height;
-  if (holds(box)) return box;
+  if (!reframe && holds(box)) return box;
   const headW = head.right - head.left;
   const headH = head.bottom - head.top;
   const needed = Math.max(1, headW / box.width, headH / (1 - FORM_SPACE_ABOVE) / box.height);

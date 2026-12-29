@@ -56,8 +56,9 @@ async function findHead(image: HTMLImageElement | HTMLCanvasElement, size: Size)
 export async function headBoxMover(
   image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
+  reframe = false,
 ): Promise<((box: CropRect) => CropRect | null) | null> {
   if (savingData()) return null;
   const head = await withTimeout(findHead(image, size), FIND_HEAD_TIMEOUT_MS);
-  return head && ((box) => boxAroundHead(head, box, size));
+  return head && ((box) => boxAroundHead(head, box, size, reframe));
 }
