@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { Search, X, Landmark, Gift } from "lucide-react";
 import { SITE_COUNTS } from "@/components/site/siteCounts";
 import { findExams } from "@/lib/examSearch";
@@ -64,6 +65,13 @@ export function ExamSearchControls() {
     picker.current?.showList();
     scrollToPicker();
   };
+  // A Popular button goes away as it is pressed: the keyboard goes on from the match in its place.
+  const firstMatch = React.useRef<HTMLButtonElement>(null);
+  const choosePopular = (name: string) => {
+    flushSync(() => setQuery(name));
+    firstMatch.current?.focus({ preventScroll: true });
+    showList();
+  };
 
   return (
     <div className="mt-6">
@@ -100,7 +108,7 @@ export function ExamSearchControls() {
             <button
               key={t}
               type="button"
-              onClick={() => { setQuery(t); showList(); }}
+              onClick={() => choosePopular(t)}
               className="rounded-full border border-hairline bg-card px-2.5 py-1 text-[12px] font-medium text-ink transition-colors hover:bg-accent"
             >
               {t}
@@ -115,6 +123,7 @@ export function ExamSearchControls() {
             <>
               {closest && <span className="shrink-0 text-xs font-semibold text-muted-foreground">Closest:</span>}
               <button
+                ref={firstMatch}
                 type="button"
                 onClick={() => picker.current?.open(first.id)}
                 className="h-9 min-w-0 truncate rounded-lg border border-brand bg-card px-3 font-semibold text-brand hover:bg-accent"

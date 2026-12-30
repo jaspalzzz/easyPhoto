@@ -786,6 +786,16 @@ describe("the search", () => {
     expect(answer().textContent).toBe("");
   });
 
+  // The Popular button went away under the keyboard, and the match stayed far above its step.
+  it("keeps the keyboard's place", async () => {
+    await search("");
+    await act(async () => button("Railway")!.focus());
+    await tap("Railway");
+    expect(document.activeElement!.textContent).toMatch(/^RRB/);
+    await act(async () => (document.activeElement as HTMLElement).click());
+    expect(document.activeElement!.textContent).toBe("Signature step");
+  });
+
   it("has letters large enough that an iPhone doesn't zoom in", async () => {
     await search("");
     expect(box.querySelector('[aria-label="Search exams"]')!.className).toMatch(/(^| )text-base /);

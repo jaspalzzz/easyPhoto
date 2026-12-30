@@ -331,7 +331,15 @@ export function ExamPackageTool() {
     stepsTop.current?.scrollIntoView({ block: "start" });
   };
   React.useEffect(() => {
-    picker.current = { exams: LISTED_EXAMS, open: openExam, showList: () => step !== "exam" && goTo("exam") };
+    picker.current = {
+      exams: LISTED_EXAMS,
+      open: (id) => {
+        openExam(id);
+        // The button stays above, by the search box: the next Tab went on from there.
+        stepName.current?.focus({ preventScroll: true });
+      },
+      showList: () => step !== "exam" && goTo("exam"),
+    };
   });
 
   /** The same pictures again, to the other agency's sizes. */
