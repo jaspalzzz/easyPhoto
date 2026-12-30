@@ -162,7 +162,8 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     if (updating) return;
-    handoff(await encode(digital.canvas, "image/jpeg", 0.95), `${base}.jpg`, href);
+    const photo = await setBlobDensityDpi(await encode(digital.canvas, "image/jpeg", 0.95), digitalDpi);
+    handoff(photo, `${base}.jpg`, href);
   };
 
   const onShareDigital = async () => {
