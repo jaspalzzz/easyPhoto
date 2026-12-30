@@ -24,7 +24,7 @@ async function choosePhoto(page: Page, path: string) {
 
 test("name and date: the size row and Download grow with the text", async ({ page }) => {
   await choosePhoto(page, "/tools/photo-with-name-date/");
-  const download = page.getByRole("button", { name: /download & export/i });
+  const download = page.getByRole("button", { name: /^download jpg/i });
   await expect(download).toBeVisible();
   const row = page.locator("div", { has: page.locator(":scope > #name-date-preset") });
   for (const part of [row, download]) {

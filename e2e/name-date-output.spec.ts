@@ -32,7 +32,7 @@ for (const preset of [
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: /download & export jpg/i }).click(),
+      page.getByRole("button", { name: /^download jpg/i }).click(),
     ]);
     const filePath = await download.path();
     expect(filePath).not.toBeNull();
@@ -66,7 +66,7 @@ test("TNPSC workflow carries the sized photo through name/date into the Exam Kit
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /download & export jpg/i }).click(),
+    page.getByRole("button", { name: /^download jpg/i }).click(),
   ]);
   expect(await download.path()).not.toBeNull();
 
@@ -205,7 +205,7 @@ test("Exam Kit name/date step stamps the original upload and encodes the TNPSC p
   await expect(page.getByAltText(/real-time preview/i)).toBeVisible({ timeout: 30_000 });
   await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /download & export jpg/i }).click(),
+    page.getByRole("button", { name: /^download jpg/i }).click(),
   ]);
   await page.evaluate(() => {
     (window as unknown as { __decodedFiles: string[] }).__decodedFiles.length = 0;
@@ -271,7 +271,7 @@ test("name-date tool: passport size gives a 413 × 531 photo with the strip insi
   await expect(page.getByAltText(/real-time preview/i)).toBeVisible({ timeout: 30_000 });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /download & export jpg/i }).click(),
+    page.getByRole("button", { name: /^download jpg/i }).click(),
   ]);
   const bytes = fs.readFileSync((await download.path())!);
   expect(await decodeJpeg(page, bytes)).toEqual([413, 531]);
