@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   jpg: vi.fn(),
   png: vi.fn(),
   save: vi.fn(),
+  handOver: null as null | (() => Promise<Blob>),
   box: { x: 0, y: 0, width: 300, height: 90 },
 }));
 vi.mock("@/components/tools/ImageToolShell", () => ({
@@ -26,7 +27,10 @@ vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/site/WorkflowNextSteps", () => ({
-  WorkflowNextSteps: ({ strayMarks }: { strayMarks?: boolean }) => <p>next steps{strayMarks && ", other marks"}</p>,
+  WorkflowNextSteps: ({ strayMarks, getBlob }: { strayMarks?: boolean; getBlob: () => Promise<Blob> }) => {
+    h.handOver = getBlob;
+    return <p>next steps{strayMarks && ", other marks"}</p>;
+  },
 }));
 vi.mock("@/lib/signatureRead", () => ({ readSignature: h.read }));
 vi.mock("@/lib/download", () => ({ downloadBlob: h.save }));
@@ -406,4 +410,18 @@ it("keeps the settings inside the page's column, whatever they need for themselv
   const tabs = box.querySelector("#sig-tab-resize")!.parentElement!;
   expect(tabs.className).not.toContain("overflow-x-auto");
   expect(tabs.closest(".grid")!.className).toContain("md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]");
+});
+
+// The Kit cut the ink out of the finished 140 × 60 file a second time, and a thin pen's
+// strokes came out with gaps under a green receipt (31 Dec 2026).
+it("sends the Exam Kit the clean signature in its full size, not the finished file", async () => {
+  await show({ defaultPresetKey: "ibps" });
+  const encoded: string[] = [];
+  HTMLCanvasElement.prototype.toBlob = function (done, type) {
+    encoded.push(`${this.width}×${this.height} ${type}`);
+    done(new Blob(["x"]));
+  };
+  await h.handOver!();
+  expect(box.textContent).toContain("140×60px");
+  expect(encoded).toEqual(["300×90 image/png"]);
 });

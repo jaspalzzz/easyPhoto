@@ -9,7 +9,7 @@ import { ProcessingState } from "@/components/site/ProcessingState";
 import { Button } from "@/components/ui/button";
 import { useShowOnce } from "@/components/tool/useShowOnce";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
-import { canvasToBlob, fitToExactFrame, imageToCanvas, picaResizeTo, pngUnderKb } from "@/lib/imaging";
+import { canvasToBlob, fitToExactFrame, flattenForJpeg, imageToCanvas, picaResizeTo, pngUnderKb } from "@/lib/imaging";
 import {
   SIGNATURE_CLEAN_DEFAULTS,
   signatureExportFormat,
@@ -1018,8 +1018,10 @@ function Body({
             {!lockLimits && (
               <WorkflowNextSteps
                 outOfDate={outdated}
-                getBlob={async () => out.blob}
-                filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
+                // In its full size, not the finished file: the Kit reads the ink again and makes
+                // the exam's file itself, and out of 140 × 60 px that took thin strokes away.
+                getBlob={async () => canvasToBlob(flattenForJpeg(cleanedRef.current!.canvas))}
+                filename="prepared-signature.png"
                 assetKind="signature"
                 rememberForExamKit
                 examId={presetKey || undefined}
