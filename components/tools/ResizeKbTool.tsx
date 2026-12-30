@@ -52,6 +52,7 @@ export function ResizeKbTool({
   autoMake = false,
   actionLabel = "Compress to size",
   afterDownload,
+  photoLook,
   nextSteps,
   bulk = false,
   uploaderVariant,
@@ -99,8 +100,10 @@ export function ResizeKbTool({
   autoMake?: boolean;
   /** The main button's words. */
   actionLabel?: string;
-  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
-  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /** See ResizeKbBodyProps.afterDownload. */
+  afterDownload?: React.ComponentProps<typeof LazyResizeKbBody>["afterDownload"];
+  /** See ResizeKbBodyProps.photoLook. */
+  photoLook?: React.ComponentProps<typeof LazyResizeKbBody>["photoLook"];
   /** Suggested next tools, instead of the standard ones. */
   nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
@@ -189,6 +192,7 @@ export function ResizeKbTool({
           autoMake={autoMake}
           actionLabel={actionLabel}
           afterDownload={afterDownload}
+          photoLook={photoLook}
           nextSteps={nextSteps}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}

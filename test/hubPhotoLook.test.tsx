@@ -1,0 +1,157 @@
+/**
+ * The passport page's own photo tool said "No detectable issues found" for dark glasses,
+ * two people, a nearly black face and a head on its side, while the country makers warned
+ * about the same photos (30 Dec 2026).
+ */
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }), usePathname: () => "/passport-photo/" }));
+const h = vi.hoisted(() => ({ detect: vi.fn(), saving: false, turned: null as null | { name: string; kind: string }, chosen: { tag: "the photo as chosen" } }));
+vi.mock("@/lib/faceDetection", async (orig) => ({ ...(await orig<object>()), detectFace: h.detect }));
+vi.mock("@/lib/savingData", () => ({ savingData: () => h.saving }));
+vi.mock("@/lib/measureFace", () => ({
+  measureFace: async () => ({ state: "measured", head: { left: 400, right: 600, top: 300, bottom: 580 }, coverage: 0.04, cut: false, faces: 1 }),
+}));
+vi.mock("@/lib/photoEdit", async (orig) => ({ ...(await orig<object>()), withWhiteBackground: async () => document.createElement("canvas") }));
+vi.mock("@/lib/compress", async (orig) => ({
+  ...(await orig<object>()),
+  encode: async () => new Blob(["turned"], { type: "image/jpeg" }),
+  compressToCap: async () => ({ blob: new Blob(["x"]), bytes: 50_000, width: 413, height: 531, quality: 0.9, scale: 1, underCap: true, qualityReduced: false }),
+}));
+vi.mock("@/lib/imaging", async (orig) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
+  return { ...(await orig<object>()), cropAndResizeToExact: async () => canvas };
+});
+vi.mock("@/lib/workflowHandoff", async (orig) => ({
+  ...(await orig<object>()),
+  setWorkflowPayload: (_: Blob, name: string, { kind }: { kind: string }) => { h.turned = { name, kind }; },
+}));
+vi.mock("@/components/tools/PhotoCropPanel", () => ({
+  PhotoCropPanel: ({ onApply }: { onApply: (r: object) => void }) => (
+    <button onClick={() => onApply({ x: 0, y: 0, width: 350, height: 450 })}>use this crop</button>
+  ),
+}));
+vi.mock("@/components/tools/ImageToolShell", () => {
+  const source = { image: h.chosen, size: { width: 1000, height: 1400 }, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 };
+  return {
+    PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</>,
+  };
+});
+
+import { FormPhotoTool } from "@/components/tools/FormPhotoTool";
+import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
+import { cropAndResizeToExact } from "@/lib/imaging";
+import { NoFaceError } from "@/lib/faceDetection";
+
+const face = (over = {}) => ({
+  faceCount: 1, rollDeg: 1, crownY: 300, chinY: 580, eyeCenterY: 440, faceCenterX: 500,
+  faceXSpan: { min: 420, max: 580 }, faceYSpan: { min: 340, max: 580 },
+  leftEyeCenter: { x: 460, y: 440 }, rightEyeCenter: { x: 540, y: 440 }, ...over,
+});
+
+let box: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+let finished: () => unknown;
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+const tap = async (name: string) => {
+  await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent!.includes(name))!.click());
+  await settle();
+};
+/** Without the hidden lines that keep the box's height. */
+const receipt = () => {
+  const shown = [...box.querySelectorAll('[role="status"]')].find((e) => e.textContent!.includes("Format"))!.cloneNode(true) as Element;
+  shown.querySelectorAll('.invisible, [aria-hidden="true"]').forEach((e) => e.remove());
+  return shown.textContent!;
+};
+/** The words between Download and the crop controls. */
+const besideDownload = () => box.querySelector(".min-h-36")!.textContent!;
+const open = async () => {
+  await act(async () => root.render(<FormPhotoTool />));
+  await settle();
+  await settle();
+};
+
+beforeAll(async () => {
+  await preloadResizeKbBody();
+  const canvas = await cropAndResizeToExact({} as never, {} as never, {} as never);
+  finished = () => canvas;
+});
+beforeEach(() => {
+  h.detect.mockReset().mockResolvedValue(face());
+  h.saving = false;
+  h.turned = null;
+  HTMLCanvasElement.prototype.toDataURL = vi.fn(() => "data:,");
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+    drawImage() {}, setTransform() {}, getImageData: (_x: number, _y: number, w: number, hh: number) => ({ data: new Uint8ClampedArray(w * hh * 4).map((_v, i) => ((i >> 2) % 7) * 30 + 60) }),
+  })) as never;
+  URL.createObjectURL = vi.fn(() => "blob:r");
+  URL.revokeObjectURL = vi.fn();
+  window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+  Element.prototype.scrollIntoView = vi.fn();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+});
+
+it("says the makers' words beside Download, and marks the receipt", async () => {
+  h.detect.mockResolvedValue(face({ faceCount: 2, rollDeg: 14 }));
+  await open();
+  expect(besideDownload()).toMatch(/more than one face.*tilted by about 14°/);
+  expect(receipt()).toContain("✗ see the note under Download");
+  expect(receipt()).not.toMatch(/No detectable issues|No measurable issues/);
+  // Asked about two people, and once: not again for the white background made from the same photo.
+  expect(h.detect.mock.calls).toEqual([[h.chosen, { width: 1000, height: 1400 }, 2]]);
+});
+
+it("gives the all-clear for a good photo", async () => {
+  await open();
+  expect(receipt()).toContain("✓ one face, straight and clear");
+  expect(receipt()).toContain("No detectable issues found");
+});
+
+it("looks at the finished photo once the visitor has set the crop: somebody else may be out of it", async () => {
+  h.detect.mockResolvedValueOnce(face({ faceCount: 2 }));
+  await open();
+  await tap("Adjust crop");
+  await tap("use this crop");
+  await settle();
+  expect(h.detect.mock.calls.at(-1)![0]).toBe(finished());
+  expect(besideDownload()).not.toContain("more than one face");
+  expect(receipt()).toContain("✓ one face");
+});
+
+it("looks at the finished photo when the face is too small in the whole one", async () => {
+  h.detect.mockRejectedValueOnce(new NoFaceError("none"));
+  await open();
+  expect(h.detect.mock.calls.map(([image]) => image)).toEqual([h.chosen, finished()]);
+  expect(receipt()).toContain("✓ one face");
+});
+
+it("never downloads the face finder on a phone that saves data, and says it didn't look", async () => {
+  h.saving = true;
+  await open();
+  expect(h.detect).not.toHaveBeenCalled();
+  expect(receipt()).toContain("Photo– not checked");
+  expect(receipt()).not.toContain("No detectable issues");
+});
+
+it("offers to turn a photo that lies on its side, and starts again with the turned one", async () => {
+  // Hair to the left, chin to the right.
+  h.detect.mockResolvedValueOnce(face({ rollDeg: 89, leftEyeCenter: { x: 470, y: 400 }, rightEyeCenter: { x: 472, y: 480 } }));
+  await open();
+  expect(besideDownload()).toContain("Is your photo sideways?");
+  expect(besideDownload()).not.toContain("tilted");
+  await tap("Turn it");
+  expect(h.turned).toEqual({ name: "a.jpg", kind: "photo" });
+  await settle();
+  expect(h.detect).toHaveBeenCalledTimes(2);
+});
