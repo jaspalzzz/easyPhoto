@@ -61,11 +61,15 @@ it("is followed on the screen, as any other photo is", async () => {
   HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["crop"])); };
   const shown = vi.fn();
   Element.prototype.scrollIntoView = shown;
+  const progress = () => act(async () => useToolStore.setState({ status: "detecting" }));
+  // The first look, at the whole photo, was followed and found nobody.
+  await progress();
+  await act(async () => useToolStore.setState({ status: "error" }));
+  await press("Crop to your face");
+  shown.mockClear();
   await press("Apply");
-  await act(async () => useToolStore.setState({ status: "detecting" }));
-  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
-  const progress = shown.mock.contexts.map((el) => (el as Element).textContent).join();
-  expect(progress).toContain("Detecting face");
+  await progress();
+  expect(shown.mock.contexts.map((el) => (el as Element).textContent).join()).toContain("Detecting face");
 });
 
 it("says so when the part can't be made", async () => {
