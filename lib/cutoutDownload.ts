@@ -4,6 +4,7 @@
  * that cuts out a photo, and tells a slow download from a dead one. The download
  * is shared by all tools, so the count is kept here and not in a component.
  */
+import { isConnectionError } from "./loadError";
 import { withTimeout } from "./withTimeout";
 
 export type CutoutStage =
@@ -20,6 +21,9 @@ export class CutoutDownloadError extends Error {
     this.name = "CutoutDownloadError";
   }
 }
+
+/** There is no cut-out because something it needs could not be downloaded. */
+export const isLostDownload = (error: unknown) => error instanceof CutoutDownloadError || isConnectionError(error);
 
 /** A download that brings nothing for this long is given up. */
 export const DOWNLOAD_STALL_MS = 30_000;
