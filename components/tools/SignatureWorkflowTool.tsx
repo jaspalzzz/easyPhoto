@@ -30,6 +30,7 @@ import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import type { InkColour } from "@/lib/inkColour";
 import type { SignatureReading } from "@/lib/signatureRead";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { FAINT_SIGNATURE, NOT_A_SIGNATURE } from "@/lib/toolWords";
 import { nextPaint } from "@/lib/nextPaint";
 import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 
@@ -934,9 +935,7 @@ function Body({
         )}
 
         {notes?.looksLikePhoto && (
-          <Notice>
-            This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.
-          </Notice>
+          <Notice>{NOT_A_SIGNATURE}</Notice>
         )}
         {notes && !notes.looksLikePhoto && (
           <>
@@ -944,14 +943,14 @@ function Body({
               <Notice action="Turn it" onAction={putRight(onTurn)}>Is your signature sideways?</Notice>
             )}
             {notes.strayMarks && (
-              <Notice action={eraserEnabled ? undefined : "Rub it out"} onAction={putRight(eraseByHand)}>
-                Something besides your signature is in the picture. Rub it out here, or crop your photo to the paper and choose it again.
+              <Notice action={eraserEnabled ? undefined : "Rub them out"} onAction={putRight(eraseByHand)}>
+                There are other marks in the picture. Rub them out, or take a new photo of only the paper.
               </Notice>
             )}
             {notes.strokesLost && (
               <Notice>Some thin strokes are missing. Take a closer photo of your signature.</Notice>
             )}
-            {notes.faint && <Notice>Your signature looks faint. For a clearer one, sign with a dark pen.</Notice>}
+            {notes.faint && <Notice>{FAINT_SIGNATURE}</Notice>}
           </>
         )}
 

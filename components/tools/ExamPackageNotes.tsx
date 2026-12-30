@@ -11,6 +11,15 @@ import {
   type FaceCoverageRule,
 } from "@/lib/faceCoverage";
 import type { MeasuredFace } from "@/lib/measureFace";
+import {
+  FACE_MAY_BE_CUT,
+  FACE_NOT_CHECKED,
+  faceNotFound,
+  FAINT_SIGNATURE,
+  noFaceForForm,
+  NOT_A_SIGNATURE,
+  TWO_FACES,
+} from "@/lib/toolWords";
 import { KitNotice } from "./ExamPackageStep";
 
 /** The face in the finished photo, or that it is still being measured. */
@@ -31,21 +40,11 @@ export function PhotoNotes({
   const { lateCrop } = photo;
   return (
     <>
-      {photo.face === "missing" && (
-        <KitNotice>
-          We couldn&apos;t find one clear face. Check the picture: if your whole head isn&apos;t showing, turn it or adjust
-          the crop.
-        </KitNotice>
-      )}
-      {photo.face === "unchecked" && (
-        <KitNotice>
-          We couldn&apos;t check where your face is. Check the picture: if your whole head isn&apos;t showing, adjust the
-          crop.
-        </KitNotice>
-      )}
+      {photo.face === "missing" && <KitNotice>{faceNotFound("Turn or Adjust crop")}</KitNotice>}
+      {photo.face === "unchecked" && <KitNotice>{FACE_NOT_CHECKED}</KitNotice>}
       {photo.face === "late" && lateCrop && (
         <KitNotice action="Crop to the face" onAction={() => onCrop(lateCrop)}>
-          The picture was cut before we found the face. Check the picture before you use it.
+          {FACE_MAY_BE_CUT}
         </KitNotice>
       )}
       {rule && <FaceShare photo={photo} rule={rule} face={face} onCrop={onCrop} />}
@@ -93,16 +92,8 @@ function FaceShare({
       </KitNotice>
     );
   }
-  if (face.state === "noFace") {
-    return (
-      <KitNotice>
-        We couldn&apos;t find a face in this photo
-        {refusalsPublished && `, and ${authority}'s form refuses photos where it can't detect one`}. Use a front-facing
-        photo with both ears showing and no dark glasses.
-      </KitNotice>
-    );
-  }
-  if (face.faces > 1) return <KitNotice>More than one face is in the photo. Use a photo of just you.</KitNotice>;
+  if (face.state === "noFace") return <KitNotice>{noFaceForForm(refusalsPublished ? authority : undefined)}</KitNotice>;
+  if (face.faces > 1) return <KitNotice>{TWO_FACES}</KitNotice>;
   if (face.cut) {
     return (
       <KitNotice>
@@ -143,13 +134,7 @@ export function SignatureNotes({
   form: KitForm;
   onTurn: () => void;
 }) {
-  if (signature.looksLikePhoto) {
-    return (
-      <KitNotice>
-        This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.
-      </KitNotice>
-    );
-  }
+  if (signature.looksLikePhoto) return <KitNotice>{NOT_A_SIGNATURE}</KitNotice>;
   const ink = inkAdvice(form.spec, signature);
   const asks = ink && `${form.shortName}: sign in ${[...ink.asks].reverse().join(" or ")} ink.`;
   return (
@@ -161,7 +146,7 @@ export function SignatureNotes({
       )}
       {signature.strayMarks && (
         <KitNotice>
-          Something besides your signature is in the picture. Crop your photo to the paper and choose it again.
+          There are other marks in the picture. Take a new photo of only the paper.
         </KitNotice>
       )}
       {ink?.looks && (
@@ -169,7 +154,7 @@ export function SignatureNotes({
           {asks} This looks {ink.looks}. Sign again with a {ink.asks[0]} pen.
         </KitNotice>
       )}
-      {signature.faint && <KitNotice>Your signature looks faint. For a clearer one, sign with a dark pen.</KitNotice>}
+      {signature.faint && <KitNotice>{FAINT_SIGNATURE}</KitNotice>}
       {form.blackInk && (
         <p className="text-sm text-muted-foreground">
           {form.route?.label} asks for a black-and-white signature, so the ink is made black.

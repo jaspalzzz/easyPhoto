@@ -10,6 +10,7 @@ import { canvasToBlob } from "@/lib/imaging";
 import { ensureDecodable } from "@/lib/heic";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
+import { FAINT_SIGNATURE } from "@/lib/toolWords";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { touchedSince, useTouchWatch } from "@/components/tool/useShowOnce";
 import { SignaturePad } from "./SignaturePad";
@@ -657,7 +658,7 @@ export function SignImageTool() {
           <p className="text-xs text-muted-foreground">Drag the signature to move it. Drag the dot at its corner to resize it.</p>
           {signatureFaint && (
             <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-              Your signature looks faint. For a clearer one, sign with a dark pen.
+              {FAINT_SIGNATURE}
             </p>
           )}
           <div className="flex gap-2">

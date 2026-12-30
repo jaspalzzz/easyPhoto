@@ -265,7 +265,7 @@ it("offers the eraser when something else is in the picture", async () => {
   const shown = vi.fn();
   await show();
   HTMLElement.prototype.scrollIntoView = function () { shown(this); };
-  await press(/^Rub it out/);
+  await press(/^Rub them out/);
   // On a phone the picture was above the screen by then.
   const picture = box.querySelector('img[alt="Processed signature preview"]')!;
   expect(shown.mock.calls.some(([el]) => el.contains(picture))).toBe(true);

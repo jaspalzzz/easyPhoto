@@ -89,18 +89,18 @@ describe("a photo cut to the exam's shape", () => {
     await open();
     await tap("Compress to size");
     expect(text()).toContain("No measurable issues detected for IBPS");
-    expect(text()).not.toContain("Check the picture before you use it");
+    expect(text()).not.toContain("press Adjust crop");
   });
 
   it.each([
-    ["no face in it", { state: "noFace" }, "We couldn't find the face."],
-    ["no way to look", { state: "unavailable" }, "We couldn't check where the face is."],
+    ["no face in it", { state: "noFace" }, "We couldn't find one full, clear face."],
+    ["no way to look", { state: "unavailable" }, "We couldn't check your face."],
   ])("asks for a look instead, with %s", async (_, found, words) => {
     h.measure.mockResolvedValue(found);
     await open();
     await tap("Compress to size");
     expect(text()).not.toContain("No measurable issues");
-    expect(text()).toContain(`${words} Check the picture before you use it.`);
+    expect(text()).toContain(`${words} If your whole head isn't in the picture, press Adjust crop.`);
     // Before Download, so nobody saves the file without seeing it.
     expect(text().indexOf(words)).toBeLessThan(text().indexOf("Download JPG"));
   });
@@ -116,7 +116,7 @@ describe("a photo cut to the exam's shape", () => {
     vi.useRealTimers();
     await settle();
     expect(h.compress).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("We couldn't check where the face is.");
+    expect(text()).toContain("We couldn't check your face.");
     // In the lower part of the photo: the first cut has lost it.
     await act(async () => found(face({ left: 300, right: 700, top: 1300, bottom: 1860 })));
     await settle();
@@ -134,7 +134,7 @@ describe("a photo cut to the exam's shape", () => {
     h.measure.mockResolvedValue({ state: "unavailable" });
     await open();
     await tap("Compress to size");
-    expect(text()).toContain("We couldn't check where the face is.");
+    expect(text()).toContain("We couldn't check your face.");
     const looks = h.measure.mock.calls.length;
     let found!: (v: unknown) => void;
     h.measure.mockReturnValue(new Promise((r) => { found = r; }));
@@ -218,7 +218,7 @@ describe("a photo cut to the exam's shape", () => {
       .mockResolvedValue(face({ left: 500, right: 700, top: 300, bottom: 580 }));
     await open("driving-licence");
     await tap("Compress to size");
-    expect(text()).not.toContain("couldn't frame one clear face");
+    expect(text()).not.toContain("couldn't find one full, clear face");
     const [, x, , w] = drawImage.mock.calls.at(-1)!;
     expect(x).toBeGreaterThan(1320);
     expect(x + w).toBeLessThanOrEqual(2400);

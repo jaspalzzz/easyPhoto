@@ -274,7 +274,7 @@ test("upsc exam page: a photo with no face says so", async ({ page }) => {
     mimeType: "image/jpeg",
     buffer: Buffer.from(blank, "base64"),
   });
-  await expect(page.getByText(/couldn.t find a face in this photo/i)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/couldn.t find a face/i)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole("button", { name: /compress to size/i })).toBeEnabled();
 });
 

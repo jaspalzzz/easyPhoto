@@ -90,8 +90,8 @@ export function photoFaults(
 }
 
 export const PERSON_CUT_WARNING =
-  "Your photo cuts the body off at the side, so there is an empty strip " +
-  "beside it. Use a photo that shows both shoulders and some space around them.";
+  "A shoulder is cut off in your photo, so there is an empty strip at the side. " +
+  "Use a photo that shows both shoulders.";
 export const HEAD_CUT_WARNING =
   "The top of the head is cut off in your photo. Use a photo with space above the head.";
 const BELOW_PHOTO_WARNING =

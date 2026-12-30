@@ -35,6 +35,7 @@ import { downloadBlob, shareFile } from "@/lib/download";
 import { lastSizeKb, rememberLastSize } from "@/lib/lastSize";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { FACE_MAY_BE_CUT, FACE_NOT_CHECKED, faceNotFound, HEAD_DOES_NOT_FIT } from "@/lib/toolWords";
 import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -84,10 +85,10 @@ const isCardShape = (aspect: number) => aspect > 1.52 && aspect < 1.7;
 
 /** What is said about the face beside a finished file. */
 const FACE_DOUBT = {
-  missing: "We couldn't find the face.",
-  cut: "The whole head doesn't fit in this shape.",
-  unknown: "We couldn't check where the face is.",
-  late: "The picture was cut before we found the face.",
+  missing: faceNotFound(),
+  cut: HEAD_DOES_NOT_FIT,
+  unknown: FACE_NOT_CHECKED,
+  late: FACE_MAY_BE_CUT,
 } as const;
 
 /** Whether a crop has the whole head inside, with some room above it. */
@@ -1300,8 +1301,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
 
   const missingHeadNote = frameHead && headDoubt === "missing" && (
     <p role="status" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-      We couldn&apos;t frame one clear face in this photo. Adjust the crop so your whole
-      head shows.
+      {FACE_DOUBT.missing}
     </p>
   );
 
@@ -1309,9 +1309,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // out as a wall and a shoulder, with nothing said (30 Dec 2026).
   const faceDoubtNote = headDoubt && headDoubt !== "looking" && !(frameHead && headDoubt === "missing") && (
     <div className="space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-      <p role="status">
-        {FACE_DOUBT[headDoubt]} Check the picture before you use it.
-      </p>
+      <p role="status">{FACE_DOUBT[headDoubt]}</p>
       {headDoubt === "late" && lateCrop && (
         <Button
           variant="outline"

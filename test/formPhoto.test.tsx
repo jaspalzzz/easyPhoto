@@ -272,18 +272,18 @@ describe("what the result admits", () => {
   ])("says so for %s, until the person sets the crop", async (_, found) => {
     h.find.mockResolvedValue(found);
     await make();
-    expect(box.textContent).toContain("couldn't frame one clear face");
+    expect(box.textContent).toContain("couldn't find one full, clear face");
     expect(receipt()).toContain("no single face found");
     await tap("Adjust crop");
     await tap("use this crop");
     await tap("Make my photo");
-    expect(box.textContent).not.toMatch(/couldn't frame|no single face/);
+    expect(box.textContent).not.toMatch(/couldn't find one|no single face/);
   });
 
   it("stays neutral when it couldn't look", async () => {
     h.find.mockResolvedValue({ state: "unavailable" });
     await make();
-    expect(box.textContent).not.toContain("couldn't frame");
+    expect(box.textContent).not.toContain("couldn't find one");
     expect(receipt()).toContain("not checked");
   });
 
@@ -545,10 +545,10 @@ describe("the India form photo makes itself", () => {
     expect(order(photo, downloads()[0], button("Adjust crop")!, button("Make my photo")!)).toBe(true);
   });
 
-  it("says it couldn't frame the face by Download, once, without pushing the button away", async () => {
+  it("says it couldn't find the face by Download, once, without pushing the button away", async () => {
     h.find.mockResolvedValue({ state: "measured", faces: 0 });
     await open();
-    const notes = [...box.querySelectorAll('p[role="status"]')].filter((p) => p.textContent?.includes("frame one clear face"));
+    const notes = [...box.querySelectorAll('p[role="status"]')].filter((p) => p.textContent?.includes("one full, clear face"));
     expect(notes).toHaveLength(1);
     expect(readyStep().contains(notes[0])).toBe(true);
     expect(order(button("Download JPG")!, notes[0])).toBe(true);

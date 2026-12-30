@@ -8,6 +8,7 @@ import { loadImageFromFile } from "@/lib/pipeline";
 import { NoSignatureError } from "@/lib/signatureErrors";
 import type { CleanSignature } from "@/lib/signatureUpload";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { FAINT_SIGNATURE, NOT_A_SIGNATURE } from "@/lib/toolWords";
 import { MERGED_PHOTO_FILE } from "@/lib/workflowHandoff";
 import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import type { CropRect } from "@/lib/faceCoverage";
@@ -87,8 +88,8 @@ function qualityNotice(
   const notes: string[] = [];
   // Two upload boxes side by side: a photo in the wrong one is easily done.
   if (signature.looksLikePhoto) {
-    notes.push("This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.");
-  } else if (signature.faint) notes.push("Your signature looks faint. For a clearer one, sign with a dark pen.");
+    notes.push(NOT_A_SIGNATURE);
+  } else if (signature.faint) notes.push(FAINT_SIGNATURE);
   if (enlarged.photo && enlarged.signature) notes.push("The photo and signature were enlarged, so they may look soft.");
   else if (enlarged.photo) notes.push("The photo was enlarged, so it may look soft.");
   else if (enlarged.signature) notes.push("The signature was enlarged, so it may look soft.");

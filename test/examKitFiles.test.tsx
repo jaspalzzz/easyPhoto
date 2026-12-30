@@ -272,7 +272,7 @@ it("says that the edge of the paper is still in the signature, beside the file a
   await open();
   await tap("RRB");
   await add();
-  expect(text()).toContain("Something besides your signature is in the picture.");
+  expect(text()).toContain("There are other marks in the picture. Take a new photo of only the paper.");
   await tap("Finish");
   expect(text()).toContain("other marks in the picture");
   expect(text()).not.toContain("No measurable issues");
@@ -359,8 +359,8 @@ describe("the face", () => {
   });
 
   it.each([
-    ["missing", "We couldn't find one clear face.", "no single face found"],
-    ["unchecked", "We couldn't check where your face is.", "not checked"],
+    ["missing", "We couldn't find one full, clear face. If your whole head isn't in the picture, press Turn or Adjust crop.", "no single face found"],
+    ["unchecked", "We couldn't check your face. If your whole head isn't in the picture, press Adjust crop.", "not checked"],
   ])("%s: never a clean pass, and the crop can be changed", async (face, note, row) => {
     h.cut.mockImplementation(async (canvas: Canvas) => ({ canvas, face, cut: null }));
     h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
@@ -476,7 +476,7 @@ describe("a file sent here by another tool", () => {
     h.cut.mockImplementation(async (canvas: Canvas) => ({ canvas, face: "missing", cut: null }));
     send("photo", { examId: "ibps", rememberForExamKit: true });
     await open();
-    expect(text()).toContain("We couldn't find one clear face.");
+    expect(text()).toContain("We couldn't find one full, clear face.");
     expect(button("Adjust crop")).toBeDefined();
   });
 
