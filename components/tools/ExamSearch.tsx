@@ -58,6 +58,8 @@ export function ExamSearchControls() {
   const { query, setQuery, picker } = useExamSearch();
   const typed = query.trim();
   const { exams: found, closest } = findExams(typed ? picker.current?.exams ?? [] : [], typed);
+  // "police" is SSC's too (Delhi Police), but the exam that is called so is the one meant.
+  const first = found.find(({ name }) => name.toLowerCase().includes(typed.toLowerCase())) ?? found[0];
   const showList = () => {
     picker.current?.showList();
     scrollToPicker();
@@ -109,15 +111,15 @@ export function ExamSearchControls() {
           {typed && found.length === 0 && (
             <span className="min-w-0 truncate py-1 text-muted-foreground">No exam matches “{typed}”.</span>
           )}
-          {found.length > 0 && (
+          {first && (
             <>
               {closest && <span className="shrink-0 text-xs font-semibold text-muted-foreground">Closest:</span>}
               <button
                 type="button"
-                onClick={() => picker.current?.open(found[0].id)}
+                onClick={() => picker.current?.open(first.id)}
                 className="h-9 min-w-0 truncate rounded-lg border border-brand bg-card px-3 font-semibold text-brand hover:bg-accent"
               >
-                {found[0].name}
+                {first.name}
               </button>
               {found.length > 1 && (
                 <button type="button" onClick={showList} className="h-9 shrink-0 font-semibold text-brand hover:underline">

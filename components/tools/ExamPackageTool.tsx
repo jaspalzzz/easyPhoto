@@ -57,15 +57,17 @@ const firstStep = (form: KitForm): Step => (form.livePhoto && form.needsSignatur
  * Fetches what making the files needs as soon as the form is known, so that nobody waits
  * for the face finder, and a line that drops later does no harm. Not for people who only read.
  */
-function preloadMaker({ spec, livePhoto }: KitForm) {
+function preloadMaker({ spec, livePhoto, needsSignature }: KitForm) {
   import("@/lib/examPackageMake").catch((err: unknown) => {
     // Choosing a file tries again, and says so when it can't.
     console.warn("[exam-kit] could not preload the file maker", err);
   });
   // The maker fetches these itself while it works: on a slow phone the photo waited for them.
-  Promise.all([import("pica"), spec.faceCoverage && import("@/lib/measureFace")]).catch((err: unknown) =>
-    console.warn("[exam-kit] could not preload the resizer", err),
-  );
+  Promise.all([
+    import("pica"),
+    needsSignature && import("@/lib/signatureRead"),
+    spec.faceCoverage && import("@/lib/measureFace"),
+  ]).catch((err: unknown) => console.warn("[exam-kit] could not preload the resizer", err));
   if (livePhoto || !(photoShape(spec) || spec.faceCoverage)) return;
   import("@/lib/headBox")
     .then(({ preloadFaceFinder }) => preloadFaceFinder())

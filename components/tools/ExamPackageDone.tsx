@@ -120,7 +120,7 @@ export function KitDone({
       {/* Forms take the files one by one, and not every phone opens a ZIP. */}
       {assets.length > 1 && (
         // Side by side, or one under the other when the words are large.
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
           {assets.map((asset) => (
             <Button
               key={asset.kind}

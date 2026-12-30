@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/examPackageMake", () => { fetched.push("maker"); return {}; });
 vi.mock("pica", () => { fetched.push("resizer"); return { default: () => ({}) }; });
 vi.mock("@/lib/measureFace", () => { fetched.push("face size"); return {}; });
+vi.mock("@/lib/signatureRead", () => { fetched.push("signature"); return {}; });
 vi.mock("@/lib/headBox", () => ({ preloadFaceFinder: async () => {} }));
 
 import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
@@ -31,7 +32,7 @@ it("fetches all the file maker needs with the exam, before a photo is chosen", a
   // The one exam here that checks the size of the face.
   const upsc = [...box.querySelectorAll("button")].find((b) => b.textContent!.startsWith("UPSC"))!;
   await act(async () => upsc.click());
-  await vi.waitFor(() => expect([...fetched].sort()).toEqual(["face size", "maker", "resizer"]));
+  await vi.waitFor(() => expect([...fetched].sort()).toEqual(["face size", "maker", "resizer", "signature"]));
   await act(async () => root.unmount());
   box.remove();
 });

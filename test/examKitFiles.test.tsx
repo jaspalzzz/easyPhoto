@@ -777,7 +777,7 @@ describe("the search", () => {
     expect(text()).toContain("Upload a scan/photo of your signature");
     // And from that step back to the list, when there are more.
     await search("police");
-    expect(answer().textContent).toMatch(/\+\d+ more$/);
+    expect(answer().textContent).toMatch(/Police.*\+\d+ more$/);
     await tap("+");
     expect(text()).toContain("Which exam or form are you applying for?");
     await search("zzzz");
