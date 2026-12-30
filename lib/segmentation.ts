@@ -680,7 +680,9 @@ export async function removeBgWebGPU(
     if (!mctx) throw new Error("Could not acquire 2D canvas context.");
     mctx.drawImage(source, 0, 0, inputSize, inputSize);
     const { data: pixels } = mctx.getImageData(0, 0, inputSize, inputSize);
-    // The small model needs help on an even wall. Only its own copy is changed.
+    // The small model needs help on an even wall. Only its own copy is changed;
+    // the photo as it was tells afterwards which holes in the mask are real.
+    const photo = dtype === "q8" ? pixels.slice() : undefined;
     if (dtype === "q8") grainPlainWall(pixels, inputSize, inputSize);
     const rawImg = new RawImage(pixels, inputSize, inputSize, 4);
 
@@ -693,7 +695,7 @@ export async function removeBgWebGPU(
     stage.at = "compose";
     const matte = RawImage.fromTensor(output[0].mul(255).to("uint8"));
     // The small model leaves specks of wall and pinholes in hair; the full one doesn't.
-    if (dtype === "q8") removeMatteSpecks(matte.data as Uint8ClampedArray, matte.width, matte.height);
+    if (dtype === "q8") removeMatteSpecks(matte.data as Uint8ClampedArray, matte.width, matte.height, photo);
     const maskImg = await matte.resize(size.width, size.height);
     // Compose at SOURCE resolution from the ORIGINAL image (full RGB quality)
     // with the mask upscaled to match — only here do we touch full dimensions.

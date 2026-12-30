@@ -24,8 +24,13 @@ vi.mock("@huggingface/transformers", () => {
   };
 });
 
+vi.mock("@/lib/matteSpecks", async (original) => {
+  const real = await original<typeof import("@/lib/matteSpecks")>();
+  return { ...real, removeMatteSpecks: vi.fn(real.removeMatteSpecks) };
+});
+
 import { removeBgWebGPU } from "@/lib/segmentation";
-import { grainPlainWall } from "@/lib/matteSpecks";
+import { grainPlainWall, removeMatteSpecks } from "@/lib/matteSpecks";
 
 const SIZE = 256;
 /** What the picture shows at x, y, both from 0 to 1. */
@@ -76,6 +81,12 @@ describe("what the small model reads", () => {
     scene = onWall([255, 255, 255]);
     await run("q8");
     expect(finished).toEqual(draw(scene, 100, 120));
+  });
+
+  it("does not reach the look at the holes in the mask, which goes by the photo's own colours", async () => {
+    scene = onWall([255, 255, 255]);
+    await run("q8");
+    expect(vi.mocked(removeMatteSpecks).mock.lastCall![3]).toEqual(draw(scene, SIZE, SIZE));
   });
 
   it("is the same every time, so the same photo gives the same file", async () => {
