@@ -152,6 +152,38 @@ describe("the edge of the sheet on a table of about its own colour", () => {
   });
 });
 
+// A page that nearly fills the photo, held 1 to 4 degrees off: four thin wedges of the table
+// stayed in the file, the name came out half as wide, and nothing said so (30 Dec 2026).
+describe("a sheet that fills the photo, a little crooked", () => {
+  const crooked = (degrees: number, table: Colour) => {
+    const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    return (x: number, y: number) => {
+      const [dx, dy] = [x - W / 2, y - H / 2];
+      const inside = Math.abs(dx * cos + dy * sin) < W / 2 - 2 && Math.abs(dy * cos - dx * sin) < H / 2 - 2;
+      return inside ? null : table;
+    };
+  };
+  it.each([-4, -2, 1, 3])("has the strips of table round it noticed at %i degrees", (degrees) => {
+    expect(read(scene(crooked(degrees, WOOD))).stray).toBe(true);
+    expect(read(scene(crooked(degrees, [28, 28, 34]), [25, 28, 45])).stray).toBe(true);
+  });
+
+  // The table was found on the left, where it is wide, and only that part was taken out.
+  it("has the strip along one side noticed when the rest of the table was taken out", () => {
+    const table = (x: number, y: number) => (x < 34 || (y > H - 1 - (x - 250) / 50 && x > 250) ? WOOD : null);
+    const { box, stray } = read(scene(table));
+    expect(box.x).toBeGreaterThan(34);
+    expect(box.y + box.height).toBe(H);
+    expect(stray).toBe(true);
+  });
+
+  it("isn't seen in long strokes that run off the photo, or in a line at its edge", () => {
+    const off = (x: number, y: number) =>
+      stroke(x, y) || (x <= 160 && Math.abs(y - 200) < 4) || (x > 300 && x < 306 && y < 200) || (y > H - 6 && x > 60 && x < 540);
+    expect(read(scene(() => null, BLUE, off)).stray).toBe(false);
+  });
+});
+
 describe("a signature lying on its side", () => {
   /** Words as joined-up waves of the given widths, 60 px high, one 30 px gap apart. */
   const name = (words: number[]) => (along: number, up: number) => {
@@ -188,6 +220,49 @@ describe("a signature lying on its side", () => {
     ["a short name twice", [[110], [110], [110]]],
   ])("isn't asked about when it is upright, only tall: %s", (_, lines) => {
     expect(sideways((x, y) => lines.some((words, i) => name(words)(x - 90, y - 90 - i * 160)))).toBe(false);
+  });
+});
+
+// UPSC wants three signatures one below another. The right sheet, photographed sideways, was
+// called "Only 1 signature found", and the visitor was told to sign again (30 Dec 2026).
+describe("a sheet of three signatures", () => {
+  /** A joined-up name `length` px long and 40 px high, with its initial set apart. */
+  const name = (length: number) => (along: number, up: number) =>
+    along >= 0 && along < length && (along < 22 || along > 40) &&
+    Math.abs(up - (20 + 17 * Math.sin(along / 7))) * Math.min(1, 0.35 + Math.abs(Math.sin(along / 7))) < 3;
+  const asks = (w: number, h: number, inked: (x: number, y: number) => boolean) => {
+    const photo = picture(w, h, (x, y) => lit(inked(x, y) ? BLUE : PAPER, x, y));
+    const { reading, ink } = read(photo);
+    return reading.sideways(trimToContent(ink, signatureUploadTrim(w, h)).canvas, 3);
+  };
+  const three = (length: number) => (along: number, down: number) =>
+    [0, 1, 2].some((i) => name(length)(along - 90 - i * 12, down - 70 - i * 120));
+
+  it.each([230, 90])("is seen to lie on its side, turned either way: names %i px long", (length) => {
+    expect(asks(400, 420, three(length))).toBe(false);
+    expect(asks(420, 400, (x, y) => three(length)(399 - y, x))).toBe(true);
+    expect(asks(420, 400, (x, y) => three(length)(y, 419 - x))).toBe(true);
+  });
+
+  it("isn't taken for one when the names stand side by side, or there are only two", () => {
+    const word = (along: number, up: number) => along > 40 && name(120)(along, up);
+    expect(asks(600, 300, (x, y) => [0, 1, 2].some((i) => word(x - 40 - i * 170, y - 130)))).toBe(false);
+    expect(asks(420, 400, (x, y) => [0, 1].some((i) => name(230)(399 - y - 90, x - 70 - i * 150)))).toBe(false);
+  });
+
+  // Counted across, the three words made three. Turned as asked, the sheet counted right
+  // and went out on its side.
+  it.each([
+    ["of about the same length", [70, 80, 75]],
+    ["with initials", [30, 34, 110]],
+  ])("isn't taken for one when three words %s were written three times too close together", (_, words) => {
+    const line = (along: number, up: number) =>
+      words.some((length, i) => {
+        const from = words.slice(0, i).reduce((sum, w) => sum + w + 40, 0);
+        const at = along - from;
+        return at >= 0 && at < length && (Math.abs(up - (20 + 17 * Math.sin(at / 7))) < 3 || Math.abs(up - 20) < 3);
+      });
+    expect(asks(460, 300, (x, y) => [0, 1, 2].some((i) => line(x - 50, y - 80 - i * 36)))).toBe(false);
   });
 });
 

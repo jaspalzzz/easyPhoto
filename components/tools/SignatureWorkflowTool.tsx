@@ -30,7 +30,6 @@ import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import type { InkColour } from "@/lib/inkColour";
 import type { SignatureReading } from "@/lib/signatureRead";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { FAINT_SIGNATURE, NOT_A_SIGNATURE } from "@/lib/toolWords";
 import { nextPaint } from "@/lib/nextPaint";
 import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 
@@ -50,25 +49,13 @@ import {
   SignatureInkControls,
   useSignatureInkControls,
 } from "./SignatureInkControls";
+import type { SignatureNotes } from "./SignatureResultNotes";
 import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 
 type Tab = "clean" | "crop" | "resize";
 
 /** The picture worked on: the visitor's own, or a turned copy of it. */
-type WorkSource = Omit<ToolSource, "image"> & { image: HTMLImageElement | HTMLCanvasElement };
-
-/** What the visitor should know about the signature in the finished file. */
-interface SignatureNotes {
-  looksLikePhoto: boolean;
-  /** Something besides the signature is left in it. */
-  strayMarks: boolean;
-  strokesLost: boolean;
-  faint: boolean;
-  /** It seems to lie on its side. */
-  sideways: boolean;
-  /** Null when it isn't clear. */
-  inkColour: InkColour | null;
-}
+type WorkSource = Omit<ToolSource, "image"> & { image: HTMLImageElement | HTMLCanvasElement; turns: QuarterTurns };
 
 /** The ink cut out of the photo with one set of settings, whatever size it is then made. */
 interface CleanedInk {
@@ -94,23 +81,6 @@ const PNG_MIN_SIDE = 200;
 const SIGNATURE_EXAMS = Object.keys(PORTAL_PRESETS).filter((key) => PORTAL_PRESETS[key].sigLimitKb);
 
 const examNameOf = (key: string) => PORTAL_PRESETS[key]?.name.split(" (")[0] ?? "this form";
-
-const NOTICE =
-  "border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300";
-
-/** One thing to know about the file, with the way to put it right. It never stops the download. */
-function Notice({ children, action, onAction }: { children: React.ReactNode; action?: string; onAction?: () => void }) {
-  return (
-    <div role="status" className={cn(NOTICE, "flex flex-wrap items-center justify-between gap-2")}>
-      <span className="min-w-0 flex-1 basis-44">{children}</span>
-      {action && (
-        <Button type="button" variant="outline" size="sm" onClick={onAction}>
-          {action}
-        </Button>
-      )}
-    </div>
-  );
-}
 
 interface SignatureWorkflowProps {
   defaultTab?: Tab;
@@ -189,7 +159,6 @@ function Body({
   lockLimits = false,
   chosenExam,
   onExamChange,
-  turned,
   onTurn,
 }: {
   source: WorkSource;
@@ -208,8 +177,6 @@ function Body({
   /** The exam picked for the last photo; "" when it was taken off, undefined when none was touched. */
   chosenExam?: string;
   onExamChange: (key: string) => void;
-  /** The visitor has turned the picture. */
-  turned: boolean;
   onTurn: () => void;
 }) {
   // Tabs & Navigation
@@ -278,6 +245,7 @@ function Body({
   const [processingError, setProcessingError] = React.useState<string | null>(null);
   /** The tool itself could not load: the photo is fine, so offer to try again. */
   const [connectionLost, setConnectionLost] = React.useState(false);
+  /** When "Try again" was last tapped: a fresh start, so Download is shown again. */
   const [attempt, setAttempt] = React.useState(0);
   // Pre-crop cleaned canvas URL — used as eraser drawing surface so coordinates stay in source space
   const [cleanedUrl, setCleanedUrl] = React.useState<string | null>(null);
@@ -293,6 +261,8 @@ function Body({
     /** False when auto-crop found no ink to crop to. */
     cropped: boolean;
     notes: SignatureNotes;
+    /** What shows the notes: it comes with the code that reads the photo. */
+    ui: typeof import("./SignatureResultNotes");
     /** The exam it was made for: the ink it allows, and what of it this file does not meet. */
     exam: { key: string; ink: InkColour[] | null; needs: string | null } | null;
     /** The settings it was made with. */
@@ -307,7 +277,9 @@ function Body({
   const resultStep = React.useRef<HTMLDivElement>(null);
   const previewStep = React.useRef<HTMLDivElement>(null);
   const afterStep = React.useRef<HTMLElement>(null);
-  const showResult = useShowOnce(resultStep, source.pickedAt, afterStep);
+  const showResult = useShowOnce(resultStep, attempt || source.pickedAt, afterStep);
+  // The page got shorter round the message, and left it far above a phone's screen.
+  React.useEffect(() => { if (connectionLost) showResult(); }, [connectionLost, showResult]);
 
   // On a phone the picture to rub on is above the screen when the eraser is switched on.
   React.useEffect(() => {
@@ -463,9 +435,10 @@ function Body({
         // Step 1: read the photo. Phone photos of a signature have grey paper,
         // shadows and often the table round it, which all read as ink; see
         // lib/signatureRead.ts.
-        const [{ readSignature }, { allowedInk, outsideExam }] = await Promise.all([
+        const [{ readSignature }, { allowedInk, outsideExam }, ui] = await Promise.all([
           import("@/lib/signatureRead"),
           import("@/lib/signatureExam"),
+          import("./SignatureResultNotes"),
         ]);
         if (cancelled) return;
         let reading = readingRef.current?.source === source ? readingRef.current.reading : null;
@@ -535,6 +508,7 @@ function Body({
               strokesLost: reading.strokesLost,
               faint: reading.faint,
               sideways: !!bbox && reading.sideways(trimmed),
+              turns: source.turns,
               inkColour: reading.colourOf(trimmed),
             },
           };
@@ -682,7 +656,11 @@ function Body({
           underCap: isUnderCap,
           stacked,
           cropped: clean.cropped,
-          notes: clean.notes,
+          ui,
+          // A sheet that counts right lies right.
+          notes: stacked === undefined
+            ? clean.notes
+            : { ...clean.notes, sideways: stacked !== requiredCopies && reading.sideways(clean.canvas, requiredCopies) },
           exam: selectedPreset
             ? {
                 key: presetKey,
@@ -787,6 +765,13 @@ function Body({
     act();
   };
 
+  /** Which way up it is now can only be told from the picture, which may be above the screen.
+      Not its frame: on a phone that pushed Download down to the ad at the bottom. */
+  const turnAndShow = () => {
+    onTurn();
+    imgRef.current?.scrollIntoView({ block: "nearest" });
+  };
+
   const eraseByHand = () => {
     setActiveTab("clean");
     setEraserEnabled(true);
@@ -837,15 +822,13 @@ function Body({
   }, []);
 
   const examName = examNameOf(presetKey);
-  const notes = out?.notes;
   // What the notes say is about the file shown, so also about the exam that was made for.
   const madeFor = out?.exam;
   const madeForName = examNameOf(madeFor?.key ?? "");
   const examInk = madeFor?.ink;
-  const inkColour = notes?.inkColour ?? null;
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       {/* Left: Preview */}
       <div ref={previewStep} tabIndex={-1} className="space-y-4 outline-none">
         {out || busy ? (
@@ -883,7 +866,7 @@ function Body({
                       src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
                       alt="Processed signature preview"
                       onLoad={showResult}
-                      className={`max-h-[220px] ${eraserEnabled ? "" : "max-sm:[@media(max-height:700px)]:max-h-[130px]"} w-auto object-contain select-none ${
+                      className={`max-h-[220px] scroll-mt-20 ${eraserEnabled ? "" : "max-sm:[@media(max-height:700px)]:max-h-[130px]"} w-auto object-contain select-none ${
                         bgFormat === "jpeg" ? "bg-white" : ""
                       } ${busy ? "opacity-40" : ""} ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
                       draggable={false}
@@ -929,33 +912,22 @@ function Body({
           </p>
         )}
         {connectionLost && (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={putRight(() => setAttempt((n) => n + 1))}>
-            Try again
-          </Button>
+          <div ref={resultStep} className="scroll-mb-28 scroll-mt-40">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={putRight(() => { setConnectionLost(false); setAttempt(performance.now()); })}>
+              Try again
+            </Button>
+          </div>
         )}
 
-        {notes?.looksLikePhoto && (
-          <Notice>{NOT_A_SIGNATURE}</Notice>
-        )}
-        {notes && !notes.looksLikePhoto && (
-          <>
-            {notes.sideways && !turned && requiredCopies === 1 && (
-              <Notice action="Turn it" onAction={putRight(onTurn)}>Is your signature sideways?</Notice>
-            )}
-            {notes.strayMarks && (
-              <Notice action={eraserEnabled ? undefined : "Rub them out"} onAction={putRight(eraseByHand)}>
-                There are other marks in the picture. Rub them out, or take a new photo of only the paper.
-              </Notice>
-            )}
-            {notes.strokesLost && (
-              <Notice>Some thin strokes are missing. Take a closer photo of your signature.</Notice>
-            )}
-            {notes.faint && <Notice>{FAINT_SIGNATURE}</Notice>}
-          </>
-        )}
-
-        {out && !out.cropped && (
-          <p className={NOTICE}>Auto-crop found no ink content — check your threshold settings.</p>
+        {out && (
+          <out.ui.PictureNotes
+            notes={out.notes}
+            sheet={out.stacked !== undefined}
+            cropped={out.cropped}
+            busy={busy}
+            onTurn={putRight(turnAndShow)}
+            onErase={eraserEnabled ? undefined : putRight(eraseByHand)}
+          />
         )}
 
         {/* One-tap settings for the most-searched exams, right above Download, so
@@ -991,18 +963,7 @@ function Body({
         )}
 
         {/* Below the exam buttons: a note that comes with a tap on one must not move them. */}
-        {examInk && notes && !notes.looksLikePhoto && !(inkColour && examInk.includes(inkColour)) && (
-          inkColour ? (
-            <Notice>
-              {madeForName}: sign in {[...examInk].reverse().join(" or ")} ink. This looks {inkColour}. Sign again with a{" "}
-              {examInk[0]} pen.
-            </Notice>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {madeForName}: sign in {[...examInk].reverse().join(" or ")} ink.
-            </p>
-          )
-        )}
+        {out && examInk && <out.ui.InkNote notes={out.notes} exam={madeForName} ink={examInk} />}
 
         {/* Holds the place of the box below, so the settings don't move when it comes. */}
         {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
@@ -1014,13 +975,8 @@ function Body({
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
             </div>
             
-            {out.stacked !== undefined && out.stacked < requiredCopies && (
-              <p role="alert" className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                {out.stacked === 0 ? "No signature found" : `Only ${out.stacked} signature${out.stacked === 1 ? "" : "s"} found`} —
-                {" "}{examName} needs your signature {requiredCopies} times, one below
-                another, on one image. Sign {requiredCopies} times on plain white paper with clear space between them, then upload
-                a new photo of the sheet.
-              </p>
+            {out.stacked !== undefined && (
+              <out.ui.CountNote notes={out.notes} exam={examName} found={out.stacked} needs={requiredCopies} />
             )}
 
             {!out.underCap && (
@@ -1032,9 +988,7 @@ function Body({
             )}
 
             {madeFor?.needs && (
-              <Notice action={`Use ${madeForName} settings`} onAction={putRight(() => applyPreset(madeFor.key))}>
-                {madeForName}: the signature must be {madeFor.needs}. This file is different.
-              </Notice>
+              <out.ui.ExamNote exam={madeForName} needs={madeFor.needs} onUse={putRight(() => applyPreset(madeFor.key))} />
             )}
 
             <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
@@ -1069,6 +1023,7 @@ function Body({
                 assetKind="signature"
                 rememberForExamKit
                 examId={presetKey || undefined}
+                strayMarks={out.notes.strayMarks}
                 steps={[
                   {
                     slug: "exam-package",
@@ -1088,7 +1043,7 @@ function Body({
       {/* Right: Controls Panel with Tabs */}
       <div className={`space-y-4 ${busy ? "pointer-events-none opacity-50" : ""}`}>
         {/* Navigation Tabs */}
-        <div className="flex overflow-x-auto border-b border-hairline">
+        <div className="flex flex-wrap border-b border-hairline">
           <button
             id="sig-tab-clean"
             type="button"
@@ -1461,7 +1416,7 @@ function TurnableBody({
   ...body
 }: { source: ToolSource; onSourceChange?: (source: ToolSource | null) => void } & Omit<
   React.ComponentProps<typeof Body>,
-  "source" | "turned" | "onTurn"
+  "source" | "onTurn"
 >) {
   const [turns, setTurns] = React.useState<QuarterTurns>(0);
   React.useEffect(() => {
@@ -1471,15 +1426,15 @@ function TurnableBody({
   }, [source]);
 
   const work = React.useMemo<WorkSource>(() => {
-    if (!turns) return source;
+    if (!turns) return { ...source, turns };
     const image = turnImage(source.image, source.size, turns);
     const size = { width: image.width, height: image.height };
     const k = Math.min(1, 480 / Math.max(size.width, size.height));
     const small = imageToCanvas(image, Math.round(size.width * k), Math.round(size.height * k), "#ffffff");
-    return { ...source, image, size, url: small.toDataURL("image/jpeg", 0.85) };
+    return { ...source, turns, image, size, url: small.toDataURL("image/jpeg", 0.85) };
   }, [source, turns]);
 
-  return <Body {...body} source={work} turned={turns > 0} onTurn={() => setTurns(nextTurn)} />;
+  return <Body {...body} source={work} onTurn={() => setTurns(nextTurn)} />;
 }
 
 export function SignatureWorkflowTool({

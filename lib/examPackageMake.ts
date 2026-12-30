@@ -108,7 +108,8 @@ async function makeSignature(form: KitForm, from: KitFile["from"], { say }: Make
   const { image, size } = turned(from);
   const sheet = imageToCanvas(image, size.width, size.height, "#ffffff");
   const made = await makeExamSignature(sheet, form.spec, { dpi: form.signatureDpi, blackInk: form.blackInk });
-  return { ...made, kind: "signature", bytes: made.blob.size, from, cut: null };
+  const strayMarks = made.strayMarks || from.strayMarks;
+  return { ...made, strayMarks, kind: "signature", bytes: made.blob.size, from, cut: null };
 }
 
 export async function makeKitFile(kind: KitKind, form: KitForm, upload: KitUpload, helpers: MakeHelpers): Promise<KitFile> {

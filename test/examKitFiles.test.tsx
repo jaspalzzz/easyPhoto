@@ -269,11 +269,47 @@ describe("a picture that lies on its side", () => {
     h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
     await tap("Turn it");
     expect(text()).not.toContain("sideways");
+    // One way in two, it is upside down now.
+    expect(text()).toContain("Is it upside down now?");
     // The button has gone: the next Tab goes on from the picture, not from the top of the page.
     expect(document.activeElement?.querySelector('img[alt="signature"]')).not.toBeNull();
     await tap("Finish");
     expect(text()).toContain("No measurable issues");
   });
+});
+
+it("turns a signature the other way up in one tap, from the same place", async () => {
+  h.signature.mockImplementation(signatureFor({ inkColour: "black", sideways: true }));
+  await open();
+  await tap("RRB");
+  await add();
+  h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+  await tap("Turn it");
+  const seen = () => h.signature.mock.calls.at(-1)![0] as Canvas;
+  expect([seen().width, seen().height]).toEqual([800, 600]);
+  const made = h.signature.mock.calls.length;
+  await tap("Turn it over");
+  // Two quarter turns, and it stands as wide as before.
+  expect(h.signature.mock.calls.length).toBeGreaterThan(made);
+  expect([seen().width, seen().height]).toEqual([800, 600]);
+  expect(text()).not.toContain("sideways");
+  expect(text()).toContain("Is it upside down now?");
+});
+
+it("asks whether the sheet is sideways instead of asking to sign three times again", async () => {
+  h.signature.mockImplementation(signatureFor({ inkColour: "black", sideways: true, stacked: 1 }));
+  await open();
+  await tap("UPSC");
+  await add();
+  await tap("Next: signature");
+  expect(text()).toContain("needs your signature 3 times");
+  await add("sheet.jpg");
+  expect(text()).toContain("Is your sheet sideways?");
+  expect(text()).not.toContain("needs your signature 3 times");
+  h.signature.mockImplementation(signatureFor({ inkColour: "black", stacked: 3 }));
+  await tap("Turn it");
+  expect(text()).not.toContain("sideways");
+  expect(text()).not.toContain("needs your signature 3 times");
 });
 
 it("says that the edge of the paper is still in the signature, beside the file and on the receipt", async () => {
@@ -285,6 +321,22 @@ it("says that the edge of the paper is still in the signature, beside the file a
   await tap("Finish");
   expect(text()).toContain("other marks in the picture");
   expect(text()).not.toContain("No measurable issues");
+});
+
+// At 140 × 60 px the strips of table round a sheet are a pixel wide: the Kit passed the
+// file with a green receipt, right after the signature tool had made it (30 Dec 2026).
+it("still says so when the signature tool saw it, and the small file it sent looks fine", async () => {
+  h.signature.mockImplementation(signatureFor({ inkColour: "black", strayMarks: false }));
+  const sent = new Blob(["s"], { type: "image/jpeg" });
+  setWorkflowPayload(sent, "prepared-signature.jpg", { kind: "signature", examId: "rrb", rememberForExamKit: true, strayMarks: true });
+  await open();
+  expect(text()).toContain("other marks in the picture");
+  expect(text()).not.toContain("No measurable issues");
+  await tap("Back");
+  expect(text()).toContain("There are other marks in the picture. Take a new photo of only the paper.");
+  // The visitor's next photo of it stands for itself.
+  await add("again.jpg");
+  expect(text()).not.toContain("other marks");
 });
 
 describe("a signature in the wrong ink", () => {

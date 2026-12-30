@@ -21,6 +21,7 @@ import { forgetLastExam, lastExam } from "@/lib/lastExam";
 import {
   hasNameDate,
   kitForm,
+  maybeSideways,
   photoKbText,
   photoNeedsLook,
   photoShape,
@@ -78,7 +79,7 @@ function preloadMaker({ spec, livePhoto, needsSignature }: KitForm) {
 
 const noSubscription = () => () => {};
 
-const uploadOf = (file: File): KitUpload => ({ file, turns: 0, crop: null });
+const uploadOf = (file: File, strayMarks?: boolean): KitUpload => ({ file, turns: 0, crop: null, strayMarks });
 
 /**
  * Files that came from another tool, also from one that didn't keep them for the Kit. An
@@ -87,7 +88,7 @@ const uploadOf = (file: File): KitUpload => ({ file, turns: 0, crop: null });
 function arrivedFiles() {
   const sent = consumeWorkflowPayload(["photo", "signature"]);
   if (sent && getExamWorkflowDraft()?.[sent.kind] !== sent) {
-    setWorkflowPayload(sent.blob, sent.filename, { kind: sent.kind, examId: sent.examId, rememberForExamKit: true });
+    setWorkflowPayload(sent.blob, sent.filename, { ...sent, rememberForExamKit: true });
   }
   const files = getExamWorkflowDraft();
   return files && { ...files, examId: files.examId && kitForm(files.examId) ? files.examId : undefined };
@@ -223,7 +224,10 @@ export function ExamPackageTool() {
       // The signature waits there too, or it would have to be chosen again afterwards.
       const signed = signedFrom && (await uprightFile(signedFrom));
       clearExamWorkflowDraft();
-      if (signed) setWorkflowPayload(signed, signed.name, { kind: "signature", examId, rememberForExamKit: true });
+      if (signed) {
+        const { strayMarks } = signedFrom;
+        setWorkflowPayload(signed, signed.name, { kind: "signature", examId, strayMarks, rememberForExamKit: true });
+      }
       setWorkflowPayload(file, file.name, { kind: "photo", examId, rememberForExamKit: true });
     });
   };
@@ -239,7 +243,7 @@ export function ExamPackageTool() {
   // The files stay in memory while the tab is open: another file for the same exam joins
   // them, and after Back they are one tap away.
   React.useEffect(() => {
-    const bare = (upload: KitUpload | null) => upload && { file: upload.file, turns: upload.turns, crop: upload.crop };
+    const bare = (upload: KitUpload | null) => upload && { file: upload.file, turns: upload.turns, crop: upload.crop, strayMarks: upload.strayMarks };
     const now = { photo: bare(photo.upload()) ?? undefined, signature: bare(signature.upload()) ?? undefined };
     if (examId && (now.photo || now.signature)) keepKitWork({ examId, onAltRoute, ...now });
     // `upload` reads what is being made, which changes with these.
@@ -388,6 +392,7 @@ export function ExamPackageTool() {
         new File([payload.blob], payload.filename, {
           type: payload.blob.type || "application/octet-stream",
         }),
+        payload.strayMarks,
       );
     const { photo: newPhoto, signature: newSignature } = arrived;
     const had = kitWork();
@@ -788,7 +793,7 @@ export function ExamPackageTool() {
                 This exam&apos;s form takes your photo live through the camera, so you don&apos;t need a photo file.
               </p>
             )}
-            {spec.sigCopies && spec.sigCopies > 1 && signature.asset?.stacked !== spec.sigCopies && (
+            {spec.sigCopies && spec.sigCopies > 1 && signature.asset?.stacked !== spec.sigCopies && !(signature.asset && maybeSideways(signature.asset)) && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 {form.shortName} needs your signature {spec.sigCopies} times, one below another, on one image.
                 Sign {spec.sigCopies} times in black ink on plain white paper, leave clear space between them, then

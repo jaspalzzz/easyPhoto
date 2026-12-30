@@ -31,6 +31,8 @@ interface Props {
   assetKind: WorkflowAssetKind;
   rememberForExamKit?: boolean;
   examId?: string;
+  /** See WorkflowPayload.strayMarks. */
+  strayMarks?: boolean;
   /** The file was made before the visitor's last change, so it must not go on. */
   outOfDate?: boolean;
 }
@@ -42,6 +44,7 @@ export function WorkflowNextSteps({
   assetKind,
   rememberForExamKit,
   examId,
+  strayMarks,
   outOfDate,
 }: Props) {
   // Never send a visitor on to a tool that has been taken out of the index
@@ -69,6 +72,7 @@ export function WorkflowNextSteps({
             ? { rememberForExamKit: true }
             : {}),
           ...(examId ? { examId } : {}),
+          strayMarks,
         });
         keepPhotoForReturn();
       });

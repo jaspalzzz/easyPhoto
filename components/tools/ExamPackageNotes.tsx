@@ -141,7 +141,13 @@ export function SignatureNotes({
     <>
       {maybeSideways(signature) && (
         <KitNotice action="Turn it" onAction={onTurn}>
-          Is your signature sideways?
+          Is your {signature.stacked === undefined ? "signature" : "sheet"} sideways?
+        </KitNotice>
+      )}
+      {/* In the same place: which way round it lay can't be told. */}
+      {!signature.sideways && signature.from.turns % 2 === 1 && (
+        <KitNotice action="Turn it over" onAction={() => { onTurn(); onTurn(); }}>
+          Is it upside down now?
         </KitNotice>
       )}
       {signature.strayMarks && (

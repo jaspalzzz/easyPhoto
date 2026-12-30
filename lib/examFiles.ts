@@ -164,6 +164,7 @@ export async function makeExamSignature(
   } = {},
 ): Promise<ExamFile> {
   const limitKb = spec.sigLimitKb!;
+  const copies = spec.sigCopies ?? 1;
   const frame =
     spec.sigWidthPx && spec.sigHeightPx ? { width: spec.sigWidthPx, height: spec.sigHeightPx } : undefined;
   const sides = frame ? undefined : spec.sigSidePx;
@@ -176,8 +177,7 @@ export async function makeExamSignature(
     looksLikePhoto,
     sideways,
     strayMarks,
-  } = await signatureInk(source, source, blackInk ? { inkColor: "black" } : undefined);
-  const copies = spec.sigCopies ?? 1;
+  } = await signatureInk(source, source, blackInk ? { inkColor: "black" } : undefined, copies);
   // On the see-through ink, before white paper is put under it.
   const stacked =
     copies > 1 ? countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height)) : undefined;
@@ -219,7 +219,8 @@ export async function makeExamSignature(
     format: jpeg ? "jpg" : "png",
     stacked,
     faint,
-    sideways: copies === 1 && sideways,
+    // A sheet that counts right lies right.
+    sideways: sideways && stacked !== copies,
     looksLikePhoto,
     strayMarks,
     inkColour: blackInk ? null : colour,

@@ -262,6 +262,11 @@ export function countStackedSignatures(
   rowHits: ArrayLike<number>,
   opts: { minInk: number; minGap: number },
 ): number {
+  return stackedBands(rowHits, opts).length;
+}
+
+/** How thick each of the bands is that {@link countStackedSignatures} counts. */
+export function stackedBands(rowHits: ArrayLike<number>, opts: { minInk: number; minGap: number }): number[] {
   // Runs of ink rows; a gap shorter than minGap stays inside the same run.
   const runs: { start: number; end: number }[] = [];
   for (let y = 0; y < rowHits.length; y++) {
@@ -270,7 +275,7 @@ export function countStackedSignatures(
     if (last && y - last.end - 1 < opts.minGap) last.end = y;
     else runs.push({ start: y, end: y });
   }
-  return runs.filter((r) => r.end - r.start + 1 >= opts.minGap).length;
+  return runs.map((r) => r.end - r.start + 1).filter((thick) => thick >= opts.minGap);
 }
 
 /** Thresholds for {@link countStackedSignatures}, scaled to the image. */

@@ -25,7 +25,9 @@ vi.mock("@/components/tools/ImageToolShell", () => ({
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{h.source ? children(h.source) : null}</>,
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => <p>next steps</p> }));
+vi.mock("@/components/site/WorkflowNextSteps", () => ({
+  WorkflowNextSteps: ({ strayMarks }: { strayMarks?: boolean }) => <p>next steps{strayMarks && ", other marks"}</p>,
+}));
 vi.mock("@/lib/signatureRead", () => ({ readSignature: h.read }));
 vi.mock("@/lib/download", () => ({ downloadBlob: h.save }));
 vi.mock("@/lib/padBytes", () => ({ padBlobToMin: async (_b: Blob, n: number) => new Blob([new Uint8Array(n)]) }));
@@ -265,6 +267,8 @@ it("offers the eraser when something else is in the picture", async () => {
   const shown = vi.fn();
   await show();
   HTMLElement.prototype.scrollIntoView = function () { shown(this); };
+  // The Exam Kit is told too: in the small file it couldn't see them.
+  expect(box.textContent).toContain("next steps, other marks");
   await press(/^Rub them out/);
   // On a phone the picture was above the screen by then.
   const picture = box.querySelector('img[alt="Processed signature preview"]')!;
@@ -287,8 +291,35 @@ it("turns the picture, and asks only while it stands on end", async () => {
   await show();
   expect(box.textContent).toContain("Is your signature sideways?");
   h.box = { x: 0, y: 0, width: 180, height: 60 };
+  const shown = vi.fn();
+  HTMLElement.prototype.scrollIntoView = function () { shown(this); };
+  await press(/^Turn it$/);
+  // The next question is about the picture, which was half above a phone's screen.
+  expect(shown).toHaveBeenCalledWith(box.querySelector('img[alt="Processed signature preview"]'));
+  expect(box.textContent).not.toContain("sideways");
+  // One way in two it is upside down now, and "Turn" had scrolled off a phone's screen.
+  const place = button(/^Turn it over$/).closest('[role="status"]')!;
+  expect(place.textContent).toContain("Is it upside down now?");
+  h.read.mockClear();
+  await press(/^Turn it over$/);
+  expect(h.read.mock.calls.at(-1)![1]).toEqual({ width: 200, height: 400 });
+  expect(box.textContent).toContain("Is it upside down now?");
+  // The next photo starts afresh.
+  h.source = photo(3);
+  await show();
+  expect(box.textContent).not.toContain("upside down");
+});
+
+it("asks whether a sheet of three is sideways, not to sign again", async () => {
+  h.reading.sideways = vi.fn((_: unknown, copies?: number) => copies === 3);
+  await show({ defaultPresetKey: "upsc" });
+  expect(box.textContent).toContain("Is your sheet sideways?");
+  expect(box.textContent).not.toContain("Sign 3 times");
+  // Turned, and still not three: now it is said.
+  h.reading.sideways = () => false;
   await press(/^Turn it$/);
   expect(box.textContent).not.toContain("sideways");
+  expect(box.textContent).toContain("Sign 3 times");
 });
 
 it("shows that it is at work before it reads the turned picture", async () => {
@@ -334,4 +365,45 @@ it("tells a lost connection from a bad photo, and tries again", async () => {
   await press(/^Try again$/);
   expect(box.textContent).not.toContain("Check your connection");
   expect(button(/^Download/).disabled).toBe(false);
+});
+
+// On an exam's page the message was 320 px above a phone's screen, and after Try again
+// Download was below it (30 Dec 2026).
+it("brings a lost connection's message onto the screen, and Download after Try again", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  h.read.mockImplementation(() => { throw new Error("Loading chunk 12 failed"); });
+  const shown: string[] = [];
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { shown.push(this.textContent!.trim()); };
+  h.source = photo(performance.now());
+  await show();
+  expect(shown).toEqual(["Try again"]);
+  // Once: a page that moves by itself under a finger turns a scroll into a tap.
+  await slide(30);
+  await wait(300);
+  expect(shown).toEqual(["Try again"]);
+  h.read.mockImplementation(() => h.reading);
+  await press(/^Try again$/);
+  await act(async () => { box.querySelector('img[alt="Processed signature preview"]')!.dispatchEvent(new Event("load")); });
+  expect(shown).toEqual(["Try again", "Download JPG"]);
+});
+
+it("leaves the page alone when the visitor has touched it since choosing", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  h.read.mockImplementation(() => { throw new Error("Loading chunk 12 failed"); });
+  const shown = vi.fn();
+  HTMLElement.prototype.scrollIntoView = shown;
+  h.source = photo(performance.now());
+  await act(async () => root.render(<SignatureWorkflowTool defaultTab="resize" />));
+  window.dispatchEvent(new Event("wheel"));
+  await wait(300);
+  expect(button(/^Try again$/)).toBeDefined();
+  expect(shown).not.toHaveBeenCalled();
+});
+
+// At 1024 to 1100 px the settings stood 50 px over the side ad (30 Dec 2026).
+it("keeps the settings inside the page's column, whatever they need for themselves", async () => {
+  await show();
+  const tabs = box.querySelector("#sig-tab-resize")!.parentElement!;
+  expect(tabs.className).not.toContain("overflow-x-auto");
+  expect(tabs.closest(".grid")!.className).toContain("md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]");
 });

@@ -21,6 +21,8 @@ export interface WorkflowPayload {
   kind: WorkflowAssetKind;
   /** Portal preset that the asset is being prepared for, when known. */
   examId?: string;
+  /** Something besides the signature is left in it. In the small finished file it can't be told any more. */
+  strayMarks?: boolean;
 }
 
 /** A photo with its signature under it: a tool that cuts photos to a shape would cut the signature off. */
@@ -48,6 +50,7 @@ export const WORKFLOW_PDF_KINDS = [
 export interface WorkflowPayloadOptions {
   kind: WorkflowAssetKind;
   examId?: string;
+  strayMarks?: boolean;
   /** Keep photo/signature assets together for the Exam Application Kit. */
   rememberForExamKit?: boolean;
 }
@@ -76,6 +79,7 @@ export function setWorkflowPayload(
     filename,
     kind: options.kind,
     ...(options.examId ? { examId: options.examId } : {}),
+    ...(options.strayMarks && { strayMarks: true }),
   };
   pending = payload;
 
