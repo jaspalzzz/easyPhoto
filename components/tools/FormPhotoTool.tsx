@@ -8,13 +8,15 @@ import { PHOTO_NOT_TURNED } from "@/lib/toolWords";
 import { generatePrintSheet, maxCopiesPerSheet, type PaperSize } from "@/lib/printSheet";
 import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { SidewaysNote } from "@/components/tool/SidewaysNote";
-import { encode } from "@/lib/compress";
 import { detectFace, NoFaceError } from "@/lib/faceDetection";
 import { photoFaults } from "@/lib/makerChecks";
+import { nextPaint } from "@/lib/nextPaint";
 import { savingData } from "@/lib/savingData";
-import { turnImage, turnsToUpright, type QuarterTurns } from "@/lib/turnImage";
+import type { QuarterTurns } from "@/lib/turnImage";
+import { turnOn, turnPhoto, turnsToUpright, type TurnedPhoto } from "@/lib/uprightTurns";
 import { setWorkflowPayload } from "@/lib/workflowHandoff";
 import type { ToolSource } from "./ImageToolShell";
+import type { KeptChoices } from "./ResizeKbBody";
 import { ResizeKbTool } from "./ResizeKbTool";
 import { preloadResizeKbBody } from "./LazyResizeKbBody";
 
@@ -111,16 +113,19 @@ interface PhotoLook {
 async function lookAtPhoto(source: ToolSource, photo: HTMLCanvasElement, cropped: boolean): Promise<PhotoLook | null> {
   // The face finder is a download of about 15 MB.
   if (savingData()) return null;
-  const look = async (image: HTMLImageElement | HTMLCanvasElement, size: { width: number; height: number }) => {
-    const face = await detectFace(image, size, 2);
-    return { faults: photoFaults(image, size, face), turns: turnsToUpright(face) };
-  };
+  const whole = { image: source.image, size: source.size };
+  const finished = { image: photo, size: photo };
   try {
-    if (cropped) return await look(photo, photo);
-    return await look(source.image, source.size).catch((err: unknown) => {
-      if (err instanceof NoFaceError) return look(photo, photo);
-      throw err;
-    });
+    for (const { image, size } of cropped ? [finished] : [whole, finished]) {
+      const face = await detectFace(image, size, 2).catch((err: unknown) => {
+        if (err instanceof NoFaceError) return null;
+        throw err;
+      });
+      if (face) return { faults: photoFaults(image, size, face), turns: await turnsToUpright(image, size, face) };
+    }
+    // Some faces are not found at all when they lie on their side.
+    const turns = await turnsToUpright(source.image, source.size, null);
+    return turns ? { faults: [], turns } : null;
   } catch (err) {
     console.warn("[form-photo] could not look at the photo", err);
     return null;
@@ -155,8 +160,12 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
     });
   }, [source]);
 
-  // A turned photo starts afresh, as if it had been chosen that way.
+  // A turned photo starts afresh, as if it had been chosen that way, with the size and
+  // background that were asked for: a 50 KB choice went back to 100 KB (30 Dec 2026).
   const [round, setRound] = React.useState(0);
+  const [turned, setTurned] = React.useState<TurnedPhoto | null>(null);
+  const kept = React.useRef<KeptChoices | null>(null);
+  const turning = React.useRef(false);
   const [turnFailed, setTurnFailed] = React.useState(false);
   const onPage = React.useRef<ToolSource | null>(null);
   const tool = React.useRef<HTMLDivElement>(null);
@@ -164,13 +173,18 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   React.useEffect(() => {
     if (round) tool.current?.focus({ preventScroll: true });
   }, [round]);
-  const turnIt = async (turns: QuarterTurns) => {
+  const turnIt = async () => {
     if (!source) return;
     setTurnFailed(false);
+    // "Turning…" shows first: turning a large photo held a slow phone for 1.5 s after the tap.
+    await nextPaint();
     try {
-      const upright = await encode(turnImage(source.image, source.size, turns));
+      const next = turnOn(turned, source.file, typeof look === "object" ? look.turns : 0);
+      const upright = await turnPhoto(next, turned ? undefined : source);
       // Another photo or page meanwhile: this one would turn up there.
       if (onPage.current !== source) return;
+      turning.current = true;
+      setTurned(next);
       setWorkflowPayload(upright, source.file.name, { kind: "photo" });
       setRound((n) => n + 1);
     } catch (err) {
@@ -189,19 +203,22 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
       ? { value: wrong ? "see the note under Download" : "one face, straight and clear", ok: !wrong }
       : { value: look === "looking" ? "still checking…" : "not checked", ok: null, pending: look === "looking" }),
   };
-  const note = !found || !wrong ? null : found.turns !== 0 ? (
+  const sideways = !!found && found.turns !== 0;
+  const note = (wrong || turned) && (
     <>
-      <SidewaysNote onTurn={() => void turnIt(found.turns)} />
+      {wrong && !sideways && (
+        <div role="status" className="space-y-1 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+          {found.faults.map((fault) => <p key={fault}>{fault}</p>)}
+        </div>
+      )}
+      {(sideways || turned) && <SidewaysNote again={!sideways} onTurn={turnIt} />}
       {turnFailed && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{PHOTO_NOT_TURNED}</p>}
     </>
-  ) : (
-    <div role="status" className="space-y-1 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-      {found.faults.map((fault) => <p key={fault}>{fault}</p>)}
-    </div>
   );
 
   return (
-    <div ref={tool} tabIndex={-1} className="focus:outline-none">
+    // Keeps its height while the turned photo opens: what is below jumped up and away again.
+    <div ref={tool} tabIndex={-1} className={turned && !source ? "min-h-[150vh] focus:outline-none has-[[data-upload-error]]:min-h-0" : "focus:outline-none"}>
       <ResizeKbTool
         key={round}
         toolName={TOOL}
@@ -224,9 +241,16 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
           setSource(chosen);
           setLook("looking");
           lookedAt.current = null;
-          if (chosen) onPhoto?.(chosen.file);
+          if (chosen) {
+            turning.current = false;
+            onPhoto?.(chosen.file);
+          } else if (!turning.current) {
+            // The next photo may be for another form.
+            kept.current = null;
+            setTurned(null);
+          }
         }}
-        photoLook={{ line, note }}
+        photoLook={{ line, note, kept }}
         afterDownload={(photo, cropped) => (
           <>
             <LookWhenMade photo={photo} cropped={cropped} onMade={onMade} />

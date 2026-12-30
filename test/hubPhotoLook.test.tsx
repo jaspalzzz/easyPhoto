@@ -10,8 +10,12 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }), usePathname: () => "/passport-photo/" }));
-const h = vi.hoisted(() => ({ detect: vi.fn(), saving: false, encoding: undefined as undefined | Promise<void>, turned: null as null | { name: string; kind: string }, chosen: { tag: "the photo as chosen" } }));
+const h = vi.hoisted(() => ({ detect: vi.fn(), saving: false, encoding: undefined as undefined | Promise<void>, turned: null as null | { name: string; kind: string }, chosen: { tag: "the photo as chosen" }, opened: [] as File[], asked: [] as number[] }));
 vi.mock("@/lib/faceDetection", async (orig) => ({ ...(await orig<object>()), detectFace: h.detect }));
+vi.mock("@/lib/pipeline", async (orig) => ({
+  ...(await orig<object>()),
+  loadImageFromFile: async (file: File) => { h.opened.push(file); return { image: {}, size: { width: 1000, height: 1400 }, url: "blob:o" }; },
+}));
 vi.mock("@/lib/savingData", () => ({ savingData: () => h.saving }));
 vi.mock("@/lib/measureFace", () => ({
   measureFace: async () => ({ state: "measured", head: { left: 400, right: 600, top: 300, bottom: 580 }, coverage: 0.04, cut: false, faces: 1 }),
@@ -20,7 +24,7 @@ vi.mock("@/lib/photoEdit", async (orig) => ({ ...(await orig<object>()), withWhi
 vi.mock("@/lib/compress", async (orig) => ({
   ...(await orig<object>()),
   encode: async () => { await h.encoding; return new Blob(["turned"], { type: "image/jpeg" }); },
-  compressToCap: async () => ({ blob: new Blob(["x"]), bytes: 50_000, width: 413, height: 531, quality: 0.9, scale: 1, underCap: true, qualityReduced: false }),
+  compressToCap: async (_: unknown, kb: number) => { h.asked.push(kb); return { blob: new Blob(["x"]), bytes: 50_000, width: 413, height: 531, quality: 0.9, scale: 1, underCap: true, qualityReduced: false }; },
 }));
 vi.mock("@/lib/imaging", async (orig) => {
   const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
@@ -39,7 +43,12 @@ vi.mock("@/components/tools/ImageToolShell", () => {
   const source = { image: h.chosen, size: { width: 1000, height: 1400 }, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 };
   return {
     PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</>,
+    // As the real one: the photo is there once it has been opened.
+    ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => {
+      const [open, setOpen] = React.useState(false);
+      React.useEffect(() => { const t = setTimeout(() => setOpen(true), 5); return () => clearTimeout(t); }, []);
+      return <>{open && children(source)}</>;
+    },
   };
 });
 
@@ -53,6 +62,7 @@ const face = (over = {}) => ({
   faceXSpan: { min: 420, max: 580 }, faceYSpan: { min: 340, max: 580 },
   leftEyeCenter: { x: 460, y: 440 }, rightEyeCenter: { x: 540, y: 440 }, ...over,
 });
+const lying = face({ rollDeg: 89 });
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -85,6 +95,8 @@ beforeEach(() => {
   h.detect.mockReset().mockResolvedValue(face());
   h.saving = false;
   h.turned = null;
+  h.opened.length = 0;
+  h.asked.length = 0;
   h.encoding = undefined;
   HTMLCanvasElement.prototype.toDataURL = vi.fn(() => "data:,");
   HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
@@ -146,8 +158,7 @@ it("never downloads the face finder on a phone that saves data, and says it didn
 });
 
 it("offers to turn a photo that lies on its side, and starts again with the turned one", async () => {
-  // Hair to the left, chin to the right.
-  h.detect.mockResolvedValueOnce(face({ rollDeg: 89, leftEyeCenter: { x: 470, y: 400 }, rightEyeCenter: { x: 472, y: 480 } }));
+  h.detect.mockResolvedValueOnce(lying);
   await open();
   expect(besideDownload()).toContain("Is your photo sideways?");
   expect(besideDownload()).not.toContain("tilted");
@@ -156,11 +167,77 @@ it("offers to turn a photo that lies on its side, and starts again with the turn
   // The button is gone, and the keyboard's place on the page with it.
   expect(document.activeElement).toBe(box.firstElementChild);
   await settle();
-  expect(h.detect).toHaveBeenCalledTimes(2);
+  // The size starts at 100 KB, and the turned photo looks upright. It can still be turned on.
+  expect(receipt()).toContain("✓ one face");
+  expect(besideDownload()).toContain("Still not upright?");
+  // The first turn uses the photo the page has open: a phone took 2.7 s to open it again.
+  expect(h.opened).toHaveLength(0);
+  await tap("Turn again");
+  expect(h.opened.map((file) => file.name)).toEqual(["a.jpg"]);
+});
+
+it("keeps the size and the background asked for when the photo is turned", async () => {
+  // A 50 KB choice went back to 100 KB, and the form can refuse that file (30 Dec 2026).
+  h.detect.mockResolvedValueOnce(lying).mockResolvedValue(face());
+  await open();
+  await tap("50 KB");
+  await tap("Use original background");
+  expect(h.asked.at(-1)).toBe(50);
+  h.asked.length = 0;
+  await tap("Turn it");
+  await settle();
+  await settle();
+  expect(new Set(h.asked)).toEqual(new Set([50]));
+  expect([...box.querySelectorAll("input")].map((field) => field.value)).toContain("50");
+  // Its own background stays: the button still offers the white one.
+  expect([...box.querySelectorAll("button")].some((b) => b.textContent!.includes("Make background white"))).toBe(true);
+});
+
+it("notices a photo on its side that the finder reads as nearly level", async () => {
+  h.detect.mockResolvedValueOnce(face({ rollDeg: 8, faceXSpan: { min: 400, max: 700 } }));
+  await open();
+  expect(besideDownload()).toContain("Is your photo sideways?");
+  expect(receipt()).not.toContain("✓ one face");
+});
+
+it("notices a photo on its side in which no face is found at all", async () => {
+  h.detect.mockRejectedValueOnce(new NoFaceError("none")).mockRejectedValueOnce(new NoFaceError("none"));
+  await open();
+  expect(besideDownload()).toContain("Is your photo sideways?");
+});
+
+it("shows that it is turning before the work that holds the page", async () => {
+  // A 20 MP photo showed nothing for 1.5 s after the tap on a slow phone (30 Dec 2026).
+  h.detect.mockResolvedValueOnce(lying);
+  await open();
+  let started = false;
+  Object.defineProperty(h, "encoding", { configurable: true, get() { started = true; return undefined; }, set() {} });
+  try {
+    const button = [...box.querySelectorAll("button")].find((b) => b.textContent === "Turn it")!;
+    await act(async () => button.click());
+    expect(button.textContent).toBe("Turning…");
+    expect(started).toBe(false);
+    await settle();
+    expect(started).toBe(true);
+  } finally {
+    Object.defineProperty(h, "encoding", { configurable: true, writable: true, value: undefined });
+  }
+});
+
+it("keeps its height while the turned photo opens: the page below jumped up and away", async () => {
+  h.detect.mockResolvedValueOnce(lying);
+  await open();
+  const heights: boolean[] = [];
+  const watch = new MutationObserver(() => heights.push(box.firstElementChild!.className.includes("min-h-[150vh]")));
+  watch.observe(box.firstElementChild!, { attributes: true, attributeFilter: ["class"] });
+  await tap("Turn it");
+  await settle();
+  watch.disconnect();
+  expect(heights).toEqual([true, false]);
 });
 
 it("drops the turned photo when the visitor has left meanwhile: another tool would open with it", async () => {
-  h.detect.mockResolvedValue(face({ rollDeg: 89, leftEyeCenter: { x: 470, y: 400 }, rightEyeCenter: { x: 472, y: 480 } }));
+  h.detect.mockResolvedValueOnce(lying);
   await open();
   let encoded = () => {};
   h.encoding = new Promise((r) => { encoded = r; });

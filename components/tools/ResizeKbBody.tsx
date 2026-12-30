@@ -136,6 +136,14 @@ export function parseMinKb(text: string, targetKb: number): { minKb: number | nu
   return { minKb, error: null };
 }
 
+/** What the visitor asked for, for a tool that starts again with the same photo. */
+export interface KeptChoices {
+  kb: number;
+  min: string;
+  /** autoMake: they stopped the white background, or went back to their own. */
+  ownBackground: boolean;
+}
+
 export interface ResizeKbBodyProps {
   source: ToolSource;
   defaultKb: number;
@@ -200,7 +208,13 @@ export interface ResizeKbBodyProps {
    */
   afterDownload?: (photo: HTMLCanvasElement, cropped: boolean) => React.ReactNode;
   /** With autoMake: what a look at the photo itself found, for the receipt and beside Download. */
-  photoLook?: { line: ReceiptCheck; note?: React.ReactNode };
+  photoLook?: {
+    line: ReceiptCheck;
+    note?: React.ReactNode;
+    /** Read when the tool starts, and kept up to date from then on. Here and not a prop of its
+        own: a new one would add to the first load of every exam page. */
+    kept?: React.RefObject<KeptChoices | null>;
+  };
   /** Suggested next tools, instead of the standard ones. */
   nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
@@ -264,7 +278,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // the button come right under the photo, and the crop and background after them.
   // With autoMake the photo is made without a press, so Download comes there instead.
   const buttonFirst = !simple && !autoMake;
-  const [targetKb, setTargetKb] = React.useState(lastUsed?.kb ?? defaultKb);
+  const kept = photoLook?.kept;
+  const [start] = React.useState(() => lastUsed ?? kept?.current);
+  const [targetKb, setTargetKb] = React.useState(start?.kb ?? defaultKb);
   // Shared numeric-field behaviour: the field holds what you type (including an
   // empty string) and only clamps on blur, so a target whose first digit is
   // below the floor stays typeable. See components/tool/useNumericField.
@@ -278,11 +294,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const [lastTime] = React.useState(() => (simple && !lastUsed ? lastSizeKb() : null));
   // What the user typed in the optional Minimum box, or as the lower end of a range
   // ("20-50") in the target box.
-  const [minText, setMinText] = React.useState(lastUsed?.min ?? "");
+  const [minText, setMinText] = React.useState(start?.min ?? "");
   // The range the minimum came from. It goes when another size is asked for: nobody who
   // typed 20-50 and then taps 20 KB still wants at least 20.
   const range = React.useRef<{ min: string; max: number } | null>(
-    lastUsed?.min ? { min: lastUsed.min, max: lastUsed.kb } : null,
+    start?.min ? { min: start.min, max: start.kb } : null,
   );
   /** The minimum that goes with a target, `min` being the one typed with it. */
   const minimumFor = (kb: number, min?: number) => {
@@ -939,7 +955,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // then the background, then the photo again. One heavy step at a time, so a
   // cheap phone isn't running two models at once. Again after each change to
   // the crop or background. A typed KB still waits for the button.
-  const autoWhiteFor = React.useRef<ToolSource | null>(null);
+  const autoWhiteFor = React.useRef<ToolSource | null>(kept?.current?.ownBackground ? source : null);
   const autoMadeFrom = React.useRef<unknown>(undefined);
   React.useEffect(() => {
     if (!autoMake || headDoneFor !== source || cropping || busy) return;
@@ -956,6 +972,12 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     // run and makeWhite are new each render; these are what they read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoMake, headDoneFor, source, cropping, whitening, busy, cropped, heldFor]);
+
+  React.useEffect(() => {
+    if (!kept) return;
+    const ownBackground = autoWhiteFor.current === source && !white && !whitening && !whiteError;
+    kept.current = { kb: targetKb, min: minText, ownBackground };
+  });
 
   const remakeButton = (
     <Button variant="cta" size={simple || autoMake ? "lg" : "sm"} className={simple ? "w-full" : autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : undefined} onClick={() => press()} disabled={held || (whitening && !autoMake)}>

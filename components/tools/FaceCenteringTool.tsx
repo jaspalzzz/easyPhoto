@@ -19,6 +19,13 @@ const DRAWN_PX = 1400;
 /** Phones often send HEIC with no type at all. */
 const looksLikePhoto = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 
+/**
+ * A screen's height for the tool, from the tap on the box until the result is there: a large
+ * photo takes seconds to open, and the ad below was pushed down under the visitor's eyes
+ * (0.13 at 360 x 640, 30 Dec 2026).
+ */
+const HOLD = "min-h-screen";
+
 interface Analysis {
   /** What was looked at, a JPG if the choice was HEIC: the maker gets the same photo. */
   file: File;
@@ -63,6 +70,8 @@ function barCls(s: Status) {
 export function FaceCenteringTool() {
   const [dragging, setDragging] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  /** The photo picker is open. */
+  const [picking, setPicking] = React.useState(false);
   const [analysis, setAnalysis] = React.useState<Analysis | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -76,6 +85,13 @@ export function FaceCenteringTool() {
   React.useEffect(() => {
     if (analysis || error) showAnswer();
   }, [analysis, error, showAnswer]);
+  const openPicker = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    setPicking(true);
+    input.addEventListener("cancel", () => setPicking(false), { once: true });
+    input.click();
+  };
   // Converting a HEIC photo takes seconds: a photo chosen meanwhile is the one that counts.
   const runRef = React.useRef(0);
 
@@ -138,6 +154,7 @@ export function FaceCenteringTool() {
   }, [analysis]);
 
   const analyse = async (picked: File) => {
+    setPicking(false);
     if (!looksLikePhoto(picked)) {
       setError("Please upload a JPG or PNG image.");
       return;
@@ -262,6 +279,13 @@ export function FaceCenteringTool() {
       useToolStore.getState().setPendingFile(file);
     });
 
+  /** To the photo resizer, with the photo. */
+  const toResizer = (file: File) =>
+    void goOn("/tools/resize-kb/", async () => {
+      const { setWorkflowPayload } = await import("@/lib/workflowHandoff");
+      setWorkflowPayload(file, file.name, { kind: "photo" });
+    });
+
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) analyse(f);
@@ -292,10 +316,11 @@ export function FaceCenteringTool() {
         ? "Head is tilted. Straighten the photo."
         : null;
     const placed = !!faceBox && offsetPct != null && !onSide;
+    const centred = status === "centered" && !turned;
     const centerPct = offsetRatio != null ? Math.round((1 - offsetRatio) * 100) : 0;
 
     return (
-      <div ref={answer} className="scroll-mb-28 scroll-mt-20 space-y-5">
+      <div ref={answer} className={`${HOLD} scroll-mb-28 scroll-mt-20 space-y-5`}>
         {/* Canvas overlay preview, low enough that the answer under it is on the screen too */}
         <div className="overflow-hidden rounded-xl border border-hairline bg-muted/30">
           <canvas
@@ -347,8 +372,8 @@ export function FaceCenteringTool() {
               <p className="text-sm text-ink">
                 <span className="font-medium">Head tilt: </span>
                 {Math.abs(rollDeg) <= 5
-                  ? `${Math.round(Math.abs(rollDeg))}° — eyes are level`
-                  : `${Math.round(Math.abs(rollDeg))}° tilt — ${Math.abs(rollDeg) <= 10 ? "slight tilt, may warn" : "significant tilt, may be rejected"}`}
+                  ? `${Math.round(Math.abs(rollDeg))}°. Your eyes are level.`
+                  : `${Math.round(Math.abs(rollDeg))}°. A form may ${Math.abs(rollDeg) <= 10 ? "warn about" : "refuse"} this. Straighten the photo, or take it again with your eyes level.`}
               </p>
             </div>
           )}
@@ -360,10 +385,24 @@ export function FaceCenteringTool() {
               The{" "}
               <button type="button" onClick={() => toMaker(analysis.file)} className="underline underline-offset-2">passport photo maker</button>{" "}
               crops and centres it for you.
-              {note && <div className="mt-2">{note}</div>}
             </div>
           )}
         </div>
+
+        {faceBox && faceCount === 1 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-ink">
+              {onSide ? "The passport size photo page can turn it for you." : "Go on with this photo"}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!onSide && (
+                <Button variant={centred ? "cta" : "outline"} onClick={() => toResizer(analysis.file)}>Set its size in KB</Button>
+              )}
+              <Button variant={centred ? "outline" : "cta"} onClick={() => toMaker(analysis.file)}>Make a passport size photo</Button>
+            </div>
+          </div>
+        )}
+        {note}
 
         <Button variant="outline" size="sm" onClick={reset}>
           <RefreshCcw className="mr-2 h-4 w-4" strokeWidth={1.75} />
@@ -374,13 +413,13 @@ export function FaceCenteringTool() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className={busy || picking ? `${HOLD} space-y-5` : "space-y-5"}>
       <div
         role="button"
         tabIndex={0}
         aria-label="Upload photo to check face centering"
-        onClick={() => inputRef.current?.click()}
-        onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+        onClick={openPicker}
+        onKeyDown={(e) => e.key === "Enter" && openPicker()}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}

@@ -31,6 +31,7 @@ const press = (text: string) =>
 beforeEach(async () => {
   drawImage.mockClear();
   processFile.mockClear();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage })) as never;
   host = document.body.appendChild(document.createElement("div"));
