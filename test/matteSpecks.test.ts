@@ -46,6 +46,34 @@ describe("removeMatteSpecks", () => {
     expect([...mask]).toEqual(before);
   });
 
+  /** Black hair on a pale wall, with a hole of 110 px in it: `inHole` is what the photo shows there. */
+  const hairWithHole = (inHole: number, value = 0) => {
+    const size = 400;
+    const mask = new Uint8Array(size * size);
+    const photo = new Uint8ClampedArray(size * size * 4).fill(225);
+    for (let y = 100; y < size; y += 1) for (let x = 100; x < 300; x += 1) {
+      const hole = x >= 200 && x < 210 && y >= 250 && y < 261;
+      mask[y * size + x] = hole ? value : 255;
+      photo.fill(hole ? inHole : 20, (y * size + x) * 4, (y * size + x) * 4 + 3);
+    }
+    return { mask, size, photo, middle: 255 * size + 205 };
+  };
+
+  it("closes a larger hole where the photo shows hair, and keeps it where the wall shows through", () => {
+    const hair = hairWithHole(24);
+    removeMatteSpecks(hair.mask, hair.size, hair.size, hair.photo);
+    expect(hair.mask[hair.middle]).toBe(255);
+    const gap = hairWithHole(220);
+    removeMatteSpecks(gap.mask, gap.size, gap.size, gap.photo);
+    expect(gap.mask[gap.middle]).toBe(0);
+  });
+
+  it("makes solid what is nearly solid: on black hair it came out as pale dots", () => {
+    const hair = hairWithHole(24, 215);
+    removeMatteSpecks(hair.mask, hair.size, hair.size, hair.photo);
+    expect(hair.mask[hair.middle]).toBe(255);
+  });
+
   it("leaves an empty mask empty", () => {
     const mask = new Uint8Array(SIZE * SIZE);
     removeMatteSpecks(mask, SIZE, SIZE);

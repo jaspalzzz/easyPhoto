@@ -15,7 +15,7 @@ import { Uploader } from "./Uploader";
 import { LazyEditor, preloadEditor } from "./LazyEditor";
 import { useShowOnce } from "@/components/tool/useShowOnce";
 import { loadLastPhoto, photoLeftHere, photoOnPage, WORKFLOW_PHOTO_KINDS } from "@/lib/workflowHandoff";
-import { CompliancePanel } from "./CompliancePanel";
+import { CompliancePanel, neededBackground, PhotoWarnings } from "./CompliancePanel";
 import { ExportPanel } from "./ExportPanel";
 import { useToolStore } from "@/store/useToolStore";
 import {
@@ -25,6 +25,9 @@ import {
   type CountrySpec,
 } from "@/lib/countrySpecs";
 import { cropToFile } from "@/lib/cropToFile";
+import { encode } from "@/lib/compress";
+import { turnImage, turnsToUpright } from "@/lib/turnImage";
+import { SidewaysNote } from "./SidewaysNote";
 import type { CropRect } from "@/lib/headPositioning";
 import { CONNECTION_LOST } from "@/lib/loadError";
 import { track } from "@/lib/analytics";
@@ -84,6 +87,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     sourceFile,
     segmented,
     segmentationFailed,
+    measurements,
     setSpec,
     processFile,
     applyManualCrop,
@@ -113,6 +117,21 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     } catch (err) {
       console.warn("[maker] could not crop the photo", err);
       useToolStore.setState({ status: "error", errorKind: "error", error: (err as Error).message });
+    }
+  };
+
+  /** Quarter turns that bring the head upright: a photo saved on its side is no use as it is. */
+  const turns = measurements ? turnsToUpright(measurements) : 0;
+  const turnIt = async () => {
+    if (!sourceImage || !sourceSize || !sourceFile) return;
+    try {
+      const upright = await encode(turnImage(sourceImage, sourceSize, turns));
+      // Another photo was chosen meanwhile, or none.
+      if (useToolStore.getState().sourceFile !== sourceFile) return;
+      pick(new File([upright], sourceFile.name, { type: upright.type }));
+    } catch (err) {
+      console.warn("[maker] could not turn the photo", err);
+      useToolStore.setState({ status: "error", errorKind: "error", error: "Couldn't turn this photo. Try another photo." });
     }
   };
 
@@ -418,9 +437,9 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                         </label>
                       </div>
                       <p className="pb-3.5 pt-3 text-xs leading-snug text-muted-foreground">
-                        Use sparingly to correct lighting only. Passport and visa
-                        authorities can reject photos that look digitally altered
-                        — don&apos;t change your natural appearance.
+                        Use sparingly to correct lighting only.
+                        {!spec.informal &&
+                          " Passport and visa authorities can reject photos that look digitally altered — don't change your natural appearance."}
                       </p>
                     </details>
                   </>
@@ -429,14 +448,16 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
               <div className="min-w-0">
                 <ExportPanel
-                  check={<CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
+                  // On its side nothing measures right: turning it is all there is to say.
+                  check={turns === 0 && <CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
+                  warnings={turns === 0 ? <PhotoWarnings result={print!.result} /> : <SidewaysNote onTurn={() => void turnIt()} />}
                   // Beside Download: the page opens there, and this photo may be refused.
                   notice={segmentationFailed && (
                     <div role="alert" className="w-full space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                       <p>
-                        <strong>The background was not changed.</strong> The cut-out didn&apos;t finish. Needed for
-                        this photo: {spec.background.description}. Check your internet connection and try again, or use
-                        a photo taken in front of a plain wall.
+                        <strong>The background is still the old one</strong>, and we could not measure the top of the
+                        head. Check that there is space above the hair. Needed for this photo:{" "}
+                        {neededBackground(spec)}. Check your internet and tap Try again.
                       </p>
                       {sourceFile && (
                         <Button variant="outline" onClick={() => pick(sourceFile)}>

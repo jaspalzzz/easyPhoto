@@ -15,6 +15,7 @@ import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { READABLE_DPI } from "@/lib/pdfCompress";
 import type { PhotosPdfResult } from "@/lib/photosToPdf";
 import { DropCorners, dropBox } from "@/components/tool/DropFace";
+import { readKb } from "@/lib/readNumber";
 import { sizeName, smallLimit, type SmallLimit } from "@/lib/pdfSizeLimit";
 import { cn, formatKb } from "@/lib/utils";
 import { PdfSmallLimitNote } from "./PdfSmallLimitNote";
@@ -344,9 +345,14 @@ export function JpgToPdfTool() {
                   id="jpg-to-pdf-limit"
                   type="text"
                   {...limitField}
-                  onFocus={() => {
-                    if (!limited) clearOutput();
-                    setLimited(true);
+                  // Only a number sets a limit: tapping the box did too, and
+                  // the finished PDF was gone (30 Dec 2026).
+                  onChange={(e) => {
+                    if (!limited && readKb(e.target.value)) {
+                      setLimited(true);
+                      clearOutput();
+                    }
+                    limitField.onChange(e);
                   }}
                   className={`h-10 w-24 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px] ${limited ? "" : "text-muted-foreground"}`}
                 />
@@ -404,7 +410,12 @@ export function JpgToPdfTool() {
                   {!result.blackWhite ? "Try black and white, or use fewer pages." : "Use fewer pages, or a larger limit if your form has one."}
                 </p>
               )}
-              {!over && hardToRead && (
+              {!over && hardToRead && !limited && (
+                <p className={NOTICE}>
+                  {items.length === 1 ? "This photo is small" : "At least one photo is small"}, so small print may be hard to read. Take a closer or clearer photo if you can.
+                </p>
+              )}
+              {!over && hardToRead && limited && (
                 <p className={NOTICE}>Small print may be hard to read. Open the PDF and zoom in before you upload it.
                   {!result.blackWhite && " A larger limit, fewer pages or black and white can help."}
                 </p>
@@ -422,7 +433,7 @@ export function JpgToPdfTool() {
                 <Button variant={over ? "outline" : "cta"} onClick={() => downloadBlob(blob, pdfName(items, result?.skipped), TOOL)}>
                   <Download className="h-4 w-4" strokeWidth={1.75} /> {over ? "Download anyway" : "Download PDF"}
                 </Button>
-                {!result.blackWhite && (over || hardToRead) && (
+                {!result.blackWhite && limited && (over || hardToRead) && (
                   <Button variant="outline" onClick={() => make(true)}>Try black and white</Button>
                 )}
               </div>

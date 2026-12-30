@@ -33,7 +33,14 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: /safari-.*\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
+    },
+    // Safari's engine, for what only Safari does differently.
+    {
+      name: "webkit",
+      testMatch: /safari-.*\.spec\.ts/,
+      use: { ...devices["iPhone 13"] },
     },
   ],
   // Dev server (not the static export): pdfjs and the ML models behave

@@ -5,6 +5,8 @@
 import type { DetectionResult } from "@/lib/faceDetection";
 import type { CountrySpec } from "@/lib/countrySpecs";
 import { lookAtFace } from "@/lib/faceLook";
+import { cropToFile } from "@/lib/cropToFile";
+import { findHead } from "@/lib/headBox";
 import { cutSides, HAND_CROP, type CropRect, type FaceMeasurements, type PersonEdges } from "@/lib/headPositioning";
 
 /** Opaque enough to be the person and not a soft edge. */
@@ -33,8 +35,33 @@ export function personEdges(cutout: HTMLCanvasElement): PersonEdges | null {
   return { left: from(inset), right: from(width - 1 - inset) };
 }
 
+/** A photo longer than this has squares to look at along its long side. */
+const LONG_PHOTO = 1.4;
+
+/**
+ * For a photo in which no face was found: the square of it that holds the head, as a photo
+ * of its own. In a wide phone photo with the person to one side the face is too small to be
+ * found at first (30 Dec 2026). Null when there is no head there either.
+ */
+export async function photoNearFace(
+  image: HTMLImageElement,
+  size: { width: number; height: number },
+  name: string,
+): Promise<File | null> {
+  const side = Math.min(size.width, size.height);
+  if (Math.max(size.width, size.height) < side * LONG_PHOTO) return null;
+  const look = await findHead(image, size);
+  if (look.state !== "found") return null;
+  const { left, right, top, bottom } = look.head;
+  const start = (middle: number, whole: number) => Math.min(Math.max(0, middle - side / 2), whole - side);
+  const crop = { sx: start((left + right) / 2, size.width), sy: start((top + bottom) / 2, size.height), sw: side, sh: side };
+  return cropToFile(image, size, crop, name);
+}
+
 /** The same limit as the photo checker: up to here a head counts as straight. */
 const MAX_TILT_DEG = 5;
+/** On a CV a slight tilt is a natural pose. */
+const MAX_TILT_INFORMAL_DEG = 10;
 /** A face smaller than this in the photo is soft for lack of pixels, which is said elsewhere. */
 const MIN_FACE_PX = 90;
 
@@ -43,12 +70,13 @@ export function photoFaults(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
   face: DetectionResult,
+  informal = false,
 ): string[] {
   const faults: string[] = [];
   if (face.faceCount > 1)
     faults.push("There is more than one face in this photo. We used the larger one. Use a photo of one person only.");
   const tilt = Math.abs(face.rollDeg);
-  if (tilt > MAX_TILT_DEG)
+  if (tilt > (informal ? MAX_TILT_INFORMAL_DEG : MAX_TILT_DEG))
     faults.push(`The head is tilted by about ${Math.round(tilt)}°. Use a photo with the head straight and the eyes level.`);
 
   const look = lookAtFace(image, size, face);

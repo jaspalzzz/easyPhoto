@@ -70,12 +70,12 @@ export function FaceCenteringTool() {
   const prevUrlRef = React.useRef<string | null>(null);
 
   const { goOn, note } = useGoOn(analysis);
-  const answer = React.useRef<HTMLDivElement>(null);
+  const answer = React.useRef<HTMLDivElement & HTMLParagraphElement>(null);
   const [pickedAt, setPickedAt] = React.useState(0);
   const showAnswer = useShowOnce(answer, pickedAt);
   React.useEffect(() => {
-    if (analysis) showAnswer();
-  }, [analysis, showAnswer]);
+    if (analysis || error) showAnswer();
+  }, [analysis, error, showAnswer]);
   // Converting a HEIC photo takes seconds: a photo chosen meanwhile is the one that counts.
   const runRef = React.useRef(0);
 
@@ -402,7 +402,7 @@ export function FaceCenteringTool() {
         )}
       </div>
 
-      {error && <p className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+      {error && <p ref={answer} role="alert" className="scroll-mb-40 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
 
     </div>
   );

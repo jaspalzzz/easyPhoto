@@ -139,7 +139,7 @@ export function PdfToTextTool() {
       </div>
 
       {error === "encrypted" ? (
-        <EncryptedPdfNotice />
+        <EncryptedPdfNotice passwordOnly />
       ) : error ? (
         <p className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>
       ) : null}

@@ -84,14 +84,17 @@ async function createLandmarker(delegates: Delegate[]) {
   // Older devices without WebAssembly SIMD need the slower build of the engine.
   const fileset = faceEngineFiles(await FilesetResolver.isSimdSupported());
   const [delegate, ...others] = delegates;
+  // Changing the number later sets the engine up again, which froze a wide photo's page a
+  // second time where the GPU is slow (4.6 s, 30 Dec 2026). So the GPU always looks for two.
+  const numFaces = delegate === "GPU" ? 2 : 1;
   try {
     const landmarker = await FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
       runningMode: "IMAGE",
-      numFaces: 1,
+      numFaces,
     });
     running = delegate;
-    facesSought = 1;
+    facesSought = numFaces;
     return landmarker;
   } catch (e) {
     if (others.length) return createLandmarker(others);
@@ -201,7 +204,7 @@ async function findFaces(
 ): Promise<Array<Array<{ x: number; y: number }>>> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const landmarker = (await getLandmarker(delegates)) as any;
-  if (facesSought !== maxFaces) {
+  if (running === "CPU" && facesSought !== maxFaces) {
     await landmarker.setOptions({ numFaces: maxFaces });
     facesSought = maxFaces;
   }
@@ -286,7 +289,8 @@ export async function detectFace(
     eyeCenterY,
     faceCenterX,
     crownY,
-    faceCount: faces.length,
+    // The GPU may have found one more than was asked for.
+    faceCount: Math.min(faces.length, maxFaces),
     faceXSpan: { min: minX, max: maxX },
     faceYSpan: { min: minY, max: maxY },
     crownIsEstimated: true,

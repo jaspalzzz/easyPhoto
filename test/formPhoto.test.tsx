@@ -90,6 +90,21 @@ describe("the passport page's photo picker", () => {
     expect(consumeWorkflowPayload(["photo"])?.filename).toBe("me.jpg");
   });
 
+  it("brings a photo that came from another tool onto the screen, and nothing else", async () => {
+    // "Your photo is ready" stood 180 px below a small phone's screen (30 Dec 2026).
+    const shown: string[] = [];
+    Element.prototype.scrollIntoView = function () { shown.push(this.textContent!); };
+    act(() => root.unmount());
+    root = createRoot(box);
+    await act(async () => root.render(<HeroStarter kind="passport" />));
+    expect(shown).toEqual([]);
+    act(() => root.unmount());
+    useToolStore.setState({ pendingFile: new File(["x"], "me.jpg") });
+    root = createRoot(box);
+    await act(async () => root.render(<HeroStarter kind="passport" />));
+    expect(shown.join()).toContain("Continue with this photo");
+  });
+
   it("still sends other countries to their maker", async () => {
     await tap("United States");
     await tap("add photo");

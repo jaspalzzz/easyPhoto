@@ -8,14 +8,16 @@ import { cn } from "@/lib/utils";
 interface CompliancePanelProps {
   spec: CountrySpec;
   result: CropResult;
-  /** The cut-out failed: the photo still has the background it came with. */
+  /** The cut-out failed: the photo keeps its background, and the top of the head is a guess. */
   backgroundKept?: boolean;
 }
 
+/** The background a form needs, without the note on where the rule comes from. */
+export const neededBackground = (spec: CountrySpec) => spec.background.description.replace(/ \([^)]*\)/, "");
+
 /**
- * Surfaces the engine's compliance warnings as a pass/warn checklist, plus the
- * achieved head-size readout. Warnings come straight from computeCrop() —
- * this panel never invents its own pass/fail logic.
+ * What was measured, as a pass/warn checklist. What is wrong with the photo is said by
+ * PhotoWarnings, above Download; this list stands below it.
  */
 export function CompliancePanel({ spec, result, backgroundKept = false }: CompliancePanelProps) {
   const { achieved } = result;
@@ -26,28 +28,29 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
     !band ||
     (achieved.headPercentOfFrame >= band.min &&
       achieved.headPercentOfFrame <= band.max);
-  const retake = warnings.filter(needsNewPhoto);
-  // The retake box already says those; listing them again would repeat them.
-  const otherWarnings = warnings.filter((w) => !needsNewPhoto(w));
 
   return (
     <div className="space-y-3.5">
-      <h3 className="eyebrow">Pre-submission photo check</h3>
+      <h3 className="eyebrow">{spec.informal ? "Photo check" : "Pre-submission photo check"}</h3>
 
       <ul className="space-y-2 text-sm">
-        <CheckItem ok={headInBand}>
-          Head height{" "}
-          <span className="font-mono text-[14px]">
-            {achieved.headPercentOfFrame}%
-          </span>{" "}
-          of frame
-          {band && (
-            <span className="text-muted-foreground">
-              {" "}
-              (target {band.min}–{band.max}%)
-            </span>
-          )}
-        </CheckItem>
+        {backgroundKept ? (
+          <CheckItem ok={false}>Head height not measured</CheckItem>
+        ) : (
+          <CheckItem ok={headInBand}>
+            Head height{" "}
+            <span className="font-mono text-[14px]">
+              {achieved.headPercentOfFrame}%
+            </span>{" "}
+            of frame
+            {band && (
+              <span className="text-muted-foreground">
+                {" "}
+                (target {band.min}–{band.max}%)
+              </span>
+            )}
+          </CheckItem>
+        )}
 
         <CheckItem ok={achieved.upscale <= DEFAULT_MAX_UPSCALE}>
           Source resolution{" "}
@@ -58,11 +61,11 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
 
         {backgroundKept ? (
           <CheckItem ok={false}>
-            Background not changed <span className="text-muted-foreground">(needed: {spec.background.description})</span>
+            Background not changed <span className="text-muted-foreground">(needed: {neededBackground(spec)})</span>
           </CheckItem>
         ) : (
           <CheckItem ok>
-            Background: <span className="text-muted-foreground">{spec.background.description}</span>
+            Background: <span className="text-muted-foreground">{neededBackground(spec)}</span>
             {/* Round and after the words: in front of them it looked like an empty tick box. */}
             <span
               className="ml-1.5 inline-block h-3 w-3 rounded-full border border-hairline-strong align-[-1px]"
@@ -80,13 +83,30 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
         </p>
       )}
 
-      <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Automated checks cannot assess every visual requirement or predict an
-        authority&apos;s decision. Review the current application instructions before submitting.
-      </p>
+      {!spec.informal && (
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Automated checks cannot assess every visual requirement or predict an
+          authority&apos;s decision. Review the current application instructions before submitting.
+        </p>
+      )}
+    </div>
+  );
+}
 
-      {/* Last, right above Download: a phone opens there, and shows little of what is higher up. */}
+/**
+ * What the crop and the photo checks found wrong, above Download, where a phone opens.
+ * Nothing when all is well. The sentences come from computeCrop() and lib/makerChecks.ts.
+ */
+export function PhotoWarnings({ result }: { result: CropResult }) {
+  const warnings = result.warnings.filter((w) => !isPrintSizeNote(w));
+  const retake = warnings.filter(needsNewPhoto);
+  // The retake box already says those; listing them again would repeat them.
+  const otherWarnings = warnings.filter((w) => !needsNewPhoto(w));
+  if (warnings.length === 0) return null;
+
+  return (
+    <div className="space-y-3.5">
       {retake.length > 0 && (
         <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-xs leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
           <span className="inline-flex items-center gap-1.5 font-semibold">

@@ -185,8 +185,13 @@ export interface ResizeKbBodyProps {
   autoMake?: boolean;
   /** The main button's words. */
   actionLabel?: string;
-  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
-  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /**
+   * Extra content under the download, given the photo before its KB limit (a print sheet),
+   * and whether the visitor set its crop.
+   */
+  afterDownload?: (photo: HTMLCanvasElement, cropped: boolean) => React.ReactNode;
+  /** With autoMake: what a look at the photo itself found, for the receipt and beside Download. */
+  photoLook?: { line: ReceiptCheck; note?: React.ReactNode };
   /** Suggested next tools, instead of the standard ones. */
   nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
@@ -232,7 +237,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSignature, onSourceChange, ...form }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, photoLook, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSignature, onSourceChange, ...form }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -1587,6 +1592,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       {missingHeadNote}
       {result && faceDoubtNote}
       {resultWarnings}
+      {result && photoLook?.note}
       {headDoubt === "looking" && !result && (
         <p role="status" className="text-sm text-muted-foreground">Finding your face…</p>
       )}
@@ -1839,6 +1845,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                 : []),
               { label: "Format", value: "JPG", ok: true },
               ...(wantsFaceCheck ? [faceLine] : []),
+              ...(photoLook ? [photoLook.line] : []),
               ...(headDoubt
                 ? [
                     headDoubt === "missing"
@@ -1863,7 +1870,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             </Button>
           )}
 
-          {afterDownload && result.full && afterDownload(result.full)}
+          {afterDownload && result.full && afterDownload(result.full, cropFor?.source === source)}
 
           {!(buttonFirst && photoEdit) && nextStepCards}
         </div>

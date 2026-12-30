@@ -154,6 +154,8 @@ export interface CountrySpec {
   verified: Verified;
   /** Start of the download names, where "<id>-passport" would be wrong. */
   fileBase?: string;
+  /** For a CV, not for an office: a slight tilt is fine, and nothing is said about authorities. */
+  informal?: boolean;
   /**
    * Non-blocking, user-facing caveat shown in the tool (e.g. "lab-print
    * required", "not for the printed passport"). Use this instead of hard-gating

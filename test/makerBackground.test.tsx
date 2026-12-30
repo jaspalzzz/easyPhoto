@@ -24,7 +24,7 @@ vi.mock("@huggingface/transformers", () => {
   }
   return {
     RawImage,
-    env: {},
+    env: { fetch: async () => new Response("engine") },
     AutoModel: {
       from_pretrained: async (_id: string, { dtype }: { dtype: string }) => {
         h.dtypes.push(dtype);
@@ -147,7 +147,7 @@ describe("a photo whose background could not be changed", () => {
 
   it("says so beside Download, with what the form needs, and never calls it ready", () => {
     expect(box.textContent).not.toMatch(/ready to use|look good/);
-    expect(alert()?.textContent).toContain("The background was not changed.");
+    expect(alert()?.textContent).toContain("The background is still the old one");
     expect(alert()?.textContent).toContain(spec.background.description);
     expect(alert()?.parentElement?.querySelector("#digital-jpg-download-btn")).not.toBeNull();
   });
@@ -155,6 +155,14 @@ describe("a photo whose background could not be changed", () => {
   it("says it in colours that can be read in the dark theme: dark brown on black was not", () => {
     const row = [...box.querySelectorAll("li span")].find((e) => e.textContent?.startsWith("Background not changed"));
     for (const words of [alert(), row]) expect(words?.className).toMatch(/dark:text-amber-200/);
+  });
+
+  it("doesn't tick a head height it had to guess, and says what to look at", () => {
+    // Hair was cut off under a green "Head height 82.3%" (30 Dec 2026).
+    const row = [...box.querySelectorAll("li")].find((li) => li.textContent?.startsWith("Head height"))!;
+    expect(row.textContent).toBe("Head height not measured");
+    expect(row.querySelector("svg")!.getAttribute("class")).toContain("text-amber");
+    expect(alert()?.textContent).toContain("Check that there is space above the hair.");
   });
 
   it("does not list the colour as the photo's background", () => {

@@ -131,3 +131,10 @@ it.each([
   expect(host.textContent).not.toMatch(/well-centred|may still be accepted/);
   expect(/Centering score/.test(host.textContent!)).toBe(words.startsWith("Head"));
 });
+
+it("brings the message about a file it can't open onto the screen", async () => {
+  // It stood at 636 to 700 px on a phone 640 px high (30 Dec 2026).
+  await choose(new File(["%PDF"], "form.pdf", { type: "application/pdf" }));
+  await settled("Please upload a JPG or PNG image.");
+  expect((scrolled.mock.contexts.at(-1) as Element).textContent).toBe("Please upload a JPG or PNG image.");
+});

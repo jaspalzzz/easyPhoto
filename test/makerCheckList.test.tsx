@@ -12,7 +12,7 @@ import { afterEach, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("pica", () => ({ default: () => ({ resize: async () => undefined }) }));
 
-import { CompliancePanel } from "@/components/tool/CompliancePanel";
+import { CompliancePanel, PhotoWarnings } from "@/components/tool/CompliancePanel";
 import { ExportPanel } from "@/components/tool/ExportPanel";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import { computeCrop, isPrintSizeNote } from "@/lib/headPositioning";
@@ -50,13 +50,13 @@ it("ticks a background that was replaced, in words and not in a colour code", as
   const rows = [...(await render(<CompliancePanel spec={india} result={good} />)).querySelectorAll("li")];
   const row = rows.find((li) => li.textContent!.startsWith("Background"))!;
   expect(row.querySelector("svg")!.getAttribute("class")).toBe(rows[0].querySelector("svg")!.getAttribute("class"));
-  expect(row.textContent).toBe(`Background: ${india.background.description}`);
+  expect(row.textContent).toBe("Background: Plain white");
 });
 
-it("a warning stands last, right above Download, where a phone opens", async () => {
+it("a warning stands right above Download, where a phone opens, and the list below it", async () => {
   const bad = { ...good, warnings: ["The face is blurred. Take the photo again."] };
   const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
   const preset = { canvas, dpi: 300, previewUrl: "", result: bad } as never;
-  const all = await render(<ExportPanel spec={india} print={preset} digital={preset} check={<CompliancePanel spec={india} result={bad} />} />);
-  expect(all.textContent).toMatch(/before submitting\.\s*Retake recommended\s*The face is blurred\. Take the photo again\.\s*Download/);
+  const all = await render(<ExportPanel spec={india} print={preset} digital={preset} warnings={<PhotoWarnings result={bad} />} check={<CompliancePanel spec={india} result={bad} />} />);
+  expect(all.textContent).toMatch(/^\s*Retake recommended\s*The face is blurred\. Take the photo again\.\s*Download.*Pre-submission photo check/s);
 });
