@@ -31,6 +31,7 @@ import {
   type KitUpload,
 } from "@/lib/examPackage";
 import { focusExamSearch, useExamSearch } from "@/components/tools/ExamSearch";
+import { FIND_HEAD_TIMEOUT_MS } from "@/lib/faceCoverage";
 import type { MeasuredFace } from "@/lib/measureFace";
 import { keepKitWork, kitWork, type KitWork } from "@/lib/kitWork";
 import { track, deviceClass } from "@/lib/analytics";
@@ -99,6 +100,13 @@ function faceIn(photo: Blob): Promise<MeasuredFace> {
   faces.set(photo, face);
   return face;
 }
+
+/** The same, but on a slow line the face finder can be on its way for a minute: "checking" by then. */
+const faceInTime = (photo: Blob): Promise<KitFace> =>
+  Promise.race([
+    faceIn(photo),
+    new Promise<KitFace>((late) => setTimeout(late, FIND_HEAD_TIMEOUT_MS, { state: "checking" })),
+  ]);
 
 const noSubscription = () => () => {};
 
@@ -187,8 +195,12 @@ export function ExamPackageTool() {
   const { query: examQuery, setQuery: setExamQuery, picker } = useExamSearch();
   /** Goes up with every other form or route: files carried in for the one before are dropped. */
   const formRun = React.useRef(0);
-  /** The visitor went to another step: files carried in no longer choose it. */
+  /** The visitor went to another step, or pressed something on this one: files carried in no longer choose it. */
   const moved = React.useRef(false);
+  // The photo step went away under "Adjust crop" while the face was measured (31 Dec 2026).
+  const stayHere = () => {
+    moved.current = true;
+  };
   /** Shows the file that came along beside the step for the other one. */
   const [besideStep, setBesideStep] = React.useState(false);
   /** Files that came along are being made. */
@@ -387,7 +399,7 @@ export function ExamPackageTool() {
       files.signature && to.needsSignature ? signature.make(to, files.signature) : null,
     ]);
     // Too small a face is put right on the photo step: later on, only Back leads there.
-    const faceMade = photoMade && to.spec.faceCoverage ? await faceIn(photoMade.blob) : null;
+    const faceMade = photoMade && to.spec.faceCoverage ? await faceInTime(photoMade.blob) : null;
     setBringing((n) => n - 1);
     if (formRun.current !== run) return;
     if (!moved.current) {
@@ -756,7 +768,7 @@ export function ExamPackageTool() {
 
         {/* Step 2: photo */}
         {steps && step === "photo" && form && spec && (
-          <div className="space-y-4">
+          <div className="space-y-4" onClickCapture={stayHere}>
             {livePhoto && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 This exam&apos;s form takes your photo live through the camera, so you don&apos;t need a photo file. You can prepare a spare one, but upload it only if your form shows a photo-upload field.
@@ -807,7 +819,7 @@ export function ExamPackageTool() {
 
         {/* Step 3: signature */}
         {steps && step === "signature" && form && spec && (
-          <div className="space-y-4">
+          <div className="space-y-4" onClickCapture={stayHere}>
             {livePhoto && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 This exam&apos;s form takes your photo live through the camera, so you don&apos;t need a photo file.

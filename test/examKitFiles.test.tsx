@@ -558,6 +558,38 @@ describe("a file sent here by another tool", () => {
     expect(h.measure).toHaveBeenCalledTimes(1);
   });
 
+  // "Adjust crop" was pressed, and the page went on to the signature under the finger (31 Dec 2026).
+  it.each(["Adjust crop", "Turn", "Replace"])("doesn't leave the photo step once %s was pressed there", async (name) => {
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    send("photo", { examId: "cds", rememberForExamKit: true });
+    await open();
+    await act(async () => button(name)!.click());
+    await act(async () => found({
+      state: "measured", faces: 1, cut: false, coverage: 0.8, head: { left: 200, right: 400, top: 200, bottom: 440 },
+    }));
+    await settle();
+    expect(text()).not.toContain("Now add your signature.");
+  });
+
+  it("stays on the photo step when the face can't be checked in time, and doesn't go on by itself later", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    send("photo", { examId: "cds", rememberForExamKit: true });
+    try {
+      await act(async () => root.render(<ExamPackageTool />));
+      await wait(7_500);
+      await act(async () => found({ state: "measured", faces: 1, cut: false, coverage: 0.8, head: {} }));
+      await wait(100);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(text()).toContain("Your face fills about 80% of the photo.");
+    expect(button("Next: signature")).toBeDefined();
+  });
+
   it.each(["photo", "signature"] as const)("a %s sent without being kept for the Kit arrives too", async (kind) => {
     send(kind, { examId: "gate" });
     await open();

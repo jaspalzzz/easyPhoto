@@ -135,7 +135,9 @@ export const hasNameDate = ({ from }: Pick<KitFile, "from">) => /^photo-with-nam
 /** Something about the finished photo has to be looked at before going on. `face`: in it, where the form sets its size. */
 export const photoNeedsLook = ({ spec, needsNameDate }: KitForm, photo: KitFile, face?: FaceFinding | null) =>
   !photo.compliant ||
-  (!!spec.faceCoverage && !!face && faceReceiptCheck(face, spec.faceCoverage.min).ok === false) ||
+  (!!spec.faceCoverage &&
+    !!face &&
+    (face.state === "checking" || faceReceiptCheck(face, spec.faceCoverage.min).ok === false)) ||
   photo.face === "missing" ||
   photo.face === "unchecked" ||
   photo.face === "late" ||
