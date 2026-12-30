@@ -3,10 +3,9 @@
 import * as React from "react";
 import { Check, Download, Loader2, RotateCcw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
+import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { SupportInline } from "@/components/site/SupportInline";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
-import { backgroundReceiptCheck, type BackgroundLook } from "@/lib/compliance";
 import { downloadBlob } from "@/lib/download";
 import {
   kitChecks,
@@ -49,15 +48,14 @@ export function KitDone({
   /** The face in the finished photo, for exams that publish a rule. */
   face: FaceFinding;
   /** What stands behind the person in it, for forms that name a background. */
-  behind: BackgroundLook | "checking" | null;
+  behind: ReceiptCheck | null;
   /** Every file here has been downloaded. */
   onSaved: () => void;
   onBack: () => void;
   onReset: () => void;
 }) {
   const { spec, livePhoto, needsNameDate, shortName, route } = form;
-  const background = spec.photoBackground ? backgroundReceiptCheck(behind, spec.photoBackground) : null;
-  const checks = kitChecks(form, { photo, signature, face, background });
+  const checks = kitChecks(form, { photo, signature, face, background: behind });
   const allMeasuredOk = checks.every((check) => check.ok || check === NAME_DATE_CHECK);
   // With nothing to look at, Download comes first: it was off a small phone's screen. Decided
   // once, so that a check that ends later doesn't move the button under the finger.

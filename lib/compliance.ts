@@ -70,10 +70,9 @@ export function backgroundCheck(look: BackgroundLook, asked?: string): Complianc
  * The same as a line on the receipt of a photo made for the form. `look`: null when it
  * could not be told. No form that names a background gets a clean receipt without it.
  */
-export function backgroundReceiptCheck(look: BackgroundLook | "checking" | null, asked: string): ReceiptCheck {
+export function backgroundReceiptCheck(look: BackgroundLook | null, asked: string): ReceiptCheck {
   const needs = `(needs ${asked.charAt(0).toLowerCase()}${asked.slice(1).replace(/ \((.*)\)$/, ", $1")})`;
   const line = { label: "Background", holds: `looks dark or coloured ${needs}` };
-  if (look === "checking") return { ...line, value: "still checking…", ok: null, pending: true };
   // "Plain" may be a plain blue, and a pale wall may be off-white: neither can be told here.
   const unsure = ANY_COLOUR.test(asked) || (look === "other" && /^plain$/i.test(asked)) || (look === "light" && /off-white/i.test(asked));
   if (!look || unsure) {
