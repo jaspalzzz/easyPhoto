@@ -809,6 +809,74 @@ describe("the last step", () => {
   });
 });
 
+// On a 360 × 640 phone "Next: signature" and "Finish" were behind the ad at the bottom (31 Dec 2026).
+describe("the button that goes on", () => {
+  const scroll = () => vi.mocked(Element.prototype.scrollIntoView);
+  const shown = () => scroll().mock.contexts.map((row) => (row as HTMLElement).textContent);
+  const start = async (exam: string) => {
+    await open();
+    await tap(exam);
+    scroll().mockClear();
+  };
+
+  it("comes onto the screen with the finished photo, and with the signature", async () => {
+    await start("IBPS");
+    await add();
+    expect(shown()).toContain("ReplaceNext: signature ");
+    // With room for the ad under it.
+    expect((scroll().mock.contexts.at(-1) as HTMLElement).className).toContain("scroll-mb-40");
+    await tap("Next: signature");
+    scroll().mockClear();
+    await add();
+    expect(shown()).toContain("ReplaceFinish ");
+  });
+
+  it("again when the note above it has come", async () => {
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    await start("UPSC");
+    await add();
+    expect(shown()).toContain("ReplaceNext: signature ");
+    scroll().mockClear();
+    await act(async () => found({ state: "noFace" }));
+    await settle();
+    expect(shown()).toContain("ReplaceNext: signature ");
+  });
+
+  it("doesn't move the page under a finger", async () => {
+    let finish!: () => void;
+    h.photo.mockImplementationOnce((_: unknown, spec: PortalSpec) => new Promise((r) => { finish = () => r(photoFor(spec)); }));
+    await start("IBPS");
+    await add();
+    window.dispatchEvent(new Event("pointerdown"));
+    await act(async () => finish());
+    await settle();
+    expect(button("Next: signature")).toBeDefined();
+    expect(shown()).toEqual([]);
+  });
+
+  it("isn't shown on the way to the next step, and is for a photo that has to be looked at", async () => {
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    send("photo", { examId: "nda", rememberForExamKit: true });
+    await open();
+    expect(button("Next: signature")).toBeDefined();
+    expect(shown()).not.toContain("ReplaceNext: signature ");
+    await act(async () => found({ state: "noFace" }));
+    await settle();
+    expect(shown().at(-1)).toBe("ReplaceNext: signature ");
+  });
+
+  it("is there too when a step with its file is opened again", async () => {
+    await start("IBPS");
+    await add();
+    await tap("Next: signature");
+    scroll().mockClear();
+    await tap("Back");
+    expect(shown().at(-1)).toBe("ReplaceNext: signature ");
+  });
+});
+
 describe("a keyboard", () => {
   it("goes on from the new step, not from the top of the page", async () => {
     await open();

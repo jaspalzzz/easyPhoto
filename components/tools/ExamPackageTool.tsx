@@ -191,6 +191,8 @@ export function ExamPackageTool() {
   const moved = React.useRef(false);
   /** Shows the file that came along beside the step for the other one. */
   const [besideStep, setBesideStep] = React.useState(false);
+  /** Files that came along are being made. */
+  const [bringing, setBringing] = React.useState(0);
   const savedExam = React.useSyncExternalStore(noSubscription, lastExam, () => null);
   const lastTime = savedExam ? kitForm(savedExam) : undefined;
   React.useEffect(() => {
@@ -379,12 +381,14 @@ export function ExamPackageTool() {
     setBesideStep(true);
     preloadMaker(to);
     const run = formRun.current;
+    setBringing((n) => n + 1);
     const [photoMade, signatureMade] = await Promise.all([
       files.photo ? photo.make(to, files.photo) : null,
       files.signature && to.needsSignature ? signature.make(to, files.signature) : null,
     ]);
     // Too small a face is put right on the photo step: later on, only Back leads there.
     const faceMade = photoMade && to.spec.faceCoverage ? await faceIn(photoMade.blob) : null;
+    setBringing((n) => n - 1);
     if (formRun.current !== run) return;
     if (!moved.current) {
       // A photo with something to look at is shown large, with the ways to put it right.
@@ -789,6 +793,8 @@ export function ExamPackageTool() {
                   <steps.PhotoNotes photo={photo.asset} rule={spec.faceCoverage} face={face} onCrop={photo.recrop} />
                 )
               }
+              mayPass={bringing > 0}
+              noting={wantsFaceCheck && face.state === "checking"}
               onFile={(file) => choose("photo", file)}
               onNext={signatureNext ? () => goTo("signature") : finish}
               onBack={() => goTo(livePhoto && needsSignature ? "signature" : "exam")}
@@ -825,6 +831,7 @@ export function ExamPackageTool() {
                   <steps.SignatureNotes signature={signature.asset} form={form} onTurn={signature.turn} />
                 )
               }
+              mayPass={bringing > 0}
               onFile={(file) => choose("signature", file)}
               onNext={finish}
               onBack={() => goTo(livePhoto ? "exam" : "photo")}

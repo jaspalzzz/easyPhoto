@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Crop, FileUp, Loader2, RotateCw } from "lucide-react";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { Button } from "@/components/ui/button";
 import type { KitAsset, KitKind } from "@/lib/examPackage";
 import type { CropRect } from "@/lib/faceCoverage";
@@ -55,6 +56,8 @@ export function KitUploadStep({
   hint,
   file,
   notes,
+  noting,
+  mayPass,
   cropShape,
   onFile,
   onNext,
@@ -69,6 +72,10 @@ export function KitUploadStep({
   file: KitFileState;
   /** What to know about the finished file, above the buttons. */
   notes?: React.ReactNode;
+  /** The notes are still being worked out, and may get longer. */
+  noting?: boolean;
+  /** Files that came along are still being made, and may lead to another step. */
+  mayPass?: boolean;
   /** The photo's shape, width ÷ height; any shape without it. */
   cropShape?: number;
   onFile: (f: File) => void;
@@ -87,6 +94,23 @@ export function KitUploadStep({
   const cropBox = React.useRef<HTMLDivElement>(null);
   const cropButton = React.useRef<HTMLButtonElement>(null);
   const card = React.useRef<HTMLDivElement>(null);
+
+  // The finished file and the button that goes on come onto the screen together: on a small
+  // phone the button was behind the ad at the bottom (31 Dec 2026). Again when the notes above
+  // it are complete. A frame later, because a new step is first shown from its top.
+  const [pickedAt, setPickedAt] = React.useState(() => performance.now());
+  const goOnRow = React.useRef<HTMLDivElement>(null);
+  const showMade = useShowOnce(goOnRow, pickedAt, card);
+  const showNoted = useShowOnce(goOnRow, pickedAt, card);
+  const ready = !!asset && !busy && !mayPass;
+  React.useEffect(() => {
+    if (!ready) return;
+    const frame = requestAnimationFrame(() => {
+      showMade();
+      if (!noting) showNoted();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, noting, showMade, showNoted]);
 
   // So the crop box opens on the tap.
   const hasPhoto = kind === "photo" && !!asset;
@@ -134,6 +158,11 @@ export function KitUploadStep({
     if ((remaking || added) && document.activeElement === document.body) card.current?.focus({ preventScroll: true });
   }, [remaking, hasFile]);
 
+  const pick = (picked: File) => {
+    setPickedAt(performance.now());
+    onFile(picked);
+  };
+
   const input = (
     <input
       ref={inputRef}
@@ -142,7 +171,7 @@ export function KitUploadStep({
       className="hidden"
       onChange={(e) => {
         const picked = e.target.files?.[0];
-        if (picked) onFile(picked);
+        if (picked) pick(picked);
         // So the same file can be chosen again.
         e.target.value = "";
       }}
@@ -215,7 +244,7 @@ export function KitUploadStep({
           }}
           onDrop={(e) => {
             e.preventDefault();
-            if (!busy && e.dataTransfer.files?.[0]) onFile(e.dataTransfer.files[0]);
+            if (!busy && e.dataTransfer.files?.[0]) pick(e.dataTransfer.files[0]);
           }}
           className={`flex flex-col items-center gap-2 rounded-lg border border-dashed border-hairline-strong bg-paper p-8 text-center transition-colors ${
             busy ? "cursor-wait" : "cursor-pointer hover:bg-accent/40"
@@ -264,7 +293,7 @@ export function KitUploadStep({
             </p>
           )}
           {!busy && notes}
-          <div className="flex flex-wrap gap-2">
+          <div ref={goOnRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={!!busy} onClick={() => inputRef.current?.click()}>
               Replace
             </Button>
@@ -288,7 +317,7 @@ export function KitAssetCard({
   asset: KitAsset;
   /** Being made again: what is happening. */
   busy?: string | null;
-  /** Large enough to see whether the head is whole. */
+  /** Large enough to see whether the head is whole; lower on a short phone, for the buttons. */
   large?: boolean;
   children?: React.ReactNode;
   ref?: React.Ref<HTMLDivElement>;
@@ -299,7 +328,7 @@ export function KitAssetCard({
       tabIndex={ref ? -1 : undefined}
       className="space-y-2 rounded-md border border-hairline bg-paper p-3 focus:outline-none"
     >
-      <div className={`flex items-center justify-center overflow-hidden rounded bg-accent/5 p-3 ${large ? "h-44" : "h-28"}`}>
+      <div className={`flex items-center justify-center overflow-hidden rounded bg-accent/5 p-3 ${large ? "h-44 max-sm:[@media(max-height:700px)]:h-32" : "h-28"}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={asset.url}
