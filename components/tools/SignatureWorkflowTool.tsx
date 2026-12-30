@@ -1069,6 +1069,7 @@ function Body({
                 assetKind="signature"
                 rememberForExamKit
                 examId={presetKey || undefined}
+                strayMarks={out.notes.strayMarks}
                 steps={[
                   {
                     slug: "exam-package",

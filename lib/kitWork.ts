@@ -1,6 +1,6 @@
 import type { KitUpload } from "@/lib/examPackage";
 
-type KeptFile = Pick<KitUpload, "file" | "turns" | "crop">;
+type KeptFile = Pick<KitUpload, "file" | "turns" | "crop" | "strayMarks">;
 
 /** The photo and signature last worked on for one exam, as they were chosen. */
 export interface KitWork {

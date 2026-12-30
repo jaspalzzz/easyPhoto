@@ -397,10 +397,53 @@ function hasSheetEdges(ink: ArrayLike<number>, w: number, h: number, box: Box): 
 }
 
 /**
+ * Whether strips of the table run along two or more sides of the photo. A sheet that
+ * fills the photo, turned a few degrees, leaves a thin wedge at each corner: too thin to
+ * be told from a pen line as the table, and no straight line either. A stroke that runs
+ * off the photo covers little of a side, and has the rest of the name close beside it.
+ */
+function hasTableStrips(ink: ArrayLike<number>, w: number, h: number, box: Box): boolean {
+  const long = Math.max(w, h);
+  // Cut to the name, its own strokes and the line under it lie along the sides.
+  if (Math.min(w, h) < 0.5 * long) return false;
+  const left = Math.max(0, Math.floor(box.x));
+  const top = Math.max(0, Math.floor(box.y));
+  const right = Math.min(w, Math.ceil(box.x + box.width));
+  const bottom = Math.min(h, Math.ceil(box.y + box.height));
+  const clear = Math.ceil(0.05 * long);
+  const deepest = Math.ceil(0.12 * long);
+  const inked = (x: number, y: number) => x >= left && x < right && y >= top && y < bottom && !!ink[y * w + x];
+  /** The longest strip along a side with clear paper beside it, as a share of that side. */
+  const strip = (from: number, to: number, at: (inward: number, along: number) => boolean) => {
+    let longest = 0;
+    let start = -1;
+    let last = -1;
+    for (let along = from; along < to; along += 1) {
+      if (!at(0, along) && !at(1, along) && !at(2, along)) continue;
+      let gap = 0;
+      for (let inward = 1; inward < deepest + clear && gap < clear; inward += 1) gap = at(inward, along) ? 0 : gap + 1;
+      if (gap < clear) continue;
+      // The grain of the wood leaves small holes.
+      if (start < 0 || along - last > 5) start = along;
+      last = along;
+      longest = Math.max(longest, last - start + 1);
+    }
+    return longest / (to - from);
+  };
+  const sides = [
+    strip(left, right, (inward, along) => inked(along, inward)),
+    strip(left, right, (inward, along) => inked(along, h - 1 - inward)),
+    strip(top, bottom, (inward, along) => inked(inward, along)),
+    strip(top, bottom, (inward, along) => inked(w - 1 - inward, along)),
+  ];
+  return sides.filter((length) => length >= 0.25).length >= 2;
+}
+
+/**
  * Whether more than a signature is left in the finished picture: a thick dark
  * patch at the photo's edge, marks all along three sides of it, such as a
- * patterned cloth, or the edges of the sheet. `alpha` is the cleaned ink on a
- * small copy, `box` the part kept.
+ * patterned cloth, strips of the table, or the edges of the sheet. `alpha` is
+ * the cleaned ink on a small copy, `box` the part kept.
  */
 export function strayMarks(
   alpha: Uint8Array,
@@ -424,7 +467,8 @@ export function strayMarks(
   };
   if (sides.filter(crowded).length >= 3) return true;
   // The shadow at a sheet's edge can be fainter than ink.
-  if (hasSheetEdges(alpha.map((v) => (v > 60 ? 1 : 0)), w, h, box)) return true;
+  const pale = alpha.map((v) => (v > 60 ? 1 : 0));
+  if (hasTableStrips(pale, w, h, box) || hasSheetEdges(pale, w, h, box)) return true;
   const r = solidRadius(w, h);
   const patch = joinedTo(partsWithCore(solidParts(ink, w, h, r), w, h, r), w, h, sides.flat());
   return share(patch.map((v, p) => v & kept[p])) >= 0.005;

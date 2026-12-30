@@ -25,7 +25,9 @@ vi.mock("@/components/tools/ImageToolShell", () => ({
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{h.source ? children(h.source) : null}</>,
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/site/WorkflowNextSteps", () => ({ WorkflowNextSteps: () => <p>next steps</p> }));
+vi.mock("@/components/site/WorkflowNextSteps", () => ({
+  WorkflowNextSteps: ({ strayMarks }: { strayMarks?: boolean }) => <p>next steps{strayMarks && ", other marks"}</p>,
+}));
 vi.mock("@/lib/signatureRead", () => ({ readSignature: h.read }));
 vi.mock("@/lib/download", () => ({ downloadBlob: h.save }));
 vi.mock("@/lib/padBytes", () => ({ padBlobToMin: async (_b: Blob, n: number) => new Blob([new Uint8Array(n)]) }));
@@ -265,6 +267,8 @@ it("offers the eraser when something else is in the picture", async () => {
   const shown = vi.fn();
   await show();
   HTMLElement.prototype.scrollIntoView = function () { shown(this); };
+  // The Exam Kit is told too: in the small file it couldn't see them.
+  expect(box.textContent).toContain("next steps, other marks");
   await press(/^Rub them out/);
   // On a phone the picture was above the screen by then.
   const picture = box.querySelector('img[alt="Processed signature preview"]')!;

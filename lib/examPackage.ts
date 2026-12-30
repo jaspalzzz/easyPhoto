@@ -94,6 +94,8 @@ export interface KitUpload {
   turns: QuarterTurns;
   /** Chosen in the crop box, in the turned picture's pixels. */
   crop: CropRect | null;
+  /** The signature tool that sent it saw something besides the signature in it. */
+  strayMarks?: boolean;
 }
 
 /** A finished photo or signature, and how it was made. */

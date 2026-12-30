@@ -152,6 +152,29 @@ describe("the edge of the sheet on a table of about its own colour", () => {
   });
 });
 
+// A page that nearly fills the photo, held 1 to 4 degrees off: four thin wedges of the table
+// stayed in the file, the name came out half as wide, and nothing said so (30 Dec 2026).
+describe("a sheet that fills the photo, a little crooked", () => {
+  const crooked = (degrees: number, table: Colour) => {
+    const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    return (x: number, y: number) => {
+      const [dx, dy] = [x - W / 2, y - H / 2];
+      const inside = Math.abs(dx * cos + dy * sin) < W / 2 - 2 && Math.abs(dy * cos - dx * sin) < H / 2 - 2;
+      return inside ? null : table;
+    };
+  };
+  it.each([-4, -2, 1, 3])("has the strips of table round it noticed at %i degrees", (degrees) => {
+    expect(read(scene(crooked(degrees, WOOD))).stray).toBe(true);
+    expect(read(scene(crooked(degrees, [28, 28, 34]), [25, 28, 45])).stray).toBe(true);
+  });
+
+  it("isn't seen in long strokes that run off the photo, or in a line at its edge", () => {
+    const off = (x: number, y: number) =>
+      stroke(x, y) || (x <= 160 && Math.abs(y - 200) < 4) || (x > 300 && x < 306 && y < 200) || (y > H - 6 && x > 60 && x < 540);
+    expect(read(scene(() => null, BLUE, off)).stray).toBe(false);
+  });
+});
+
 describe("a signature lying on its side", () => {
   /** Words as joined-up waves of the given widths, 60 px high, one 30 px gap apart. */
   const name = (words: number[]) => (along: number, up: number) => {
