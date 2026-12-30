@@ -206,7 +206,7 @@ async function findFaces(
     facesSought = maxFaces;
   }
   const faces = landmarker.detect(running === "CPU" ? smallCopy(image, size) : image)?.faceLandmarks ?? [];
-  if (faces.length > 0 || running === "GPU") return faces;
+  if (faces.length > 0 || running === "GPU" || !delegates.includes("GPU")) return faces;
   await closeLandmarker();
   try {
     return await findFaces(image, size, maxFaces, ["GPU"]);
@@ -223,13 +223,16 @@ async function findFaces(
  * @param size  the natural pixel dimensions of the image
  * @param maxFaces 2 to learn whether someone else is in the picture. The largest face
  *   is the one measured: the person in front, not somebody behind them.
+ * @param secondLook false to leave out the GPU's second look, which can hold the page for
+ *   seconds when there is no face to find.
  */
 export async function detectFace(
   image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   size: { width: number; height: number },
-  maxFaces: 1 | 2 = 1
+  maxFaces: 1 | 2 = 1,
+  secondLook = true,
 ): Promise<DetectionResult> {
-  const faces = await inTurn(() => findFaces(image, size, maxFaces));
+  const faces = await inTurn(() => findFaces(image, size, maxFaces, secondLook ? undefined : ["CPU"]));
   if (faces.length === 0) {
     throw new NoFaceError(
       "No face detected. If this is a full-body or wide shot, crop in close to your head and shoulders, then retry."

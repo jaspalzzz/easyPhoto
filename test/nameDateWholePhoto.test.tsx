@@ -581,6 +581,22 @@ describe("what the file must have", () => {
       expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 114, width: 720, height: 800 });
     });
 
+    // The second look held the page for 5 to 7 seconds without a face (30 Dec 2026).
+    it("takes the slow second look only where a size cuts a lot of the photo", async () => {
+      const looks = () => [...new Set(h.measure.mock.calls.map((call) => call[2]))];
+      h.measure.mockResolvedValue({ state: "noFace" });
+      await open();
+      expect(looks()).toEqual([true]);
+      h.measure.mockClear();
+      act(() => root.unmount());
+      root = createRoot(box);
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      await open();
+      expect(looks()).toEqual([false]);
+      expect(line()).toContain("Check that your whole head shows.");
+    });
+
     it("looks for a free crop too", async () => {
       h.size = { width: 900, height: 1200 };
       h.cropper.getData.mockReturnValue({ x: 90, y: 120, width: 720, height: 960 });

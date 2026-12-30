@@ -29,8 +29,9 @@ async function lookForHead(
   image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
   stopped: () => boolean,
+  secondLook: boolean,
 ): Promise<HeadSearch> {
-  const whole = await measureFace(image, size);
+  const whole = await measureFace(image, size, secondLook);
   if (whole.state === "measured") return whole.faces === 1 ? { state: "found", head: whole.head } : { state: "missing" };
   if (whole.state === "unavailable") return { state: "unchecked" };
   const side = Math.min(size.width, size.height);
@@ -54,7 +55,7 @@ async function lookForHead(
     await new Promise((next) => setTimeout(next));
     if (stopped()) return { state: "unchecked" };
     ctx.drawImage(image, x, y, side, side, 0, 0, view.width, view.height);
-    const part = await measureFace(canvas, view);
+    const part = await measureFace(canvas, view, secondLook);
     if (part.state === "unavailable") sawAll = false;
     if (part.state !== "measured") continue;
     const { left, right, top, bottom } = part.head;
@@ -75,12 +76,12 @@ async function lookForHead(
 export async function findHead(
   image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
-  { limitMs = FIND_HEAD_TIMEOUT_MS, signal }: { limitMs?: number; signal?: AbortSignal } = {},
+  { limitMs = FIND_HEAD_TIMEOUT_MS, signal, secondLook = true }: { limitMs?: number; signal?: AbortSignal; secondLook?: boolean } = {},
 ): Promise<HeadSearch> {
   if (savingData()) return { state: "unchecked" };
   let over = false;
   try {
-    return await withTimeout(lookForHead(image, size, () => over || !!signal?.aborted), limitMs);
+    return await withTimeout(lookForHead(image, size, () => over || !!signal?.aborted, secondLook), limitMs);
   } catch (err) {
     console.warn("[head] could not finish looking for the head", err);
     return { state: "unchecked" };
@@ -131,12 +132,14 @@ const TOO_CLOSE_ABOVE = 0.05;
 /**
  * Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly one.
  * A box that holds the head with some space above it stays where it is.
+ * `secondLook`: see detectFace.
  */
 export async function headBoxMover(
   image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
+  secondLook = true,
 ): Promise<((box: CropRect) => CropRect | null) | null> {
-  const found = await findHead(image, size, { limitMs: MOVER_LIMIT_MS });
+  const found = await findHead(image, size, { limitMs: MOVER_LIMIT_MS, secondLook });
   if (found.state !== "found") return null;
   const { head } = found;
   return (box) => boxAroundHead(head, box, size, head.top - box.y < box.height * TOO_CLOSE_ABOVE);

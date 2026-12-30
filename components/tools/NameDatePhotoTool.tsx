@@ -137,6 +137,13 @@ function examOfLastPage(): string | undefined {
  */
 const WHOLE_PHOTO_SHARE = 0.98;
 
+/**
+ * A box that takes this share of the photo both ways gets a quick look only. The slow one
+ * finds smaller faces, but held the page for 5 to 7 seconds, while the name was being typed,
+ * on every photo without a face (30 Dec 2026). In a longer photo more can be lost.
+ */
+const QUICK_LOOK_SHARE = 0.6;
+
 /** A press sooner than this after a question appears was not an answer to it. */
 const TIME_TO_READ_MS = 500;
 
@@ -347,12 +354,12 @@ function Body({
   const spec = activePreset.specId ? getPortalSpec(activePreset.specId) : undefined;
   const provenance = spec ? specProvenance(spec) : undefined;
 
-  // Where the head is, looked for once and only when a size cuts the photo, with code
+  // Where the head is, looked for once each way and only when a size cuts the photo, with code
   // that loads only then. Gives a function that moves a crop box to it.
-  const headLook = React.useRef<Promise<((box: CropRect) => CropRect | null) | null> | null>(null);
-  const findHead = () =>
-    (headLook.current ??= import("@/lib/headBox")
-      .then(({ headBoxMover }) => headBoxMover(source.image, source.size))
+  const headLooks = React.useRef<Partial<Record<"quick" | "slow", Promise<((box: CropRect) => CropRect | null) | null>>>>({});
+  const findHead = (look: "quick" | "slow") =>
+    (headLooks.current[look] ??= import("@/lib/headBox")
+      .then(({ headBoxMover }) => headBoxMover(source.image, source.size, look === "slow"))
       .catch((err: unknown) => {
         // Optional: the box stays in the middle, and can be moved.
         console.warn("[name-date] could not find the head", err);
@@ -397,9 +404,10 @@ function Body({
     if (!cropper) return;
     const { naturalWidth, naturalHeight } = cropper.getImageData();
     const { width, height } = cropper.getData();
-    if (width >= naturalWidth * WHOLE_PHOTO_SHARE && height >= naturalHeight * WHOLE_PHOTO_SHARE) return;
+    const share = Math.min(width / naturalWidth, height / naturalHeight);
+    if (share >= WHOLE_PHOTO_SHARE) return;
     setHeadState("looking");
-    void findHead().then((around) => {
+    void findHead(share < QUICK_LOOK_SHARE ? "slow" : "quick").then((around) => {
       if (placing.current !== run) return;
       const now = cropperRef.current?.cropper;
       const at = now?.getData();
