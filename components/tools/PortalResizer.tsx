@@ -279,6 +279,7 @@ export function PortalResizer({
               hideNextSteps={!!route}
               examWorkflow={{
                 examId: portalId,
+                background: spec.photoBackground,
                 hasSignature,
                 requiresNameDate: spec.requiresNameDate === true,
                 requiresSlateNameDate: spec.requiresSlateNameDate === true,

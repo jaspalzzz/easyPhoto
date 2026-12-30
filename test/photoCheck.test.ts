@@ -17,10 +17,11 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 
 const detectFace = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/faceDetection", () => ({ detectFace }));
+const finder = vi.hoisted(() => ({ ready: true }));
+vi.mock("@/lib/faceDetection", () => ({ detectFace, faceFinderReady: () => finder.ready }));
 
-import { readinessScore } from "@/lib/compliance";
-import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
+import { backgroundReceiptCheck, readinessScore } from "@/lib/compliance";
+import { checkPhotoQuality, lookBehind, type PhotoCheck } from "@/lib/photoCheck";
 
 const SIZE = { width: 1000, height: 1000 };
 
@@ -392,4 +393,54 @@ it("says the face was not checked when the face finder can't be loaded, not that
   detectFace.mockRejectedValue(Object.assign(new Error("offline"), { name: "FaceModelLoadError" }));
   const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE);
   expect(checks).toEqual([expect.objectContaining({ status: "warn", detail: expect.stringContaining("was not checked") })]);
+});
+
+describe("the background of a finished file, for its receipt", () => {
+  const look = async (lumaAt: Parameters<typeof stubCanvas>[0]) => {
+    const restore = stubCanvas(lumaAt);
+    vi.stubGlobal("Image", class { naturalWidth = 1000; naturalHeight = 1000; decode = async () => {}; });
+    try {
+      return await lookBehind("blob:file");
+    } finally {
+      restore();
+      vi.unstubAllGlobals();
+      finder.ready = true;
+    }
+  };
+
+  it("is what stands beside the head, hair and shoulders left out", async () => {
+    detectFace.mockResolvedValue(face());
+    // Dark from the ears inwards and from the chin down, as a person in front of a wall is.
+    const person = (wall: number) => (x: number, y: number, w: number, h: number) =>
+      (x > w * 0.13 && x < w * 0.87) || y > h * 0.45 ? 40 : wall;
+    expect(await look(person(240))).toBe("white");
+    expect(await look(person(195))).toBe("light");
+    expect(await look(person(120))).toBe("other");
+  });
+
+  it("is only called white, never coloured, when no face shows where to look", async () => {
+    detectFace.mockRejectedValue(new Error("no face"));
+    expect(await look(() => 250)).toBe("white");
+    expect(await look(() => 120)).toBeNull();
+  });
+
+  it("doesn't download the face finder just for this", async () => {
+    finder.ready = false;
+    expect(await look(() => 120)).toBeNull();
+    expect(detectFace).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["white", "White", true, "looks white (needs white)"],
+    ["light", "Light or white", true, "looks light (needs light or white)"],
+    ["white", "Plain light-coloured (not white)", false, "looks white (needs plain light-coloured, not white)"],
+    ["light", "White", false, "looks light, not white (needs white)"],
+    // What can't be told is never called wrong.
+    ["other", "Plain", null, "not checked (needs plain)"],
+    ["light", "Plain white or off-white", null, "not checked (needs plain white or off-white)"],
+    ["other", "Solid colour (blue, green or red)", null, "not checked (needs solid colour, blue, green or red)"],
+    [null, "White", null, "not checked (needs white)"],
+  ] as const)("%s, for a form that asks for: %s", (seen, asked, ok, value) => {
+    expect(backgroundReceiptCheck(seen, asked)).toMatchObject({ label: "Background", ok, value });
+  });
 });

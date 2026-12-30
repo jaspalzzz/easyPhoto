@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   signature: vi.fn(),
   cut: vi.fn(),
   measure: vi.fn(),
+  behind: vi.fn(),
   preload: vi.fn(async () => {}),
   save: vi.fn(),
   push: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("@/lib/download", () => ({ downloadBlob: h.save }));
 vi.mock("@/lib/nextPaint", () => ({ nextPaint: async () => {} }));
 vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
 vi.mock("@/lib/faceDetection", () => ({ loadFaceFinder: h.preload }));
+vi.mock("@/lib/photoCheck", () => ({ lookBehind: h.behind }));
 vi.mock("@/lib/examFiles", async (orig) => ({
   ...(await orig<object>()),
   cutExamPhoto: h.cut,
@@ -65,6 +67,12 @@ class FakeImage {
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const text = () => box.textContent!;
+/** Without the copies that only keep a line's height. */
+const seen = () => {
+  const copy = box.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll(".invisible").forEach((e) => e.remove());
+  return copy.textContent!;
+};
 const button = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(name));
 const settle = (ms = 60) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 /** As a click does in a browser, it takes the focus along. */
@@ -99,6 +107,7 @@ beforeEach(() => {
   h.signature.mockReset().mockImplementation(signatureFor());
   h.cut.mockReset().mockImplementation(async (canvas: Canvas) => ({ canvas, face: "found", cut: null }));
   h.measure.mockReset().mockResolvedValue({ state: "unavailable" });
+  h.behind.mockReset().mockResolvedValue("white");
   h.preload.mockClear();
   h.save.mockClear();
   clearExamWorkflowDraft();
@@ -642,7 +651,7 @@ describe("a form that wants the name and date on the photo", () => {
     await tap("Finish");
     expect(text()).toContain("Size is right. Check that your photo shows your name and the date.");
     expect(text()).toContain("Name and date– not checked");
-    expect(text()).not.toContain("No measurable issues");
+    expect(seen()).not.toContain("No measurable issues");
     expect(text().indexOf("Download all as ZIP")).toBeLessThan(text().indexOf("Size is right."));
   });
 
@@ -659,6 +668,37 @@ describe("a form that wants the name and date on the photo", () => {
     send("gate");
     await open();
     expect(text()).toContain("Your photo is here. Now add your signature.");
+  });
+});
+
+// A photo taken in a library got "No detectable issues found" for a form that wants white.
+describe("a form that names the background", () => {
+  it.each([
+    ["white", "✓ looks white (needs white)", true],
+    ["light", "✗ looks light, not white (needs white)", false],
+    ["other", "✗ looks dark or coloured (needs white)", false],
+    [null, "– not checked (needs white)", false],
+  ])("with a background that looks %s", async (look, line, clean) => {
+    h.behind.mockResolvedValue(look);
+    h.photo.mockImplementation(async (_: Canvas, spec: PortalSpec) => made(spec, 100, { width: 700, height: 900 }));
+    await open();
+    await tap("Voter ID");
+    await add();
+    await tap("Finish");
+    expect(text()).toContain(`Background${line}`);
+    expect(seen().includes("No measurable issues")).toBe(clean);
+    expect(seen().includes("No detectable issues found.")).toBe(clean);
+  });
+
+  it("says nothing of it for a form that names none", async () => {
+    await open();
+    await tap("IBPS");
+    await add();
+    await tap("Next: signature");
+    await add();
+    await tap("Finish");
+    expect(text()).not.toContain("Background");
+    expect(h.behind).not.toHaveBeenCalled();
   });
 });
 

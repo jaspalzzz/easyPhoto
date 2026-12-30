@@ -24,7 +24,9 @@ export interface ReceiptCheck {
 export function ComplianceReceipt({
   requirement,
   checks,
-  uncheckedHeading = `One check wasn't completed for ${requirement}`,
+  uncheckedHeading = checks.filter((c) => c.ok === null).length > 1
+    ? `Some checks weren't completed for ${requirement}`
+    : `One check wasn't completed for ${requirement}`,
   className,
 }: {
   /** The named requirement, e.g. "SSC (Staff Selection Commission)". */

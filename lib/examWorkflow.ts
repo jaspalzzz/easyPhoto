@@ -1,5 +1,7 @@
 export interface ExamPhotoWorkflowFlags {
   examId: string;
+  /** The background the form asks for, in its own words. */
+  background?: string;
   hasSignature: boolean;
   requiresNameDate: boolean;
   requiresSlateNameDate: boolean;

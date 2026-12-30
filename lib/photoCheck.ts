@@ -11,7 +11,7 @@
  */
 
 import { backgroundCheck, type BackgroundLook } from "./compliance";
-import { detectFace, type DetectionResult } from "./faceDetection";
+import { detectFace, faceFinderReady, type DetectionResult } from "./faceDetection";
 import { lookAtFace } from "./faceLook";
 
 export interface PhotoCheck {
@@ -92,6 +92,22 @@ function readBackground(
     look: white >= all * MOST ? "white" : light >= all * MOST ? "light" : "other",
     oneSideDarker: Math.abs(onLeft - onRight) > 35,
   };
+}
+
+/**
+ * What stands behind the person in a finished file, for its receipt. Null when that can't
+ * be told. The face finder is used only when the page has it: it is a large download.
+ */
+export async function lookBehind(url: string): Promise<BackgroundLook | null> {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const size = { width: image.naturalWidth, height: image.naturalHeight };
+  // Without a face the sides are guessed. White there is white; hair and shoulders are not a colour.
+  const face = faceFinderReady() ? await detectFace(image, size, 1, false).catch(() => null) : null;
+  const sample = sampleCanvas(image, size);
+  const look = sample && readBackground(sample, size, face).look;
+  return face || look === "white" ? look : null;
 }
 
 /** A face narrower than this has too few pixels to tell blur from size. */
