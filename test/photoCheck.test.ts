@@ -418,6 +418,16 @@ describe("the background of a finished file, for its receipt", () => {
     expect(await look(person(120))).toBe("other");
   });
 
+  it("is read in the top corners when the head fills the picture, as UPSC and NTA ask", async () => {
+    detectFace.mockResolvedValue(face({ faceXSpan: { min: 130, max: 870 } }));
+    // Long dark hair from a little below the corners down, right to both edges.
+    const person = (wall: number) => (x: number, y: number, w: number, h: number) =>
+      (x > w * 0.13 && x < w * 0.87) || y > h * 0.13 ? 40 : wall;
+    expect(await look(person(240))).toBe("white");
+    expect(await look(person(195))).toBe("light");
+    expect(await look(person(120))).toBe("other");
+  });
+
   it("is only called white, never coloured, when no face shows where to look", async () => {
     detectFace.mockRejectedValue(new Error("no face"));
     expect(await look(() => 250)).toBe("white");

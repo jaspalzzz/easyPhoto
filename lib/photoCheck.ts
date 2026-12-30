@@ -66,10 +66,14 @@ function readBackground(
   const beside = face ? 0.45 * (face.faceXSpan.max - face.faceXSpan.min) : 0;
   const left = face ? (face.faceXSpan.min - beside) * k : w * 0.2;
   const right = face ? (face.faceXSpan.max + beside) * k : w * 0.8;
-  // A head that fills the picture still leaves a strip at each side.
-  const leftEnd = Math.ceil(Math.max(left, w * 0.06));
-  const rightStart = Math.floor(Math.min(right, w * 0.94));
+  // A head that fills the picture, as UPSC and NTA ask, has hair down its sides: only the top
+  // corner still shows the wall. White ones were called dark in 10 of 14 photos (30 Dec 2026).
+  const leftFull = left < w * 0.06;
+  const rightFull = right > w * 0.94;
+  const leftEnd = Math.ceil(leftFull ? w * 0.1 : left);
+  const rightStart = Math.floor(rightFull ? w * 0.9 : right);
   const top = Math.round(h * 0.02);
+  const corner = h * 0.1;
   const bottom = Math.min(h, Math.max(top + 1, Math.round(face?.eyeCenterY != null ? face.eyeCenterY * k : h * 0.4)));
 
   let white = 0;
@@ -78,6 +82,7 @@ function readBackground(
   for (let y = top; y < bottom; y++) {
     for (let x = 0; x < w; x++) {
       if (x >= leftEnd && x < rightStart) continue;
+      if (y > corner && (x < leftEnd ? leftFull : rightFull)) continue;
       const i = (y * w + x) * 4;
       const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
       const bright = (r + g + b) / 3;
