@@ -18,5 +18,3 @@ export async function realImageType(file: Blob): Promise<string | null> {
 /** Said wherever a chosen file turns out not to be a picture. */
 export const UNREADABLE_PICTURE =
   "This file can't be opened as a picture. Choose a JPG or PNG file.";
-/** The same, when it is so for every file chosen. */
-export const NO_READABLE_PICTURE = "None of these files can be opened as a picture. Choose JPG or PNG files.";

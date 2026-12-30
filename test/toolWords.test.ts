@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import * as manyFiles from "@/lib/manyFilesWords";
 import * as words from "@/lib/toolWords";
 
 const { faceNotFound, noFaceForForm, outOfDate, ...lines } = words;
 const all = [
   ...Object.values(lines),
+  ...Object.values(manyFiles),
   faceNotFound(),
   faceNotFound("Turn or Adjust crop"),
   noFaceForForm(),

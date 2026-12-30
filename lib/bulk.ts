@@ -10,7 +10,8 @@
  */
 
 import { minCapKbForFloor } from "./utils";
-import { NO_READABLE_PICTURE, UNREADABLE_PICTURE } from "./imageType";
+import { UNREADABLE_PICTURE } from "./imageType";
+import { NO_READABLE_PICTURE } from "./manyFilesWords";
 
 export type BulkFormat = "jpeg" | "png" | "webp";
 

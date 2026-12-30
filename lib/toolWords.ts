@@ -1,9 +1,8 @@
 /**
  * What the tools say after a visitor has done something, kept in one place so that the
  * same thing is said the same way everywhere. See also lib/loadError.ts (connection
- * lost) and lib/imageType.ts (not a picture).
+ * lost), lib/imageType.ts (not a picture) and lib/manyFilesWords.ts (several files).
  */
-import { CONNECTION_LOST } from "./loadError";
 
 /**
  * True for no face, for two, and for a head that doesn't fit in the shape. Pass every
@@ -30,10 +29,6 @@ export const FAINT_SIGNATURE = "Your signature looks faint. For a clearer one, s
 export const FILE_NOT_MADE = "Couldn't make this file. Try again, or use a smaller photo.";
 export const PHOTO_NOT_TURNED = "Couldn't turn this photo. Try another photo.";
 export const CROP_BOX_FAILED = "The crop box couldn't open. Check your connection and try again.";
-
-/** Both stand above the list of files. */
-export const ZIP_NOT_MADE = "Couldn't make the ZIP. Download the files one by one below.";
-export const ZIP_NOT_LOADED = `${CONNECTION_LOST} You can also download the files one by one below.`;
 
 /** In the place of Download, above a button that makes the file again. */
 export const outOfDate = (changed: "size" | "setting", files: number) =>

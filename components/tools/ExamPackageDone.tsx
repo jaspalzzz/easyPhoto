@@ -21,7 +21,7 @@ import {
 import type { FaceFinding } from "@/lib/faceCoverage";
 import { rememberLastExam } from "@/lib/lastExam";
 import { isConnectionError } from "@/lib/loadError";
-import { ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/toolWords";
+import { ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/manyFilesWords";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { KitAssetCard, KitBack, KitNotice } from "./ExamPackageStep";
 
