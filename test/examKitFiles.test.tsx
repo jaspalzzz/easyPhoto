@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   measure: vi.fn(),
   behind: vi.fn(),
   preload: vi.fn(async () => {}),
+  paint: vi.fn(async () => {}),
   save: vi.fn(),
   push: vi.fn(),
 }));
@@ -29,7 +30,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/lib/download", () => ({ downloadBlob: h.save }));
-vi.mock("@/lib/nextPaint", () => ({ nextPaint: async () => {} }));
+vi.mock("@/lib/nextPaint", () => ({ nextPaint: h.paint }));
 vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
 vi.mock("@/lib/faceDetection", () => ({ loadFaceFinder: h.preload }));
 vi.mock("@/lib/photoCheck", () => ({ lookBehind: h.behind }));
@@ -109,6 +110,7 @@ beforeEach(() => {
   h.measure.mockReset().mockResolvedValue({ state: "unavailable" });
   h.behind.mockReset().mockResolvedValue("white");
   h.preload.mockClear();
+  h.paint.mockReset().mockResolvedValue(undefined);
   h.save.mockClear();
   clearExamWorkflowDraft();
   keepKitWork(null);
@@ -565,6 +567,20 @@ describe("a file sent here by another tool", () => {
     send("photo", { examId: "cds", rememberForExamKit: true });
     await open();
     await act(async () => button(name)!.click());
+    await act(async () => found({
+      state: "measured", faces: 1, cut: false, coverage: 0.8, head: { left: 200, right: 400, top: 200, bottom: 440 },
+    }));
+    await settle();
+    expect(text()).not.toContain("Now add your signature.");
+  });
+
+  // On a phone the measuring holds the page, and the browser hands a tap over only afterwards.
+  it("hears a tap made while the page was busy measuring the face", async () => {
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    send("photo", { examId: "cds", rememberForExamKit: true });
+    await open();
+    h.paint.mockImplementationOnce(async () => button("Turn")!.click());
     await act(async () => found({
       state: "measured", faces: 1, cut: false, coverage: 0.8, head: { left: 200, right: 400, top: 200, bottom: 440 },
     }));

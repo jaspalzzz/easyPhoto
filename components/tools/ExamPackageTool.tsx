@@ -35,6 +35,7 @@ import { FIND_HEAD_TIMEOUT_MS } from "@/lib/faceCoverage";
 import type { MeasuredFace } from "@/lib/measureFace";
 import { keepKitWork, kitWork, type KitWork } from "@/lib/kitWork";
 import { track, deviceClass } from "@/lib/analytics";
+import { nextPaint } from "@/lib/nextPaint";
 import {
   clearExamWorkflowDraft,
   consumeWorkflowPayload,
@@ -400,6 +401,8 @@ export function ExamPackageTool() {
     ]);
     // Too small a face is put right on the photo step: later on, only Back leads there.
     const faceMade = photoMade && to.spec.faceCoverage ? await faceInTime(photoMade.blob) : null;
+    // A tap made while the page was busy with that comes first.
+    if (faceMade) await nextPaint();
     setBringing((n) => n - 1);
     if (formRun.current !== run) return;
     if (!moved.current) {
