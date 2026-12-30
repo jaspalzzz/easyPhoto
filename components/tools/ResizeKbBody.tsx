@@ -199,8 +199,8 @@ export interface ResizeKbBodyProps {
   lastUsed?: { kb: number; min: string };
   /** Hears the size of each file made, so the next photo starts from it. */
   onUsed?: (used: { kb: number; min: string }) => void;
-  /** Opens this exam's signature step, when it asks for one: offered once the photo is made. */
-  onSignature?: () => void;
+  /** Opens this exam's signature step, when it asks for one: offered once the photo is made, and given it. */
+  onSignature?: (photo: Blob) => void;
   /** No next-step card: it would lead to a tool set to other sizes. */
   hideNextSteps?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
@@ -1833,7 +1833,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           {!autoMake && downloadButtons}
 
           {onSignature && !asDocument && (
-            <Button variant="outline" className="h-auto min-h-10 w-full flex-wrap whitespace-normal px-2 sm:w-auto sm:px-4" onClick={onSignature}>
+            <Button variant="outline" className="h-auto min-h-10 w-full flex-wrap whitespace-normal px-2 sm:w-auto sm:px-4" onClick={() => onSignature(result.blob)}>
               <PenLine className="h-4 w-4" strokeWidth={1.75} /> Now your signature
             </Button>
           )}

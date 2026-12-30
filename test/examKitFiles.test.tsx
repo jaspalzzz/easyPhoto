@@ -40,6 +40,7 @@ vi.mock("@/lib/examFiles", async (orig) => ({
 
 import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
 import { ExamSearchControls, ExamSearchProvider } from "@/components/tools/ExamSearch";
+import { keepKitWork, kitWork } from "@/lib/kitWork";
 import {
   clearExamWorkflowDraft,
   discardWorkflowPayload,
@@ -83,8 +84,8 @@ const photoFor = (spec: PortalSpec) =>
 const signatureFor = (more: object = {}) => (_: unknown, spec: PortalSpec) =>
   Promise.resolve(made(spec, spec.sigLimitKb! - 1, { width: spec.sigWidthPx ?? 300, height: spec.sigHeightPx ?? 100 }, more));
 
-// The steps load by themselves in the browser; here the first test would wait for them.
-beforeAll(async () => { await import("@/components/tools/ExamPackageSteps"); });
+// The steps and the file maker load by themselves in the browser; here the first test would wait for them.
+beforeAll(async () => { await Promise.all([import("@/components/tools/ExamPackageSteps"), import("@/lib/examPackageMake")]); });
 
 beforeEach(() => {
   picture = { width: 600, height: 800 };
@@ -99,6 +100,7 @@ beforeEach(() => {
   h.preload.mockClear();
   h.save.mockClear();
   clearExamWorkflowDraft();
+  keepKitWork(null);
   discardWorkflowPayload();
   localStorage.clear();
   URL.createObjectURL = vi.fn(() => "blob:r");
@@ -114,6 +116,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+const send = (kind: "photo" | "signature", more: { examId?: string; rememberForExamKit?: boolean } = { rememberForExamKit: true }) =>
+  setWorkflowPayload(new Blob([kind], { type: "image/jpeg" }), `${kind}.jpg`, { kind, ...more });
 
 describe("another exam chosen while a file is being made", () => {
   it.each(["photo", "signature"] as const)("never gets the %s made for the first one", async (kind) => {
@@ -412,9 +417,6 @@ describe("a lost connection", () => {
   });
 });
 
-const send = (kind: "photo" | "signature", more: { examId?: string; rememberForExamKit?: boolean } = { rememberForExamKit: true }) =>
-  setWorkflowPayload(new Blob([kind], { type: "image/jpeg" }), `${kind}.jpg`, { kind, ...more });
-
 describe("a file sent here by another tool", () => {
   it("is seen at once, before an exam is chosen, and is made for that exam", async () => {
     send("signature");
@@ -490,6 +492,123 @@ describe("a file sent here by another tool", () => {
     await tap("Add name & date to this photo");
     expect(h.push).toHaveBeenCalledWith("/tools/photo-with-name-date/");
     expect(getExamWorkflowDraft()).toMatchObject({ examId: "tnpsc", photo: { filename: "me.jpg" }, signature: { filename: "sign.jpg" } });
+  });
+});
+
+/** The browser's Back or a link, without a new document. */
+const leave = () => { act(() => root.unmount()); root = createRoot(box); };
+const ZIP = "Download all as ZIP (photo + signature)";
+
+// "Your signature is here. Now add your photo.", though the Kit had the photo a minute before (30 Dec 2026).
+describe("files that come one after the other", () => {
+  it.each([["photo", "signature"], ["signature", "photo"]] as const)("a %s, then a %s, for the same exam are both here", async (first, second) => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    send(first, { examId: "ibps", rememberForExamKit: true });
+    await open();
+    leave();
+    send(second, { examId: "ibps", rememberForExamKit: true });
+    await open();
+    expect(button(ZIP)).toBeDefined();
+  });
+
+  it("a file for another exam comes alone", async () => {
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    leave();
+    send("signature", { examId: "gate", rememberForExamKit: true });
+    await open();
+    expect(text()).toContain("Your signature is here. Now add your photo.");
+  });
+
+  it("a second photo doesn't go to Download with the first one's signature unseen", async () => {
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    await add("sign.jpg");
+    leave();
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    expect(button(ZIP)).toBeUndefined();
+    expect(box.querySelector('img[alt="signature"]')).not.toBeNull();
+    await tap("Finish");
+    expect(button(ZIP)).toBeDefined();
+  });
+
+  it("starts anew once all was downloaded: the next photo is another person's", async () => {
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    await add("sign.jpg");
+    await tap("Finish");
+    await tap("Photo only");
+    expect(kitWork()?.saved).toBeFalsy();
+    await tap("Signature only");
+    leave();
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    expect(text()).toContain("Your photo is here. Now add your signature.");
+  });
+});
+
+// Back left the Kit, and Forward showed an empty one.
+describe("coming back to the Exam Kit", () => {
+  const AGAIN = "Use your last photo and signature again";
+  const makeBoth = async () => {
+    await open();
+    await tap("IBPS");
+    await add();
+    await tap("Next: signature");
+    await add("sign.jpg");
+  };
+
+  it("brings both files back in one tap, as they were left", async () => {
+    await makeBoth();
+    await tap("Turn");
+    leave();
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await open();
+    expect(text()).toContain("Which exam or form");
+    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalled();
+    await tap(AGAIN);
+    expect(text()).toContain("Your IBPS Exams prepared files");
+    expect(button(ZIP)).toBeDefined();
+    expect(button(AGAIN)).toBeUndefined();
+    const turned = h.signature.mock.calls.at(-1)![0] as Canvas;
+    expect([turned.width, turned.height]).toEqual([800, 600]);
+  });
+
+  it("brings PAN files back to the agency they were made for", async () => {
+    await open();
+    await tap("PAN Card");
+    await tap("Use UTIITSL sizes");
+    await add();
+    leave();
+    await open();
+    await tap("Use your last photo again");
+    expect(h.photo.mock.calls.at(-1)![1]).toMatchObject({ photoWidthPx: 213 });
+    expect(text()).toContain("PAN Card (UTIITSL)");
+  });
+
+  it("offers them on their own exam's empty step, and not on another's", async () => {
+    await makeBoth();
+    leave();
+    await open();
+    await tap("GATE");
+    expect(button(AGAIN)).toBeUndefined();
+    await tap("Back");
+    await tap("IBPS");
+    expect(button(AGAIN)).toBeDefined();
+    await add("new.jpg");
+    expect(button(AGAIN)).toBeUndefined();
+  });
+
+  it("forgets them on Prepare another exam, and never writes them down", async () => {
+    await makeBoth();
+    await tap("Finish");
+    await tap("Prepare another exam");
+    expect(button(AGAIN)).toBeUndefined();
+    leave();
+    await open();
+    expect(button(AGAIN)).toBeUndefined();
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toMatch(/\.jpg|blob:|data:/);
   });
 });
 

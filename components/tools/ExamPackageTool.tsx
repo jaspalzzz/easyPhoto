@@ -29,6 +29,7 @@ import {
   type KitUpload,
 } from "@/lib/examPackage";
 import { focusExamSearch, useExamSearch } from "@/components/tools/ExamSearch";
+import { keepKitWork, kitWork, type KitWork } from "@/lib/kitWork";
 import { track, deviceClass } from "@/lib/analytics";
 import {
   clearExamWorkflowDraft,
@@ -228,8 +229,19 @@ export function ExamPackageTool() {
     discardWorkflowPayload();
   }, []);
 
+  // The files stay in memory while the tab is open: another file for the same exam joins
+  // them, and after Back they are one tap away.
+  React.useEffect(() => {
+    const bare = (upload: KitUpload | null) => upload && { file: upload.file, turns: upload.turns, crop: upload.crop };
+    const now = { photo: bare(photo.upload()) ?? undefined, signature: bare(signature.upload()) ?? undefined };
+    if (examId && (now.photo || now.signature)) keepKitWork({ examId, onAltRoute, ...now });
+    // `upload` reads what is being made, which changes with these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [examId, onAltRoute, photo.asset, photo.busy, signature.asset, signature.busy]);
+
   const reset = () => {
     formRun.current++;
+    keepKitWork(null);
     photo.clear();
     signature.clear();
     setExamId("");
@@ -321,40 +333,82 @@ export function ExamPackageTool() {
     if (uploads.signature) void signature.make(other, uploads.signature);
   };
 
-  // Makes the files that arrived, for the exam they came with or the one chosen here.
-  React.useEffect(() => {
-    if (!form || !arrived) return;
+  /** Makes files the visitor has chosen before, and goes on to the first step that wants something. */
+  const bring = async (to: KitForm, files: Partial<Record<KitKind, KitUpload>>, look?: KitKind) => {
     moved.current = false;
     setBesideStep(true);
-    preloadMaker(form);
+    preloadMaker(to);
+    const run = formRun.current;
+    const [photoMade, signatureMade] = await Promise.all([
+      files.photo ? photo.make(to, files.photo) : null,
+      files.signature && to.needsSignature ? signature.make(to, files.signature) : null,
+    ]);
+    if (formRun.current !== run) return;
+    if (!moved.current) {
+      // A photo with something to look at is shown large, with the ways to put it right.
+      const photoDone = photoMade ? !photoNeedsLook(to, photoMade) && look !== "photo" : to.livePhoto;
+      if (!photoDone && !to.livePhoto) setStep("photo");
+      else if (to.needsSignature && (!signatureMade || look === "signature")) setStep("signature");
+      else setStep("done");
+    }
+    setMadeArrived(true);
+  };
+
+  // The files that arrived, for the exam they came with or the one chosen here.
+  React.useEffect(() => {
+    if (!form || !arrived) return;
     // They live in this component now: a later, separate visit starts empty.
     clearExamWorkflowDraft();
-    const run = formRun.current;
     const toUpload = (payload: WorkflowPayload) =>
       uploadOf(
         new File([payload.blob], payload.filename, {
           type: payload.blob.type || "application/octet-stream",
         }),
       );
-
-    void (async () => {
-      const [photoMade, signatureMade] = await Promise.all([
-        arrived.photo ? photo.make(form, toUpload(arrived.photo)) : null,
-        arrived.signature && needsSignature ? signature.make(form, toUpload(arrived.signature)) : null,
-      ]);
-      if (formRun.current !== run) return;
-      if (!moved.current) {
-        // A photo with something to look at is shown large, with the ways to put it right.
-        const photoDone = photoMade ? !photoNeedsLook(form, photoMade) : form.livePhoto;
-        if (!photoDone && !form.livePhoto) setStep("photo");
-        else if (needsSignature && !signatureMade) setStep("signature");
-        else setStep("done");
-      }
-      setMadeArrived(true);
-    })();
+    const { photo: newPhoto, signature: newSignature } = arrived;
+    const had = kitWork();
+    const same = (newPhoto || newSignature) && had?.examId === form.id && !had.saved ? had : undefined;
+    const other = !newPhoto ? "photo" : !newSignature ? "signature" : undefined;
+    // A second photo for this exam, with the signature made beside the first one, may be
+    // another person's: the visitor sees that signature on its own step before Download.
+    // The same the other way round, and for a file that didn't come from this exam's page.
+    const look = other && same?.[other] && (!arrived.examId || (same.photo && same.signature)) ? other : undefined;
+    void bring(
+      form,
+      {
+        photo: newPhoto ? toUpload(newPhoto) : same?.photo,
+        signature: newSignature ? toUpload(newSignature) : same?.signature,
+      },
+      look,
+    );
     // Made to the form of this render, once for each exam.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [examId]);
+
+  /** What the visitor had here before leaving, while nothing else is open. */
+  const last = kitWork();
+  const lastForm =
+    last && !photo.upload() && !signature.upload() && !arrived?.photo && !arrived?.signature && (step === "exam" || last.examId === examId)
+      ? kitForm(last.examId, last.onAltRoute)
+      : undefined;
+  const bringBack = (work: KitWork, to: KitForm) => {
+    formRun.current++;
+    setArrived(null);
+    setExamId(work.examId);
+    setOnAltRoute(work.onAltRoute);
+    goTo(firstStep(to));
+    stepsTop.current?.scrollIntoView({ block: "start" });
+    void bring(to, work);
+  };
+  // Back leaves the page as far down as it was. A frame later, because the browser restores
+  // that place after React has drawn.
+  const lastRow = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      lastRow.current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   /** The visitor's own choice replaces a file that arrived. */
   const choose = (kind: KitKind, file: File) => {
@@ -466,6 +520,21 @@ export function ExamPackageTool() {
         <div ref={stepName} tabIndex={-1} aria-live="polite" aria-atomic="true" className="sr-only">
           {STEPS[stepIndex]?.label} step
         </div>
+
+        {last && lastForm && (
+          <div ref={lastRow} className="scroll-mb-40 scroll-mt-20">
+            <KitArrived files={[last.photo, last.signature].flatMap((kept) => kept?.file ?? [])}>
+              <p className="font-semibold">{lastForm.shortName}</p>
+              <button
+                type="button"
+                onClick={() => bringBack(last, lastForm)}
+                className="py-1 text-left font-semibold text-brand underline underline-offset-2"
+              >
+                Use your last {[last.photo && "photo", last.signature && "signature"].filter(Boolean).join(" and ")} again
+              </button>
+            </KitArrived>
+          </div>
+        )}
 
         {/* Step 1: pick exam — grouped premium cards with the spec preview */}
         {step === "exam" && (() => {
@@ -758,6 +827,10 @@ export function ExamPackageTool() {
               photo={photo.asset}
               signature={signature.asset}
               face={face}
+              onSaved={() => {
+                const work = kitWork();
+                if (work) keepKitWork({ ...work, saved: true });
+              }}
               onBack={() => goTo(STEPS[STEPS.length - 2].id)}
               onReset={reset}
             />

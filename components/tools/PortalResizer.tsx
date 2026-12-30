@@ -6,6 +6,7 @@ import { formatIsoDate, photoDimsPx, sigDimsPx, specProvenance } from "@/lib/spe
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { signatureExportFormat } from "@/lib/signature";
+import { keepKitWork } from "@/lib/kitWork";
 import type { ToolSource } from "@/components/tools/ImageToolShell";
 import {
   peekWorkflowPayloadKind,
@@ -88,7 +89,14 @@ export function PortalResizer({
     }
     setUseAlt((on) => !on);
   };
-  const switchSubTool = (tool: "photo" | "signature") => {
+  /** `made`: the finished photo. The other agency's sizes would spoil it, so there the original is kept. */
+  const switchSubTool = (tool: "photo" | "signature", made?: Blob) => {
+    const left =
+      made && !route ? new File([made], `${portalId}-photo.jpg`, { type: made.type }) : sourceByToolRef.current[activeSubTool]?.file;
+    // The Exam Kit is only sent the file of the tool that is open then: it finds the other one here.
+    if (tool !== activeSubTool && left) {
+      keepKitWork({ examId: portalId, onAltRoute: !!route, [activeSubTool]: { file: left, turns: 0, crop: null } });
+    }
     const targetSource = sourceByToolRef.current[tool];
     if (tool !== activeSubTool && targetSource) {
       setWorkflowPayload(targetSource.file, targetSource.file.name, {
@@ -277,8 +285,8 @@ export function PortalResizer({
               }}
               onSignature={
                 hasSignature
-                  ? () => {
-                      switchSubTool("signature");
+                  ? (made) => {
+                      switchSubTool("signature", made);
                       setToSignature(true);
                     }
                   : undefined

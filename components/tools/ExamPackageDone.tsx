@@ -16,6 +16,7 @@ import {
   sigKbText,
   type KitAsset,
   type KitForm,
+  type KitKind,
 } from "@/lib/examPackage";
 import type { FaceFinding } from "@/lib/faceCoverage";
 import { rememberLastExam } from "@/lib/lastExam";
@@ -35,6 +36,7 @@ export function KitDone({
   photo,
   signature,
   face,
+  onSaved,
   onBack,
   onReset,
 }: {
@@ -43,6 +45,8 @@ export function KitDone({
   signature: KitAsset | null;
   /** The face in the finished photo, for exams that publish a rule. */
   face: FaceFinding;
+  /** Every file here has been downloaded. */
+  onSaved: () => void;
   onBack: () => void;
   onReset: () => void;
 }) {
@@ -56,9 +60,19 @@ export function KitDone({
   const [zipping, setZipping] = React.useState(false);
   const [zipError, setZipError] = React.useState<string | null>(null);
 
+  const savedKinds = React.useRef(new Set<KitKind>());
+  const noteSaved = (files: KitAsset[]) => {
+    files.forEach(({ kind }) => savedKinds.current.add(kind));
+    if (assets.every(({ kind }) => savedKinds.current.has(kind))) onSaved();
+  };
+  const saveOne = (asset: KitAsset) => {
+    saveKitFile(form, asset);
+    noteSaved([asset]);
+  };
+
   /** Every file under the name its form uses, with a README of the rules they were sized to. */
   const saveAll = async () => {
-    if (assets.length === 1) return saveKitFile(form, assets[0]);
+    if (assets.length === 1) return saveOne(assets[0]);
     setZipping(true);
     setZipError(null);
     try {
@@ -69,6 +83,7 @@ export function KitDone({
       const kit = await zip.generateAsync({ type: "blob" });
       rememberLastExam(form.id);
       downloadBlob(kit, `${form.id}-application-kit.zip`, "exam-package");
+      noteSaved(assets);
     } catch (e) {
       console.error(e);
       setZipError(
@@ -111,7 +126,7 @@ export function KitDone({
               variant="outline"
               className="border-brand px-2 text-brand"
               aria-label={`Download ${asset.kind} only`}
-              onClick={() => saveKitFile(form, asset)}
+              onClick={() => saveOne(asset)}
             >
               <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} />{" "}
               {asset.kind === "photo" ? "Photo only" : "Signature only"}
