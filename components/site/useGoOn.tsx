@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { ConnectionNote } from "@/components/site/ConnectionNote";
+import { isConnectionError } from "@/lib/loadError";
 
 /** A line that needs longer than this for one short answer won't bring a whole page either. */
 const ANSWER_LIMIT_MS = 10_000;
@@ -89,26 +89,6 @@ export function useGoOn(carried?: unknown) {
     [router],
   );
 
-  const note = again && <ConnectionNote key={failures} going={going} onAgain={again} />;
+  const note = again && <ConnectionNote key={failures} busy={going} onAgain={again} />;
   return { goOn, going, stay, note };
-}
-
-function ConnectionNote({ going, onAgain }: { going: boolean; onAgain: () => void }) {
-  const box = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    box.current?.scrollIntoView?.({ block: "nearest" });
-    // The button pressed was switched off meanwhile, which drops the keyboard's place.
-    if (document.activeElement === document.body) box.current?.querySelector("button")?.focus({ preventScroll: true });
-  }, []);
-  return (
-    <div
-      ref={box}
-      className="scroll-mb-40 scroll-mt-20 space-y-2 border-l-2 border-amber-500 bg-amber-50 py-2 pl-3 pr-2 text-left text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-950 dark:text-amber-300"
-    >
-      <p role="alert">{CONNECTION_LOST}</p>
-      <Button type="button" variant="outline" size="sm" className="h-10" aria-disabled={going} onClick={() => !going && onAgain()}>
-        Try again
-      </Button>
-    </div>
-  );
 }
