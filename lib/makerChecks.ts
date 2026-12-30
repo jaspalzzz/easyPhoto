@@ -60,6 +60,8 @@ export async function photoNearFace(
 
 /** The same limit as the photo checker: up to here a head counts as straight. */
 const MAX_TILT_DEG = 5;
+/** On a CV a slight tilt is a natural pose. */
+const MAX_TILT_INFORMAL_DEG = 10;
 /** A face smaller than this in the photo is soft for lack of pixels, which is said elsewhere. */
 const MIN_FACE_PX = 90;
 
@@ -68,12 +70,13 @@ export function photoFaults(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
   face: DetectionResult,
+  informal = false,
 ): string[] {
   const faults: string[] = [];
   if (face.faceCount > 1)
     faults.push("There is more than one face in this photo. We used the larger one. Use a photo of one person only.");
   const tilt = Math.abs(face.rollDeg);
-  if (tilt > MAX_TILT_DEG)
+  if (tilt > (informal ? MAX_TILT_INFORMAL_DEG : MAX_TILT_DEG))
     faults.push(`The head is tilted by about ${Math.round(tilt)}°. Use a photo with the head straight and the eyes level.`);
 
   const look = lookAtFace(image, size, face);

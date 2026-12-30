@@ -405,7 +405,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
         </div>
       </div>
 
-      <ToolLimitationsNotice />
+      {!spec.informal && <ToolLimitationsNotice />}
 
       {/* Cross-promotion CTA */}
       {!cropping && <div className="rounded-md border border-hairline-strong bg-brand/5 p-3.5 text-xs space-y-1.5 mt-1.5">

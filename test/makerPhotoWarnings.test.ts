@@ -98,6 +98,13 @@ describe("what the visitor is told", () => {
     expect(faults()).toMatch(/very dark/);
   });
 
+  it("lets a CV photo have a slight tilt, up to 10 degrees", () => {
+    const cv = (rollDeg: number) => photoFaults({} as HTMLImageElement, { width: 1000, height: 1200 }, face({ rollDeg }), true).join(" ");
+    expect(cv(9)).toBe("");
+    expect(cv(-13)).toMatch(/tilted by about 13°/);
+    expect(faults({ rollDeg: 9 })).toMatch(/tilted by about 9°/);
+  });
+
   it("dark glasses, on light and deep skin, but not plain ones", () => {
     const glasses = (skin: Grey, lens: number): Grey => (x, y) => ([40, 88].some((cx) => Math.hypot((x - cx) / 1.4, y - 60) < 15) ? lens : skin(x, y));
     // The eyes where the drawn face has them: at 40 and 88 of 128 across, 60 of 160 down.

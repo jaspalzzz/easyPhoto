@@ -418,9 +418,9 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                         </label>
                       </div>
                       <p className="pb-3.5 pt-3 text-xs leading-snug text-muted-foreground">
-                        Use sparingly to correct lighting only. Passport and visa
-                        authorities can reject photos that look digitally altered
-                        — don&apos;t change your natural appearance.
+                        Use sparingly to correct lighting only.
+                        {!spec.informal &&
+                          " Passport and visa authorities can reject photos that look digitally altered — don't change your natural appearance."}
                       </p>
                     </details>
                   </>

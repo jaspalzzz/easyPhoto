@@ -17,6 +17,7 @@ const RESUME_SPEC: CountrySpec = {
   ...spec,
   label: "Resume",
   fileBase: "resume-photo",
+  informal: true,
   advisory: undefined,
   headHeightMm: { min: 24, max: 27 },
   headPercentOfFrame: undefined,

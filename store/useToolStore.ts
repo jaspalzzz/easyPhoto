@@ -150,7 +150,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
   processFile: async (file) => {
     const state = get();
-    if (!state.spec) {
+    const { spec } = state;
+    if (!spec) {
       set({ status: "error", error: "Pick a country first." });
       return;
     }
@@ -228,7 +229,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
         return face;
       });
       const { image, size } = photo;
-      const photoFaults = (await checkPhoto((c) => c.photoFaults(image, size, measurements))) ?? [];
+      const photoFaults = (await checkPhoto((c) => c.photoFaults(image, size, measurements, spec.informal))) ?? [];
       if (overtaken()) return;
       set({ photoFaults });
 

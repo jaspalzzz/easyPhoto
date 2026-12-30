@@ -31,7 +31,7 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
 
   return (
     <div className="space-y-3.5">
-      <h3 className="eyebrow">Pre-submission photo check</h3>
+      <h3 className="eyebrow">{spec.informal ? "Photo check" : "Pre-submission photo check"}</h3>
 
       <ul className="space-y-2 text-sm">
         {backgroundKept ? (
@@ -83,11 +83,13 @@ export function CompliancePanel({ spec, result, backgroundKept = false }: Compli
         </p>
       )}
 
-      <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        Automated checks cannot assess every visual requirement or predict an
-        authority&apos;s decision. Review the current application instructions before submitting.
-      </p>
+      {!spec.informal && (
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Automated checks cannot assess every visual requirement or predict an
+          authority&apos;s decision. Review the current application instructions before submitting.
+        </p>
+      )}
     </div>
   );
 }
