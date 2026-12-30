@@ -95,7 +95,7 @@ it("the signature and its Download stay in place while a setting is being change
 
 it("the exam pages' signature tool brings its finished file onto the screen once per signature", () => {
   const src = fs.readFileSync(path.join("components", "tools", "SignatureWorkflowTool.tsx"), "utf8");
-  expect(src).toContain("useShowOnce(resultStep, source.pickedAt)");
+  expect(src).toContain("useShowOnce(resultStep, source.pickedAt, afterStep)");
   expect(src).toMatch(/alt="Processed signature preview"\s*onLoad=\{showResult\}/);
   expect(src).toMatch(/<div ref=\{resultStep\} className="scroll-mb-40[^>]*>\s*<Button id="sig-download"/);
 });

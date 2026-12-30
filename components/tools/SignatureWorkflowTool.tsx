@@ -299,7 +299,7 @@ function Body({
   const resultStep = React.useRef<HTMLDivElement>(null);
   const previewStep = React.useRef<HTMLDivElement>(null);
   const afterStep = React.useRef<HTMLElement>(null);
-  const showResult = useShowOnce(resultStep, source.pickedAt);
+  const showResult = useShowOnce(resultStep, source.pickedAt, afterStep);
 
   // On a phone the picture to rub on is above the screen when the eraser is switched on.
   React.useEffect(() => {
