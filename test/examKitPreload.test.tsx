@@ -2,6 +2,7 @@
  * After the exam was chosen two pieces of the photo maker were still fetched one after the
  * other once the photo was in: seconds of waiting on a slow phone (30 Dec 2026).
  */
+import { readdirSync, readFileSync } from "node:fs";
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,4 +36,10 @@ it("fetches all the file maker needs with the exam, before a photo is chosen", a
   await vi.waitFor(() => expect([...fetched].sort()).toEqual(["face size", "maker", "resizer", "signature"]));
   await act(async () => root.unmount());
   box.remove();
+});
+
+// Two import()s are two files to the browser: the one fetched ahead wasn't the one asked for with the photo.
+it("fetches the face finder in one place, so what was fetched ahead is what is used", () => {
+  const importing = readdirSync("lib").filter((f) => f.endsWith(".ts") && readFileSync(`lib/${f}`, "utf8").includes('import("@/lib/faceDetection")'));
+  expect(importing).toEqual(["loadFaceDetection.ts"]);
 });
