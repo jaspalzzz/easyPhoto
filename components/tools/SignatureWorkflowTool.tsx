@@ -765,6 +765,12 @@ function Body({
     act();
   };
 
+  /** Which way up it is now can only be told from the picture, which may be above the screen. */
+  const turnAndShow = () => {
+    onTurn();
+    afterStep.current?.scrollIntoView({ block: "nearest" });
+  };
+
   const eraseByHand = () => {
     setActiveTab("clean");
     setEraserEnabled(true);
@@ -918,7 +924,7 @@ function Body({
             sheet={out.stacked !== undefined}
             cropped={out.cropped}
             busy={busy}
-            onTurn={putRight(onTurn)}
+            onTurn={putRight(turnAndShow)}
             onErase={eraserEnabled ? undefined : putRight(eraseByHand)}
           />
         )}
