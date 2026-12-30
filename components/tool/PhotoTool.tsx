@@ -106,7 +106,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   const retryInside = async (crop: CropRect) => {
     if (!sourceImage || !sourceSize) return;
     try {
-      await processFile(await cropToFile(sourceImage, sourceSize, crop, sourceFile?.name));
+      pick(await cropToFile(sourceImage, sourceSize, crop, sourceFile?.name));
     } catch (err) {
       console.warn("[maker] could not crop the photo", err);
       useToolStore.setState({ status: "error", errorKind: "error", error: (err as Error).message });

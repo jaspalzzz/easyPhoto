@@ -56,6 +56,18 @@ it("looks again at the boxed part, held inside the photo", async () => {
   expect(processFile.mock.calls[0][0].name).toBe("me-cropped.png");
 });
 
+it("is followed on the screen, as any other photo is", async () => {
+  // Download ended at 736 px on a phone 640 px high (30 Dec 2026).
+  HTMLCanvasElement.prototype.toBlob = function (done) { done(new Blob(["crop"])); };
+  const shown = vi.fn();
+  Element.prototype.scrollIntoView = shown;
+  await press("Apply");
+  await act(async () => useToolStore.setState({ status: "detecting" }));
+  await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+  const progress = shown.mock.contexts.map((el) => (el as Element).textContent).join();
+  expect(progress).toContain("Detecting face");
+});
+
 it("says so when the part can't be made", async () => {
   HTMLCanvasElement.prototype.toBlob = function (done) { done(null); };
   await press("Apply");
