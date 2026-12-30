@@ -744,6 +744,9 @@ it("the single downloads go under each other when their words don't fit", async 
   const single = button("Photo only")!;
   expect(single.className).toMatch(/h-auto.*whitespace-normal/);
   expect(single.parentElement!.className).toContain("auto-fit");
+  // And the verdict's longest word ran out of its box.
+  const verdict = [...box.querySelectorAll("span")].find((s) => s.textContent!.startsWith("No measurable issues"))!;
+  expect(verdict.className).toContain("overflow-wrap:anywhere");
 });
 
 describe("the search", () => {

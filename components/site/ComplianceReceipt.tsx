@@ -75,7 +75,8 @@ export function ComplianceReceipt({
             strokeWidth={2}
           />
         )}
-        <span className={held ? "grid" : undefined}>
+        {/* At 200% text "measurable" is wider than the box on a phone. */}
+        <span className={cn("min-w-0 [overflow-wrap:anywhere]", held && "grid")}>
           <span className={held ? "col-start-1 row-start-1" : undefined}>{heading}</span>
           {/* A check that lands later changes the heading; hold the tallest. */}
           {held &&
