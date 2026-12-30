@@ -705,7 +705,7 @@ describe("what the file must have", () => {
       await press();
       expect(button("Finding your face…").disabled).toBe(false);
       await change();
-      expect(download().textContent).toContain("Download & Export JPG");
+      expect(download().textContent).toContain("Download JPG");
       await act(async () => end(found()));
       await settle();
       expect(h.compress).not.toHaveBeenCalled();

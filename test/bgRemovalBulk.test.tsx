@@ -74,12 +74,12 @@ describe("Background removal, several photos", () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
     const button = (words: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(words));
-    await vi.waitFor(() => expect(button("Process 2")).toBeTruthy());
-    await act(async () => { button("Process 2")!.click(); });
+    await vi.waitFor(() => expect(button("Make 2")).toBeTruthy());
+    await act(async () => { button("Make 2")!.click(); });
     await act(async () => { await vi.waitFor(() => expect(cut).toHaveBeenCalled()); });
     await act(async () => { button("Stop")!.click(); });
     expect(button("Stop")).toBeUndefined();
-    expect(button("Process 2")).toBeTruthy();
+    expect(button("Make 2")).toBeTruthy();
     expect(container.querySelector('[role="alert"]')).toBeNull();
     vi.restoreAllMocks();
   });

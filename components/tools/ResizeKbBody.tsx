@@ -35,7 +35,15 @@ import { downloadBlob, shareFile } from "@/lib/download";
 import { lastSizeKb, rememberLastSize } from "@/lib/lastSize";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { CROP_BOX_FAILED, FACE_MAY_BE_CUT, FACE_NOT_CHECKED, faceNotFound, FILE_NOT_MADE, HEAD_DOES_NOT_FIT } from "@/lib/toolWords";
+import {
+  CROP_BOX_FAILED,
+  FACE_MAY_BE_CUT,
+  FACE_NOT_CHECKED,
+  faceNotFound,
+  FILE_NOT_MADE,
+  HEAD_DOES_NOT_FIT,
+  outOfDate,
+} from "@/lib/toolWords";
 import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -1531,14 +1539,14 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         </Button>
       )}
       <span className="spec normal-case tracking-[0.06em] text-ink-faint">
-        was {formatKb(originalBytes)} · quality {result.quality.toFixed(2)}
+        Your photo was {formatKb(originalBytes)}
       </span>
     </>
   );
 
   const staleNote = (
     <p role="status" className="text-sm text-muted-foreground">
-      You changed the size, so the earlier file is out of date.
+      {outOfDate("size", 1)}
     </p>
   );
 

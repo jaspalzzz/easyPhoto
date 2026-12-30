@@ -171,7 +171,7 @@ describe("BulkTool: simple", () => {
     expect(buttons("as ZIP")).toHaveLength(0);
     expect(box.querySelectorAll('[aria-label^="Download"]')).toHaveLength(0);
     expect(box.textContent).not.toContain("Done");
-    expect(box.textContent).toContain("You changed the size, so the earlier files are out of date.");
+    expect(box.textContent).toContain("You changed the size, so these files are out of date.");
     expect(buttons("Make them 20 KB")).toHaveLength(1);
     await enter("bulk-max");
     expect(h.files).toHaveBeenCalledTimes(2);
@@ -362,8 +362,8 @@ describe("BulkTool: simple", () => {
     await mount();
     await tap(buttons("50 KB")[0]);
     const text = box.textContent!;
-    expect(text).toContain("2 photos had their edges cut to make this shape. Check them before you use them. If a head is cut");
-    expect(text.indexOf("edges cut to make")).toBeLessThan(text.indexOf("Download all as ZIP"));
+    expect(text).toContain("We cut the edges of 2 photos. Check them. If a head is cut, do that photo alone and move the crop.");
+    expect(text.indexOf("We cut the edges")).toBeLessThan(text.indexOf("Download all as ZIP"));
     expect(text.match(/ · edges cut/g)).toHaveLength(2);
     expect(box.querySelector('img[src="blob:t"]')!.parentElement!.className).toContain("h-24");
   });
@@ -384,7 +384,7 @@ describe("BulkTool: simple", () => {
     await mount({ formatFirst: true });
     expect(box.textContent).not.toContain("What size do you need");
     expect(box.querySelector("#bulk-output")).not.toBeNull();
-    expect(buttons("Process 3 images")).toHaveLength(1);
+    expect(buttons("Make 3 JPGs")).toHaveLength(1);
   });
 });
 
@@ -395,7 +395,7 @@ describe("BulkTool: a lost connection", () => {
   it.each([{ simple: true }, { formatFirst: true }])("is said once, with a button that tries again (%o)", async (layout) => {
     finish([lost(0), lost(1), lost(2)]);
     await mount(layout);
-    await tap(buttons("simple" in layout ? "50 KB" : "Process 3 images")[0]);
+    await tap(buttons("simple" in layout ? "50 KB" : "Make 3 JPGs")[0]);
     expect(box.textContent!.split(CONNECTION_LOST)).toHaveLength(2);
     expect(box.textContent).not.toMatch(/Couldn't make any|0 of 3/);
     finish([made(0), made(1), made(2)]);
@@ -438,7 +438,7 @@ describe("BulkTool: the converter", () => {
   it("asks for the format, with the button right after it and the rest closed", async () => {
     await convert();
     expect([...box.querySelectorAll('select, input:not([type="file"])')].map((e) => e.id)).toEqual(["bulk-output"]);
-    expect(before(box.querySelector("#bulk-output")!, buttons("Process 3 images")[0])).toBe(true);
+    expect(before(box.querySelector("#bulk-output")!, buttons("Make 3 JPGs")[0])).toBe(true);
     await tap(buttons("More options")[0]);
     expect(box.querySelector("#bulk-max")).not.toBeNull();
     expect(box.querySelector("#bulk-dpi")).not.toBeNull();
@@ -455,7 +455,7 @@ describe("BulkTool: the converter", () => {
   ])("offers no old file once %s is %s, and gives it back with its own setting", async (id, changed, made) => {
     await convert();
     await tap(buttons("More options")[0]);
-    await tap(buttons("Process 3 images")[0]);
+    await tap(buttons("Make 3 JPGs")[0]);
     expect(downloads()).toHaveLength(4);
     await set(id, changed);
     expect(downloads()).toEqual([]);
@@ -474,7 +474,7 @@ describe("BulkTool: the converter", () => {
   it("offers no old file beside a size it can't read", async () => {
     await convert();
     await tap(buttons("More options")[0]);
-    await tap(buttons("Process 3 images")[0]);
+    await tap(buttons("Make 3 JPGs")[0]);
     await set("bulk-max", "abc");
     expect(downloads()).toEqual([]);
   });
@@ -499,14 +499,14 @@ describe("BulkTool: the converter", () => {
     await set("bulk-min", "2 MB");
     await leave("bulk-min");
     expect(box.querySelector<HTMLInputElement>("#bulk-min")!.value).toBe("2000");
-    await tap(buttons("Process 3 images")[0]);
+    await tap(buttons("Make 3 JPGs")[0]);
     expect(sent()).toMatchObject({ minKb: 2000 });
   });
 
   it("brings the download onto the screen when it is ready, and puts the keyboard there", async () => {
     await act(async () => root.render(<BulkTool files={photos} onExit={() => {}} formatFirst pickedAt={performance.now()} />));
-    buttons("Process 3 images")[0].focus();
-    await tap(buttons("Process 3 images")[0]);
+    buttons("Make 3 JPGs")[0].focus();
+    await tap(buttons("Make 3 JPGs")[0]);
     expect(scrolled.at(-1)!.textContent).toMatch(/^3 of 3 ready.*Download all as ZIP$/);
     expect(document.activeElement).toBe(buttons("Download all as ZIP")[0]);
   });
@@ -514,15 +514,15 @@ describe("BulkTool: the converter", () => {
   it("says when edges were cut", async () => {
     finish([made(0, { cropped: true })]);
     await convert([photos[0]]);
-    await tap(buttons("Process 1 image")[0]);
-    expect(box.textContent).toContain("1 photo had its edges cut to make this shape. Check it before you use it.");
+    await tap(buttons("Make JPG")[0]);
+    expect(box.textContent).toContain("We cut the edges of 1 photo. Check it.");
   });
 
   it("saves one photo as a photo, not a ZIP", async () => {
     finish([made(0)]);
     const names = saved();
     await convert([photos[0]]);
-    await tap(buttons("Process 1 image")[0]);
+    await tap(buttons("Make JPG")[0]);
     expect(box.textContent).not.toContain("ZIP");
     await tap(buttons("Download JPG")[0]);
     expect(names).toEqual(["a.jpg"]);

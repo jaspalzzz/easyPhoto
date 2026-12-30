@@ -46,7 +46,7 @@ import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/toolWords";
+import { outOfDate, ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/toolWords";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { ConnectionNote } from "@/components/site/ConnectionNote";
 import { BulkSummaryLine, PhotoTiles, cropNote, describeBulk } from "./BulkSimple";
@@ -764,7 +764,7 @@ export function BulkTool({
   const makeAgain = stale && !simple && (
     <div className="space-y-3">
       <p role="status" className="text-sm text-amber-900 dark:text-amber-200">
-        You changed a setting, so {pdf || files.length === 1 ? "this file is" : "these files are"} out of date.
+        {outOfDate("setting", pdf ? 1 : files.length)}
       </p>
       {problems.length === 0 && (
         <Button variant="cta" className="h-auto min-h-10 max-w-full whitespace-normal" onClick={() => void run()}>
@@ -937,7 +937,7 @@ export function BulkTool({
     );
     const staleNote = (
       <div className="space-y-3">
-        <p role="status">You changed the size, so the earlier {pdfOut || files.length === 1 ? "file is" : "files are"} out of date.</p>
+        <p role="status">{outOfDate("size", pdfOut ? 1 : files.length)}</p>
         {problems.length === 0 && typedSettings.maxKb !== null && (
           <Button variant="cta" size="lg" className="w-full" onClick={() => void run()}>
             Make {pdfOut || files.length === 1 ? "it" : "them"} {typedSettings.maxKb} KB
@@ -1105,7 +1105,7 @@ export function BulkTool({
         {!running ? (
           // One orange action per screen: once there's something to download, that's it.
           <Button variant={hasOutput ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
-            {form.output === "pdf" ? `Make one PDF of ${plural(files.length, "image", "images")}` : `Process ${plural(files.length, "image", "images")}`}
+            {form.output === "pdf" ? `Make one PDF of ${plural(files.length, "image", "images")}` : `Make ${files.length === 1 ? "" : `${files.length} `}${FORMAT_LABEL[form.output]}${files.length === 1 ? "" : "s"}`}
           </Button>
         ) : (
           <Button variant="outline" size="lg" onClick={() => abortRef.current?.abort()}>

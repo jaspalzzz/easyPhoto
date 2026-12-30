@@ -775,7 +775,7 @@ export function SignImageTool() {
                 </Button>
                 {/* Not disabled while it saves: that takes the keyboard's place away. */}
                 <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1 aria-disabled:opacity-50" onClick={runExport} aria-disabled={busy} disabled={edgeBusy || placements.length === 0}>
-                  <Download className="h-4 w-4" /> Save Image
+                  <Download className="h-4 w-4" /> Download {savesAsPng(baseFile, limitKb) ? "PNG" : "JPG"}
                 </Button>
               </div>
               {signaturePanel}

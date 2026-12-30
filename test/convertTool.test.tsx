@@ -98,7 +98,7 @@ describe("FormatConverterTool", () => {
       await vi.waitFor(() => expect(container.querySelector("#bulk-output")).not.toBeNull());
     };
     await open();
-    expect(seen).toEqual(["Process 1 image"]);
+    expect(seen).toEqual(["Make JPG"]);
     // More photos added later: the visitor is already looking at the button.
     const more = container.querySelector('input[aria-label="Add more images"]') as HTMLInputElement;
     Object.defineProperty(more, "files", { value: [file("b.jpg")], configurable: true });

@@ -935,7 +935,7 @@ function Body({
               ) : (
                 <>
                   <Download className="h-4 w-4" strokeWidth={2} />
-                  Download &amp; Export JPG
+                  Download JPG
                 </>
               )}
             </Button>

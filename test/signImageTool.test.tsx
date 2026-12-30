@@ -62,9 +62,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const pick = async (id: string) => {
+const pick = async (id: string, file = new File(["x"], "a.jpg", { type: "image/jpeg" })) => {
   const input = container.querySelector(`#${id}`) as HTMLInputElement;
-  Object.defineProperty(input, "files", { value: [new File(["x"], "a.jpg", { type: "image/jpeg" })], configurable: true });
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
   Object.defineProperty(input, "value", { value: "", writable: true, configurable: true });
   await act(async () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -90,10 +90,10 @@ describe("SignImageTool", () => {
 
   it("puts an uploaded signature on the photo straight away and offers Save", async () => {
     await photo();
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(true);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(true);
     await signature();
     expect(urls()).toEqual(["data:sig-1"]);
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(false);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(false);
     // Ready for the arrow keys.
     expect(document.activeElement).toBe(signatures()[0]);
   });
@@ -204,7 +204,7 @@ describe("SignImageTool", () => {
     await signature();
     const edge = container.querySelector("#image-signer-across-edge") as HTMLInputElement;
     await act(async () => edge.click());
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(true);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(true);
     // Reset meanwhile: the late paper must not become the next photo.
     await click(/^Reset/);
     await photo();
@@ -215,7 +215,7 @@ describe("SignImageTool", () => {
     });
     expect((container.querySelector("#image-signer-across-edge") as HTMLInputElement).checked).toBe(false);
     expect(URL.revokeObjectURL).toHaveBeenCalled();
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(false);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("drops a signature that was still being read when the photo was reset", async () => {
@@ -243,14 +243,14 @@ describe("SignImageTool", () => {
   it("keeps the keyboard on Save while it saves, and saves once", async () => {
     await photo();
     await signature();
-    const save = button(/Save Image/) as HTMLButtonElement;
+    const save = button(/Download (JPG|PNG)/) as HTMLButtonElement;
     save.focus();
     let done: BlobCallback = () => {};
     const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => { done = cb; });
-    await click(/Save Image/);
+    await click(/Download (JPG|PNG)/);
     expect(save.disabled).toBe(false);
     expect(save.getAttribute("aria-disabled")).toBe("true");
-    await click(/Save Image/);
+    await click(/Download (JPG|PNG)/);
     expect(toBlob).toHaveBeenCalledTimes(1);
     await act(async () => done(new Blob(["x"], { type: "image/jpeg" })));
     expect(document.activeElement).toBe(save);
@@ -263,8 +263,16 @@ describe("SignImageTool", () => {
     await signature();
     const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
     await act(async () => limit.click());
-    await click(/Save Image/);
+    await click(/Download (JPG|PNG)/);
     expect(container.querySelector('[role="status"]')?.textContent).toMatch(/Quality was reduced to fit 50 KB/);
+  });
+
+  it("names the type of the file it will save: a PNG stays one until a limit is set", async () => {
+    await pick("image-signer-file-input", new File(["x"], "a.png", { type: "image/png" }));
+    expect(button(/Download/)!.textContent).toContain("Download PNG");
+    const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
+    await act(async () => limit.click());
+    expect(button(/Download/)!.textContent).toContain("Download JPG");
   });
 
   // An 11 MP photo stopped shrinking at a fifth of its size and stayed over 20 KB; a 2 MP copy fitted.
@@ -281,7 +289,7 @@ describe("SignImageTool", () => {
     await signature();
     const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
     await act(async () => limit.click());
-    await click(/Save Image/);
+    await click(/Download (JPG|PNG)/);
     const [canvas, , options] = compressToCap.mock.calls[0];
     const shortSide = Math.min(canvas.width, canvas.height);
     expect(shortSide).toBeGreaterThan(1500);

@@ -34,3 +34,7 @@ export const CROP_BOX_FAILED = "The crop box couldn't open. Check your connectio
 /** Both stand above the list of files. */
 export const ZIP_NOT_MADE = "Couldn't make the ZIP. Download the files one by one below.";
 export const ZIP_NOT_LOADED = `${CONNECTION_LOST} You can also download the files one by one below.`;
+
+/** In the place of Download, above a button that makes the file again. */
+export const outOfDate = (changed: "size" | "setting", files: number) =>
+  `You changed ${changed === "size" ? "the size" : "a setting"}, so ${files === 1 ? "this file is" : "these files are"} out of date.`;

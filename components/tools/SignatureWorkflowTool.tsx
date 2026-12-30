@@ -1039,7 +1039,7 @@ function Body({
 
             <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
               <Button id="sig-download" variant="cta" disabled={outdated} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
-                <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "Transparent PNG" : "Solid White JPG"}
+                <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "PNG" : "JPG"}
               </Button>
             </div>
             {!lockLimits && (
