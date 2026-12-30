@@ -19,6 +19,13 @@ const DRAWN_PX = 1400;
 /** Phones often send HEIC with no type at all. */
 const looksLikePhoto = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
 
+/**
+ * A screen's height for the tool, from the tap on the box until the result is there: a large
+ * photo takes seconds to open, and the ad below was pushed down under the visitor's eyes
+ * (0.13 at 360 x 640, 30 Dec 2026).
+ */
+const HOLD = "min-h-screen";
+
 interface Analysis {
   /** What was looked at, a JPG if the choice was HEIC: the maker gets the same photo. */
   file: File;
@@ -63,6 +70,8 @@ function barCls(s: Status) {
 export function FaceCenteringTool() {
   const [dragging, setDragging] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
+  /** The photo picker is open. */
+  const [picking, setPicking] = React.useState(false);
   const [analysis, setAnalysis] = React.useState<Analysis | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -76,6 +85,13 @@ export function FaceCenteringTool() {
   React.useEffect(() => {
     if (analysis || error) showAnswer();
   }, [analysis, error, showAnswer]);
+  const openPicker = () => {
+    const input = inputRef.current;
+    if (!input) return;
+    setPicking(true);
+    input.addEventListener("cancel", () => setPicking(false), { once: true });
+    input.click();
+  };
   // Converting a HEIC photo takes seconds: a photo chosen meanwhile is the one that counts.
   const runRef = React.useRef(0);
 
@@ -138,6 +154,7 @@ export function FaceCenteringTool() {
   }, [analysis]);
 
   const analyse = async (picked: File) => {
+    setPicking(false);
     if (!looksLikePhoto(picked)) {
       setError("Please upload a JPG or PNG image.");
       return;
@@ -303,7 +320,7 @@ export function FaceCenteringTool() {
     const centerPct = offsetRatio != null ? Math.round((1 - offsetRatio) * 100) : 0;
 
     return (
-      <div ref={answer} className="scroll-mb-28 scroll-mt-20 space-y-5">
+      <div ref={answer} className={`${HOLD} scroll-mb-28 scroll-mt-20 space-y-5`}>
         {/* Canvas overlay preview, low enough that the answer under it is on the screen too */}
         <div className="overflow-hidden rounded-xl border border-hairline bg-muted/30">
           <canvas
@@ -396,13 +413,13 @@ export function FaceCenteringTool() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className={busy || picking ? `${HOLD} space-y-5` : "space-y-5"}>
       <div
         role="button"
         tabIndex={0}
         aria-label="Upload photo to check face centering"
-        onClick={() => inputRef.current?.click()}
-        onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+        onClick={openPicker}
+        onKeyDown={(e) => e.key === "Enter" && openPicker()}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}

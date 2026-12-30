@@ -157,6 +157,24 @@ it.each([[1, "Your eyes are level."], [7, "A form may warn about this. Straighte
   },
 );
 
+it("holds a screen's height from the tap until the answer, and lets go when no photo is chosen", async () => {
+  // The ad below was pushed down seconds later, on a slow phone (30 Dec 2026).
+  const held = () => host.firstElementChild!.className.includes("min-h-screen");
+  const input = host.querySelector<HTMLInputElement>("input[type=file]")!;
+  expect(held()).toBe(false);
+  await act(async () => host.querySelector<HTMLElement>("[role=button]")!.click());
+  expect(held()).toBe(true);
+  await act(async () => void input.dispatchEvent(new Event("cancel")));
+  expect(held()).toBe(false);
+  let found!: (f: object) => void;
+  detect.mockReturnValue(new Promise((r) => { found = r; }));
+  await choose(new File(["x"], "me.jpg", { type: "image/jpeg" }));
+  expect(held()).toBe(true);
+  await act(async () => found(face()));
+  await settled("well-centred");
+  expect(held()).toBe(true);
+});
+
 // Lying on one side scored 82 and "may still be accepted", above "89° tilt, may be rejected".
 it.each([
   ["at 89 degrees", { rollDeg: 89 }, "This photo is on its side. Turn it first."],
