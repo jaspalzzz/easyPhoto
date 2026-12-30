@@ -132,7 +132,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
       const { turnOn, turnPhoto, turnsToUpright } = await import("@/lib/makerChecks");
       const measured = status === "error" ? await turnsToUpright(sourceImage, sourceSize, null) : turns;
       const next = turnOn(turned, sourceFile, measured);
-      const file = await turnPhoto(next);
+      const file = await turnPhoto(next, turned ? undefined : { image: sourceImage, size: sourceSize });
       // Another photo was chosen meanwhile, or none.
       if (useToolStore.getState().sourceFile === sourceFile) pick(file, next);
     } catch (err) {

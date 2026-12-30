@@ -165,9 +165,10 @@ it("offers to turn a photo that lies on its side, and starts again with the turn
   // The size starts at 100 KB, and the turned photo looks upright. It can still be turned on.
   expect(receipt()).toContain("✓ one face");
   expect(besideDownload()).toContain("Still not upright?");
+  // The first turn uses the photo the page has open: a phone took 2.7 s to open it again.
+  expect(h.opened).toHaveLength(0);
   await tap("Turn again");
-  expect(h.opened).toHaveLength(2);
-  expect(h.opened[1]).toBe(h.opened[0]);
+  expect(h.opened.map((file) => file.name)).toEqual(["a.jpg"]);
 });
 
 it("keeps the size and the background asked for when the photo is turned", async () => {

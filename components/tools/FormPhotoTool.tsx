@@ -177,7 +177,7 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
     setTurnFailed(false);
     try {
       const next = turnOn(turned, source.file, typeof look === "object" ? look.turns : 0);
-      const upright = await turnPhoto(next);
+      const upright = await turnPhoto(next, turned ? undefined : source);
       // Another photo or page meanwhile: this one would turn up there.
       if (onPage.current !== source) return;
       turning.current = true;

@@ -10,12 +10,13 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 
-const h = vi.hoisted(() => ({ measured: 0, turned: [] as { original: File; turns: number }[] }));
+const h = vi.hoisted(() => ({ measured: 0, turned: [] as { original: File; turns: number }[], open: [] as boolean[] }));
 vi.mock("@/lib/uprightTurns", async (orig) => ({
   ...(await orig<object>()),
   turnsToUpright: async () => h.measured,
-  turnPhoto: async (t: { original: File; turns: number }) => {
+  turnPhoto: async (t: { original: File; turns: number }, open?: object) => {
     h.turned.push(t);
+    h.open.push(!!open);
     return new File(["turned"], t.original.name, { type: "image/jpeg" });
   },
 }));
@@ -48,6 +49,7 @@ beforeAll(async () => { await import("@/lib/makerChecks"); });
 beforeEach(() => {
   processFile.mockClear();
   h.turned.length = 0;
+  h.open.length = 0;
   h.measured = 0;
   HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage() {} })) as never;
   HTMLCanvasElement.prototype.toDataURL = vi.fn(() => "data:,");
@@ -102,6 +104,8 @@ it("keeps a way to turn it on, from the photo as it was chosen", async () => {
   await press("Turn again");
   expect(h.turned.map((t) => t.turns)).toEqual([1, 3, 0]);
   expect(h.turned.every((t) => t.original === photo)).toBe(true);
+  // The page has the chosen photo open for the first turn only: later it shows the turned one.
+  expect(h.open).toEqual([true, false, false]);
 });
 
 it("asks nothing about a photo nobody turned", async () => {

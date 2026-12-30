@@ -77,6 +77,18 @@ it("looks at small copies, without the GPU look that can hold the page for secon
   expect(h.detect.mock.calls.every(([, , , secondLook]) => secondLook === false)).toBe(true);
 });
 
+it("lets the visitor's taps through between the looks", async () => {
+  const seen: string[] = [];
+  const looks = turnsFor([[89, 0.86], [1, 1.2], [88, 0.87], null]);
+  h.detect.mockImplementation(async () => {
+    seen.push("look");
+    setTimeout(() => seen.push("tap"), 0);
+    throw new NoFaceError("none");
+  });
+  await looks;
+  expect(seen.slice(0, 5)).toEqual(["look", "tap", "look", "tap", "look"]);
+});
+
 it("offers a turn when only the photo on its side shows a face, and none when there is no face", async () => {
   expect(await turnsFor([[-81.8, 1.567], null, null, null])).toBe(1);
   expect(await turnsFor([null, null, null, null])).toBe(0);
@@ -104,4 +116,10 @@ it("makes the turned photo from the original file, under its name", async () => 
   expect(h.turned).toEqual([{ width: 600, height: 400, turns: 3 }]);
   expect(file).toMatchObject({ name: "me.jpg", type: "image/jpeg" });
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:x");
+});
+
+it("turns the photo the page already has open without opening it a second time", async () => {
+  await turnPhoto({ original: new File(["x"], "me.jpg"), turns: 1, step: 2 }, { image: {} as HTMLImageElement, size: { width: 500, height: 300 } });
+  expect(h.turned).toEqual([{ width: 500, height: 300, turns: 1 }]);
+  expect(URL.revokeObjectURL).not.toHaveBeenCalled();
 });

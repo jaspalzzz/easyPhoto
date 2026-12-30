@@ -4,7 +4,7 @@
  */
 import { encode } from "@/lib/compress";
 import { detectFace, NoFaceError, type DetectionResult } from "@/lib/faceDetection";
-import { loadImageFromFile } from "@/lib/pipeline";
+import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
 import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 
 type Face = Pick<DetectionResult, "rollDeg" | "chinY" | "eyeCenterY" | "faceXSpan" | "faceYSpan">;
@@ -53,6 +53,8 @@ export async function turnsToUpright(
   let best: QuarterTurns = 0;
   let most = face ? uprightness(face) + CLEARLY_BETTER : 0;
   for (const turns of [1, 3, 2] as const) {
+    // A pause for the visitor's taps: the three looks held a slow phone for 0.8 s in one go.
+    await new Promise((r) => setTimeout(r, 0));
     const turned = turnImage(image, small, turns);
     const seen = await detectFace(turned, { width: turned.width, height: turned.height }, 2, false).catch((err: unknown) => {
       if (err instanceof NoFaceError) return null;
@@ -84,13 +86,17 @@ export function turnOn(turned: TurnedPhoto | null, photo: File, measured: Quarte
   return { original, turns: next, step: measured || step === 1 ? 2 : 1 };
 }
 
-/** The photo turned, as a file of its own. */
-export async function turnPhoto({ original, turns }: TurnedPhoto): Promise<File> {
-  const { image, size, url } = await loadImageFromFile(original);
+/**
+ * The photo turned, as a file of its own. `open`: the original as the page already has it,
+ * for the first turn: opening a 20 MP photo again took a slow phone 2.7 s.
+ */
+export async function turnPhoto({ original, turns }: TurnedPhoto, open?: Pick<LoadedImage, "image" | "size">): Promise<File> {
+  const again = open ? null : await loadImageFromFile(original);
+  const { image, size } = open ?? again!;
   try {
     const blob = await encode(turnImage(image, size, turns));
     return new File([blob], original.name, { type: blob.type });
   } finally {
-    URL.revokeObjectURL(url);
+    if (again) URL.revokeObjectURL(again.url);
   }
 }
