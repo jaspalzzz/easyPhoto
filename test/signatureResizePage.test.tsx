@@ -141,6 +141,15 @@ it("brings the picture onto the screen with Download, from above it or from belo
   expect(await arrive(200)).toEqual([{ block: "nearest" }]);
 });
 
+// With blue ink a tap on IBPS or RRB left 32 px between Download and the ad (31 Dec 2026).
+it("shows Download with room for the ink note above it and the ad below", async () => {
+  await show();
+  const row = button(/^Download/).parentElement!;
+  const room = 4 * Number(row.className.match(/scroll-mb-(\d+)/)![1]);
+  const [ad, note, clear] = [60, 68, 48];
+  expect(room - ad - note).toBeGreaterThanOrEqual(clear);
+});
+
 it("opens the row of exams at the one that is set", async () => {
   vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
     return this.tagName === "BUTTON" ? 388 : 20;

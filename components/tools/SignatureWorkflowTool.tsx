@@ -991,7 +991,9 @@ function Body({
               <out.ui.ExamNote exam={madeForName} needs={madeFor.needs} onUse={putRight(() => applyPreset(madeFor.key))} />
             )}
 
-            <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
+            {/* A tap on an exam can bring the note about the ink above it: 68 px on a phone, and
+                it still has to stay clear of the ad at the bottom. */}
+            <div ref={resultStep} className="scroll-mb-44 scroll-mt-20 pt-1">
               <Button id="sig-download" variant="cta" disabled={outdated} className="h-auto min-h-10 w-full whitespace-normal" onClick={handleDownload}>
                 <Download className="h-4 w-4 mr-2" /> Download {bgFormat === "png" ? "PNG" : "JPG"}
               </Button>

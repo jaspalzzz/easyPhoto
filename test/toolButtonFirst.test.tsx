@@ -98,7 +98,7 @@ it("the exam pages' signature tool brings its finished file onto the screen once
   // "Try again" after a lost connection counts as a new start.
   expect(src).toContain("useShowOnce(resultStep, attempt || source.pickedAt, afterStep)");
   expect(src).toMatch(/alt="Processed signature preview"\s*onLoad=\{showResult\}/);
-  expect(src).toMatch(/<div ref=\{resultStep\} className="scroll-mb-40[^>]*>\s*<Button id="sig-download"/);
+  expect(src).toMatch(/<div ref=\{resultStep\} className="scroll-mb-44[^>]*>\s*<Button id="sig-download"/);
 });
 
 it("a form page's late face note sits under the button, so it never pushes it away", () => {
