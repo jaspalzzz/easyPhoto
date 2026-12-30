@@ -470,6 +470,15 @@ describe("BulkTool: the converter", () => {
     expect(sent()).toMatchObject(id === "bulk-max" ? { maxKb: 50 } : { format: "png" });
   });
 
+  // Unreadable words counted as an empty box, so the files came back under them (30 Dec 2026).
+  it("offers no old file beside a size it can't read", async () => {
+    await convert();
+    await tap(buttons("More options")[0]);
+    await tap(buttons("Process 3 images")[0]);
+    await set("bulk-max", "abc");
+    expect(downloads()).toEqual([]);
+  });
+
   it("offers no old PDF either", async () => {
     h.pdf.mockResolvedValue({ blob: new Blob(["x"]), pages: 3, ok: true, problem: null, skipped: [], prepareFailed: [], qualityReduced: false });
     await convert();

@@ -102,6 +102,10 @@ const EMPTY_FORM: Form = {
 const num = (text: string): number => (text.trim() === "" ? NaN : Number(plainDigits(text)));
 const optional = (text: string): number | null => (text.trim() === "" ? null : num(text));
 
+/** To compare settings. A box that can't be read is NaN, which JSON writes as null: an empty box. */
+const asText = (settings: BulkSettings): string =>
+  JSON.stringify(settings, (_, value: unknown) => (Number.isNaN(value) ? "unreadable" : value));
+
 /** The form with its sizes read as the visitor meant them, as for one photo: "2 MB", "20-50", "५०". */
 function readSize(typedForm: Form): Form {
   const least = readKb(typedForm.minKb);
@@ -292,7 +296,7 @@ export function BulkTool({
     hasOutput && !running && !!madeWith &&
     (simple
       ? typedSettings.maxKb !== madeWith.maxKb || typedSettings.minKb !== madeWith.minKb
-      : JSON.stringify(typedSettings) !== JSON.stringify(madeWith));
+      : asText(typedSettings) !== asText(madeWith));
   // No photo could be opened because a part of the tool didn't load: said once, not under each.
   const allLost = !running && results.length > 0 && results.every((r) => r.problem === CONNECTION_LOST);
 
@@ -766,7 +770,7 @@ export function BulkTool({
         You changed a setting, so {pdf || files.length === 1 ? "this file is" : "these files are"} out of date.
       </p>
       {problems.length === 0 && (
-        <Button variant="cta" onClick={() => void run()}>
+        <Button variant="cta" className="h-auto min-h-10 max-w-full whitespace-normal" onClick={() => void run()}>
           Make {pdf || files.length === 1 ? "it" : "them"} again
         </Button>
       )}
