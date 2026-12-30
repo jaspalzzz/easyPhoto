@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { useResized } from "./useResized";
 import { compressToCap } from "@/lib/compress";
+import { originalDpi } from "@/lib/jpegDensity";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
@@ -81,9 +82,10 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
     kb: 100,
     minKb: null,
     stripHeightPx: null,
+    dpi: 300,
   },
   // The photo as it is, for searchers with no form in mind ("add date to photo").
-  { id: "whole", name: "Whole photo, no crop", specId: null, width: null, height: null, ar: Number.NaN, kb: 500, minKb: null, stripHeightPx: null },
+  { id: "whole", name: "Whole photo, no crop", specId: null, width: null, height: null, ar: Number.NaN, kb: 500, minKb: null, stripHeightPx: null, dpi: null },
   // Free-form crop: NaN is Cropper.js's "no aspect-ratio lock" value, so the
   // box can be dragged to ANY size — including the full width/height of a tall
   // screenshot or an odd source photo. The spec presets above stay locked to
@@ -91,7 +93,7 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
   // hatch for anyone who needs to crop an arbitrary region. Was mistakenly
   // pinned to DEFAULT_AR, which made "Free Resize" behave identically to a
   // locked preset and blocked full-length cropping.
-  { id: "custom", name: "Custom / Free Resize", specId: null, width: null, height: null, ar: Number.NaN, kb: 100, minKb: null, stripHeightPx: null },
+  { id: "custom", name: "Custom / Free Resize", specId: null, width: null, height: null, ar: Number.NaN, kb: 100, minKb: null, stripHeightPx: null, dpi: null },
 ];
 
 type TextAlign = "left" | "center" | "right";
@@ -704,6 +706,7 @@ function Body({
             ? { width: activePreset.width, height: activePreset.height }
             : undefined,
         minKb: activePreset.minKb ?? undefined,
+        densityDpi: activePreset.dpi ?? (await originalDpi(source.file)),
       });
 
       if (edits.current !== made) return;

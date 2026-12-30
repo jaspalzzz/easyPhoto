@@ -457,6 +457,22 @@ describe("what the file must have", () => {
     expect(alerts()).toBe(said);
   });
 
+  // A TNPSC file said nothing, which reads as 72 DPI, beside the 200 the exam asks for.
+  it("states the DPI of the size chosen, or else the photo's own", async () => {
+    h.compress.mockResolvedValue({ blob: new Blob(["x"]), bytes: 30_000, width: 130, height: 170, underCap: true });
+    // The start of a JPEG that states 240 DPI.
+    h.from.bytes = [255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 1, 0, 240, 0, 240, 0, 0, 255, 217];
+    await mount();
+    await type("#name-date-candidate", "Asha");
+    for (const [id, dpi] of [["tnpsc", 200], ["passport-35x45", 300], ["whole", 240]] as const) {
+      await pick(id);
+      if (id !== "whole") await tap("cropper ready");
+      await press();
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+      expect([id, h.compress.mock.calls.at(-1)![2].densityDpi]).toEqual([id, dpi]);
+    }
+  });
+
   describe("a file made before the last change", () => {
     const over = { blob: new Blob(["x"]), bytes: 90_000, width: 413, height: 531, underCap: false };
     const open = async () => {

@@ -12,6 +12,8 @@ export interface NameDatePreset {
   minKb: number | null;
   /** Published fixed strip height, when the authority specifies one. */
   stripHeightPx: number | null;
+  /** What the file has to state; null to keep what the photo itself states. */
+  dpi: number | null;
 }
 
 /**
@@ -19,7 +21,7 @@ export interface NameDatePreset {
  * its size in centimetres only. The APPSC manual (OTPR user manual, page 7, read
  * 29 Dec 2026) shows its 3.5cm x 4.5cm sample with the name and date inside it.
  */
-const CM_FRAME = { width: 413, height: 531 };
+const CM_FRAME = { width: 413, height: 531, dpi: 300 };
 
 /**
  * Build the name/date tool's portal choices from the registry flag. A newly
@@ -39,10 +41,10 @@ export function buildNameDatePresets(
       const detail = [dims, kbRange].filter(Boolean).join(", ");
       const stripMatch = spec.description.match(/lower\s+(\d+)\s*px/i);
       const stripHeightPx = stripMatch ? Number(stripMatch[1]) : null;
-      const { width, height } =
+      const { width, height, dpi } =
         spec.photoWidthPx && spec.photoHeightPx
-          ? { width: spec.photoWidthPx, height: spec.photoHeightPx }
-          : CM_FRAME;
+          ? { width: spec.photoWidthPx, height: spec.photoHeightPx, dpi: spec.dpi ?? null }
+          : { ...CM_FRAME, dpi: spec.dpi ?? CM_FRAME.dpi };
 
       return {
         id: spec.id,
@@ -54,6 +56,7 @@ export function buildNameDatePresets(
         kb: spec.photoLimitKb,
         minKb: spec.photoMinKb ?? null,
         stripHeightPx,
+        dpi,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
