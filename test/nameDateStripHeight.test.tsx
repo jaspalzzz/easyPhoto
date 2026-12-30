@@ -34,6 +34,8 @@ const h = vi.hoisted(() => {
 });
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("cropperjs/dist/cropper.css", () => ({}));
+// The head is in the box, which stays where it is.
+vi.mock("@/lib/headBox", () => ({ headBoxMover: async () => (at: object) => at }));
 vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap: h.compress }));
 vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn() }));
 vi.mock("react-cropper", async () => {
@@ -68,7 +70,10 @@ const set = (selector: string, value: string, event = "input") => act(async () =
   input.dispatchEvent(new Event(event, { bubbles: true }));
 });
 const strip = (percent: number) => set('[aria-label="White Strip Height"]', String(percent));
-const pick = (id: string) => set("#name-date-preset", id, "change");
+const pick = async (id: string) => {
+  await set("#name-date-preset", id, "change");
+  await act(async () => { await vi.waitUntil(() => !box.textContent!.includes("Finding your face…")); });
+};
 const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 200)); });
 /** The part of the photo drawn last, and where on the canvas. */
 const drawnPart = () => h.drawn.findLast(([from]) => from === h.image)?.slice(1) as number[] | undefined;

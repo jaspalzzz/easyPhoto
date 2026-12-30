@@ -12,7 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const h = vi.hoisted(() => ({
   size: { width: 1600, height: 1200 },
-  from: { name: "a.jpg", handedOver: false },
+  from: { name: "a.jpg", handedOver: false, bytes: [] as number[] },
   draft: null as { examId: string } | null,
   cropper: {
     setAspectRatio: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock("react-cropper", async () => {
 vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
-    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], h.from.name), pickedAt: 0, handedOver: h.from.handedOver })}</>
+    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([new Uint8Array(h.from.bytes)], h.from.name), pickedAt: 0, handedOver: h.from.handedOver })}</>
   ),
 }));
 
@@ -77,13 +77,27 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.size = { width: 1600, height: 1200 };
   h.draft = null;
-  h.from = { name: "a.jpg", handedOver: false };
+  h.from = { name: "a.jpg", handedOver: false, bytes: [] };
+  h.measure.mockReset().mockResolvedValue({ state: "measured", faces: 1, coverage: 0.3, cut: false, head: { left: 300, right: 600, top: 100, bottom: 500 } });
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
 afterEach(() => {
   act(() => root.unmount());
   box.remove();
+});
+
+/** jsdom's Blob has no arrayBuffer(); the browser's does. */
+beforeAll(async () => {
+  Blob.prototype.arrayBuffer ??= function (this: Blob) {
+    return new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result as ArrayBuffer);
+      reader.readAsArrayBuffer(this);
+    });
+  };
+  // It loads when a photo is cut, which takes longer than `settle` on a busy machine.
+  await import("@/lib/headBox");
 });
 
 describe("which size the tool opens with", () => {
@@ -186,7 +200,7 @@ describe("the size beside Download", () => {
 
   it("keeps a photo merged with its signature whole", async () => {
     h.size = { width: 560, height: 886 };
-    h.from = { name: "photo-signature.jpg", handedOver: true };
+    h.from = { name: "photo-signature.jpg", handedOver: true, bytes: [] };
     await mount();
     expect(size().value).toBe("whole");
   });
@@ -503,8 +517,6 @@ describe("what the file must have", () => {
   });
 
   describe("the head in a tall photo", () => {
-    // It loads when first needed, which takes longer than `settle` on a busy machine.
-    beforeAll(async () => { await import("@/lib/headBox"); });
     const HEAD = { left: 300, right: 600, top: 100, bottom: 500 };
     const found = (head = HEAD) => ({ state: "measured", faces: 1, coverage: 0.3, cut: false, head });
     const middle = { x: 90, y: 600, width: 720, height: 800 };
@@ -544,8 +556,28 @@ describe("what the file must have", () => {
       expect(h.cropper.setData).not.toHaveBeenCalled();
     });
 
-    it("doesn't look in any other photo", async () => {
+    // An ordinary phone portrait: the box takes 80% of its width, and the hair was cut (30 Dec 2026).
+    it("looks in every photo that is cut, and gives a head close to the edge some space", async () => {
       h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 210, bottom: 600 }));
+      await open();
+      expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 114, width: 720, height: 800 });
+    });
+
+    it("looks for a free crop too", async () => {
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 120, width: 720, height: 960 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 100, bottom: 500 }));
+      await mount();
+      await pick("custom");
+      await tap("cropper ready");
+      await settle();
+      expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 0, width: 720, height: 960 });
+    });
+
+    it("doesn't look when the size takes the whole photo", async () => {
+      h.size = { width: 725, height: 805 };
       await open();
       expect(h.measure).not.toHaveBeenCalled();
     });

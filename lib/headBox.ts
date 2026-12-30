@@ -125,12 +125,19 @@ export function cutRoundHead(head: Box, size: Size, aspect: number, closeUp = fa
 /** Longest the name and date tool looks: nothing waits for it there until Download is pressed. */
 const MOVER_LIMIT_MS = 20_000;
 
-/** Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly one. */
+/** With less of the box than this above the head, the measured top may still be under the hair. */
+const TOO_CLOSE_ABOVE = 0.05;
+
+/**
+ * Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly one.
+ * A box that holds the head with some space above it stays where it is.
+ */
 export async function headBoxMover(
   image: HTMLImageElement | HTMLCanvasElement,
   size: Size,
-  reframe = false,
 ): Promise<((box: CropRect) => CropRect | null) | null> {
   const found = await findHead(image, size, { limitMs: MOVER_LIMIT_MS });
-  return found.state === "found" ? (box) => boxAroundHead(found.head, box, size, reframe) : null;
+  if (found.state !== "found") return null;
+  const { head } = found;
+  return (box) => boxAroundHead(head, box, size, head.top - box.y < box.height * TOO_CLOSE_ABOVE);
 }

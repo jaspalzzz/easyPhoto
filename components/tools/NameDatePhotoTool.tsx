@@ -128,13 +128,12 @@ function examOfLastPage(): string | undefined {
 }
 
 /**
- * Cropper puts its box in the middle. In a photo much taller than the size that can be
- * the chest, with the head cut off; in a much wider one, an empty wall beside a person
- * at one side. The crop box that shows it is below Download. When the box takes at least
- * this share of the photo both ways the middle is right, and nobody waits for the face
- * finder.
+ * Cropper puts its box in the middle. In a tall photo that can be the chest, with the head
+ * cut off, and in a wide one an empty wall beside a person at one side. An ordinary phone
+ * portrait lost its hair (30 Dec 2026). The crop box that shows it is below Download. Only
+ * a box that takes this share of the photo both ways cuts nothing worth looking for.
  */
-const MIDDLE_BOX_SHARE = 0.6;
+const WHOLE_PHOTO_SHARE = 0.98;
 
 /** A press sooner than this after a question appears was not an answer to it. */
 const TIME_TO_READ_MS = 500;
@@ -346,7 +345,7 @@ function Body({
   const spec = activePreset.specId ? getPortalSpec(activePreset.specId) : undefined;
   const provenance = spec ? specProvenance(spec) : undefined;
 
-  // Where the head is, looked for once and only when a long photo needs it, with code
+  // Where the head is, looked for once and only when a size cuts the photo, with code
   // that loads only then. Gives a function that moves a crop box to it.
   const headLook = React.useRef<Promise<((box: CropRect) => CropRect | null) | null> | null>(null);
   const findHead = () =>
@@ -396,7 +395,7 @@ function Body({
     if (!cropper) return;
     const { naturalWidth, naturalHeight } = cropper.getImageData();
     const { width, height } = cropper.getData();
-    if (width >= naturalWidth * MIDDLE_BOX_SHARE && height >= naturalHeight * MIDDLE_BOX_SHARE) return;
+    if (width >= naturalWidth * WHOLE_PHOTO_SHARE && height >= naturalHeight * WHOLE_PHOTO_SHARE) return;
     setHeadState("looking");
     void findHead().then((around) => {
       if (placing.current !== run) return;
@@ -436,7 +435,7 @@ function Body({
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
       cropper.setAspectRatio(p.ar);
-      if (cropperReady && Number.isFinite(p.ar)) placeBox();
+      if (cropperReady && p.id !== "whole") placeBox();
     }
     // The crop box is not on the page for a whole photo; it gets ready again after.
     if (p.id === "whole") setCropperReady(false);
@@ -1227,7 +1226,7 @@ function Body({
               guides={true}
               ready={() => {
                 if (keptCrop.current) putCrop(cropperRef.current?.cropper, keptCrop.current);
-                else if (Number.isFinite(activePreset.ar)) placeBox();
+                else placeBox();
                 keptCrop.current = null;
                 setCropperReady(true);
                 updatePreview();
