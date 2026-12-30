@@ -13,17 +13,29 @@ import type { CropRect } from "@/lib/headPositioning";
 import { PAPER_DIMENSIONS, sheetPlacements } from "@/lib/printSheet";
 import { drawLit } from "@/lib/canvasFilter";
 import { setBlobDensityDpi } from "@/lib/jpegDensity";
+import type { Box } from "@/lib/faceCoverage";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { SupportInline } from "@/components/site/SupportInline";
 
+type HeadBoxTools = typeof import("@/lib/headBox");
+
+/** Where the head is, with the code that cuts a photo round it. */
+interface FoundHead {
+  box: Box;
+  cutRound: HeadBoxTools["cutRoundHead"];
+}
+
 /** Per-photo refinements applied before tiling: an optional crop sub-rect (in
- *  source pixels) plus brightness/contrast as percentages (100 = unchanged). */
+ *  source pixels), the head that a cut to the print size must keep, plus
+ *  brightness/contrast as percentages (100 = unchanged). */
 interface SheetAdjust {
   cropRect: CropRect | null;
+  head: FoundHead | null;
   brightness: number;
   contrast: number;
 }
 
-const NO_ADJUST: SheetAdjust = { cropRect: null, brightness: 100, contrast: 100 };
+const NO_ADJUST: SheetAdjust = { cropRect: null, head: null, brightness: 100, contrast: 100 };
 
 type PaperSize = "a4" | "a5" | "4x6" | "5x6" | "4x4";
 type Count = 4 | 6 | 8 | "fill";
@@ -115,7 +127,9 @@ function gridLayout(
 }
 
 /** Source rectangle to draw, after the user's crop and (for a fixed print
- *  size) a centred cover-crop to that size's aspect ratio. */
+ *  size) a cut to that size's aspect ratio: round the head when it was found,
+ *  as on the exam pages, else from the middle, which took the hair off a 3:4
+ *  portrait at 2 x 2 inch (30 Dec 2026). */
 function sourceRect(
   source: import("./ImageToolShell").ToolSource,
   adjust: SheetAdjust,
@@ -129,6 +143,12 @@ function sourceRect(
   if (!targetAspect) return { sx, sy, sw, sh, trimmed: false };
   const aspect = sw / sh;
   const trimmed = Math.abs(aspect - targetAspect) / targetAspect > 0.02;
+  if (trimmed && adjust.head) {
+    const { left, right, top, bottom } = adjust.head.box;
+    const inPart = { left: left - sx, right: right - sx, top: top - sy, bottom: bottom - sy };
+    const cut = adjust.head.cutRound(inPart, { width: sw, height: sh }, targetAspect);
+    if (cut) return { sx: sx + cut.x, sy: sy + cut.y, sw: cut.width, sh: cut.height, trimmed };
+  }
   if (aspect > targetAspect) {
     const nw = sh * targetAspect;
     sx += (sw - nw) / 2;
@@ -276,10 +296,14 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
   const [cropRect, setCropRect] = React.useState<CropRect | null>(null);
   const [cropping, setCropping] = React.useState(false);
   const cropperRef = React.useRef<ReactCropperElement>(null);
+  // The sheet and its Download come onto the screen together, once for each photo.
+  const downloads = React.useRef<HTMLDivElement>(null);
+  const showDownloads = useShowOnce(downloads, source.pickedAt);
 
+  const [head, setHead] = React.useState<FoundHead | null>(null);
   const adjust = React.useMemo<SheetAdjust>(
-    () => ({ cropRect, brightness, contrast }),
-    [cropRect, brightness, contrast]
+    () => ({ cropRect, head, brightness, contrast }),
+    [cropRect, head, brightness, contrast]
   );
   const adjusted = !!cropRect || brightness !== 100 || contrast !== 100;
 
@@ -291,6 +315,29 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
   const photoMm = PHOTO_SIZES[size].mm;
   const src = sourceRect(source, adjust, photoMm ? photoMm.width / photoMm.height : null);
   const plan = planSheet(paper, size, count, src.sw / src.sh);
+  // The head is looked for once, when a size first cuts something off the photo. Until
+  // then there is nothing to download: the sheet would still have the cut from the middle.
+  const [search, setSearch] = React.useState<"none" | "looking" | "over">("none");
+  const cuts = src.trimmed;
+  React.useEffect(() => {
+    if (cuts) setSearch((now) => (now === "none" ? "looking" : now));
+  }, [cuts]);
+  React.useEffect(() => {
+    if (search !== "looking") return;
+    const stop = new AbortController();
+    import("@/lib/headBox")
+      .then(async ({ cutRoundHead, findHead }) => {
+        const look = await findHead(source.image, source.size, { signal: stop.signal });
+        if (stop.signal.aborted) return;
+        if (look.state === "found") setHead({ box: look.head, cutRound: cutRoundHead });
+      })
+      .catch((err: unknown) => console.warn("[print-sheet] could not look for the head", err))
+      .finally(() => {
+        if (!stop.signal.aborted) setSearch("over");
+      });
+    return () => stop.abort();
+  }, [search, source]);
+  const finding = cuts && search !== "over";
   // Copies that fit this paper at the chosen size ("Fill sheet" = all of them).
   const capacity = photoMm ? planSheet(paper, size, "fill", 1).capacity : 8;
   const placed = plan.boxes.length;
@@ -391,6 +438,13 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
     }
   };
 
+  const downloadJpg = (
+    <Button variant="cta" className="w-full" onClick={handleDownload} disabled={jpgBusy || finding}>
+      <Download className="h-4 w-4" strokeWidth={1.75} />
+      {jpgBusy ? "Preparing…" : "Download JPG"}
+    </Button>
+  );
+
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
       {/* ── Live preview ─────────────────────────────────────────────────── */}
@@ -420,16 +474,11 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
               responsive
               checkOrientation={false}
               guides
-              // Seed the box from any existing crop so re-cropping is additive.
               ready={() => {
                 const cropper = cropperRef.current?.cropper;
-                if (cropper && cropRect) {
-                  cropper.setData({
-                    x: cropRect.sx,
-                    y: cropRect.sy,
-                    width: cropRect.sw,
-                    height: cropRect.sh,
-                  });
+                // What the sheet shows now: the visitor's crop, or the cut round the head.
+                if (cropper && (cropRect || src.trimmed)) {
+                  cropper.setData({ x: src.sx, y: src.sy, width: src.sw, height: src.sh });
                 }
               }}
             />
@@ -444,13 +493,14 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
           </div>
         ) : (
           <>
-            <div className="flex justify-center rounded-xl border border-hairline bg-accent/20 p-4">
+            <div className="flex justify-center rounded-xl border border-hairline bg-accent/20 p-2 sm:p-4">
               {previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={previewUrl}
                   alt={`Print sheet preview — ${count} photos on ${p.label}`}
-                  className="ep-fade-in max-h-[440px] w-auto rounded-md bg-white object-contain shadow-sm ring-1 ring-hairline"
+                  onLoad={showDownloads}
+                  className="ep-fade-in max-h-[min(440px,36vh)] md:max-h-[min(440px,45vh)] w-auto rounded-md bg-white object-contain shadow-sm ring-1 ring-hairline"
                 />
               ) : (
                 <div className="flex h-[300px] w-full items-center justify-center text-sm text-muted-foreground">
@@ -458,16 +508,35 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
                 </div>
               )}
             </div>
+            {src.trimmed && (
+              <p role="status" className="grid text-xs text-amber-700 dark:text-amber-400">
+                {/* Its space is kept while the face is looked for, so Download stays where it is. */}
+                <span className={`col-start-1 row-start-1${finding ? " invisible" : ""}`}>
+                  Your photo isn&apos;t {PHOTO_SIZES[size].label} in shape, so its edges are trimmed to fit.
+                  Check that your whole head shows. Use &ldquo;Crop photo&rdquo; to choose the framing.
+                </span>
+                {finding && <span className="col-start-1 row-start-1 text-muted-foreground">Finding your face…</span>}
+              </p>
+            )}
+            {/* Right under the sheet: it was three phone screens down, below every setting. */}
+            <div ref={downloads} className="scroll-mb-40 space-y-2 md:scroll-mb-24">
+              {downloadJpg}
+              <Button variant="outline" className="w-full" onClick={handleDownloadPdf} disabled={pdfBusy || finding}>
+                <FileDown className="h-4 w-4" strokeWidth={1.75} />
+                {pdfBusy ? "Building PDF…" : "Download PDF"}
+              </Button>
+              {"share" in navigator && (
+                <Button variant="outline" className="w-full" onClick={handleShare} disabled={finding}>
+                  <Share2 className="h-4 w-4" strokeWidth={1.75} />
+                  Share / WhatsApp
+                </Button>
+              )}
+            </div>
             <p className="text-xs text-muted-foreground">
               300 DPI · print at &ldquo;actual size&rdquo; (100%, not &ldquo;fit to page&rdquo;) · grey guide
               lines mark the cut edges
             </p>
-            {src.trimmed && (
-              <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
-                Your photo isn&apos;t {PHOTO_SIZES[size].label} in shape, so its edges are trimmed to fit.
-                Use &ldquo;Crop photo&rdquo; to choose the framing.
-              </p>
-            )}
+            <SupportInline />
           </>
         )}
       </div>
@@ -608,25 +677,12 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
           </p>
         </fieldset>
 
-        <div className="space-y-2 border-t border-hairline pt-4">
-          <Button variant="cta" className="w-full" onClick={handleDownload} disabled={jpgBusy}>
-            <Download className="h-4 w-4" strokeWidth={1.75} />
-            {jpgBusy ? "Preparing…" : "Download JPG"}
-          </Button>
-          <Button variant="outline" className="w-full" onClick={handleDownloadPdf} disabled={pdfBusy}>
-            <FileDown className="h-4 w-4" strokeWidth={1.75} />
-            {pdfBusy ? "Building PDF…" : "Download PDF"}
-          </Button>
-          <SupportInline />
-          {"share" in navigator && (
-            <Button variant="outline" className="w-full" onClick={handleShare}>
-              <Share2 className="h-4 w-4" strokeWidth={1.75} />
-              Share / WhatsApp
-            </Button>
-          )}
+        <div className="space-y-3 border-t border-hairline pt-4">
+          {/* On a phone the first one is above the screen by the time the settings are chosen. */}
+          {!cropping && <div className="md:hidden">{downloadJpg}</div>}
           <button
             onClick={reset}
-            className="block w-full pt-1 text-center text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+            className="block w-full text-center text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
           >
             Use a different photo
           </button>
