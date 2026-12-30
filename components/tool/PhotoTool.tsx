@@ -126,6 +126,8 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     if (!sourceImage || !sourceSize || !sourceFile) return;
     try {
       const upright = await encode(turnImage(sourceImage, sourceSize, turns));
+      // Another photo was chosen meanwhile, or none.
+      if (useToolStore.getState().sourceFile !== sourceFile) return;
       pick(new File([upright], sourceFile.name, { type: upright.type }));
     } catch (err) {
       console.warn("[maker] could not turn the photo", err);

@@ -63,3 +63,13 @@ it.each([
   expect(useToolStore.getState()).toMatchObject({ status: "error", errorKind: "no-face", sourceUrl: "blob:me.jpg" });
   expect(h.head).toHaveBeenCalledTimes(look ? 1 : 0);
 });
+
+it("shows nothing instead of the let-go picture while the photo opens again", async () => {
+  h.detect.mockReset().mockResolvedValue(face);
+  h.sizes = [{ width: 900, height: 1000 }, { width: 900, height: 1000 }];
+  await run();
+  expect(useToolStore.getState().sourceUrl).toBe("blob:me.jpg");
+  const again = run();
+  expect(useToolStore.getState()).toMatchObject({ status: "loading", sourceUrl: null });
+  await again;
+});

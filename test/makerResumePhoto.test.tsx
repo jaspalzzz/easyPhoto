@@ -62,3 +62,12 @@ it("turns a photo that lies on its side, and makes it again", async () => {
   expect(setTransform).toHaveBeenCalledWith(0, 1, -1, 0, 400, 0);
   expect(processFile.mock.calls[0][0]).toMatchObject({ name: "me.jpg", type: "image/jpeg" });
 });
+
+it("leaves a photo chosen meanwhile alone", async () => {
+  await show(false, 89);
+  await act(async () => {
+    [...host.querySelectorAll("button")].find((b) => b.textContent === "Turn it")!.click();
+    useToolStore.setState({ sourceFile: new File(["y"], "another.jpg") });
+  });
+  expect(processFile).not.toHaveBeenCalled();
+});

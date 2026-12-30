@@ -178,6 +178,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
       segmentationFailed: false,
       manualCrop: null,
       sourceFile: file,
+      // Let go of above: the waiting photo showed as a broken picture.
+      sourceUrl: null,
       brightness: 100,
       contrast: 100,
       rebuilding: false,
