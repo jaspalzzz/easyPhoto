@@ -408,6 +408,8 @@ it("holds the face to the share of the photo the form publishes", async () => {
     detail: "Your face fills about 35% of the photo. UPSC asks for 75% or more.",
   });
   expect((await head({ faceXSpan: { min: 140, max: 860 }, faceYSpan: { min: 330, max: 960 }, crownY: 70, chinY: 960 }))?.status).toBe("pass");
+  // A file our own closer crop made, read a little low: not told to crop again.
+  expect((await head({ faceXSpan: { min: 170, max: 860 }, faceYSpan: { min: 340, max: 960 }, crownY: 70, chinY: 960 }))?.status).toBe("pass");
   // A closer crop is no cure for a head that is cut off already.
   expect(await head({ faceXSpan: { min: -100, max: 500 } })).not.toHaveProperty("cropCloser");
 });

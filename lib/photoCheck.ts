@@ -116,6 +116,9 @@ export async function lookBehind(url: string): Promise<BackgroundLook | null> {
   return face || look === "white" ? look : null;
 }
 
+/** A finished file measures up to 3 points off what its crop aimed for: ours for NTA, cut at 82%, read 79%. */
+const MEASURE_SLACK = 0.03;
+
 /** A face narrower than this has too few pixels to tell blur from size. */
 const MIN_FACE_PX = 40;
 
@@ -233,7 +236,7 @@ export async function checkPhotoQuality(
     const share = headCoverage(head, size.width, size.height);
     if (nameStrip) {
       // Our head and eye bands are for a photo without a strip.
-    } else if (faceCoverage && share < faceCoverage.min && !headIsCut(head, size.width)) {
+    } else if (faceCoverage && share < faceCoverage.min - MEASURE_SLACK && !headIsCut(head, size.width)) {
       // By the form's own rule: a head of half the height passed, and UPSC refuses it (30 Dec 2026).
       checks.push({
         label: "Head size",
