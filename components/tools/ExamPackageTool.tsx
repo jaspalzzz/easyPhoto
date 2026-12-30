@@ -18,6 +18,7 @@ import {
 import { findExams } from "@/lib/examSearch";
 import { forgetLastExam, lastExam } from "@/lib/lastExam";
 import {
+  hasNameDate,
   kitForm,
   photoKbText,
   photoNeedsLook,
@@ -195,9 +196,6 @@ export function ExamPackageTool() {
   }, [photoBlob, wantsFaceCheck]);
   const face: KitFace = measured && measured.blob === photoBlob ? measured.face : { state: "checking" };
 
-  // TNPSC, Kerala PSC, APPSC…: the photo must carry the candidate's name and
-  // the photo date. A physical slate is photographed in-shot, so it's excluded.
-  const needsNameDate = !!spec?.requiresNameDate && !spec.requiresSlateNameDate;
   const router = useRouter();
 
   // Round-trip through the Name & Date tool: it reads the exam draft, stamps the original
@@ -347,7 +345,7 @@ export function ExamPackageTool() {
       if (formRun.current !== run) return;
       if (!moved.current) {
         // A photo with something to look at is shown large, with the ways to put it right.
-        const photoDone = photoMade ? !photoNeedsLook(photoMade) : form.livePhoto;
+        const photoDone = photoMade ? !photoNeedsLook(form, photoMade) : form.livePhoto;
         if (!photoDone && !form.livePhoto) setStep("photo");
         else if (needsSignature && !signatureMade) setStep("signature");
         else setStep("done");
@@ -655,7 +653,7 @@ export function ExamPackageTool() {
               </p>
             )}
             {routeChoice}
-            {needsNameDate && (
+            {form.needsNameDate && !(photo.asset && hasNameDate(photo.asset)) && (
               <div className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 <p>
                   {form.shortName} requires your <strong>name and the date the photo was taken</strong> printed
@@ -760,7 +758,6 @@ export function ExamPackageTool() {
               photo={photo.asset}
               signature={signature.asset}
               face={face}
-              needsNameDate={needsNameDate}
               onBack={() => goTo(STEPS[STEPS.length - 2].id)}
               onReset={reset}
             />

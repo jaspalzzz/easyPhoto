@@ -3,6 +3,7 @@
  * for one exam arrived under another's name, SSC couldn't be finished without a photo it
  * doesn't take, and a sideways or blue signature passed with green ticks.
  */
+import { readFileSync } from "node:fs";
 import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -489,6 +490,43 @@ describe("a file sent here by another tool", () => {
     await tap("Add name & date to this photo");
     expect(h.push).toHaveBeenCalledWith("/tools/photo-with-name-date/");
     expect(getExamWorkflowDraft()).toMatchObject({ examId: "tnpsc", photo: { filename: "me.jpg" }, signature: { filename: "sign.jpg" } });
+  });
+});
+
+// They went from the photo checker straight to a green result without a word about it (30 Dec 2026).
+describe("a form that wants the name and date on the photo", () => {
+  const NOTE = "name and the date the photo was taken";
+  const send = (examId: string, filename = "me.jpg") =>
+    setWorkflowPayload(new Blob(["x"], { type: "image/jpeg" }), filename, { kind: "photo", examId, rememberForExamKit: true });
+
+  it.each(["tnpsc", "kerala-psc", "appsc"])("%s asks about a photo that arrives, and never passes it clean", async (id) => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    send(id);
+    await open();
+    expect(text()).toContain(NOTE);
+    expect(button("Add name & date to this photo")).toBeDefined();
+    await tap("Next: signature");
+    await add();
+    await tap("Finish");
+    expect(text()).toContain("Size is right. Check that your photo shows your name and the date.");
+    expect(text()).toContain("Name and date– not checked");
+    expect(text()).not.toContain("No measurable issues");
+    expect(text().indexOf("Download all as ZIP")).toBeLessThan(text().indexOf("Size is right."));
+  });
+
+  it("doesn't stop a photo that comes back with them", async () => {
+    expect(readFileSync("components/tools/NameDatePhotoTool.tsx", "utf8")).toContain('"photo-with-name-date.png"');
+    send("tnpsc", "photo-with-name-date.png");
+    await open();
+    expect(text()).toContain("Your photo is here. Now add your signature.");
+    await tap("Back");
+    expect(text()).not.toContain(NOTE);
+  });
+
+  it("says nothing of it for other exams", async () => {
+    send("gate");
+    await open();
+    expect(text()).toContain("Your photo is here. Now add your signature.");
   });
 });
 

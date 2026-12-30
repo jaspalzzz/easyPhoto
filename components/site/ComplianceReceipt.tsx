@@ -24,11 +24,14 @@ export interface ReceiptCheck {
 export function ComplianceReceipt({
   requirement,
   checks,
+  uncheckedHeading = `One check wasn't completed for ${requirement}`,
   className,
 }: {
   /** The named requirement, e.g. "SSC (Staff Selection Commission)". */
   requirement: string;
   checks: ReceiptCheck[];
+  /** When nothing failed, but something couldn't be checked. */
+  uncheckedHeading?: string;
   className?: string;
 }) {
   const allOk = checks.every((c) => c.ok);
@@ -37,7 +40,7 @@ export function ComplianceReceipt({
     `No measurable issues detected for ${requirement}`,
     `Review the marked ${requirement} measurements`,
     `Still checking the photo for ${requirement}`,
-    `One check wasn't completed for ${requirement}`,
+    uncheckedHeading,
   ];
   const heading = allOk
     ? headings[0]

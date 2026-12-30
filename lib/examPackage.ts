@@ -31,6 +31,8 @@ export interface KitForm {
   /** The form captures the photo itself, so the signature is the only file it needs. */
   livePhoto: boolean;
   needsSignature: boolean;
+  /** The photo must carry the name and date (TNPSC, Kerala PSC, APPSC). Not a slate, which is held in the photo. */
+  needsNameDate: boolean;
   signatureDpi?: number;
   /** The route takes a black-and-white signature. */
   blackInk: boolean;
@@ -69,6 +71,7 @@ export function kitForm(id: string, useAltRoute = false): KitForm | undefined {
     onAltRoute: !!alt,
     livePhoto: own.isLiveCapture === true,
     needsSignature: !!own.sigLimitKb,
+    needsNameDate: !!own.requiresNameDate && !own.requiresSlateNameDate,
     signatureDpi: alt?.signature.dpi ?? own.dpi,
     blackInk: !!alt,
     source: alt ? alt.source : own.source,
@@ -124,9 +127,19 @@ export function inkAdvice(spec: PortalSpec, signature: ExamFile): { asks: InkCol
 export const maybeSideways = (signature: KitFile) =>
   !!signature.tall && !signature.looksLikePhoto && signature.from.turns === 0;
 
+/** Made by Photo with Name & Date, which saves under this name. */
+export const hasNameDate = ({ from }: Pick<KitFile, "from">) => /^photo-with-name-date\b/i.test(from.file.name);
+
 /** Something about the finished photo has to be looked at before going on. */
-export const photoNeedsLook = ({ compliant, face }: KitFile) =>
-  !compliant || face === "missing" || face === "unchecked" || face === "late";
+export const photoNeedsLook = ({ needsNameDate }: KitForm, photo: KitFile) =>
+  !photo.compliant ||
+  photo.face === "missing" ||
+  photo.face === "unchecked" ||
+  photo.face === "late" ||
+  (needsNameDate && !hasNameDate(photo));
+
+/** Nobody but the visitor can tell, so a photo for these forms never gets a clean pass. */
+export const NAME_DATE_CHECK: ReceiptCheck = { label: "Name and date", value: "not checked", ok: null };
 
 const sizeRow = (label: string, bytes: number, max: number, min?: number): ReceiptCheck => ({
   label,
@@ -142,7 +155,7 @@ const sidesRow = (label: string, file: ExamFile, sides: { min: number; max: numb
 
 /** Every rule that can be measured, for the files there are. */
 export function kitChecks(
-  { spec, livePhoto }: KitForm,
+  { spec, livePhoto, needsNameDate }: KitForm,
   { photo, signature, face }: { photo: KitFile | null; signature: KitFile | null; face: FaceFinding },
 ): ReceiptCheck[] {
   const checks: ReceiptCheck[] = [];
@@ -166,6 +179,7 @@ export function kitChecks(
     if (spec.faceCoverage) checks.push(faceReceiptCheck(face, spec.faceCoverage.min));
     if (photo.face === "missing") checks.push({ label: "Face", value: "no single face found", ok: false });
     if (photo.face === "unchecked" || photo.face === "late") checks.push({ label: "Face", value: "not checked", ok: null });
+    if (needsNameDate) checks.push(NAME_DATE_CHECK);
   }
   if (signature && spec.sigLimitKb) {
     checks.push(sizeRow("Signature size", signature.bytes, spec.sigLimitKb, spec.sigMinKb));
@@ -201,8 +215,8 @@ export function kitChecks(
 }
 
 /** Goes in the ZIP: what each file is, and the rules it was sized to. */
-export function kitReadme(form: KitForm, photo: KitFile | null, signature: KitFile | null, needsNameDate: boolean): string {
-  const { spec, livePhoto, title, source } = form;
+export function kitReadme(form: KitForm, photo: KitFile | null, signature: KitFile | null): string {
+  const { spec, livePhoto, needsNameDate, title, source } = form;
   const line = (file: KitFile, note = "") =>
     `  • ${kitFileName(form, file)} — ${file.width}x${file.height}px, ${formatKb(file.bytes)}${note}`;
   return [
