@@ -132,4 +132,37 @@ describe("JPG to PDF", () => {
     expect(box.textContent).toMatch(/hard to read/);
     expect(button(/Try black and white/)).toBeTruthy();
   });
+
+  const typeLimit = (text: string | null) => act(async () => {
+    const field = box.querySelector<HTMLInputElement>("#jpg-to-pdf-limit")!;
+    field.focus();
+    if (text !== null) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    field.blur();
+  });
+
+  it("keeps 'No limit' and the finished PDF when the size box is only tapped", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
+    await addPhotos();
+    await click(/Make the PDF/);
+    await typeLimit(null);
+    expect(button(/Download PDF/)).toBeTruthy();
+    expect(button(/No limit/)!.getAttribute("aria-pressed")).toBe("true");
+    // The number the box starts with, typed: that is a choice.
+    await typeLimit("200 ");
+    expect(button(/Download PDF/)).toBeUndefined();
+    await click(/Make the PDF/);
+    expect(photosToPdf.mock.calls.map((call) => call[1].maxKb)).toEqual([null, 200]);
+  });
+
+  it("without a limit, says the photo is small and offers nothing that can't help", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, dpi: 60, blackWhite: false });
+    await addPhotos();
+    await click(/Make the PDF/);
+    expect(box.textContent).toMatch(/At least one photo is small, so small print may be hard to read\. Take a closer or clearer photo/);
+    expect(box.textContent).not.toMatch(/A larger limit/);
+    expect(button(/Try black and white/)).toBeUndefined();
+  });
 });
