@@ -92,6 +92,8 @@ it("Fix is right under the score, once, and there before the photo has been look
   await act(async () => looked([]));
   expect(host.textContent).toContain("/100");
   expect(score.nextElementSibling).toBe(early);
+  // At 200% text the words beside the number ran out of the box and off the screen.
+  expect(score.querySelector(".flex-wrap > .basis-36")?.textContent).toMatch(/^Measurable issues/);
   expect([...host.querySelectorAll("button")].filter((b) => /^Fix it/.test(b.textContent!))).toHaveLength(1);
 });
 

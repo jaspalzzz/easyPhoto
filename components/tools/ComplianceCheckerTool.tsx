@@ -384,7 +384,7 @@ export function ComplianceCheckerTool() {
             )}
             {/* Its place is kept while it waits, so the button below stays under the finger. */}
             {(!busy || canFix) && (
-              <div className={`flex items-center gap-4 ${busy ? "invisible" : ""}`}>
+              <div className={`flex flex-wrap items-center gap-4 ${busy ? "invisible" : ""}`}>
                 <div className="shrink-0 text-center">
                   <div className="text-3xl font-bold leading-none">
                     {readinessScore(all)}
@@ -394,7 +394,8 @@ export function ComplianceCheckerTool() {
                     Readiness
                   </div>
                 </div>
-                <div className="min-w-0">
+                {/* Beside the number, or under it when the letters are large. */}
+                <div className="min-w-0 flex-1 basis-36">
                   <p className="text-sm font-semibold">{VERDICT[verdict].text}</p>
                   <p className="mt-0.5 text-xs opacity-80">
                     {verdict === "pass"
