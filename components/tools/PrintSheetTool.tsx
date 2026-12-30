@@ -11,6 +11,7 @@ import { downloadBlob, shareFile } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
 import type { CropRect } from "@/lib/headPositioning";
 import { PAPER_DIMENSIONS, sheetPlacements } from "@/lib/printSheet";
+import { drawLit } from "@/lib/canvasFilter";
 import { setBlobDensityDpi } from "@/lib/jpegDensity";
 import { SupportInline } from "@/components/site/SupportInline";
 
@@ -217,6 +218,8 @@ function composeSheet(
     adjust.brightness !== 100 || adjust.contrast !== 100
       ? `brightness(${adjust.brightness}%) contrast(${adjust.contrast}%)`
       : "none";
+  // Safari has no canvas filter. Every box holds the same photo, so its light is changed once, by hand.
+  let lit: HTMLCanvasElement | null = null;
 
   for (const box of plan.boxes) {
     // Fixed sizes: the (aspect-matched) source fills the exact mm box. Fill
@@ -234,8 +237,14 @@ function composeSheet(
     ctx.clip();
     // Brightness/contrast live in the saved state so the cut-guide stroke
     // below (after restore) is never tinted.
-    ctx.filter = filterStr;
-    ctx.drawImage(source.image, src.sx, src.sy, src.sw, src.sh, box.x + ox, box.y + oy, drawW, drawH);
+    if (filterStr !== "none" && !("filter" in (ctx as object))) {
+      const shrink = Math.min(1, (drawW * scale) / src.sw);
+      lit ??= drawLit(source.image, src, { width: src.sw * shrink, height: src.sh * shrink }, adjust);
+      ctx.drawImage(lit, box.x + ox, box.y + oy, drawW, drawH);
+    } else {
+      ctx.filter = filterStr;
+      ctx.drawImage(source.image, src.sx, src.sy, src.sw, src.sh, box.x + ox, box.y + oy, drawW, drawH);
+    }
     ctx.restore();
 
     // Thin cut-guide around each photo.

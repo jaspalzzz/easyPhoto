@@ -177,25 +177,16 @@ export async function renderPhoto(
   // ones came through and turned black in the JPG.
   fillBackground(cropCanvas, spec.background.hex);
 
-  // Apply Brightness & Contrast canvas filters client-side
-  if (adjustments) {
-    const { brightness = 100, contrast = 100 } = adjustments;
-    if (brightness !== 100 || contrast !== 100) {
-      cctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
-    }
+  const { brightness = 100, contrast = 100 } = adjustments ?? {};
+  const adjusted = brightness !== 100 || contrast !== 100;
+  if (adjusted && !("filter" in (cctx as object))) {
+    // Safari has no canvas filter: there the light is changed pixel by pixel.
+    const { drawLit } = await import("./canvasFilter");
+    cctx.drawImage(drawLit(image, crop, { width: crop.sw, height: crop.sh }, { brightness, contrast }), 0, 0);
+  } else {
+    if (adjusted) cctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+    cctx.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
   }
-
-  cctx.drawImage(
-    image,
-    crop.sx,
-    crop.sy,
-    crop.sw,
-    crop.sh,
-    0,
-    0,
-    crop.sw,
-    crop.sh
-  );
 
   const out = document.createElement("canvas");
   out.width = output.width;

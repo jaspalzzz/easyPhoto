@@ -137,7 +137,7 @@ interface SignatureWorkflowProps {
   onSourceChange?: (source: ToolSource | null) => void;
 }
 
-function smoothCanvas(canvas: HTMLCanvasElement, radius: number): HTMLCanvasElement {
+async function smoothCanvas(canvas: HTMLCanvasElement, radius: number): Promise<HTMLCanvasElement> {
   if (radius <= 0) return canvas;
   
   const width = canvas.width;
@@ -149,11 +149,14 @@ function smoothCanvas(canvas: HTMLCanvasElement, radius: number): HTMLCanvasElem
   const tctx = temp.getContext("2d");
   if (!tctx) return canvas;
   
-  tctx.filter = `blur(${radius}px)`;
+  // Safari has no canvas filter: there the same blur is worked out by hand.
+  const canBlur = "filter" in tctx;
+  if (canBlur) tctx.filter = `blur(${radius}px)`;
   tctx.drawImage(canvas, 0, 0);
   
   const imgData = tctx.getImageData(0, 0, width, height);
   const data = imgData.data;
+  if (!canBlur) (await import("@/lib/canvasFilter")).blurPixels(data, width, height, radius);
   
   for (let i = 0; i < data.length; i += 4) {
     const alpha = data[i + 3];
@@ -500,7 +503,8 @@ function Body({
             ctx.restore();
           }
           // Apply Ink Smoothing if specified
-          if (dSmoothing > 0) full = smoothCanvas(full, dSmoothing);
+          if (dSmoothing > 0) full = await smoothCanvas(full, dSmoothing);
+          if (cancelled) return;
 
           // Ignore sparse margin noise (specks, scanner dust, faint texture) so
           // the box snaps to the real ink, but keep every thin stroke attached

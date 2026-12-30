@@ -67,6 +67,30 @@ describe("a frame larger than the photo", () => {
   });
 });
 
+describe("in a browser whose canvas has no filter (Safari, every iPhone)", () => {
+  /** Runs the maker on a mid-grey photo and returns the pixels that were put back, if any. */
+  const lit = async (light: { brightness?: number; contrast?: number }) => {
+    let put: number[] | null = null;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => ({
+      fillStyle: "", fillRect() {}, drawImage() {}, save() {}, restore() {},
+      getImageData: () => ({ data: new Uint8ClampedArray([100, 160, 240, 255]) }),
+      putImageData: (image: ImageData) => { put = [...image.data]; },
+    })) as never);
+    await buildPreset(document.createElement("canvas"), photo, face, us, { source: photo, ...light });
+    return put;
+  };
+
+  it("brightness and contrast still change the photo", async () => {
+    expect(await lit({ brightness: 120 })).toEqual([120, 192, 255, 255]);
+    // Brightness first, then contrast round the middle, as the filter does.
+    expect(await lit({ brightness: 80, contrast: 130 })).toEqual([66, 128, 211, 255]);
+  });
+
+  it("and leave it alone where they stand at 100%", async () => {
+    expect(await lit({})).toBeNull();
+  });
+});
+
 describe("the maker's sliders", () => {
   const load = () => {
     const size = { width: 2000, height: 2600 };
