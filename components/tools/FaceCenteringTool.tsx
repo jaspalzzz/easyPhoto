@@ -41,6 +41,12 @@ function statusLabel(s: Status) {
   return "Off-centre — review before submitting";
 }
 
+/** A tilt matters more than the place of the face, and lying down there is no place to speak of. */
+function tiltLabel(tilt: number) {
+  if (tilt > 45) return "This photo is on its side. Turn it first.";
+  return tilt > 10 ? "Head is tilted. Straighten the photo." : null;
+}
+
 function statusCls(s: Status) {
   if (s === "centered") return "text-emerald-700 dark:text-emerald-400";
   if (s === "slightly-off") return "text-amber-700 dark:text-amber-400";
@@ -282,6 +288,9 @@ export function FaceCenteringTool() {
     const { status, faceBox, offsetRatio, rollDeg, faceCount, imageW, imageH } = analysis;
     const drawn = Math.min(1, DRAWN_PX / Math.max(imageW, imageH));
     const offsetPct = offsetRatio != null ? Math.round(offsetRatio * 50) : null;
+    const tilt = Math.abs(rollDeg ?? 0);
+    const tilted = tiltLabel(tilt);
+    const placed = !!faceBox && offsetPct != null && tilt <= 45;
     const centerPct = offsetRatio != null ? Math.round((1 - offsetRatio) * 100) : 0;
 
     return (
@@ -307,8 +316,10 @@ export function FaceCenteringTool() {
 
           {/* Centering status */}
           <div className="rounded-xl border border-hairline p-4">
-            <p className={`text-sm font-semibold ${statusCls(status)}`}>{faceBox ? statusLabel(status) : "No face found"}</p>
-            {faceBox && offsetPct != null && (
+            <p className={`text-sm font-semibold ${statusCls(tilted ? "off" : status)}`}>
+              {faceBox ? tilted ?? statusLabel(status) : "No face found"}
+            </p>
+            {placed && (
               <div className="mt-3">
                 <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
                   <span>Centering score</span>
@@ -342,7 +353,7 @@ export function FaceCenteringTool() {
           )}
 
           {/* Offset detail */}
-          {faceBox && offsetPct != null && status !== "centered" && (
+          {placed && status !== "centered" && (
             <div className="rounded-lg border border-amber-200/60 bg-amber-50/40 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
               Your face centre is about <strong>{offsetPct}% off-centre</strong>. Re-crop the photo so the face sits in the middle.
               The{" "}
