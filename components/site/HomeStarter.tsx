@@ -42,7 +42,7 @@ export function HomeStarter({ art }: {
   /** Drawing in the upload box, drawn by the server page. */
   art: React.ReactNode;
 }) {
-  const { goOn, going, note } = useGoOn();
+  const { goOn, going, failed } = useGoOn();
 
   const start = (file: File) =>
     void goOn("/tools/resize-kb/", () => {
@@ -69,8 +69,8 @@ export function HomeStarter({ art }: {
           art={art}
           hint="JPG, PNG or HEIC — a clear, front-facing photo works best"
         />
-        {going && !note && <p role="status" className="mt-2.5 text-center text-sm">Opening your photo…</p>}
-        {note && <div className="rf-tray-sheet rf-tray-note">{note}</div>}
+        {going && !failed && <p role="status" className="mt-2.5 text-center text-sm">Opening your photo…</p>}
+        {failed && <div className="rf-tray-sheet rf-tray-note">{failed}</div>}
       </div>
 
       <div className="rf-tray-pick">

@@ -47,7 +47,7 @@ export function WorkflowNextSteps({
   // Never send a visitor on to a tool that has been taken out of the index
   // (e.g. the PDF tools after the scanner): it is a page we no longer list.
   const steps = allSteps.filter((step) => !isDeindexed(`/tools/${step.slug}/`));
-  const { goOn, note } = useGoOn();
+  const { goOn, failed } = useGoOn();
   const [loading, setLoading] = React.useState<string | null>(null);
   // The file can be made again while the next page is asked for.
   const latest = React.useRef({ getBlob, outOfDate });
@@ -119,7 +119,7 @@ export function WorkflowNextSteps({
             );
           })}
         </div>
-        {note && <div className="mt-3">{note}</div>}
+        {failed && <div className="mt-3">{failed}</div>}
       </div>
       )}
     </>

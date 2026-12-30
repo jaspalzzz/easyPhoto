@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CONNECTION_LOST } from "@/lib/loadError";
 
@@ -19,6 +20,7 @@ export function ConnectionNote({ busy = false, onAgain }: { busy?: boolean; onAg
     >
       <p role="alert">{CONNECTION_LOST}</p>
       <Button type="button" variant="outline" size="sm" className="h-10" aria-disabled={busy} onClick={() => !busy && onAgain()}>
+        {busy && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />}
         Try again
       </Button>
     </div>

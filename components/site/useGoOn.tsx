@@ -30,7 +30,9 @@ async function answers(path: string): Promise<boolean> {
  * Takes the visitor to another page with a file that lives only in memory. When the router
  * can't fetch the next page it loads it as a new document instead: with the connection gone
  * that was the browser's own error page, and the file was lost (30 Dec 2026). So the page is
- * asked for first, and without an answer the visitor stays, with the file and `note`.
+ * asked for first, and without an answer the visitor stays, with the file and `note`. That
+ * can take seconds on a weak line, so `note` also says that the page is on its way; `failed`
+ * leaves that out, for a tool that shows it in its own way.
  *
  * `carried`: what the file is made from. When it changes, a page still asked for or missed
  * is forgotten, so "Try again" never takes an earlier file along.
@@ -89,6 +91,7 @@ export function useGoOn(carried?: unknown) {
     [router],
   );
 
-  const note = again && <ConnectionNote key={failures} busy={going} onAgain={again} />;
-  return { goOn, going, stay, note };
+  const failed = again && <ConnectionNote key={failures} busy={going} onAgain={again} />;
+  const note = failed || (going && <p role="status" className="text-sm">Opening the next page…</p>);
+  return { goOn, going, stay, failed, note };
 }

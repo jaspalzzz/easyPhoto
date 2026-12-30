@@ -124,6 +124,22 @@ describe("Continue editing", () => {
   });
 });
 
+// On a weak line nothing showed for up to 10 seconds that the tap had worked (30 Dec 2026).
+it("says that the next page is on its way, also when it is tried again", async () => {
+  siteGone();
+  await draw(<HeroStarter kind="passport" />);
+  await tap("United States");
+  await choose("me.jpg");
+  expect(host.textContent).not.toContain("Opening the next page…");
+  expect(button("Try again")!.querySelector("svg")).toBeNull();
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  await tap("Try again");
+  expect(button("Try again")!.querySelector("svg.animate-spin")).not.toBeNull();
+  await tap("United Kingdom");
+  await tap("Continue with this photo");
+  expect(host.querySelector('[role="status"]')?.textContent).toBe("Opening the next page…");
+});
+
 it("the passport page keeps the photo, and forgets the country that was missed", async () => {
   siteGone();
   await draw(<HeroStarter kind="passport" />);

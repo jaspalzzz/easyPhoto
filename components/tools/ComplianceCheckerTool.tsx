@@ -461,7 +461,6 @@ export function ComplianceCheckerTool() {
               ))}
             </div>
           )}
-          {goOnNote}
           <div className="flex flex-wrap gap-1.5 pt-1">
             {report.verdict !== "pass" && spec && (
               // Resizing fixes file-fact failures (size/dimensions/format), so
@@ -495,6 +494,7 @@ export function ComplianceCheckerTool() {
               </Link>
             )}
           </div>
+          {goOnNote}
           <ToolLimitationsNotice
             canCheck={kind === "photo"
               ? [
