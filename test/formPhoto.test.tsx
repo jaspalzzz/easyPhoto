@@ -457,9 +457,12 @@ describe("the India form photo makes itself", () => {
     await act(async () => found(face));
     await settle();
     expect(button("Crop to the face")!.disabled).toBe(false);
+    button("Crop to the face")!.focus();
     await tap("Crop to the face");
     expect(h.compress).toHaveBeenCalledTimes(2);
     expect(h.compress.mock.calls[1][1]).toBe(50);
+    // The button pressed is gone: the keyboard goes on from the new file.
+    expect(document.activeElement).toBe(button("Download JPG"));
   });
 
   it("has a photo to download while the background is made, and says what it waits for", async () => {

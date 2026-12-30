@@ -356,7 +356,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // The photo the search last finished for, or gave up on, so a press and autoMake
   // wait for this one's.
   const [headDoneFor, setHeadDoneFor] = React.useState<ToolSource | null>(null);
-  /** One more each time the search starts again: see searchAgain. */
+  /** One more each time the search starts again: see canSearchAgain. */
   const [searches, setSearches] = React.useState(0);
   React.useEffect(() => {
     // One look is enough for every size typed.
@@ -1316,8 +1316,13 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           onClick={() => {
             setHeadFor({ source, rect: lateCrop });
             setHeadSearch("framed");
-            // autoMake makes it again by itself after a new crop.
+            // autoMake makes it again by itself after a new crop: as for a press, or the
+            // keyboard would lose its place with this button.
             if (!autoMake) setMakeNext({});
+            else {
+              heldKb.current = undefined;
+              setHeldFor(source);
+            }
           }}
         >
           Crop to the face
