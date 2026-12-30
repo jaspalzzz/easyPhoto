@@ -45,6 +45,8 @@ describe("PAN: UTIITSL sizes", () => {
     const portal = fs.readFileSync("components/tools/PortalResizer.tsx", "utf8");
     expect(portal).toContain("hideNextSteps={!!route}");
     expect(portal).toContain("lockLimits={!!route}");
+    // Named after the form, like the photo beside it.
+    expect(portal).toContain("downloadName={`${portalId}-signature`}");
     expect(fs.readFileSync("components/tools/ResizeKbBody.tsx", "utf8")).toMatch(
       /result && !hideNextSteps && \(\s*<WorkflowNextSteps/,
     );

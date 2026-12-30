@@ -145,6 +145,11 @@ it("opens the row of exams at the one that is set", async () => {
   expect(button(/^UPSC/).parentElement!.scrollLeft).toBe(268);
 });
 
+it("takes the page's name for the file where no exam gives one", async () => {
+  await show({ lockLimits: true, downloadName: "pan-signature" });
+  expect((await saved()).name).toBe("pan-signature.jpg");
+});
+
 it("puts the exams between the picture and Download", async () => {
   await show();
   const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);

@@ -129,6 +129,8 @@ interface SignatureWorkflowProps {
   densityDpi?: number;
   /** Ink colour the cleaner starts on. */
   defaultInkColor?: SignatureInkColor;
+  /** File name without its extension, where no exam gives one. */
+  downloadName?: string;
   /** The page sets the limits: no exam presets or Exam Kit step, which would change them. */
   lockLimits?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
@@ -179,6 +181,7 @@ function Body({
   defaultFormat,
   densityDpi,
   defaultInkColor,
+  downloadName = "signature-processed",
   lockLimits = false,
   chosenExam,
   onExamChange,
@@ -196,6 +199,7 @@ function Body({
   defaultFormat?: "png" | "jpeg";
   densityDpi?: number;
   defaultInkColor?: SignatureInkColor;
+  downloadName?: string;
   lockLimits?: boolean;
   /** The exam picked for the last photo; "" when it was taken off, undefined when none was touched. */
   chosenExam?: string;
@@ -817,7 +821,7 @@ function Body({
     if (!out) return;
     const ext = bgFormat === "jpeg" ? "jpg" : "png";
     // The authority's own file name when it names one (UPSC: "signature").
-    const name = selectedPreset ? selectedPreset.sigFileName ?? `${presetKey}-signature` : "signature-processed";
+    const name = selectedPreset ? selectedPreset.sigFileName ?? `${presetKey}-signature` : downloadName;
     downloadBlob(out.blob, `${name}.${ext}`, toolName);
   };
 
@@ -1488,6 +1492,7 @@ export function SignatureWorkflowTool({
   defaultFormat,
   densityDpi,
   defaultInkColor,
+  downloadName,
   lockLimits = false,
   onSourceChange,
   targetFromUrl = false,
@@ -1520,6 +1525,7 @@ export function SignatureWorkflowTool({
           defaultFormat={defaultFormat}
           densityDpi={densityDpi}
           defaultInkColor={defaultInkColor}
+          downloadName={downloadName}
           lockLimits={lockLimits}
           chosenExam={chosenExam}
           onExamChange={setChosenExam}
