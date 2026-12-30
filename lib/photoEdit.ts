@@ -55,7 +55,7 @@ export async function withWhiteBackground(photo: {
 /** Share of the photo's height the head fills in a form photo: our choice, leaving the neck and shoulders in. */
 const FORM_HEAD_SHARE = 0.6;
 /** Share of the photo's height left above the head. */
-const FORM_SPACE_ABOVE = 0.12;
+export const FORM_SPACE_ABOVE = 0.12;
 
 /**
  * A head-and-shoulders crop of `aspect` around a detected head, or null when

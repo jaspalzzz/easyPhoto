@@ -1,6 +1,6 @@
 import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect } from "@/lib/faceCoverage";
 import { measureFace } from "@/lib/measureFace";
-import { boxAroundHead, fitWithin, headAndShouldersCrop, startingCrop } from "@/lib/photoEdit";
+import { boxAroundHead, fitWithin, FORM_SPACE_ABOVE, headAndShouldersCrop, startingCrop } from "@/lib/photoEdit";
 import { savingData } from "@/lib/savingData";
 import { withTimeout } from "@/lib/withTimeout";
 
@@ -129,9 +129,12 @@ const MOVER_LIMIT_MS = 20_000;
 /** With less of the box than this above the head, the measured top may still be under the hair. */
 const TOO_CLOSE_ABOVE = 0.05;
 
+/** With less of the box than this under the chin, the neck is cut off. */
+const TOO_CLOSE_UNDER = 0.1;
+
 /**
  * Finds the one head in a photo, and gives boxAroundHead for it. Null without exactly one.
- * A box that holds the head with some space above it stays where it is.
+ * A box that holds the head with some space above and under it stays where it is.
  * `secondLook`: see detectFace.
  */
 export async function headBoxMover(
@@ -142,5 +145,11 @@ export async function headBoxMover(
   const found = await findHead(image, size, { limitMs: MOVER_LIMIT_MS, secondLook });
   if (found.state !== "found") return null;
   const { head } = found;
-  return (box) => boxAroundHead(head, box, size, head.top - box.y < box.height * TOO_CLOSE_ABOVE);
+  return (box) => {
+    const above = (head.top - box.y) / box.height;
+    const under = (box.y + box.height - head.bottom) / box.height;
+    // Only space above can be given to the chin: without any, the box would go the wrong way.
+    const chinLow = under < TOO_CLOSE_UNDER && above > FORM_SPACE_ABOVE;
+    return boxAroundHead(head, box, size, above < TOO_CLOSE_ABOVE || chinLow);
+  };
 }

@@ -581,6 +581,24 @@ describe("what the file must have", () => {
       expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 114, width: 720, height: 800 });
     });
 
+    // A person low in the photo lost the neck, with empty space over the head (30 Dec 2026).
+    it("gives a chin at the bottom edge some space", async () => {
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 550, bottom: 950 }));
+      await open();
+      const [[moved]] = h.cropper.setData.mock.calls as unknown as [[{ y: number }]];
+      expect(moved.y).toBe(400);
+    });
+
+    it("doesn't push a chin lower to make space above the hair", async () => {
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 256, bottom: 944 }));
+      await open();
+      expect(h.cropper.setData).not.toHaveBeenCalled();
+    });
+
     // The second look held the page for 5 to 7 seconds without a face (30 Dec 2026).
     it("takes the slow second look only where a size cuts a lot of the photo", async () => {
       const looks = () => [...new Set(h.measure.mock.calls.map((call) => call[2]))];
