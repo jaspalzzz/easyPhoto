@@ -118,12 +118,14 @@ it("takes an off-centre photo along to the passport maker", async () => {
 
 // Lying on one side scored 82 and "may still be accepted", above "89° tilt, may be rejected".
 it.each([
-  [89, "This photo is on its side. Turn it first."],
-  [-14, "Head is tilted. Straighten the photo."],
-])("a head at %s degrees is the first thing said", async (rollDeg, words) => {
-  detect.mockResolvedValue(face({ rollDeg, faceCenterX: 1770 }));
+  ["at 89 degrees", { rollDeg: 89 }, "This photo is on its side. Turn it first."],
+  // What the face finder made of a photo turned the other way.
+  ["read as level but squashed", { rollDeg: 9, crownY: 900, chinY: 1250 }, "This photo is on its side. Turn it first."],
+  ["at 14 degrees", { rollDeg: -14 }, "Head is tilted. Straighten the photo."],
+])("a head %s is the first thing said", async (_, over, words) => {
+  detect.mockResolvedValue(face({ faceCenterX: 1770, ...over }));
   await choose(new File(["x"], "me.jpg", { type: "image/jpeg" }));
   await settled(words);
   expect(host.textContent).not.toMatch(/well-centred|may still be accepted/);
-  expect(/Centering score/.test(host.textContent!)).toBe(Math.abs(rollDeg) < 45);
+  expect(/Centering score/.test(host.textContent!)).toBe(words.startsWith("Head"));
 });

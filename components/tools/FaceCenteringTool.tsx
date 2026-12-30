@@ -41,11 +41,12 @@ function statusLabel(s: Status) {
   return "Off-centre — review before submitting";
 }
 
-/** A tilt matters more than the place of the face, and lying down there is no place to speak of. */
-function tiltLabel(tilt: number) {
-  if (tilt > 45) return "This photo is on its side. Turn it first.";
-  return tilt > 10 ? "Head is tilted. Straighten the photo." : null;
-}
+/**
+ * Whether the photo lies on its side. The face finder then reads a tilt near 90°, or a level
+ * face squashed to less than half its height (30 Dec 2026).
+ */
+const isOnSide = ({ rollDeg, faceBox }: Analysis) =>
+  Math.abs(rollDeg ?? 0) > 45 || (!!faceBox && faceBox.h < faceBox.w * 0.7);
 
 function statusCls(s: Status) {
   if (s === "centered") return "text-emerald-700 dark:text-emerald-400";
@@ -288,9 +289,14 @@ export function FaceCenteringTool() {
     const { status, faceBox, offsetRatio, rollDeg, faceCount, imageW, imageH } = analysis;
     const drawn = Math.min(1, DRAWN_PX / Math.max(imageW, imageH));
     const offsetPct = offsetRatio != null ? Math.round(offsetRatio * 50) : null;
-    const tilt = Math.abs(rollDeg ?? 0);
-    const tilted = tiltLabel(tilt);
-    const placed = !!faceBox && offsetPct != null && tilt <= 45;
+    // Either matters more than the place of the face, and on its side there is no place to speak of.
+    const onSide = isOnSide(analysis);
+    const turned = onSide
+      ? "This photo is on its side. Turn it first."
+      : Math.abs(rollDeg ?? 0) > 10
+        ? "Head is tilted. Straighten the photo."
+        : null;
+    const placed = !!faceBox && offsetPct != null && !onSide;
     const centerPct = offsetRatio != null ? Math.round((1 - offsetRatio) * 100) : 0;
 
     return (
@@ -316,8 +322,8 @@ export function FaceCenteringTool() {
 
           {/* Centering status */}
           <div className="rounded-xl border border-hairline p-4">
-            <p className={`text-sm font-semibold ${statusCls(tilted ? "off" : status)}`}>
-              {faceBox ? tilted ?? statusLabel(status) : "No face found"}
+            <p className={`text-sm font-semibold ${statusCls(turned ? "off" : status)}`}>
+              {faceBox ? turned ?? statusLabel(status) : "No face found"}
             </p>
             {placed && (
               <div className="mt-3">
@@ -340,7 +346,7 @@ export function FaceCenteringTool() {
           )}
 
           {/* Roll / tilt */}
-          {rollDeg != null && (
+          {rollDeg != null && !onSide && (
             <div className="flex items-center gap-2 rounded-xl border border-hairline px-4 py-3">
               <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${Math.abs(rollDeg) <= 5 ? "bg-emerald-500" : Math.abs(rollDeg) <= 10 ? "bg-amber-400" : "bg-red-500"}`} />
               <p className="text-sm text-ink">
