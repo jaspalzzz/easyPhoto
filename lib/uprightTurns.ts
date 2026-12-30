@@ -27,6 +27,13 @@ const CLEARLY_BETTER = 0.08;
  * 6 with this; 30 Dec 2026). The right way up reached these numbers in nearly every photo.
  */
 const LOOKS_UPRIGHT = { quarter: 1, half: 1.1 };
+/**
+ * And when the photo's own face is nearly upright in shape, one found the other way that leans
+ * just as much proves nothing: a head tilted 17 degrees was called sideways (30 Dec 2026).
+ */
+const NEARLY_UPRIGHT = 1.05;
+const LEANS_DEG = 10;
+const CLEARLY_STRAIGHTER_DEG = 5;
 /** Longest side of the copies that are looked at. */
 const LOOK_PX = 1024;
 
@@ -50,6 +57,10 @@ export async function turnsToUpright(
   if (level && shapeOf(face) >= SURELY_UPRIGHT) return 0;
   const k = Math.min(1, LOOK_PX / Math.max(size.width, size.height));
   const small = { width: Math.max(1, Math.round(size.width * k)), height: Math.max(1, Math.round(size.height * k)) };
+  const leansTheSame = (seen: Face) => {
+    const lean = Math.abs(seen.rollDeg);
+    return !!face && level && shapeOf(face) >= NEARLY_UPRIGHT && lean > LEANS_DEG && lean > Math.abs(face.rollDeg) - CLEARLY_STRAIGHTER_DEG;
+  };
   let best: QuarterTurns = 0;
   let most = face ? uprightness(face) + CLEARLY_BETTER : 0;
   for (const turns of [1, 3, 2] as const) {
@@ -60,7 +71,7 @@ export async function turnsToUpright(
       if (err instanceof NoFaceError) return null;
       throw err;
     });
-    const now = seen ? uprightness(seen) : 0;
+    const now = seen && !leansTheSame(seen) ? uprightness(seen) : 0;
     if (now <= most || (level && now < (turns === 2 ? LOOKS_UPRIGHT.half : LOOKS_UPRIGHT.quarter))) continue;
     best = turns;
     most = now;

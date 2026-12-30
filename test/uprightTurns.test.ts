@@ -51,6 +51,7 @@ it.each<[string, [Seen, Seen, Seen, Seen], number]>([
   ["the same photo in WebKit: no face as it is", [null, [1.6, 0.924], [-84.1, 0.858], [5.8, 1.206]], 3],
   ["dark glasses: the wrong way has the longer face, but tilted", [[85.5, 0.865], [-0.1, 1.122], [-89.4, 0.892], [-5.4, 1.124]], 1],
   ["a selfie read as an upright face", [[15.5, 1.095], [-6.6, 1.209], [81.4, 0.866], null], 1],
+  ["leaning as well as on its side", [[33, 1.06], null, null, [-16, 1.17]], 3],
   ["upside down", [null, [90, 0.831], [-1, 1.195], [88.5, 0.839]], 2],
 ])("on its side: %s", async (_, seen, want) => {
   expect(await turnsFor(seen)).toBe(want);
@@ -60,6 +61,8 @@ it.each<[string, [Seen, Seen, Seen, Seen]]>([
   ["blurred", [[-5.7, 1.045], [20.1, 0.915], null, [-16.2, 0.577]]],
   ["head tilted by 18 degrees", [[-17.8, 1.092], [71.4, 0.932], [-26.3, 1.058], [68.5, 0.938]]],
   ["head tilted by 30 degrees", [[-30, 1.06], [60, 0.93], [-15, 1.03], [4, 1.01]]],
+  ["head tilted by 17 degrees, and a poor face found the other way", [[-17.2, 1.094], [68.3, 0.889], null, [-13.5, 1.248]]],
+  ["the same in WebKit", [[-17.1, 1.093], [67, 0.89], null, [-13.3, 1.217]]],
   ["stretched wide", [[-7, 0.95], [56, 1.03], [-8, 1.05], [58, 0.79]]],
   ["squashed by a wrong resize", [[-4.3, 0.865], [83.6, 1.115], [-9.5, 0.928], [-84.2, 1.115]]],
 ])("never calls an upright photo sideways: %s", async (_, seen) => {
