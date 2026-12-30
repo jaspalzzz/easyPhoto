@@ -92,7 +92,6 @@ interface ToolState {
   setLight: (brightness: number, contrast: number) => void;
   processFile: (file: File) => Promise<void>;
   applyManualCrop: (cropRect: CropRect) => Promise<void>;
-  cropAndRetry: (cropRect: CropRect) => Promise<void>;
   recomputeAuto: () => Promise<void>;
   reset: () => void;
 }
@@ -292,55 +291,6 @@ export const useToolStore = create<ToolState>((set, get) => ({
   applyManualCrop: async (cropRect) => {
     set({ manualCrop: cropRect });
     await rebuildPresets(set, get);
-  },
-
-  cropAndRetry: async (cropRect) => {
-    // Recovery path for a no-face result: the user boxes their head on the
-    // original photo; we crop that region and re-run the FULL pipeline on it.
-    // A tighter crop makes the face large enough for MediaPipe to detect — the
-    // common failure mode on full-body / wide / group shots.
-    const { sourceImage, sourceSize, sourceFile } = get();
-    if (!sourceImage || !sourceSize) return;
-
-    // Clamp the crop to the image bounds (the cropper can report a box that
-    // slightly overruns the natural edges).
-    const sx = Math.max(0, Math.min(cropRect.sx, sourceSize.width - 1));
-    const sy = Math.max(0, Math.min(cropRect.sy, sourceSize.height - 1));
-    const sw = Math.max(1, Math.min(cropRect.sw, sourceSize.width - sx));
-    const sh = Math.max(1, Math.min(cropRect.sh, sourceSize.height - sy));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(sw);
-    canvas.height = Math.round(sh);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      set({
-        status: "error",
-        error: "Couldn't prepare the crop. Try another photo.",
-        errorKind: "error",
-      });
-      return;
-    }
-    ctx.drawImage(sourceImage, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/png")
-    );
-    if (!blob) {
-      set({
-        status: "error",
-        error: "Couldn't prepare the crop. Try another photo.",
-        errorKind: "error",
-      });
-      return;
-    }
-
-    const baseName = sourceFile?.name?.replace(/\.[^.]+$/, "") ?? "photo";
-    const file = new File([blob], `${baseName}-cropped.png`, { type: "image/png" });
-    // Re-enter the standard pipeline — detection, segmentation, render, and all
-    // error handling are reused. If the crop still has no face, the user simply
-    // lands back on the recovery screen and can crop tighter or pick a new photo.
-    await get().processFile(file);
   },
 
   recomputeAuto: async () => {

@@ -23,6 +23,7 @@ import {
   renderSpec,
   type CountrySpec,
 } from "@/lib/countrySpecs";
+import { cropToFile } from "@/lib/cropToFile";
 import type { CropRect } from "@/lib/headPositioning";
 import { CONNECTION_LOST } from "@/lib/loadError";
 import { track } from "@/lib/analytics";
@@ -75,6 +76,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     composite,
     compositeUrl,
     sourceUrl,
+    sourceImage,
     sourceSize,
     sourceFile,
     segmented,
@@ -82,7 +84,6 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     setSpec,
     processFile,
     applyManualCrop,
-    cropAndRetry,
     recomputeAuto,
     reset,
     brightness,
@@ -100,6 +101,16 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   const pick = (file: File) => {
     setPickedAt(performance.now());
     void processFile(file);
+  };
+  /** No face was found: looks again, at the part the visitor boxed. */
+  const retryInside = async (crop: CropRect) => {
+    if (!sourceImage || !sourceSize) return;
+    try {
+      await processFile(await cropToFile(sourceImage, sourceSize, crop, sourceFile?.name));
+    } catch (err) {
+      console.warn("[maker] could not crop the photo", err);
+      useToolStore.setState({ status: "error", errorKind: "error", error: (err as Error).message });
+    }
   };
 
   const [editing, setEditing] = React.useState(false);
@@ -242,7 +253,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                     )}
                     onApply={async (crop) => {
                       setRecovering(false);
-                      await cropAndRetry(crop);
+                      await retryInside(crop);
                     }}
                     onCancel={() => showEditor(false)}
                     onFailed={editorLost}
