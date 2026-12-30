@@ -25,8 +25,7 @@ import {
   type CountrySpec,
 } from "@/lib/countrySpecs";
 import { cropToFile } from "@/lib/cropToFile";
-import { encode } from "@/lib/compress";
-import { turnImage, turnsToUpright } from "@/lib/turnImage";
+import type { TurnedPhoto } from "@/lib/uprightTurns";
 import { SidewaysNote } from "./SidewaysNote";
 import type { CropRect } from "@/lib/headPositioning";
 import { CONNECTION_LOST } from "@/lib/loadError";
@@ -88,7 +87,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     sourceFile,
     segmented,
     segmentationFailed,
-    measurements,
+    turns,
     setSpec,
     processFile,
     applyManualCrop,
@@ -106,8 +105,11 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
   const showDownload = useShowOnce(downloadRow, pickedAt);
   const progress = React.useRef<HTMLDivElement>(null);
   const showProgress = useShowOnce(progress, pickedAt);
-  const pick = (file: File) => {
+  /** The photo on the page as the visitor chose it, once they have turned it. */
+  const [turned, setTurned] = React.useState<TurnedPhoto | null>(null);
+  const pick = (file: File, from: TurnedPhoto | null = null) => {
     setPickedAt(performance.now());
+    setTurned(from);
     void processFile(file);
   };
   /** No face was found: looks again, at the part the visitor boxed. */
@@ -121,17 +123,21 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     }
   };
 
-  /** Quarter turns that bring the head upright: a photo saved on its side is no use as it is. */
-  const turns = measurements ? turnsToUpright(measurements) : 0;
   const turnIt = async () => {
     if (!sourceImage || !sourceSize || !sourceFile) return;
+    // At once: a large photo takes seconds to turn on a slow phone.
+    setPickedAt(performance.now());
+    useToolStore.setState({ status: "loading" });
     try {
-      const upright = await encode(turnImage(sourceImage, sourceSize, turns));
+      const { turnOn, turnPhoto, turnsToUpright } = await import("@/lib/makerChecks");
+      const measured = status === "error" ? await turnsToUpright(sourceImage, sourceSize, null) : turns;
+      const next = turnOn(turned, sourceFile, measured);
+      const file = await turnPhoto(next);
       // Another photo was chosen meanwhile, or none.
-      if (useToolStore.getState().sourceFile !== sourceFile) return;
-      pick(new File([upright], sourceFile.name, { type: upright.type }));
+      if (useToolStore.getState().sourceFile === sourceFile) pick(file, next);
     } catch (err) {
       console.warn("[maker] could not turn the photo", err);
+      if (useToolStore.getState().sourceFile !== sourceFile) return;
       useToolStore.setState({ status: "error", errorKind: "error", error: PHOTO_NOT_TURNED });
     }
   };
@@ -314,11 +320,12 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                       <RotateCcw className="h-4 w-4" /> Try another photo
                     </Button>
                   </div>
+                  <SidewaysNote again={!!turned} onTurn={turnIt} />
                 </div>
               )
             ) : errorKind === "timeout" && sourceFile ? (
               <div className="flex flex-wrap gap-2">
-                <Button variant="cta" onClick={() => pick(sourceFile)}>
+                <Button variant="cta" onClick={() => pick(sourceFile, turned)}>
                   <RotateCcw className="h-4 w-4" /> Retry
                 </Button>
                 <Button variant="outline" onClick={reset}>
@@ -451,7 +458,12 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                 <ExportPanel
                   // On its side nothing measures right: turning it is all there is to say.
                   check={turns === 0 && <CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
-                  warnings={turns === 0 ? <PhotoWarnings result={print!.result} /> : <SidewaysNote onTurn={() => void turnIt()} />}
+                  warnings={
+                    <>
+                      {turns === 0 && <PhotoWarnings result={print!.result} />}
+                      {(turns !== 0 || turned) && <SidewaysNote again={turns === 0} onTurn={turnIt} />}
+                    </>
+                  }
                   // Beside Download: the page opens there, and this photo may be refused.
                   notice={segmentationFailed && (
                     <div role="alert" className="w-full space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
@@ -461,7 +473,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                         {neededBackground(spec)}. Check your internet and tap Try again.
                       </p>
                       {sourceFile && (
-                        <Button variant="outline" onClick={() => pick(sourceFile)}>
+                        <Button variant="outline" onClick={() => pick(sourceFile, turned)}>
                           <RotateCcw className="h-4 w-4" /> Try again
                         </Button>
                       )}

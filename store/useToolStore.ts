@@ -25,6 +25,7 @@ import {
 import { cutOut, findCrownY, compositeFull } from "@/lib/segmentation";
 import { ensureDecodable } from "@/lib/heic";
 import { track, deviceClass, type EngineLabel } from "@/lib/analytics";
+import type { QuarterTurns } from "@/lib/turnImage";
 import { keepDocumentWhile } from "@/lib/unsavedWork";
 
 export type ToolStatus =
@@ -67,6 +68,8 @@ interface ToolState {
   personEdges: PersonEdges | null;
   /** What is wrong with the photo itself, whatever its crop. In the visitor's words. */
   photoFaults: string[];
+  /** Quarter turns that bring the head upright: a photo saved on its side is no use as it is. */
+  turns: QuarterTurns;
   /** Person cutout over the spec background, at source dims (Phase 2). */
   composite: HTMLCanvasElement | null;
   compositeUrl: string | null;
@@ -109,6 +112,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
   cutout: null,
   personEdges: null,
   photoFaults: [],
+  turns: 0,
   composite: null,
   compositeUrl: null,
   segmented: false,
@@ -172,6 +176,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       cutout: null,
       personEdges: null,
       photoFaults: [],
+      turns: 0,
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -232,8 +237,9 @@ export const useToolStore = create<ToolState>((set, get) => ({
       });
       const { image, size } = photo;
       const photoFaults = (await checkPhoto((c) => c.photoFaults(image, size, measurements, spec.informal))) ?? [];
+      const turns = (await checkPhoto((c) => c.turnsToUpright(image, size, measurements))) ?? 0;
       if (overtaken()) return;
-      set({ photoFaults });
+      set({ photoFaults, turns });
 
       // Segmentation: real background removal + the PREFERRED crownY.
       set({ status: "segmenting" });
@@ -340,6 +346,7 @@ export const useToolStore = create<ToolState>((set, get) => ({
       cutout: null,
       personEdges: null,
       photoFaults: [],
+      turns: 0,
       composite: null,
       compositeUrl: null,
       segmented: false,

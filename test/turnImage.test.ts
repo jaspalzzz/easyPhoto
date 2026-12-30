@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { nextTurn, turnImage, turnsToUpright, type QuarterTurns } from "@/lib/turnImage";
+import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 import { picture, usePixelCanvas } from "./helpers/pixelCanvas";
 
 beforeEach(usePixelCanvas);
@@ -23,15 +23,4 @@ it.each<[QuarterTurns, number[][]]>([
 
 it("is back where it started after four turns", () => {
   expect([0, 1, 2, 3].map((t) => nextTurn(t as QuarterTurns))).toEqual([1, 2, 3, 0]);
-});
-
-/** A face lying on its side: the eyes are nearer the hair than the chin. */
-const lying = (eyesX: number, rollDeg: number) => ({ rollDeg, leftEyeCenter: { x: eyesX }, rightEyeCenter: { x: eyesX }, faceXSpan: { min: 100, max: 500 } });
-
-it("knows which way to turn a head that lies on its side, and leaves a tilted one", () => {
-  // Hair at the left: one turn to the right brings it up. At the right: three.
-  expect(turnsToUpright(lying(240, 89))).toBe(1);
-  expect(turnsToUpright(lying(240, -88))).toBe(1);
-  expect(turnsToUpright(lying(360, 89))).toBe(3);
-  expect(turnsToUpright(lying(240, 20))).toBe(0);
 });

@@ -23,21 +23,8 @@ export function turnImage(
   if (turns === 1) ctx.setTransform(0, 1, -1, 0, height, 0);
   if (turns === 2) ctx.setTransform(-1, 0, 0, -1, width, height);
   if (turns === 3) ctx.setTransform(0, -1, 1, 0, 0, width);
+  // For a small copy, made by passing a smaller size.
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(image, 0, 0, width, height);
   return canvas;
-}
-
-/** From this tilt on, a photo lies on its side: nobody holds their head like that. */
-const SIDEWAYS_DEG = 45;
-
-/** How many turns bring a face that lies on its side upright. The eyes are nearer the hair than the chin. */
-export function turnsToUpright(face: {
-  rollDeg: number;
-  leftEyeCenter: { x: number };
-  rightEyeCenter: { x: number };
-  faceXSpan: { min: number; max: number };
-}): QuarterTurns {
-  if (!(Math.abs(face.rollDeg) >= SIDEWAYS_DEG)) return 0;
-  const hairIsLeft = face.leftEyeCenter.x + face.rightEyeCenter.x < face.faceXSpan.min + face.faceXSpan.max;
-  return hairIsLeft ? 1 : 3;
 }

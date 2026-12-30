@@ -9,6 +9,8 @@ import { cropToFile } from "@/lib/cropToFile";
 import { findHead } from "@/lib/headBox";
 import { cutSides, HAND_CROP, type CropRect, type FaceMeasurements, type PersonEdges } from "@/lib/headPositioning";
 
+export { turnOn, turnPhoto, turnsToUpright } from "@/lib/uprightTurns";
+
 /** Opaque enough to be the person and not a soft edge. */
 const SOLID = 128;
 
