@@ -363,6 +363,39 @@ it("tells a lost connection from a bad photo, and tries again", async () => {
   expect(button(/^Download/).disabled).toBe(false);
 });
 
+// On an exam's page the message was 320 px above a phone's screen, and after Try again
+// Download was below it (30 Dec 2026).
+it("brings a lost connection's message onto the screen, and Download after Try again", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  h.read.mockImplementation(() => { throw new Error("Loading chunk 12 failed"); });
+  const shown: string[] = [];
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { shown.push(this.textContent!.trim()); };
+  h.source = photo(performance.now());
+  await show();
+  expect(shown).toEqual(["Try again"]);
+  // Once: a page that moves by itself under a finger turns a scroll into a tap.
+  await slide(30);
+  await wait(300);
+  expect(shown).toEqual(["Try again"]);
+  h.read.mockImplementation(() => h.reading);
+  await press(/^Try again$/);
+  await act(async () => { box.querySelector('img[alt="Processed signature preview"]')!.dispatchEvent(new Event("load")); });
+  expect(shown).toEqual(["Try again", "Download JPG"]);
+});
+
+it("leaves the page alone when the visitor has touched it since choosing", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  h.read.mockImplementation(() => { throw new Error("Loading chunk 12 failed"); });
+  const shown = vi.fn();
+  HTMLElement.prototype.scrollIntoView = shown;
+  h.source = photo(performance.now());
+  await act(async () => root.render(<SignatureWorkflowTool defaultTab="resize" />));
+  window.dispatchEvent(new Event("wheel"));
+  await wait(300);
+  expect(button(/^Try again$/)).toBeDefined();
+  expect(shown).not.toHaveBeenCalled();
+});
+
 // At 1024 to 1100 px the settings stood 50 px over the side ad (30 Dec 2026).
 it("keeps the settings inside the page's column, whatever they need for themselves", async () => {
   await show();

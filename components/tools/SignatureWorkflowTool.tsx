@@ -287,6 +287,7 @@ function Body({
   const [processingError, setProcessingError] = React.useState<string | null>(null);
   /** The tool itself could not load: the photo is fine, so offer to try again. */
   const [connectionLost, setConnectionLost] = React.useState(false);
+  /** When "Try again" was last tapped: a fresh start, so Download is shown again. */
   const [attempt, setAttempt] = React.useState(0);
   // Pre-crop cleaned canvas URL — used as eraser drawing surface so coordinates stay in source space
   const [cleanedUrl, setCleanedUrl] = React.useState<string | null>(null);
@@ -316,7 +317,9 @@ function Body({
   const resultStep = React.useRef<HTMLDivElement>(null);
   const previewStep = React.useRef<HTMLDivElement>(null);
   const afterStep = React.useRef<HTMLElement>(null);
-  const showResult = useShowOnce(resultStep, source.pickedAt, afterStep);
+  const showResult = useShowOnce(resultStep, attempt || source.pickedAt, afterStep);
+  // The page got shorter round the message, and left it far above a phone's screen.
+  React.useEffect(() => { if (connectionLost) showResult(); }, [connectionLost, showResult]);
 
   // On a phone the picture to rub on is above the screen when the eraser is switched on.
   React.useEffect(() => {
@@ -943,9 +946,11 @@ function Body({
           </p>
         )}
         {connectionLost && (
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={putRight(() => setAttempt((n) => n + 1))}>
-            Try again
-          </Button>
+          <div ref={resultStep} className="scroll-mb-28 scroll-mt-40">
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={putRight(() => { setConnectionLost(false); setAttempt(performance.now()); })}>
+              Try again
+            </Button>
+          </div>
         )}
 
         {notes?.looksLikePhoto && (
