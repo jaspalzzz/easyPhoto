@@ -8,6 +8,7 @@ import { CutoutProgress } from "@/components/tool/CutoutProgress";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
+import { isLostDownload } from "@/lib/cutoutDownload";
 import { compositeFull, cutoutFailedWords, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
@@ -70,7 +71,10 @@ function Body({ source }: { source: ToolSource }) {
           if (onWhiteRef.current) {
             // The photo on white is still good: keep it and its Download.
             setHex("#FFFFFF");
-            setColourProblem(`The colour was not changed: your photo is still on white. ${cutoutFailedWords(e)}`);
+            // There is no Try again here: the colours themselves are the way on.
+            setColourProblem(
+              `The colour was not changed: your photo is still on white. ${isLostDownload(e) ? "Connect to the internet" : "Close other tabs"} and choose the colour again.`,
+            );
           } else setError(cutoutFailedWords(e));
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }

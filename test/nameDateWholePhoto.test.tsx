@@ -457,6 +457,38 @@ describe("what the file must have", () => {
     expect(alerts()).toBe(said);
   });
 
+  // The way back to the Exam Kit was more than half a screen below Download (30 Dec 2026).
+  describe("the way on after a save", () => {
+    const save = async (goOn: string) => {
+      await mount();
+      await tap("cropper ready");
+      await type("#name-date-candidate", "Asha");
+      await press();
+      await vi.waitFor(() => act(async () => expect(button(goOn)).toBeDefined()));
+      return (words: string) => box.textContent!.indexOf(words);
+    };
+
+    it("stands right under Download for a visitor from the Exam Kit", async () => {
+      h.draft = { examId: "tnpsc" };
+      const at = await save("Continue in the Exam Kit");
+      expect(at("Continue in the Exam Kit")).toBeGreaterThan(at("Download JPG"));
+      expect(at("Continue in the Exam Kit")).toBeLessThan(at("Use the date the photograph was taken"));
+      expect([...box.querySelectorAll("button")].filter((b) => b.textContent!.includes("Continue in"))).toHaveLength(1);
+    });
+
+    it("comes after what is said about a file over the limit", async () => {
+      h.draft = { examId: "tnpsc" };
+      h.compress.mockResolvedValue({ blob: new Blob(["x"]), bytes: 90_000, width: 413, height: 531, underCap: false });
+      const at = await save("Continue in the Exam Kit");
+      expect(at("Continue in the Exam Kit")).toBeGreaterThan(at("Download anyway"));
+    });
+
+    it("stays below the summary for everyone else", async () => {
+      const at = await save("Compress to KB");
+      expect(at("Compress to KB")).toBeGreaterThan(at("Export Summary"));
+    });
+  });
+
   // A TNPSC file said nothing, which reads as 72 DPI, beside the 200 the exam asks for.
   it("states the DPI of the size chosen, or else the photo's own", async () => {
     h.compress.mockResolvedValue({ blob: new Blob(["x"]), bytes: 30_000, width: 130, height: 170, underCap: true });

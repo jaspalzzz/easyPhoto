@@ -68,4 +68,20 @@ describe("ImageToolShell workflow receiver", () => {
     expect(message.textContent).toBe("This picture can't be opened.");
     expect(shown).toContain(message);
   });
+
+  // The ad below came into view under the wait and was pushed away again, 5.7 s later.
+  it("holds a tool's height on a phone while a photo opens, and only then", async () => {
+    let open!: (photo: object) => void;
+    loadImageFromFile.mockReturnValue(new Promise((done) => { open = done; }));
+    await act(async () => root.render(<ImageToolShell acceptedWorkflowKinds={WORKFLOW_SIGNATURE_KINDS}>{() => <p>tool</p>}</ImageToolShell>));
+    const held = () => container.querySelector(".max-md\\:min-h-\\[38rem\\]");
+    expect(held()).toBeNull();
+    const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [new File(["x"], "a.jpg", { type: "image/jpeg" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(held()?.textContent).toContain("Reading your image");
+    await act(async () => open({ image: {}, size: { width: 9, height: 9 }, url: "blob:x" }));
+    expect(container.textContent).toContain("tool");
+    expect(held()).toBeNull();
+  });
 });

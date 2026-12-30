@@ -46,7 +46,8 @@ import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/manyFilesWords";
+import { isLostDownload } from "@/lib/cutoutDownload";
+import { BACKGROUND_LOST, BACKGROUND_NOT_WORKING, ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/manyFilesWords";
 import { outOfDate } from "@/lib/toolWords";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { ConnectionNote } from "@/components/site/ConnectionNote";
@@ -239,6 +240,9 @@ async function loadBackgroundRemover(): Promise<ImagePrepare> {
   warmed.width = 0;
   return oneAtATime(removeBgSmart, CUTOUT_TIMEOUT_MS, CUTOUT_SETTLE_CAP_MS);
 }
+
+/** Why no background can be removed now, and what to do about it. */
+const noRemover = (error: unknown) => (isLostDownload(error) ? BACKGROUND_LOST : BACKGROUND_NOT_WORKING);
 
 /** Ends the wait on Stop. The work itself goes on: a download is then there for the next try. */
 function untilStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -483,17 +487,17 @@ export function BulkTool({
         } catch (e) {
           if (controller.signal.aborted) return;
           console.error("[bulk] background remover failed to start", e);
-          setError(BULK_PROBLEMS.backgroundUnavailable);
+          setError(noRemover(e));
           track({ name: "tool_failure", tool: TOOL, device, reason: "model" });
           return;
         }
-        prepare = stopAfterFailuresInARow(remover, CUTOUT_FAILURES_TO_STOP, () => {
+        prepare = stopAfterFailuresInARow(remover, CUTOUT_FAILURES_TO_STOP, (e) => {
           controller.abort();
           // The photo that just failed is counted by the caller after this.
           const left = Math.max(0, files.length - doneSoFar - 1);
           setError(left > 0
-            ? `${BULK_PROBLEMS.backgroundUnavailable} ${plural(left, "photo wasn't", "photos weren't")} processed.`
-            : BULK_PROBLEMS.backgroundUnavailable);
+            ? `${noRemover(e)} ${plural(left, "photo wasn't", "photos weren't")} processed.`
+            : noRemover(e));
         });
       }
       if (settings.output === "pdf") {

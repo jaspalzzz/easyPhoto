@@ -156,7 +156,13 @@ const sidesRow = (label: string, file: ExamFile, sides: { min: number; max: numb
 /** Every rule that can be measured, for the files there are. */
 export function kitChecks(
   { spec, livePhoto, needsNameDate }: KitForm,
-  { photo, signature, face }: { photo: KitFile | null; signature: KitFile | null; face: FaceFinding },
+  { photo, signature, face, background }: {
+    photo: KitFile | null;
+    signature: KitFile | null;
+    face: FaceFinding;
+    /** For a form that names a background. */
+    background: ReceiptCheck | null;
+  },
 ): ReceiptCheck[] {
   const checks: ReceiptCheck[] = [];
   // Where the form takes the photo itself, there is no published size to hold a spare one to.
@@ -179,6 +185,7 @@ export function kitChecks(
     if (spec.faceCoverage) checks.push(faceReceiptCheck(face, spec.faceCoverage.min));
     if (photo.face === "missing") checks.push({ label: "Face", value: "no single face found", ok: false });
     if (photo.face === "unchecked" || photo.face === "late") checks.push({ label: "Face", value: "not checked", ok: null });
+    if (background) checks.push(background);
     if (needsNameDate) checks.push(NAME_DATE_CHECK);
   }
   if (signature && spec.sigLimitKb) {

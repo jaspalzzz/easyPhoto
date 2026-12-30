@@ -69,7 +69,7 @@ export type ImagePrepare = (
  * when the step itself is broken here (the model didn't load), the run stops
  * instead of failing every remaining file one timeout at a time.
  */
-export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, onStop: () => void): ImagePrepare {
+export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, onStop: (error: unknown) => void): ImagePrepare {
   let inARow = 0;
   return async (image, file, size) => {
     try {
@@ -78,7 +78,7 @@ export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, on
       return out;
     } catch (error) {
       inARow += 1;
-      if (inARow === limit) onStop();
+      if (inARow === limit) onStop(error);
       throw error;
     }
   };

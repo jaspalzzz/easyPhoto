@@ -166,6 +166,9 @@ async function closeLandmarker(): Promise<void> {
 /** Loads the face finder ahead of the first look. Rejects when it can't. */
 export const loadFaceFinder = (): Promise<unknown> => inTurn(() => getLandmarker(["CPU", "GPU"]));
 
+/** Whether the face finder is here, or on its way: a look now doesn't start the download. */
+export const faceFinderReady = (): boolean => landmarkerPromise !== null;
+
 /** Longest side the CPU looks at. */
 const CPU_LOOK_PX = 384;
 

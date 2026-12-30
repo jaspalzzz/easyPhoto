@@ -15,11 +15,13 @@ const h = vi.hoisted(() => ({
   compress: vi.fn(),
   exact: vi.fn(),
   loadFinder: vi.fn(async () => {}),
+  behind: vi.fn(),
   size: { width: 1080, height: 1920 },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
 vi.mock("@/lib/faceDetection", () => ({ loadFaceFinder: h.loadFinder }));
+vi.mock("@/lib/photoCheck", () => ({ lookBehind: h.behind }));
 vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), compressToCap: h.compress }));
 vi.mock("@/lib/download", () => ({ downloadBlob: vi.fn(), shareFile: vi.fn() }));
 vi.mock("@/lib/imaging", async (orig) => ({
@@ -60,6 +62,7 @@ beforeEach(() => {
   h.size = { width: 1080, height: 1920 };
   h.measure.mockReset().mockResolvedValue({ state: "noFace" });
   h.loadFinder.mockClear();
+  h.behind.mockReset().mockResolvedValue("white");
   vi.clearAllMocks();
   h.exact.mockReset().mockImplementation(async (_: unknown, width: number, height: number) => ({ width, height }));
   h.compress.mockReset().mockImplementation(async (c: { width: number; height: number }) => ({
@@ -81,6 +84,50 @@ afterEach(() => {
   box.remove();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+// The Voter ID page asks for white and passed a photo taken in a library (30 Dec 2026).
+describe("the background the form names", () => {
+  const make = async (exam: string) => {
+    h.measure.mockResolvedValue(face({ left: 300, right: 700, top: 200, bottom: 760 }));
+    await open(exam);
+    await tap("Compress to size");
+    await settle();
+  };
+
+  it("is looked at in the finished file, and a white one keeps the green line", async () => {
+    await make("voter-id");
+    expect(h.behind).toHaveBeenCalledWith(expect.any(Blob));
+    expect(text()).toContain("✓ looks white (needs white)");
+    expect(text()).toContain("No detectable issues found.");
+  });
+
+  it.each([
+    ["other", "✗ looks dark or coloured (needs white)"],
+    [null, "– not checked (needs white)"],
+  ])("gives no all-clear when it looks %s", async (look, line) => {
+    h.behind.mockResolvedValue(look);
+    await make("voter-id");
+    expect(text()).toContain(line);
+    expect(text()).not.toContain("No detectable issues found.");
+  });
+
+  it("gives none while it is still being looked at, or when that can't load", async () => {
+    let fail!: (e: Error) => void;
+    h.behind.mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    await make("voter-id");
+    expect(text()).toContain("– still checking…");
+    expect(text()).not.toContain("No detectable issues found.");
+    await act(async () => fail(new Error("offline")));
+    await settle();
+    expect(text()).toContain("– not checked (needs white)");
+  });
+
+  it.each(["ibps", "pan"])("is not spoken of for %s, whose form names none", async (exam) => {
+    await make(exam);
+    expect(text()).not.toContain("Background");
+    expect(h.behind).not.toHaveBeenCalled();
+  });
 });
 
 describe("a photo cut to the exam's shape", () => {

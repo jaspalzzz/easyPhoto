@@ -292,8 +292,6 @@ export const BULK_PROBLEMS = {
     "Couldn't remove the background from this photo in time. Run it again, or use a photo where the subject stands out from what's behind it.",
   backgroundFailedAll:
     "Couldn't remove the background from any of these photos. Run it again, or use photos where the subject stands out from what's behind it.",
-  backgroundUnavailable:
-    "Background removal isn't working in this browser right now. Check your connection, reload the page and try again.",
   pdfUnreadable: NO_READABLE_PICTURE,
   pdfOverCap: (kb: number) =>
     `The PDF couldn't get under ${kb} KB with every page still readable. Try a larger limit or fewer images.`,

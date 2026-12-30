@@ -46,6 +46,7 @@ import { KitArrived } from "./ExamPackageArrived";
 import type { KitFace } from "./ExamPackageNotes";
 import { useKitFile } from "./useKitFile";
 import { useKitSteps } from "./useKitSteps";
+import { useLookBehind } from "./useLookBehind";
 
 type Step = "exam" | "photo" | "signature" | "done";
 
@@ -203,6 +204,7 @@ export function ExamPackageTool() {
     };
   }, [photoBlob, wantsFaceCheck]);
   const face: KitFace = measured && measured.blob === photoBlob ? measured.face : { state: "checking" };
+  const behind = useLookBehind(photo.asset?.blob, spec?.photoBackground);
 
   const { goOn, note: goOnNote } = useGoOn(
     React.useMemo(() => [photo.asset, signature.asset], [photo.asset, signature.asset]),
@@ -844,6 +846,7 @@ export function ExamPackageTool() {
               photo={photo.asset}
               signature={signature.asset}
               face={face}
+              behind={behind}
               onSaved={() => {
                 const work = kitWork();
                 if (work) keepKitWork({ ...work, saved: true });

@@ -11,7 +11,8 @@
  */
 
 import { backgroundCheck, type BackgroundLook } from "./compliance";
-import { detectFace, type DetectionResult } from "./faceDetection";
+import { detectFace, faceFinderReady, type DetectionResult } from "./faceDetection";
+import { coveragePercent, estimateHeadBox, headCoverage, headIsCut, type FaceCoverageRule } from "./faceCoverage";
 import { lookAtFace } from "./faceLook";
 
 export interface PhotoCheck {
@@ -22,11 +23,13 @@ export interface PhotoCheck {
   fix?: string;
   /** Optional internal tool route that resolves the issue (renders the fix as a link). */
   href?: string;
+  /** The head is too small in the photo: a closer crop puts it right. */
+  cropCloser?: true;
 }
 
 /** Draw onto a small canvas for cheap pixel sampling (keeps mobile memory low). */
 function sampleCanvas(
-  image: HTMLImageElement | HTMLCanvasElement,
+  image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   size: { width: number; height: number }
 ): { data: Uint8ClampedArray; w: number; h: number } | null {
   const cap = 320;
@@ -64,10 +67,14 @@ function readBackground(
   const beside = face ? 0.45 * (face.faceXSpan.max - face.faceXSpan.min) : 0;
   const left = face ? (face.faceXSpan.min - beside) * k : w * 0.2;
   const right = face ? (face.faceXSpan.max + beside) * k : w * 0.8;
-  // A head that fills the picture still leaves a strip at each side.
-  const leftEnd = Math.ceil(Math.max(left, w * 0.06));
-  const rightStart = Math.floor(Math.min(right, w * 0.94));
+  // A head that fills the picture, as UPSC and NTA ask, has hair down its sides: only the top
+  // corner still shows the wall. White ones were called dark in 10 of 14 photos (30 Dec 2026).
+  const leftFull = left < w * 0.06;
+  const rightFull = right > w * 0.94;
+  const leftEnd = Math.ceil(leftFull ? w * 0.1 : left);
+  const rightStart = Math.floor(rightFull ? w * 0.9 : right);
   const top = Math.round(h * 0.02);
+  const corner = h * 0.1;
   const bottom = Math.min(h, Math.max(top + 1, Math.round(face?.eyeCenterY != null ? face.eyeCenterY * k : h * 0.4)));
 
   let white = 0;
@@ -76,6 +83,7 @@ function readBackground(
   for (let y = top; y < bottom; y++) {
     for (let x = 0; x < w; x++) {
       if (x >= leftEnd && x < rightStart) continue;
+      if (y > corner && (x < leftEnd ? leftFull : rightFull)) continue;
       const i = (y * w + x) * 4;
       const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
       const bright = (r + g + b) / 3;
@@ -91,6 +99,32 @@ function readBackground(
     oneSideDarker: Math.abs(onLeft - onRight) > 35,
   };
 }
+
+/** Wide enough for the background and the face finder. */
+const LOOK_PX = 320;
+
+/**
+ * What stands behind the person in a finished file, for its receipt. Null when that can't
+ * be told. The face finder is used only when the page has it: it is a large download.
+ */
+export async function lookBehind(photo: Blob): Promise<BackgroundLook | null> {
+  // Opened small, off the page's own thread: a large one held a slow phone for up to 2 s, just
+  // as its Download came up (30 Dec 2026).
+  const image = await createImageBitmap(photo, { resizeWidth: LOOK_PX, resizeQuality: "high" });
+  try {
+    const sample = sampleCanvas(image, image);
+    if (!sample) return null;
+    // Without a face the sides are guessed. White there is white; hair and shoulders are not a colour.
+    if (readBackground(sample, image, null).look === "white") return "white";
+    const face = faceFinderReady() ? await detectFace(image, image, 1, false).catch(() => null) : null;
+    return face && readBackground(sample, image, face).look;
+  } finally {
+    image.close();
+  }
+}
+
+/** A finished file measures up to 3 points off what its crop aimed for: ours for NTA, cut at 82%, read 79%. */
+const MEASURE_SLACK = 0.03;
 
 /** A face narrower than this has too few pixels to tell blur from size. */
 const MIN_FACE_PX = 40;
@@ -108,12 +142,14 @@ export interface PhotoRules {
   background?: string;
   /** A name and date strip fills the bottom, so the head is a smaller share. */
   nameStrip?: boolean;
+  /** The share of the photo the face must fill, for a form that publishes one. */
+  faceCoverage?: FaceCoverageRule;
 }
 
 export async function checkPhotoQuality(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
-  { background, nameStrip = false }: PhotoRules = {}
+  { background, nameStrip = false, faceCoverage }: PhotoRules = {}
 ): Promise<PhotoCheck[]> {
   const checks: PhotoCheck[] = [];
 
@@ -203,14 +239,26 @@ export async function checkPhotoQuality(
     );
 
     const headPct = Math.round(((det.chinY - det.crownY) / size.height) * 100);
+    const head = estimateHeadBox({ xSpan: det.faceXSpan, ySpan: det.faceYSpan });
+    const share = headCoverage(head, size.width, size.height);
     if (nameStrip) {
       // Our head and eye bands are for a photo without a strip.
+    } else if (faceCoverage && share < faceCoverage.min - MEASURE_SLACK && !headIsCut(head, size.width)) {
+      // By the form's own rule: a head of half the height passed, and UPSC refuses it (30 Dec 2026).
+      checks.push({
+        label: "Head size",
+        status: "warn",
+        detail: `Your face fills about ${coveragePercent(share)} of the photo. ${faceCoverage.authority} asks for ${coveragePercent(faceCoverage.min)} or more.`,
+        fix: "Crop closer, with your whole head and both ears still showing.",
+        cropCloser: true,
+      });
     } else if (headPct < 45) {
       checks.push({
         label: "Head size",
         status: "warn",
         detail: `Your head fills about ${headPct}% of the height — likely too small.`,
         fix: "Move closer or crop tighter so the head fills roughly 60–80%.",
+        cropCloser: true,
       });
     } else if (headPct > 92) {
       checks.push({

@@ -11,6 +11,7 @@ import { CutoutDownloadWords } from "@/components/tool/CutoutProgress";
 import { useMinWidth } from "@/lib/useMinWidth";
 import { PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { OutputSizeFields } from "./OutputSizeFields";
+import { useLookBehind } from "./useLookBehind";
 import { CROP_H } from "./cropHeight";
 import {
   cropAndResizeToExact,
@@ -27,6 +28,7 @@ import { originalDpi } from "@/lib/jpegDensity";
 import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect, type FaceCoverageRule } from "@/lib/faceCoverage";
 import { ComplianceReceipt, type ReceiptCheck } from "@/components/site/ComplianceReceipt";
 import { faceReceiptCheck } from "@/lib/faceCoverage";
+import { backgroundReceiptCheck } from "@/lib/compliance";
 import { MAX_EDIT_SIDE_PX, coversPhoto, fitWithin, startingCrop, withWhiteBackground } from "@/lib/photoEdit";
 import { cutRoundHead, findHead, type HeadSearch } from "@/lib/headBox";
 import { savingData } from "@/lib/savingData";
@@ -571,6 +573,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     fromMiddle?: boolean;
     enlarged?: boolean;
   } | null>(null);
+  const asksBackground = examWorkflow?.photoBackground;
+  const behind = useLookBehind(result?.blob, asksBackground);
 
   React.useEffect(() => {
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
@@ -1882,7 +1886,9 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                         : { label: "Face", value: "not checked", ok: null },
                   ]
                 : []),
-              ...(frameHead && !white
+              ...(asksBackground
+                ? [backgroundReceiptCheck(behind, asksBackground)]
+                : frameHead && !white
                 ? [{ label: "Background", value: "as in your photo, not checked", ok: null }]
                 : []),
             ]}

@@ -15,9 +15,8 @@
  */
 
 import { grainPlainWall, removeMatteSpecks } from "@/lib/matteSpecks";
-import { CutoutDownloadError, watchDownload, withCutoutLimit } from "@/lib/cutoutDownload";
+import { CutoutDownloadError, isLostDownload, watchDownload, withCutoutLimit } from "@/lib/cutoutDownload";
 import type { EngineLabel } from "@/lib/analytics";
-import { isConnectionError } from "@/lib/loadError";
 import { withTimeout } from "./withTimeout";
 
 /** What the visitor reads when the cut-out engine gave up. Not "try another image": the photo is not the cause. */
@@ -27,8 +26,6 @@ const CONNECTION_DROPPED =
   "The connection dropped. Tap Try again. If it stops again, reload this page. Your photo stays on your device.";
 const CUTOUT_OFFLINE =
   "You are offline, and the background tool still has to be downloaded. Connect to the internet and tap Try again. Your photo stays on your device.";
-
-const isLostDownload = (error: unknown) => error instanceof CutoutDownloadError || isConnectionError(error);
 
 /** Why there is no cut-out, for the visitor. The connection is the reason only when something had to be downloaded. */
 export const cutoutFailedWords = (error: unknown): string => {

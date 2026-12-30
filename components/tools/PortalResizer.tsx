@@ -277,12 +277,7 @@ export function PortalResizer({
               requirementLabel={route ? `${shownName} (${route.label})` : shownName}
               toolName={`form-resizer-${portalId}`}
               hideNextSteps={!!route}
-              examWorkflow={{
-                examId: portalId,
-                hasSignature,
-                requiresNameDate: spec.requiresNameDate === true,
-                requiresSlateNameDate: spec.requiresSlateNameDate === true,
-              }}
+              examWorkflow={{ ...spec, examId: portalId, hasSignature }}
               onSignature={
                 hasSignature
                   ? (made) => {
