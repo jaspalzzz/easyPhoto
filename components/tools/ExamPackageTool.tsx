@@ -152,7 +152,7 @@ export function ExamPackageTool() {
   const photo = useKitFile("photo");
   const signature = useKitFile("signature");
   const { steps, failed: stepsFailed, retry: retrySteps } = useKitSteps(step !== "exam");
-  const { query: examQuery, setQuery: setExamQuery } = useExamSearch();
+  const { query: examQuery, setQuery: setExamQuery, picker } = useExamSearch();
   /** Goes up with every other form or route: files carried in for the one before are dropped. */
   const formRun = React.useRef(0);
   /** The visitor went to another step: files carried in no longer choose it. */
@@ -319,6 +319,15 @@ export function ExamPackageTool() {
     track({ name: "tool_start", tool: "exam-package", device: deviceClass() });
   };
 
+  /** From the address, or from the search box above the steps. */
+  const openExam = (id: string) => {
+    chooseExam(id);
+    stepsTop.current?.scrollIntoView({ block: "start" });
+  };
+  React.useEffect(() => {
+    picker.current = { exams: LISTED_EXAMS, open: openExam, showList: () => step !== "exam" && goTo("exam") };
+  });
+
   /** The same pictures again, to the other agency's sizes. */
   const switchRoute = () => {
     const other = kitForm(examId, !onAltRoute);
@@ -469,12 +478,7 @@ export function ExamPackageTool() {
   return (
     <ToolCard className="min-w-0">
       <React.Suspense fallback={null}>
-        <ExamFromAddress
-          onExam={(id) => {
-            chooseExam(id);
-            stepsTop.current?.scrollIntoView({ block: "start" });
-          }}
-        />
+        <ExamFromAddress onExam={openExam} />
       </React.Suspense>
       <CardContent className="min-w-0 space-y-6 p-4 sm:p-6">
         {/* Stepper — premium progress bar with connecting fill */}

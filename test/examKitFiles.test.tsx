@@ -755,4 +755,28 @@ describe("the search", () => {
     expect(await search("ibps scale two")).toEqual(["IBPS Exams"]);
     expect(text()).toContain("No exam matches all of “ibps scale two”. Showing the closest");
   });
+
+  // On a phone the keyboard covered the list, a screen below: nothing seemed to happen (30 Dec 2026).
+  it("shows the first match right under the box, and opens it", async () => {
+    const answer = () => box.querySelector('[role="status"]')!;
+    await search("cgl");
+    expect(answer().previousElementSibling!.textContent).toContain("Popular:");
+    expect(answer().textContent).toContain("SSC (Staff Selection Commission)");
+    await tap("SSC (Staff");
+    expect(text()).toContain("Upload a scan/photo of your signature");
+    // And from that step back to the list, when there are more.
+    await search("police");
+    expect(answer().textContent).toMatch(/\+\d+ more$/);
+    await tap("+");
+    expect(text()).toContain("Which exam or form are you applying for?");
+    await search("zzzz");
+    expect(answer().textContent).toBe("No exam matches “zzzz”.");
+    await search("");
+    expect(answer().textContent).toBe("");
+  });
+
+  it("has letters large enough that an iPhone doesn't zoom in", async () => {
+    await search("");
+    expect(box.querySelector('[aria-label="Search exams"]')!.className).toMatch(/(^| )text-base /);
+  });
 });
