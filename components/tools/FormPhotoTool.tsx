@@ -246,8 +246,7 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
             setTurned(null);
           }
         }}
-        kept={kept}
-        photoLook={{ line, note }}
+        photoLook={{ line, note, kept }}
         afterDownload={(photo, cropped) => (
           <>
             <LookWhenMade photo={photo} cropped={cropped} onMade={onMade} />

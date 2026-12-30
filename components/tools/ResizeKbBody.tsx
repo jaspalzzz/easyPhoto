@@ -208,9 +208,13 @@ export interface ResizeKbBodyProps {
    */
   afterDownload?: (photo: HTMLCanvasElement, cropped: boolean) => React.ReactNode;
   /** With autoMake: what a look at the photo itself found, for the receipt and beside Download. */
-  photoLook?: { line: ReceiptCheck; note?: React.ReactNode };
-  /** Read when the tool starts, and kept up to date from then on. */
-  kept?: React.RefObject<KeptChoices | null>;
+  photoLook?: {
+    line: ReceiptCheck;
+    note?: React.ReactNode;
+    /** Read when the tool starts, and kept up to date from then on. Here and not a prop of its
+        own: a new one would add to the first load of every exam page. */
+    kept?: React.RefObject<KeptChoices | null>;
+  };
   /** Suggested next tools, instead of the standard ones. */
   nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
@@ -256,7 +260,7 @@ export function QuickSizes({ busy, onPick }: { busy: boolean; onPick: (kb: numbe
 }
 
 /** What the KB resizer shows once a photo is in. Loaded by ResizeKbTool. */
-export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, photoLook, kept, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSignature, onSourceChange, ...form }: ResizeKbBodyProps) {
+export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minField, quickSizes, simple, sizeOptions, photoEdit: editsPhoto, cropToFit, backgroundNote, autoMake, actionLabel, afterDownload, photoLook, nextSteps, hideNextSteps: noNextSteps, lastUsed, onUsed, onSignature, onSourceChange, ...form }: ResizeKbBodyProps) {
   React.useEffect(() => {
     onSourceChange?.(source);
     return () => onSourceChange?.(null);
@@ -274,6 +278,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // the button come right under the photo, and the crop and background after them.
   // With autoMake the photo is made without a press, so Download comes there instead.
   const buttonFirst = !simple && !autoMake;
+  const kept = photoLook?.kept;
   const [start] = React.useState(() => lastUsed ?? kept?.current);
   const [targetKb, setTargetKb] = React.useState(start?.kb ?? defaultKb);
   // Shared numeric-field behaviour: the field holds what you type (including an

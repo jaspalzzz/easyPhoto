@@ -53,7 +53,6 @@ export function ResizeKbTool({
   actionLabel = "Compress to size",
   afterDownload,
   photoLook,
-  kept,
   nextSteps,
   bulk = false,
   uploaderVariant,
@@ -105,8 +104,6 @@ export function ResizeKbTool({
   afterDownload?: React.ComponentProps<typeof LazyResizeKbBody>["afterDownload"];
   /** See ResizeKbBodyProps.photoLook. */
   photoLook?: React.ComponentProps<typeof LazyResizeKbBody>["photoLook"];
-  /** See ResizeKbBodyProps.kept. */
-  kept?: React.ComponentProps<typeof LazyResizeKbBody>["kept"];
   /** Suggested next tools, instead of the standard ones. */
   nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
@@ -196,7 +193,6 @@ export function ResizeKbTool({
           actionLabel={actionLabel}
           afterDownload={afterDownload}
           photoLook={photoLook}
-          kept={kept}
           nextSteps={nextSteps}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
