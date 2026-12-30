@@ -787,6 +787,38 @@ function Body({
 
   const sizes = offeredPresets(workflowExamId);
   const overLimit = result && !result.underCap && !outOfDate && !savedAnyway;
+  const nextSteps = result && (
+    <WorkflowNextSteps
+      getBlob={async () =>
+        workflowExamId ? canvasToBlob(result.composite, "image/png") : result.blob
+      }
+      filename={workflowExamId ? "photo-with-name-date.png" : "photo-with-name-date.jpg"}
+      assetKind="photo"
+      rememberForExamKit={!!workflowExamId}
+      examId={workflowExamId}
+      outOfDate={outOfDate}
+      steps={workflowExamId
+        ? [
+            {
+              slug: "exam-package",
+              label: "Continue in the Exam Kit",
+              hint: "Your exam and photo go with you",
+              icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
+            },
+          ]
+        : [
+            {
+              slug: "resize-kb",
+              label: "Compress to KB",
+              hint: "Adjust to the file-size limit listed by the application portal",
+              icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
+            },
+          ]}
+    />
+  );
+  // The Exam Kit sent this visitor here in the middle of the job: the way back is right under
+  // Download. A file over the limit says that first.
+  const stepsFirst = !!workflowExamId && !!result?.underCap;
 
   return (
     // On a phone: the photo with its strip, the name and date, the size, then
@@ -973,6 +1005,7 @@ function Body({
               </div>
             )}
           </div>
+          {stepsFirst && nextSteps}
           <p id="name-date-hint" hidden={stripText === "name"} className="text-xs text-muted-foreground">
             Use the date the photograph was taken, as stated by the current notice.
           </p>
@@ -1069,35 +1102,7 @@ function Body({
           </div>
         )}
 
-        {result && (
-          <WorkflowNextSteps
-            getBlob={async () =>
-              workflowExamId ? canvasToBlob(result.composite, "image/png") : result.blob
-            }
-            filename={workflowExamId ? "photo-with-name-date.png" : "photo-with-name-date.jpg"}
-            assetKind="photo"
-            rememberForExamKit={!!workflowExamId}
-            examId={workflowExamId}
-            outOfDate={outOfDate}
-            steps={workflowExamId
-              ? [
-                  {
-                    slug: "exam-package",
-                    label: "Continue in the Exam Kit",
-                    hint: "Your exam and photo go with you",
-                    icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                ]
-              : [
-                  {
-                    slug: "resize-kb",
-                    label: "Compress to KB",
-                    hint: "Adjust to the file-size limit listed by the application portal",
-                    icon: <Minimize2 className="h-4 w-4" strokeWidth={1.75} />,
-                  },
-                ]}
-          />
-        )}
+        {!stepsFirst && nextSteps}
 
         {/* Already set by the size chosen above; here to change. */}
         <div role="group" aria-label="Print settings" className="panel space-y-5 p-4 sm:p-5">
