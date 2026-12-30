@@ -27,8 +27,10 @@ interface ExportPanelProps {
   updating?: boolean;
   /** The crop box is open: what it shows isn't in the files until it is applied. */
   cropping?: boolean;
-  /** The photo check. Below the main download, or above it when it has a warning. */
+  /** The photo check, below the main download. */
   check: React.ReactNode;
+  /** What is wrong with the photo, above the main download. Nothing when all is well. */
+  warnings?: React.ReactNode;
   /** What must be known before this photo is used, in the row of the main download. */
   notice?: React.ReactNode;
   /** The main download, for bringing it onto the screen. */
@@ -38,7 +40,7 @@ interface ExportPanelProps {
 /** The DPI at which the picture prints at the document's own size. */
 const printDpiOf = (canvas: HTMLCanvasElement, heightMm: number) => Math.round((canvas.height / heightMm) * 25.4);
 
-export function ExportPanel({ spec, print, digital, updating = false, cropping = false, check, notice, mainDownload }: ExportPanelProps) {
+export function ExportPanel({ spec, print, digital, updating = false, cropping = false, check, warnings, notice, mainDownload }: ExportPanelProps) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const [digitalInfo, setDigitalInfo] = React.useState<
     { text: string; warn: boolean } | null
@@ -175,12 +177,11 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
   const cropFirst = (id: string) =>
     cropping && <p id={id} className="w-full text-sm font-medium">Press Apply crop or Cancel first.</p>;
 
-  const warned = print.result.warnings.some((w) => !isPrintSizeNote(w));
   const printSizeNote = print.result.warnings.find(isPrintSizeNote);
 
   return (
     <div className="space-y-3.5">
-      {warned && check}
+      {warnings}
 
       <h3 className="eyebrow">Download</h3>
 
@@ -190,11 +191,22 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
           <Globe className="h-4 w-4 text-ink-soft" strokeWidth={1.75} /> Online upload
         </div>
         <div className="px-3 py-3">
-          <p className="spec mb-2.5 normal-case tracking-[0.06em]">
-            {digital.result.output.width}×{digital.result.output.height}px ·{" "}
-            {digitalDpi} dpi{allowed ? ` · ${formatFileSize(allowed)}` : ""}
-          </p>
           <div ref={mainDownload} className="flex scroll-mb-40 flex-wrap items-center gap-2">
+            <div className="flex w-full items-center gap-3">
+              {/* On a phone the large picture is above the screen by now, so the one to
+                  check comes with Download, as on the exam pages. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={print.previewUrl}
+                alt=""
+                className="h-auto w-[72px] shrink-0 rounded-sm ring-1 ring-hairline-strong md:hidden"
+                style={{ aspectRatio: `${photoMm.width} / ${photoMm.height}` }}
+              />
+              <p className="spec min-w-0 normal-case tracking-[0.06em]">
+                {digital.result.output.width}×{digital.result.output.height}px ·{" "}
+                {digitalDpi} dpi{allowed ? ` · ${formatFileSize(allowed)}` : ""}
+              </p>
+            </div>
             {notice}
             {cropFirst("crop-first-upload")}
             <Button
@@ -253,7 +265,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
         />
       )}
 
-      {!warned && check}
+      {check}
 
       <div className="rounded-md border border-hairline">
         <div className="flex items-center gap-2 border-b border-hairline px-3 py-2 text-[14px] font-semibold">

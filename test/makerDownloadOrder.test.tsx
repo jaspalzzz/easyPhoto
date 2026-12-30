@@ -1,6 +1,7 @@
 /**
  * The passport makers' main Download follows the finished photo. It was 1.5 to 2.5 phone
- * screens below it (29 Dec 2026). Only a real warning about the photo comes before it.
+ * screens below it (29 Dec 2026). With a warning, the whole check list stood before it and
+ * the photo was off the screen: 470 px above a 360 x 640 phone's (30 Dec 2026).
  */
 import * as React from "react";
 import { act } from "react";
@@ -13,23 +14,36 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }) }));
 import { ExportPanel } from "@/components/tool/ExportPanel";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 
-const order = async (warnings: string[]) => {
+const render = async (look: (box: HTMLElement) => void) => {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
   const box = document.body.appendChild(document.createElement("div"));
   const root = createRoot(box);
   const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
-  const preset = { canvas, dpi: 300, previewUrl: "", result: { output: { width: 413, height: 531 }, warnings, achieved: {} } } as never;
+  const preset = { canvas, dpi: 300, previewUrl: "blob:made", result: { output: { width: 413, height: 531 }, warnings: ["The face is blurred."], achieved: {} } } as never;
+  const row = React.createRef<HTMLDivElement>();
   await act(async () => root.render(
-    <ExportPanel spec={COUNTRY_SPECS.india} print={preset} digital={preset} check={<p id="check">checked</p>} />,
+    <ExportPanel spec={COUNTRY_SPECS.india} print={preset} digital={preset} mainDownload={row}
+      warnings={<p id="warning">blurred</p>} check={<p id="check">checked</p>} />,
   ));
-  const button = box.querySelector("#digital-jpg-download-btn")!;
-  const before = !!(box.querySelector("#check")!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
+  look(row.current!);
   act(() => root.unmount());
-  return before ? "check first" : "download first";
 };
+const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-it("puts Download first, unless the photo itself has a warning", async () => {
-  expect(await order([])).toBe("download first");
-  expect(await order(["This print-size file (413×531 px) is smaller than the minimum."])).toBe("download first");
-  expect(await order(["The face is too small in the frame."])).toBe("check first");
-});
+it("puts what is wrong above Download, and the check list below it", () =>
+  render((row) => {
+    const button = row.querySelector("#digital-jpg-download-btn")!;
+    expect(before(document.querySelector("#warning")!, button)).toBe(true);
+    expect(before(button, document.querySelector("#check")!)).toBe(true);
+  }));
+
+it("shows the finished photo in the part of the page that is brought onto the screen, for phones", () =>
+  render((row) => {
+    const photo = row.querySelector("img")!;
+    expect(photo.getAttribute("src")).toBe("blob:made");
+    // The large picture has its name already, and is beside Download on wide screens.
+    expect(photo.getAttribute("alt")).toBe("");
+    expect(photo.className).toContain("md:hidden");
+    // A fixed size: nothing moves when it loads.
+    expect(photo.style.aspectRatio).toBe("35 / 45");
+  }));
