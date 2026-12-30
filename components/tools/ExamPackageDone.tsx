@@ -193,9 +193,9 @@ export function KitDone({
             <li>Check the photo shows your name and the photo date below it — this exam requires both.</li>
           )}
           <li>
-            Double-check the live form&apos;s stated limits match{" "}
-            <span className="font-mono text-[14px]">{livePhoto ? sigKbText(spec) : photoKbText(spec)}</span>
-            {livePhoto && " for the signature"} — portals occasionally change them between cycles.
+            Check that your form still asks for{" "}
+            <span className="font-mono text-[14px]">{livePhoto ? sigKbText(spec) : photoKbText(spec)}</span> for the{" "}
+            {livePhoto ? "signature" : "photo"}. Limits can change.
           </li>
         </ol>
       </div>

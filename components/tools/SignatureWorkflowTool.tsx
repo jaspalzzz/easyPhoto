@@ -1072,12 +1072,10 @@ function Body({
                 steps={[
                   {
                     slug: "exam-package",
-                    label: presetKey
-                      ? "Continue in the Exam Kit"
-                      : "Add this signature to an Exam Kit",
+                    label: "Continue in the Exam Kit",
                     hint: presetKey
-                      ? "The selected exam and signature will carry into the package builder"
-                      : "Choose the application, then add its separate photo",
+                      ? "Your exam and signature go with you"
+                      : "Choose your exam there, then add your photo",
                     icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
                   },
                 ]}

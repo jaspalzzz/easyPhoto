@@ -323,12 +323,12 @@ describe("a finished exam photo", () => {
 
   it("leads to the signature step on the same page, brought into view", async () => {
     await open("ibps");
-    expect(button("Now your signature")).toBeUndefined();
+    expect(button("Make your signature here")).toBeUndefined();
     await tap("Compress to size");
     vi.mocked(Element.prototype.scrollIntoView).mockClear();
     // At 200% text its longest word needs a line of its own, under the icon.
-    expect(button("Now your signature")!.className).toContain("flex-wrap");
-    await tap("Now your signature");
+    expect(button("Make your signature here")!.className).toContain("flex-wrap");
+    await tap("Make your signature here");
     expect(text()).toContain("signature step");
     const shown = vi.mocked(Element.prototype.scrollIntoView).mock.instances.at(-1) as unknown as HTMLElement;
     expect(shown.textContent).toContain("signature step");
@@ -342,7 +342,7 @@ describe("a finished exam photo", () => {
     await open("pan");
     await tap("UTIITSL");
     await tap("Compress to size");
-    await tap("Now your signature");
+    await tap("Make your signature here");
     expect(kitWork()).toMatchObject({ examId: "pan", onAltRoute: true });
     expect(kitWork()?.photo?.file.name).toBe("a.jpg");
   });
@@ -351,7 +351,7 @@ describe("a finished exam photo", () => {
     await open("voter-id");
     await tap("Compress to size");
     expect(button("Download JPG")).toBeDefined();
-    expect(button("Now your signature")).toBeUndefined();
+    expect(button("Make your signature here")).toBeUndefined();
   });
 });
 

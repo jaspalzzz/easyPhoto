@@ -612,15 +612,14 @@ export function ExamPackageTool() {
             {examQuery.trim() && filteredGroups.length > 0 && (
               <p className="text-[14px] text-muted-foreground">
                 {closest
-                  ? `No exam matches all of “${examQuery.trim()}”. Showing the closest`
-                  : `Showing exams matching “${examQuery.trim()}”`}{" "}
-                —{" "}
+                  ? `No exact match for “${examQuery.trim()}”. These are the closest.`
+                  : `Showing exams matching “${examQuery.trim()}”.`}{" "}
                 <button
                   type="button"
                   onClick={() => setExamQuery("")}
                   className="font-semibold text-brand hover:underline"
                 >
-                  clear
+                  Clear search
                 </button>
               </p>
             )}

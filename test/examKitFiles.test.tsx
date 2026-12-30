@@ -437,8 +437,8 @@ describe("a file sent here by another tool", () => {
     expect(text()).toContain("Your signature is here. Choose your exam below.");
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalled();
     await tap("IBPS");
-    expect(text()).toMatch(/Your signature is here\. Now add your photo\.Download \([\d.]+ KB\)/);
-    await tap("Download (");
+    expect(text()).toMatch(/Your signature is here\. Now add your photo\.Download signature \([\d.]+ KB\)/);
+    await tap("Download signature (");
     expect(h.save.mock.calls[0][1]).toBe("ibps-signature.jpg");
   });
 
@@ -780,7 +780,7 @@ describe("the search", () => {
 
   it("says when it can only offer the closest", async () => {
     expect(await search("ibps scale two")).toEqual(["IBPS Exams"]);
-    expect(text()).toContain("No exam matches all of “ibps scale two”. Showing the closest");
+    expect(text()).toContain("No exact match for “ibps scale two”. These are the closest. Clear search");
   });
 
   // On a phone the keyboard covered the list, a screen below: nothing seemed to happen (30 Dec 2026).

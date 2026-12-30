@@ -161,7 +161,7 @@ test("portal resizer: prepared photo carries into the selected Exam Kit", async 
   await page.goto("/exam-requirements/ibps/");
   await page.setInputFiles('input[type="file"]', FACE_PHOTO);
   await page.getByRole("button", { name: /compress to size/i }).click();
-  const next = page.getByRole("button", { name: /prepare the signature next/i });
+  const next = page.getByRole("button", { name: /do both in the exam kit/i });
   await expect(next).toBeVisible({ timeout: 30_000 });
   await next.click();
 

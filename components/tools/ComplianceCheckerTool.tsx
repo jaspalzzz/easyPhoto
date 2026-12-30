@@ -419,7 +419,7 @@ export function ComplianceCheckerTool() {
             // An exam without its own page goes to the Exam Application Kit,
             // which offers every exam listed here.
             <button type="button" onClick={fixFile} className={FIX_BUTTON}>
-              {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Application Kit"}{" "}
+              {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Kit"}{" "}
               <ArrowRight className="h-4 w-4" />
             </button>
           )}

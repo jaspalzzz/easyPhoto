@@ -1083,7 +1083,7 @@ function Body({
                   {
                     slug: "exam-package",
                     label: "Continue in the Exam Kit",
-                    hint: "The updated photo and selected exam will carry into the package builder",
+                    hint: "Your exam and photo go with you",
                     icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,
                   },
                 ]

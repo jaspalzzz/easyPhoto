@@ -149,7 +149,7 @@ describe("searchTools — everyday words", () => {
     for (const [query, exam] of [["gate", "gate"], ["ctet", "ctet"], ["bpsc", "bpsc"], ["sbi po", "sbi"], ["neet pg", null], ["lic", "lic"]] as const) {
       const first = searchTools(index, query, 8).results[0]!;
       if (!exam) expect(first.path).toBe("/exam-requirements/jee-main-neet/");
-      else expect(first).toMatchObject({ path: `/tools/exam-package/?exam=${exam}`, category: "Opens in the Exam Application Kit" });
+      else expect(first).toMatchObject({ path: `/tools/exam-package/?exam=${exam}`, category: "Opens in the Exam Kit" });
     }
   });
 

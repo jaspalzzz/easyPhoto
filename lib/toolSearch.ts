@@ -151,7 +151,7 @@ export function buildSearchIndex(): SearchItem[] {
     } else if (!examPagePath(key) && portalCategory(key) !== "visa") {
       inKitOnly.push({
         title: spec.name,
-        category: "Opens in the Exam Application Kit",
+        category: "Opens in the Exam Kit",
         path: `${EXAM_KIT_PATH}?exam=${key}`,
         exam: spec,
         keywords,

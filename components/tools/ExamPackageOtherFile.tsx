@@ -23,12 +23,11 @@ export function KitOtherFile({ kind, form, file }: { kind: KitKind; form: KitFor
       </p>
       <button
         type="button"
-        aria-label={asset ? `Download ${kind} (${formatKb(asset.bytes)})` : undefined}
         disabled={(!asset && !error?.retry) || !!busy}
         onClick={() => (asset ? saveKitFile(form, asset) : error?.retry?.())}
         className="py-1 font-semibold text-brand underline underline-offset-2 disabled:invisible"
       >
-        {asset ? `Download (${formatKb(asset.bytes)})` : error?.retry ? "Try again" : "Download"}
+        {asset ? `Download ${kind} (${formatKb(asset.bytes)})` : error?.retry ? "Try again" : "Download"}
       </button>
     </KitArrived>
   );
