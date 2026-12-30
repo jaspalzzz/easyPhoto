@@ -1,10 +1,10 @@
 export interface ExamPhotoWorkflowFlags {
   examId: string;
   /** The background the form asks for, in its own words. */
-  background?: string;
+  photoBackground?: string;
   hasSignature: boolean;
-  requiresNameDate: boolean;
-  requiresSlateNameDate: boolean;
+  requiresNameDate?: boolean;
+  requiresSlateNameDate?: boolean;
 }
 
 export interface ExamPhotoNextAction {

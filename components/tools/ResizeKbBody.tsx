@@ -557,7 +557,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     fromMiddle?: boolean;
     enlarged?: boolean;
   } | null>(null);
-  const asksBackground = examWorkflow?.background;
+  const asksBackground = examWorkflow?.photoBackground;
   const behind = useLookBehind(result?.url, asksBackground);
 
   React.useEffect(() => {
