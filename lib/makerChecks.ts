@@ -5,6 +5,8 @@
 import type { DetectionResult } from "@/lib/faceDetection";
 import type { CountrySpec } from "@/lib/countrySpecs";
 import { lookAtFace } from "@/lib/faceLook";
+import { cropToFile } from "@/lib/cropToFile";
+import { findHead } from "@/lib/headBox";
 import { cutSides, HAND_CROP, type CropRect, type FaceMeasurements, type PersonEdges } from "@/lib/headPositioning";
 
 /** Opaque enough to be the person and not a soft edge. */
@@ -31,6 +33,29 @@ export function personEdges(cutout: HTMLCanvasElement): PersonEdges | null {
     return Infinity;
   };
   return { left: from(inset), right: from(width - 1 - inset) };
+}
+
+/** A photo longer than this has squares to look at along its long side. */
+const LONG_PHOTO = 1.4;
+
+/**
+ * For a photo in which no face was found: the square of it that holds the head, as a photo
+ * of its own. In a wide phone photo with the person to one side the face is too small to be
+ * found at first (30 Dec 2026). Null when there is no head there either.
+ */
+export async function photoNearFace(
+  image: HTMLImageElement,
+  size: { width: number; height: number },
+  name: string,
+): Promise<File | null> {
+  const side = Math.min(size.width, size.height);
+  if (Math.max(size.width, size.height) < side * LONG_PHOTO) return null;
+  const look = await findHead(image, size);
+  if (look.state !== "found") return null;
+  const { left, right, top, bottom } = look.head;
+  const start = (middle: number, whole: number) => Math.min(Math.max(0, middle - side / 2), whole - side);
+  const crop = { sx: start((left + right) / 2, size.width), sy: start((top + bottom) / 2, size.height), sw: side, sh: side };
+  return cropToFile(image, size, crop, name);
 }
 
 /** The same limit as the photo checker: up to here a head counts as straight. */

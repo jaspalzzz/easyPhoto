@@ -197,18 +197,37 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
     try {
       // iPhone HEIC → JPEG (no-op for already-decodable formats).
-      const decodable = await ensureDecodable(file);
+      let decodable = await ensureDecodable(file);
       if (overtaken()) return;
       set({ sourceFile: decodable });
-      const { image, size, url } = await loadImageFromFile(decodable);
-      if (overtaken()) return URL.revokeObjectURL(url);
-      set({ sourceImage: image, sourceSize: size, sourceUrl: url });
+      let photo = await loadImageFromFile(decodable);
+      if (overtaken()) return URL.revokeObjectURL(photo.url);
+      set({ sourceImage: photo.image, sourceSize: photo.size, sourceUrl: photo.url });
 
       set({ status: "detecting" });
       // detectFace bounds the model load itself (FACE_MODEL_LOAD_TIMEOUT_MS) and
       // throws FaceModelLoadError if it stalls or fails, so a stalled model can
       // never strand the user on an endless spinner.
-      const measurements = await detectFace(image, size, 2);
+      const measurements = await detectFace(photo.image, photo.size, 2).catch(async (err: unknown) => {
+        if (!(err instanceof NoFaceError)) throw err;
+        const nearer = await checkPhoto((c) => c.photoNearFace(photo.image, photo.size, decodable.name));
+        if (!nearer || overtaken()) throw err;
+        const part = await loadImageFromFile(nearer);
+        const face = await detectFace(part.image, part.size, 2).catch((again: unknown) => {
+          URL.revokeObjectURL(part.url);
+          throw again;
+        });
+        if (overtaken()) {
+          URL.revokeObjectURL(part.url);
+          throw err;
+        }
+        URL.revokeObjectURL(photo.url);
+        decodable = nearer;
+        photo = part;
+        set({ sourceFile: nearer, sourceImage: part.image, sourceSize: part.size, sourceUrl: part.url });
+        return face;
+      });
+      const { image, size } = photo;
       const photoFaults = (await checkPhoto((c) => c.photoFaults(image, size, measurements))) ?? [];
       if (overtaken()) return;
       set({ photoFaults });
@@ -332,9 +351,9 @@ export const useToolStore = create<ToolState>((set, get) => ({
 }));
 
 /** Runs a check of the photo. A photo is never lost for a check that couldn't run: null then. */
-async function checkPhoto<T>(read: (checks: typeof import("@/lib/makerChecks")) => T): Promise<T | null> {
+async function checkPhoto<T>(read: (checks: typeof import("@/lib/makerChecks")) => T | Promise<T>): Promise<T | null> {
   try {
-    return read(await import("@/lib/makerChecks"));
+    return await read(await import("@/lib/makerChecks"));
   } catch (err) {
     console.warn("[maker] could not check the photo", err);
     return null;
