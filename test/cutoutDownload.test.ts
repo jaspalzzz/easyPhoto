@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({
   /** Set to make the engine fail to start with this model. */
   startError: null as ((dtype: string) => Error | null) | null,
   /** The second, larger engine. */
-  isnet: vi.fn(async (_photo: unknown, _options: unknown): Promise<Blob> => { throw new Error("not asked for"); }),
+  isnet: vi.fn<(photo: unknown, options: unknown) => Promise<Blob>>(async () => { throw new Error("not asked for"); }),
   env: {} as { fetch?: typeof fetch; backends?: unknown; __epSegPinned?: boolean },
 }));
 vi.mock("@huggingface/transformers", () => {
