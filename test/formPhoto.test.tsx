@@ -372,7 +372,7 @@ describe("the India form photo makes itself", () => {
   const open = async () => {
     await act(async () =>
       root.render(
-        <ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} photoEdit frameHead autoMake actionLabel="Make my photo" />,
+        <ResizeKbTool requiredWidth={413} requiredHeight={531} requiredAspectRatio={35 / 45} defaultKb={100} quickSizes photoEdit frameHead autoMake actionLabel="Make my photo" />,
       ),
     );
     await settle();
@@ -418,6 +418,48 @@ describe("the India form photo makes itself", () => {
     await act(async () => whiteDone(document.createElement("canvas")));
     await settle();
     expect(h.compress).toHaveBeenCalledTimes(2);
+  });
+
+  // A press before the face was found cut the person to the edge (30 Dec 2026).
+  it.each([["50 KB", 50], ["Make my photo", 100]] as const)("a press on %s waits for the face, and makes one photo", async (name, kb) => {
+    let found!: (f: unknown) => void;
+    h.find.mockReturnValue(new Promise((r) => { found = r; }));
+    h.white.mockReturnValue(new Promise(() => {}));
+    await open();
+    await tap(name);
+    expect(h.compress).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("Finding your face…");
+    await act(async () => found(face));
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(h.compress.mock.calls[0][1]).toBe(kb);
+    expect(box.textContent).not.toContain("Crop to the face");
+    expect(button("Download JPG")!.disabled).toBe(false);
+    // Asked for with a tap, so it is brought onto the screen.
+    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledWith(expect.objectContaining({ behavior: expect.any(String) }));
+  });
+
+  it("waits seven seconds after a press, and the late face can be used while the background is made", async () => {
+    let found!: (f: unknown) => void;
+    h.find.mockReturnValue(new Promise((r) => { found = r; }));
+    h.white.mockReturnValue(new Promise(() => {}));
+    await open();
+    vi.useFakeTimers();
+    try {
+      await act(async () => button("50 KB")!.click());
+      await act(async () => { await vi.advanceTimersByTimeAsync(7_100); });
+    } finally {
+      vi.useRealTimers();
+    }
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(1);
+    expect(button("Cancel")).toBeDefined(); // the background is being made
+    await act(async () => found(face));
+    await settle();
+    expect(button("Crop to the face")!.disabled).toBe(false);
+    await tap("Crop to the face");
+    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(h.compress.mock.calls[1][1]).toBe(50);
   });
 
   it("has a photo to download while the background is made, and says what it waits for", async () => {

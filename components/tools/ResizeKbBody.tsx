@@ -356,6 +356,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   // The photo the search last finished for, or gave up on, so a press and autoMake
   // wait for this one's.
   const [headDoneFor, setHeadDoneFor] = React.useState<ToolSource | null>(null);
+  /** One more each time the search starts again: see searchAgain. */
+  const [searches, setSearches] = React.useState(0);
   React.useEffect(() => {
     // One look is enough for every size typed.
     if (!looksForHead || (!editAspect && lookedAt.current === source)) return;
@@ -392,7 +394,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       setHeadDoneFor(source);
     });
     return () => search.abort();
-  }, [looksForHead, frameHead, editAspect, firstCrop, source]);
+  }, [looksForHead, frameHead, editAspect, firstCrop, source, searches]);
   // Nothing to say once the head is framed, or the person chose the crop.
   const headDoubt =
     looksForHead && editAspect && cropFor?.source !== source && headSearch !== "framed" ? headSearch : null;
@@ -814,10 +816,26 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const [heldFor, setHeldFor] = React.useState<ToolSource | null>(null);
   const held = heldFor === source && headDoneFor !== source;
   const heldKb = React.useRef<number | undefined>(undefined);
+  /**
+   * The face finder couldn't be loaded, as on a lost connection. Without another look every
+   * later press cut the photo from its middle again, a wall with no person in it (30 Dec
+   * 2026). Not while a slow search still goes on: that one offers what it finds.
+   */
+  const canSearchAgain = () =>
+    looksForHead && headSearch === "unknown" && lookedAt.current === source &&
+    cropFor?.source !== source && navigator.onLine !== false && !savingData();
   /** Makes the file, for the typed size or the one tapped, once the head is found. */
   const press = (kb?: number) => {
-    const wait = !autoMake && looksForHead && headDoneFor !== source && (typedCut || untouched.current);
+    const again = canSearchAgain();
+    const wait = again || (looksForHead && headDoneFor !== source && (typedCut || untouched.current));
     if (!wait) return void run(kb);
+    if (again) {
+      lookedAt.current = null;
+      setHeadDoneFor(null);
+      setSearches((n) => n + 1);
+      // Its face was never checked.
+      setResult(null);
+    }
     heldKb.current = kb;
     if (kb) setTargetKb(kb);
     setError(null);
@@ -831,19 +849,20 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       // The search goes on, and a head it still finds is offered.
       setHeadSearch("unknown");
       setHeadDoneFor(source);
-    }, autoMake ? AUTO_HEAD_WAIT_MS : FIND_HEAD_TIMEOUT_MS);
+    }, held ? FIND_HEAD_TIMEOUT_MS : AUTO_HEAD_WAIT_MS);
     return () => clearTimeout(timer);
   }, [looksForHead, headDoneFor, source, held, autoMake]);
   // Makes the file once a change to the crop, just asked for, is on the page.
   const [makeNext, setMakeNext] = React.useState<{ kb?: number } | null>(null);
   React.useEffect(() => {
-    if (heldFor !== source || headDoneFor !== source) return;
+    // With autoMake the effect that makes the photo by itself takes the press along.
+    if (autoMake || heldFor !== source || headDoneFor !== source) return;
     setHeldFor(null);
     // From here a face still found is offered, not swapped in: a crop that moved under the
     // running file dropped it, and the press did nothing (30 Dec 2026).
     untouched.current = false;
     setMakeNext({ kb: heldKb.current });
-  }, [heldFor, headDoneFor, source]);
+  }, [heldFor, headDoneFor, source, autoMake]);
   React.useEffect(() => {
     if (!makeNext) return;
     setMakeNext(null);
@@ -910,9 +929,11 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
   const autoMadeFrom = React.useRef<unknown>(undefined);
   React.useEffect(() => {
     if (!autoMake || headDoneFor !== source || cropping || busy) return;
-    if (autoMadeFrom.current !== cropped) {
+    const pressed = heldFor === source;
+    if (pressed || autoMadeFrom.current !== cropped) {
       autoMadeFrom.current = cropped;
-      void run(undefined, { auto: true });
+      setHeldFor(null);
+      void run(pressed ? heldKb.current : undefined, { auto: !pressed });
       return;
     }
     if (whitening || autoWhiteFor.current === source) return;
@@ -920,7 +941,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     if (!savingData()) void makeWhite({ keepResult: true });
     // run and makeWhite are new each render; these are what they read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoMake, headDoneFor, source, cropping, whitening, busy, cropped]);
+  }, [autoMake, headDoneFor, source, cropping, whitening, busy, cropped, heldFor]);
 
   const remakeButton = (
     <Button variant="cta" size={simple || autoMake ? "lg" : "sm"} className={simple ? "w-full" : autoMake ? "h-auto min-h-12 w-full whitespace-normal px-3 py-2 sm:w-auto sm:px-6" : undefined} onClick={() => press()} disabled={held || (whitening && !autoMake)}>
@@ -1290,7 +1311,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         <Button
           variant="outline"
           size="sm"
-          disabled={busy || whitening}
+          // autoMake makes the photo again while the background is being changed.
+          disabled={busy || (whitening && !autoMake)}
           onClick={() => {
             setHeadFor({ source, rect: lateCrop });
             setHeadSearch("framed");
@@ -1460,17 +1482,17 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
         )}
     </>
   );
+  // Under an exam's name, that exam's own limit: a photo made to a typed 2 MB passed as
+  // "needs 20–2000 KB" (30 Dec 2026). A page that offers common sizes sets no limit itself.
+  const needs = requirementLabel && !quickSizes ? { min: minKb, max: defaultKb } : { min: result?.floorKb, max: result?.target ?? targetKb };
   const resultNotes = result && (
     <>
       {!autoMake && faceDoubtNote}
       {!autoMake && resultWarnings}
       {atFullFidelity && (
         <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
-          This image is already {formatKb(result.bytes)} at full quality —
-          comfortably under your {result.target} KB target, so there&apos;s
-          nothing to compress. A larger target can&apos;t make it bigger
-          without enlarging the image; pick a smaller target if you need to
-          shrink it further.
+          At {result.width} × {result.height} px this is the best quality there is:{" "}
+          {formatKb(result.bytes)}. It is under your {result.target} KB limit.
         </p>
       )}
       {frameHead && !white && !whitening && (
@@ -1770,12 +1792,10 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
             checks={[
               {
                 label: "File size",
-                value: result.floorKb
-                  ? `${formatKb(result.bytes)} (needs ${result.floorKb}–${result.target} KB)`
-                  : `${formatKb(result.bytes)} (needs ≤ ${result.target} KB)`,
+                value: `${formatKb(result.bytes)} (needs ${needs.min ? `${needs.min}–` : "≤ "}${needs.max} KB)`,
                 ok:
-                  result.underCap &&
-                  (!result.floorKb || result.bytes >= kbFloorBytes(result.floorKb)),
+                  result.bytes <= kbCapBytes(needs.max) &&
+                  (!needs.min || result.bytes >= kbFloorBytes(needs.min)),
               },
               ...(requiredWidth && requiredHeight
                 ? [
