@@ -51,6 +51,7 @@ import { useToolStore } from "@/store/useToolStore";
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const applied = vi.fn(async () => {});
+const shown = vi.fn();
 const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent!.trim() === text)!;
 const press = (text: string) => act(async () => button(text).click());
 
@@ -72,6 +73,8 @@ async function openCropBox() {
 beforeAll(() => import("@/components/tool/Editor"));
 beforeEach(() => {
   applied.mockClear();
+  shown.mockClear();
+  Element.prototype.scrollIntoView = shown;
   box.canvas = null;
   box.frame = { width: 300, height: 380 };
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
@@ -86,6 +89,19 @@ afterEach(() => {
 });
 
 describe("the crop box", () => {
+  it("comes onto the screen, over a finished photo and over one without a face", async () => {
+    // On an iPhone it opened above the screen, behind the header (30 Dec 2026).
+    await finished("us");
+    await openCropBox();
+    expect((shown.mock.contexts.at(-1) as Element).contains(button("Apply crop"))).toBe(true);
+    await press("Cancel");
+    await act(async () => useToolStore.setState({ status: "error", errorKind: "no-face", error: "No face detected." }));
+    shown.mockClear();
+    await press("Crop to your face & retry");
+    await vi.waitFor(() => act(async () => expect(button("Apply crop")).toBeTruthy()));
+    expect((shown.mock.contexts.at(-1) as Element).contains(button("Apply crop"))).toBe(true);
+  });
+
   it("changes nothing when it was only looked at", async () => {
     await finished("us");
     await openCropBox();

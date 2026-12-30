@@ -17,6 +17,7 @@ it("goes back to the finished photo and says why, when the crop box can't be fet
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
+  Element.prototype.scrollIntoView = vi.fn();
   URL.revokeObjectURL = vi.fn();
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);

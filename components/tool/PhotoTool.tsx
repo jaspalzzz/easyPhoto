@@ -161,6 +161,13 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     setEditorFailed(true);
   };
 
+  // On a phone the button that opens the crop box ends up below it, with the box off the
+  // screen (30 Dec 2026).
+  const cropBox = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (editing || recovering) cropBox.current?.scrollIntoView({ block: "nearest" });
+  }, [editing, recovering]);
+
   // Brightness/contrast sliders: the store setter triggers a full preset
   // rebuild (Pica resize + re-encode), far too heavy to run per drag tick.
   // Render from local state for an instant thumb, push to the store only
@@ -281,7 +288,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
             {errorKind === "no-face" && sourceUrl && sourceSize ? (
               recovering ? (
-                <div className="space-y-2">
+                <div ref={cropBox} className="scroll-mb-28 scroll-mt-20 space-y-2">
                   <p className="text-sm text-muted-foreground">
                     Drag the box over your head and shoulders, then apply —
                     we&apos;ll re-detect on the cropped photo.
@@ -354,16 +361,18 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                 </div>
 
                 {editing ? (
-                  <LazyEditor
-                    src={compositeUrl ?? sourceUrl ?? print!.previewUrl}
-                    aspectRatio={photoMm.width / photoMm.height}
-                    initialCrop={print!.result.crop}
-                    guideFor={renderSpec(spec)}
-                    surround={compositeUrl ? spec.background.hex : undefined}
-                    onApply={handleApply}
-                    onCancel={() => showEditor(false)}
-                    onFailed={editorLost}
-                  />
+                  <div ref={cropBox} className="scroll-mb-28 scroll-mt-20">
+                    <LazyEditor
+                      src={compositeUrl ?? sourceUrl ?? print!.previewUrl}
+                      aspectRatio={photoMm.width / photoMm.height}
+                      initialCrop={print!.result.crop}
+                      guideFor={renderSpec(spec)}
+                      surround={compositeUrl ? spec.background.hex : undefined}
+                      onApply={handleApply}
+                      onCancel={() => showEditor(false)}
+                      onFailed={editorLost}
+                    />
+                  </div>
                 ) : (
                   <>
                     <div className="relative flex justify-center rounded-md border border-hairline bg-paper p-5 sm:p-6">
