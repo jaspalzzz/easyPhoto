@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, it, vi, afterEach } from "vitest";
 const detectFace = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/faceDetection", () => ({ detectFace }));
 
+import { readinessScore } from "@/lib/compliance";
 import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
 
 const SIZE = { width: 1000, height: 1000 };
@@ -32,6 +33,7 @@ function face(over: Record<string, unknown> = {}) {
     chinY: 800, // 600/1000 => 60% head height
     eyeCenterY: 400, // 0.40 band
     faceXSpan: { min: 300, max: 700 },
+    faceYSpan: { min: 280, max: 790 },
     crownIsEstimated: false,
     leftEyeCenter: { x: 430, y: 400 },
     rightEyeCenter: { x: 570, y: 400 },
@@ -42,7 +44,7 @@ function face(over: Record<string, unknown> = {}) {
 
 /**
  * Stub a 2D canvas whose pixels are decided by `lumaAt`. The sampler scales the
- * image to a 320px cap and reads a strip from 2% to 14% of the height, so the
+ * image to a 320px cap for the background and the face to 128 px, so the
  * callback receives the SCALED coordinates the code actually samples.
  */
 function stubCanvas(lumaAt: (x: number, y: number, w: number, h: number) => number) {
@@ -220,7 +222,7 @@ describe("background and lighting — heuristics, never worse than warn", () => 
     try {
       detectFace.mockResolvedValue(face());
       const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE);
-      expect(get(checks, "Plain light background")?.status).toBe("pass");
+      expect(get(checks, "Background")?.status).toBe("pass");
       expect(get(checks, "Even lighting")?.status).toBe("pass");
     } finally {
       restore();
@@ -231,7 +233,7 @@ describe("background and lighting — heuristics, never worse than warn", () => 
     const restore = stubCanvas(() => 120);
     try {
       detectFace.mockResolvedValue(face());
-      const c = get(await checkPhotoQuality({} as HTMLImageElement, SIZE), "Plain light background");
+      const c = get(await checkPhotoQuality({} as HTMLImageElement, SIZE), "Background");
       expect(c?.status).toBe("warn");
       expect(c?.status).not.toBe("fail");
     } finally {
@@ -239,12 +241,12 @@ describe("background and lighting — heuristics, never worse than warn", () => 
     }
   });
 
-  it("passes exactly at the brightness boundary of 200", async () => {
-    const restore = stubCanvas(() => 200);
+  it("passes a white wall down to a brightness of 215", async () => {
+    const restore = stubCanvas(() => 215);
     try {
       detectFace.mockResolvedValue(face());
       expect(
-        get(await checkPhotoQuality({} as HTMLImageElement, SIZE), "Plain light background")?.status,
+        get(await checkPhotoQuality({} as HTMLImageElement, SIZE), "Background")?.status,
       ).toBe("pass");
     } finally {
       restore();
@@ -267,7 +269,7 @@ describe("background and lighting — heuristics, never worse than warn", () => 
   it("skips background checks rather than guessing when no canvas is available", async () => {
     detectFace.mockResolvedValue(face());
     const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE);
-    expect(get(checks, "Plain light background")).toBeUndefined();
+    expect(get(checks, "Background")).toBeUndefined();
     expect(get(checks, "Even lighting")).toBeUndefined();
   });
 });
@@ -308,9 +310,86 @@ describe("what the form asks for", () => {
   it("does not ask for a white wall where the form wants a colour", async () => {
     const restore = stubCanvas(() => 90);
     detectFace.mockResolvedValue(face());
-    const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE, { colouredBackground: true });
+    const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE, { background: "Solid colour (blue, green or red)" });
     restore();
-    expect(get(checks, "Plain light background")).toBeUndefined();
+    expect(get(checks, "Background")?.detail).toMatch(/Check the background colour yourself/);
+    expect(get(checks, "Background")?.fix).not.toMatch(/white/);
     expect(get(checks, "Even lighting")).toBeDefined();
   });
+});
+
+/** The 30 Dec 2026 test: a nearly black, a blurred and a covered face got the score of a good photo. */
+describe("the face itself", () => {
+  /** A face as wide as the 128 px look: skin with shine and freckles, and two eyes. */
+  const portrait = (over: { times?: number; soft?: boolean; glasses?: boolean; frames?: boolean; skin?: number } = {}) => {
+    const { times = 1, soft = false, glasses = false, frames = false, skin = 170 } = over;
+    // Where face() puts the eyes in the look: x 42 and 86, y 38.
+    return (x: number, y: number, w: number) => {
+      if (w !== 128) return 250;
+      let v = skin + 40 * Math.exp(-((x - 64) ** 2 + (y - 60) ** 2) / 900);
+      if ((x * 7 + y * 13) % 17 === 0) v *= 0.7;
+      const fromEye = Math.min(Math.hypot((x - 42) / 1.6, y - 38), Math.hypot((x - 86) / 1.6, y - 38));
+      if (fromEye < 4) v = 15;
+      if (frames && fromEye > 9 && fromEye < 12) v = 12;
+      if (glasses && fromEye < 13) v = 15;
+      if (soft) v = skin + 10 * Math.sin(x / 20);
+      return v * times;
+    };
+  };
+  const check = async (grey: (x: number, y: number, w: number) => number, over = {}) => {
+    const restore = stubCanvas(grey);
+    detectFace.mockResolvedValue(face(over));
+    const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE);
+    restore();
+    return { score: readinessScore(checks), bad: checks.filter((c) => c.status !== "pass").map((c) => c.label) };
+  };
+
+  it.each([["light skin", 170], ["deep skin", 75]])("%s: a good photo has a clean result, also with thick black frames", async (_, skin) => {
+    expect(await check(portrait({ skin }))).toEqual({ score: 100, bad: [] });
+    expect(await check(portrait({ skin, frames: true }))).toEqual({ score: 100, bad: [] });
+  });
+
+  it.each([["light skin", 170], ["deep skin", 75]])("%s: a nearly black, a blurred and a covered face each lose 40 points", async (_, skin) => {
+    expect(await check(portrait({ skin, times: 0.2 }))).toEqual({ score: 60, bad: ["Face brightness"] });
+    expect(await check(portrait({ skin, soft: true }))).toEqual({ score: 60, bad: ["Sharpness"] });
+    expect(await check(portrait({ skin, glasses: true }))).toEqual({ score: 60, bad: ["Dark glasses"] });
+  });
+
+  it("doesn't judge the sharpness of a face with hardly any pixels", async () => {
+    const tiny = { faceXSpan: { min: 480, max: 515 }, faceYSpan: { min: 380, max: 425 } };
+    expect((await check(portrait({ soft: true }), tiny)).bad).not.toContain("Sharpness");
+  });
+});
+
+describe("the background is what is beside the head", () => {
+  /** White, with hair over the top middle and shoulders over the lower half, as in every portrait. */
+  const withPerson = (wall: (x: number, w: number) => number) => (x: number, y: number, w: number, h: number) =>
+    w === 128 ? 200 : (x > w * 0.13 && x < w * 0.87 && y < h * 0.8) || y > h * 0.5 ? 20 : wall(x, w);
+  const row = async (grey: Parameters<typeof stubCanvas>[0], background?: string) => {
+    const restore = stubCanvas(grey);
+    detectFace.mockResolvedValue(face());
+    const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE, { background });
+    restore();
+    return checks.filter((c) => /background/i.test(c.label));
+  };
+
+  it("dark hair and shoulders on a white wall are not a dark background, and there is one row", async () => {
+    for (const asked of [undefined, "White", "Plain light"]) {
+      const rows = await row(withPerson(() => 250), asked);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].status).toBe("pass");
+    }
+  });
+
+  it("still warns about a dark wall, a grey one for a form that wants white, and a shadow over half of it", async () => {
+    expect((await row(withPerson(() => 90), "White"))[0].status).toBe("warn");
+    expect((await row(withPerson(() => 195), "White"))[0].status).toBe("warn");
+    expect((await row(withPerson((x, w) => (x < w / 2 ? 120 : 250)), "White"))[0].status).toBe("warn");
+  });
+});
+
+it("says the face was not checked when the face finder can't be loaded, not that there is no face", async () => {
+  detectFace.mockRejectedValue(Object.assign(new Error("offline"), { name: "FaceModelLoadError" }));
+  const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE);
+  expect(checks).toEqual([expect.objectContaining({ status: "warn", detail: expect.stringContaining("was not checked") })]);
 });

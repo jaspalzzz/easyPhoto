@@ -14,6 +14,7 @@ import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { track } from "@/lib/analytics";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
+import { readinessScore } from "@/lib/compliance";
 import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
@@ -135,8 +136,7 @@ export function RejectionPredictorTool() {
   if (checks) {
     const verdict = overallVerdict(checks);
     const ui = VERDICT_UI[verdict];
-    const passCount = checks.filter((c) => c.status === "pass").length;
-    const score = Math.round((passCount / checks.length) * 100);
+    const score = readinessScore(checks);
 
     return (
       <div className="space-y-5">

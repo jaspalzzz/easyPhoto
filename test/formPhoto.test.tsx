@@ -127,7 +127,7 @@ describe("the passport page's photo picker", () => {
     vi.resetModules();
     vi.doMock("@/components/tools/FormPhotoTool", () => ({ FormPhotoTool: FakeTool }));
     await tap("Continue with this photo");
-    expect(button("form tool")).toBeDefined();
+    await vi.waitFor(() => expect(button("form tool")).toBeDefined()); // slower on a busy computer
   });
 
   it("follows a country picked while the tool is still opening", async () => {

@@ -1,17 +1,27 @@
 "use client";
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { UNREADABLE_PICTURE } from "@/lib/imageType";
-import Link from "next/link";
+import { ensureDecodable } from "@/lib/heic";
 import { Loader2, RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { detectFace, FaceModelLoadError } from "@/lib/faceDetection";
 
 type Status = "centered" | "slightly-off" | "off";
 
+/** The picture is drawn no larger than this: a phone photo at full size needs 80 MB and more. */
+const DRAWN_PX = 1400;
+
+/** Phones often send HEIC with no type at all. */
+const looksLikePhoto = (file: File) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name);
+
 interface Analysis {
+  /** What was looked at, a JPG if the choice was HEIC: the maker gets the same photo. */
+  file: File;
   previewUrl: string;
   imageW: number;
   imageH: number;
@@ -22,6 +32,7 @@ interface Analysis {
   offsetRatio: number | null;
   status: Status;
   rollDeg: number | null;
+  faceCount: number;
 }
 
 function statusLabel(s: Status) {
@@ -51,6 +62,16 @@ export function FaceCenteringTool() {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const prevUrlRef = React.useRef<string | null>(null);
 
+  const router = useRouter();
+  const answer = React.useRef<HTMLDivElement>(null);
+  const [pickedAt, setPickedAt] = React.useState(0);
+  const showAnswer = useShowOnce(answer, pickedAt);
+  React.useEffect(() => {
+    if (analysis) showAnswer();
+  }, [analysis, showAnswer]);
+  // Converting a HEIC photo takes seconds: a photo chosen meanwhile is the one that counts.
+  const runRef = React.useRef(0);
+
   React.useEffect(() => {
     track({ name: "tool_view", tool: "face-centering" });
   }, []);
@@ -73,9 +94,9 @@ export function FaceCenteringTool() {
 
     const img = new Image();
     img.onload = () => {
-      canvas.width = analysis.imageW;
-      canvas.height = analysis.imageH;
-      ctx.drawImage(img, 0, 0);
+      // Sized by the markup. Everything below is in the photo's own pixels.
+      ctx.setTransform(canvas.width / analysis.imageW, 0, 0, canvas.height / analysis.imageH, 0, 0);
+      ctx.drawImage(img, 0, 0, analysis.imageW, analysis.imageH);
 
       if (analysis.faceBox) {
         const { x, y, w, h } = analysis.faceBox;
@@ -99,7 +120,7 @@ export function FaceCenteringTool() {
       // Image center vertical line
       ctx.strokeStyle = "rgba(99,102,241,0.6)";
       ctx.lineWidth = Math.max(1, analysis.imageW * 0.002);
-      ctx.setLineDash([8, 6]);
+      ctx.setLineDash([analysis.imageW * 0.012, analysis.imageW * 0.009]);
       ctx.beginPath();
       ctx.moveTo(analysis.imageW / 2, 0);
       ctx.lineTo(analysis.imageW / 2, analysis.imageH);
@@ -109,14 +130,29 @@ export function FaceCenteringTool() {
     img.src = analysis.previewUrl;
   }, [analysis]);
 
-  const analyse = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
+  const analyse = async (picked: File) => {
+    if (!looksLikePhoto(picked)) {
       setError("Please upload a JPG or PNG image.");
       return;
     }
+    const run = ++runRef.current;
+    const isLatest = () => run === runRef.current;
+    setPickedAt(performance.now());
     setBusy(true);
     setError(null);
     setAnalysis(null);
+
+    let file: File;
+    try {
+      file = await ensureDecodable(picked);
+    } catch (e) {
+      if (!isLatest()) return;
+      setBusy(false);
+      setError(e instanceof Error ? e.message : UNREADABLE_PICTURE);
+      track({ name: "tool_failure", tool: "face-centering" });
+      return;
+    }
+    if (!isLatest()) return;
 
     const url = URL.createObjectURL(file);
     const img = await new Promise<HTMLImageElement>((res, rej) => {
@@ -126,8 +162,9 @@ export function FaceCenteringTool() {
       i.src = url;
     }).catch(() => null);
 
-    if (!img) {
+    if (!isLatest() || !img) {
       URL.revokeObjectURL(url);
+      if (!isLatest()) return;
       setBusy(false);
       setError(UNREADABLE_PICTURE);
       return;
@@ -137,13 +174,19 @@ export function FaceCenteringTool() {
       const size = { width: img.naturalWidth, height: img.naturalHeight };
       // A model that couldn't load says nothing about the photo — surface it
       // (outer catch) instead of reporting "no face".
-      const det = await detectFace(img, size).catch((e: unknown) => {
+      const det = await detectFace(img, size, 2).catch((e: unknown) => {
         if (e instanceof FaceModelLoadError) throw e;
         return null;
       });
 
+      if (!isLatest()) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+
       if (!det) {
         setAnalysis({
+          file,
           previewUrl: url,
           imageW: size.width,
           imageH: size.height,
@@ -152,6 +195,7 @@ export function FaceCenteringTool() {
           offsetRatio: null,
           status: "off",
           rollDeg: null,
+          faceCount: 0,
         });
         track({ name: "tool_success", tool: "face-centering" });
         return;
@@ -178,6 +222,7 @@ export function FaceCenteringTool() {
       };
 
       setAnalysis({
+        file,
         previewUrl: url,
         imageW: size.width,
         imageH: size.height,
@@ -186,10 +231,12 @@ export function FaceCenteringTool() {
         offsetRatio,
         status,
         rollDeg: det.rollDeg,
+        faceCount: det.faceCount,
       });
       track({ name: "tool_success", tool: "face-centering" });
     } catch (e) {
       URL.revokeObjectURL(url);
+      if (!isLatest()) return;
       setError(
         e instanceof FaceModelLoadError
           ? e.message
@@ -197,8 +244,20 @@ export function FaceCenteringTool() {
       );
       track({ name: "tool_failure", tool: "face-centering" });
     } finally {
-      setBusy(false);
+      if (isLatest()) setBusy(false);
     }
+  };
+
+  /** To the passport photo maker, with the photo. */
+  const toMaker = async (file: File) => {
+    try {
+      const { useToolStore } = await import("@/store/useToolStore");
+      useToolStore.getState().setPendingFile(file);
+    } catch (e) {
+      // The maker still opens; the photo has to be chosen again there.
+      console.warn("[face-centering] could not hand the photo over", e);
+    }
+    router.push("/passport-photo/");
   };
 
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -220,23 +279,32 @@ export function FaceCenteringTool() {
   };
 
   if (analysis) {
-    const { status, faceBox, offsetRatio, rollDeg } = analysis;
+    const { status, faceBox, offsetRatio, rollDeg, faceCount, imageW, imageH } = analysis;
+    const drawn = Math.min(1, DRAWN_PX / Math.max(imageW, imageH));
     const offsetPct = offsetRatio != null ? Math.round(offsetRatio * 50) : null;
     const centerPct = offsetRatio != null ? Math.round((1 - offsetRatio) * 100) : 0;
 
     return (
-      <div className="space-y-5">
-        {/* Canvas overlay preview */}
-        <div className="overflow-hidden rounded-xl border border-hairline">
+      <div ref={answer} className="scroll-mb-28 scroll-mt-20 space-y-5">
+        {/* Canvas overlay preview, low enough that the answer under it is on the screen too */}
+        <div className="overflow-hidden rounded-xl border border-hairline bg-muted/30">
           <canvas
             ref={canvasRef}
-            style={{ width: "100%", height: "auto", display: "block" }}
+            width={Math.max(1, Math.round(imageW * drawn))}
+            height={Math.max(1, Math.round(imageH * drawn))}
+            className="mx-auto block h-auto max-h-[45vh] w-auto max-w-full"
             aria-label="Face centering overlay"
           />
         </div>
 
         {/* Result cards */}
         <div className="space-y-3">
+          {faceCount > 1 && (
+            <p className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              There is more than one face in this photo. We measured the larger one. Use a photo of one person only.
+            </p>
+          )}
+
           {/* Centering status */}
           <div className="rounded-xl border border-hairline p-4">
             <p className={`text-sm font-semibold ${statusCls(status)}`}>{faceBox ? statusLabel(status) : "No face found"}</p>
@@ -278,7 +346,7 @@ export function FaceCenteringTool() {
             <div className="rounded-lg border border-amber-200/60 bg-amber-50/40 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
               Your face centre is about <strong>{offsetPct}% off-centre</strong>. Re-crop the photo so the face sits in the middle.
               The{" "}
-              <Link href="/passport-photo/" className="underline underline-offset-2">passport photo maker</Link>{" "}
+              <button type="button" onClick={() => void toMaker(analysis.file)} className="underline underline-offset-2">passport photo maker</button>{" "}
               crops and centres it for you.
             </div>
           )}
@@ -307,7 +375,7 @@ export function FaceCenteringTool() {
           dragging ? "border-brand bg-brand-soft/20" : "border-hairline hover:border-brand/50"
         }` : dropBox({ over: dragging })}
       >
-        <input ref={inputRef} type="file" accept="image/*" className="hidden" onChange={onInput} />
+        <input ref={inputRef} type="file" accept="image/*,.heic,.heif" className="hidden" onChange={onInput} />
         {busy ? (
           <div className="flex flex-col items-center gap-2">
             <Loader2 className="h-8 w-8 animate-spin text-brand" />

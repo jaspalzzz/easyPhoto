@@ -53,6 +53,8 @@ export function PortalResizer({
   const [activeSubTool, setActiveSubTool] = React.useState<"photo" | "signature">(() => {
     if (signatureOnly) return "signature";
     const incoming = peekWorkflowPayloadKind();
+    // And a signature on the signature tab: the photo tab would drop it.
+    if (incoming === "signature" && spec?.sigLimitKb !== undefined) return "signature";
     if (incoming === "photo" || incoming === "image") return "photo";
     // Back after "Continue editing": the tab that offers the file the visitor left.
     if (photoLeftHere(WORKFLOW_SIGNATURE_KINDS)) return "signature";

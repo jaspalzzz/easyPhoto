@@ -15,6 +15,7 @@ import type { CountrySpec } from "./countrySpecs";
 import {
   computeCrop,
   DEFAULT_MAX_UPSCALE,
+  HAND_CROP,
   LOW_RESOLUTION_WARNING,
   mmToPx,
   type CropResult,
@@ -269,9 +270,9 @@ export async function buildPresetFromCrop(
       headPct < spec.headPercentOfFrame.min - 0.5)
   )
     warnings.push(
-      `Manual crop puts the head at ${headPct.toFixed(1)}% of frame, outside ` +
-        `the ${spec.headPercentOfFrame.min}-${spec.headPercentOfFrame.max}% ` +
-        `target band. Adjust the crop so the head fills the right amount.`
+      `${HAND_CROP} makes the head ${headPct.toFixed(0)}% of the photo's height, and the rule is ` +
+        `${spec.headPercentOfFrame.min} to ${spec.headPercentOfFrame.max}%. ` +
+        `Make the box ${headPct < spec.headPercentOfFrame.min ? "smaller" : "larger"}.`
     );
 
   const result: CropResult = {

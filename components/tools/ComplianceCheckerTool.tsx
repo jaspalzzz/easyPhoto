@@ -2,63 +2,64 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight, Share2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight, FileImage, Share2 } from "lucide-react";
 import { Uploader } from "@/components/tool/Uploader";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { allPortalSpecs, examPagePath, EXAM_KIT_PATH, getPortalSpec } from "@/lib/specRegistry";
 import {
   checkCompliance,
   overallVerdict,
-  type BackgroundLook,
+  readinessScore,
   type ComplianceReport,
   type DocKind,
   type FileFacts,
 } from "@/lib/compliance";
 import { buildComplianceCard } from "@/lib/complianceCard";
-import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
+import type { PhotoCheck } from "@/lib/photoCheck";
 import { realImageType, UNREADABLE_PICTURE } from "@/lib/imageType";
 import { downloadBlob } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
-import { consumeWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
+import { consumeWorkflowPayload, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 
 const SPECS = allPortalSpecs();
+
+/** Rows that fit on the shared picture (lib/complianceCard.ts). */
+const CARD_ROWS = 4;
 
 const FIX_BUTTON =
   "inline-flex items-center gap-1 rounded-md bg-cta px-3.5 py-2 text-sm font-semibold text-cta-foreground transition-colors hover:bg-[hsl(22_89%_46%)]";
 
 type Verdict = ComplianceReport["verdict"];
 
-/** Heuristic: what at least 3 of the photo's 4 corners look like. */
-function cornersLook(bmp: ImageBitmap): BackgroundLook | undefined {
+/** Shown when the code that looks at the photo could not be loaded: no silent green result. */
+const PHOTO_NOT_LOOKED: PhotoCheck = {
+  label: "Photo",
+  status: "warn",
+  detail: "The face and background were not checked, because that part of the tool couldn't load.",
+  fix: "Check your connection, then choose the photo again.",
+};
+
+/** The same for a HEIC photo that can't be opened here: only the file itself was checked. */
+const HEIC_NOT_LOOKED: PhotoCheck = {
+  label: "Photo",
+  status: "warn",
+  detail: "The face and background were not checked, because this HEIC photo can't be opened here.",
+  fix: "Save it as JPG, then check that file.",
+};
+
+/** The picture, also from a HEIC photo this browser can't open by itself. */
+async function openPicture(file: File, heic: boolean): Promise<ImageBitmap | null> {
+  const direct = await createImageBitmap(file).catch(() => null);
+  if (direct || !heic) return direct;
   try {
-    const cap = 64;
-    const scale = Math.min(1, cap / Math.max(bmp.width, bmp.height));
-    const w = Math.max(1, Math.round(bmp.width * scale));
-    const h = Math.max(1, Math.round(bmp.height * scale));
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const ctx = c.getContext("2d");
-    if (!ctx) return undefined;
-    ctx.drawImage(bmp, 0, 0, w, h);
-    const d = ctx.getImageData(0, 0, w, h).data;
-    const at = (x: number, y: number) => {
-      const i = (y * w + x) * 4;
-      return [d[i], d[i + 1], d[i + 2]] as const;
-    };
-    const corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
-    let white = 0;
-    let light = 0;
-    for (const [r, g, b] of corners) {
-      const bright = (r + g + b) / 3;
-      const sat = Math.max(r, g, b) - Math.min(r, g, b);
-      if (bright >= 225 && sat <= 20) white++;
-      if (bright >= 185) light++;
-    }
-    return white >= 3 ? "white" : light >= 3 ? "light" : "other";
-  } catch {
-    return undefined;
+    const { ensureDecodable } = await import("@/lib/heic");
+    return await createImageBitmap(await ensureDecodable(file));
+  } catch (e) {
+    console.warn("[compliance-checker] could not open the HEIC photo", e);
+    return null;
   }
 }
 
@@ -85,6 +86,15 @@ export function ComplianceCheckerTool() {
   // Retain the checked file so a fix routes WITH the photo — no re-upload.
   const [sourceFile, setSourceFile] = React.useState<File | null>(null);
   const handoff = useWorkflowHandoff(kind === "signature" ? "signature" : "photo");
+  const router = useRouter();
+  const tool = React.useRef<HTMLDivElement>(null);
+  const [pickedAt, setPickedAt] = React.useState(0);
+  const showResult = useShowOnce(tool, pickedAt);
+  // The answer stands far below a full-size upload box, and nothing on the first screen of a
+  // phone said that a file carried over from another tool had arrived.
+  React.useEffect(() => {
+    if (report || error) showResult();
+  }, [report, error, showResult]);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: "compliance-checker" });
@@ -122,15 +132,12 @@ export function ComplianceCheckerTool() {
     }
     setBusy(true);
     track({ name: "tool_start", tool: "compliance-checker", device: deviceClass() });
-    const [bmp, realType] = await Promise.all([
-      createImageBitmap(file).catch(() => null),
-      realImageType(file).catch(() => null),
-    ]);
+    const realType = await realImageType(file).catch(() => null);
+    const bmp = await openPicture(file, realType === "image/heic");
     try {
       if (!isLatest()) return;
       let width: number | null = null;
       let height: number | null = null;
-      let background: BackgroundLook | undefined;
       // A HEIC photo is fine but many browsers can't open it. Anything else
       // that won't open is broken, or isn't a picture: a score would mislead.
       if (!bmp && realType !== "image/heic") {
@@ -141,15 +148,15 @@ export function ComplianceCheckerTool() {
       if (bmp) {
         width = bmp.width;
         height = bmp.height;
-        if (kind === "photo") background = cornersLook(bmp);
       }
       const type = realType ?? (file.type || file.name.split(".").pop() || "").toLowerCase();
-      const facts: FileFacts = { bytes: file.size, width, height, type, background };
+      const facts: FileFacts = { bytes: file.size, width, height, type };
       const rep = checkCompliance(facts, spec, kind);
       setReport(rep);
 
       // Automated photo-quality analysis (face geometry + background/lighting). Photo
       // only; runs on a downscaled copy to keep mobile memory low.
+      if (kind === "photo" && !bmp) setPhotoChecks([HEIC_NOT_LOOKED]);
       if (kind === "photo" && bmp) {
         try {
           const cap = 1024;
@@ -160,14 +167,17 @@ export function ComplianceCheckerTool() {
           ac.width = cw;
           ac.height = ch;
           ac.getContext("2d")?.drawImage(bmp, 0, 0, cw, ch);
+          const { checkPhotoQuality } = await import("@/lib/photoCheck");
           const quality = await checkPhotoQuality(ac, { width: cw, height: ch }, {
-            colouredBackground: /colour/i.test(spec.photoBackground ?? ""),
+            background: spec.photoBackground,
             nameStrip: spec.requiresNameDate,
           });
           if (!isLatest()) return;
           setPhotoChecks(quality);
-        } catch {
-          // Face/quality analysis is best-effort — never block the file report.
+        } catch (e) {
+          console.warn("[compliance-checker] could not look at the photo", e);
+          if (!isLatest()) return;
+          setPhotoChecks([PHOTO_NOT_LOOKED]);
         }
       }
       track({ name: "tool_success", tool: "compliance-checker", device: deviceClass() });
@@ -181,7 +191,22 @@ export function ComplianceCheckerTool() {
     }
   };
 
-  const onFile = (file: File) => runCheck(file, spec, kind);
+  const onFile = (file: File) => {
+    setPickedAt(performance.now());
+    return runCheck(file, spec, kind);
+  };
+
+  /** To the tool that makes the file right, with the file and the exam. */
+  const fixFile = () => {
+    if (!sourceFile || !spec) return;
+    setWorkflowPayload(sourceFile, sourceFile.name, {
+      kind,
+      examId: spec.id,
+      // The kit offers every exam listed here, and reads its files from its own draft.
+      rememberForExamKit: !examPage,
+    });
+    router.push(examPage ? `${examPage}#resizer` : EXAM_KIT_PATH);
+  };
 
   const pickKind = (next: DocKind) => {
     setKind(next);
@@ -200,6 +225,7 @@ export function ComplianceCheckerTool() {
     if (incomingSpec) setExamId(incomingSpec.id);
     setKind(incomingKind);
     const file = new File([payload.blob], payload.filename, { type: payload.blob.type });
+    setPickedAt(performance.now());
     void runCheck(file, incomingSpec, incomingKind);
     // Mount-only: consume-once handoff.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -212,16 +238,15 @@ export function ComplianceCheckerTool() {
     setSharing(true);
     try {
       const examName = spec.name.split(" (")[0];
-      const blob = await buildComplianceCard({ examName, kind, report: { ...report, verdict } });
+      // The card has room for a few rows: the ones behind the verdict come first.
+      const order = { fail: 0, warn: 1, pass: 2 };
+      const checks = [...report.checks, ...(photoChecks ?? [])]
+        .sort((a, b) => order[a.status] - order[b.status])
+        .slice(0, CARD_ROWS);
+      const blob = await buildComplianceCard({ examName, kind, report: { checks, verdict } });
       const file = new File([blob], `easyphoto-${spec.id}-${kind}-check.png`, {
         type: "image/png",
       });
-      const verdictWord =
-        report.verdict === "pass"
-          ? "looks good"
-          : report.verdict === "warn"
-            ? "needs a check"
-            : "needs fixing";
       const shareData: ShareData = {
         title: "easyPhoto pre-submission photo check",
         text: `I reviewed my ${examName} ${kind} measurements at easyphoto.in`,
@@ -244,8 +269,14 @@ export function ComplianceCheckerTool() {
     }
   };
 
+  const pickAnother = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file) void onFile(file);
+  };
+
   return (
-    <div className="space-y-5">
+    <div ref={tool} className="scroll-mt-20 space-y-5">
       <div className="flex flex-wrap items-end gap-4">
         <div className="text-sm">
           <label htmlFor="compliance-exam-select" className="eyebrow mb-1 block">
@@ -302,6 +333,15 @@ export function ComplianceCheckerTool() {
             Check my signature
           </button>
         </div>
+      ) : sourceFile && !error ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-md border border-hairline bg-paper p-3 text-sm">
+          <FileImage className="h-5 w-5 shrink-0 text-ink-soft" strokeWidth={1.75} aria-hidden="true" />
+          <span className="min-w-24 flex-1 truncate font-medium text-foreground">{sourceFile.name}</span>
+          <label className="cursor-pointer rounded-md border border-hairline-strong bg-card px-3 py-2 font-medium text-foreground transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-accent/50">
+            Check another file
+            <input type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={pickAnother} />
+          </label>
+        </div>
       ) : (
         <Uploader
           onFile={onFile}
@@ -311,48 +351,47 @@ export function ComplianceCheckerTool() {
         />
       )}
 
-      {busy && (
-        <p className="flex items-center gap-2 text-sm text-ink-soft">
+      {busy && !report && (
+        <p role="status" className="flex items-center gap-2 text-sm text-ink-soft">
           <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Checking…
         </p>
       )}
       {error && (
-        <p className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300">{error}</p>
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300">{error}</p>
       )}
 
       {report && verdict && (() => {
-        // Readiness score — derived transparently from the checks shown below
-        // (pass = 1, warn = 0.5, fail = 0). Not a magic number: it provably
-        // maps to the checklist, so it reassures without faking precision.
         const all = [...report.checks, ...(photoChecks ?? [])];
-        const score = all.length
-          ? Math.round(
-              (all.reduce(
-                (s, c) => s + (c.status === "pass" ? 1 : c.status === "warn" ? 0.5 : 0),
-                0
-              ) /
-                all.length) *
-                100
-            )
-          : 0;
         return (
         <div className="space-y-4">
-          <div className={`flex items-center gap-4 rounded-lg border p-4 ${VERDICT[verdict].cls}`}>
-            <div className="shrink-0 text-center">
-              <div className="text-3xl font-bold leading-none">
-                {score}
-                <span className="text-base font-semibold opacity-70">/100</span>
-              </div>
-              <div className="mt-1 text-xs font-semibold uppercase tracking-wide opacity-70">
-                Readiness
-              </div>
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold">{VERDICT[verdict].text}</p>
-              <p className="mt-0.5 text-xs opacity-80">
-                Based on the {all.length} checks below — fix any ✗ or ⚠ before you upload.
+          {/* No score before the photo itself has been looked at: a green 100 that turns
+              into 60 a moment later would be read as the answer. */}
+          <div role="status" className={`flex min-h-[5.5rem] items-center gap-4 rounded-lg border p-4 ${busy ? "border-hairline bg-paper text-ink-soft" : VERDICT[verdict].cls}`}>
+            {busy ? (
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Looking at the photo…
               </p>
-            </div>
+            ) : (
+              <>
+                <div className="shrink-0 text-center">
+                  <div className="text-3xl font-bold leading-none">
+                    {readinessScore(all)}
+                    <span className="text-base font-semibold opacity-70">/100</span>
+                  </div>
+                  <div className="mt-1 text-xs font-semibold uppercase tracking-wide opacity-70">
+                    Readiness
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">{VERDICT[verdict].text}</p>
+                  <p className="mt-0.5 text-xs opacity-80">
+                    {verdict === "pass"
+                      ? `Based on the ${all.length} checks below.`
+                      : "Each ⚠ takes off 10 points and each ✗ takes off 40. Fix them before you upload."}
+                  </p>
+                </div>
+              </>
+            )}
           </div>
           <ul className="space-y-2.5">
             {report.checks.map((c) => (
@@ -365,6 +404,8 @@ export function ComplianceCheckerTool() {
               </li>
             ))}
           </ul>
+
+          {report.note && <p className="text-sm text-muted-foreground">{report.note}</p>}
 
           {kind === "photo" && spec?.requiresNameDate && (
             <p className="text-sm text-muted-foreground">
@@ -415,35 +456,18 @@ export function ComplianceCheckerTool() {
           <div className="flex flex-wrap gap-1.5 pt-1">
             {report.verdict !== "pass" && spec && (
               // Resizing fixes file-fact failures (size/dimensions/format), so
-              // this keys off the file verdict, not the face checks. Photo fixes
-              // carry the file into the exam page's embedded resizer (which
-              // auto-loads it into its photo tab). Signature stays a plain link
-              // to avoid landing in the wrong slot. An exam without its own
-              // page goes to the Exam Application Kit, which offers every exam
-              // listed here; its old page URL redirects to the hub and would
-              // drop both the exam and the file.
-              !examPage ? (
-                <Link href={EXAM_KIT_PATH} className={FIX_BUTTON}>
-                  Fix it in the Exam Application Kit <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : kind === "photo" && sourceFile ? (
-                <button
-                  type="button"
-                  onClick={() => handoff(sourceFile, sourceFile.name, `${examPage}#resizer`)}
-                  className={FIX_BUTTON}
-                >
-                  Fix it — resize for {spec.name.split(" (")[0]} <ArrowRight className="h-4 w-4" />
-                </button>
-              ) : (
-                <Link href={`${examPage}#resizer`} className={FIX_BUTTON}>
-                  Fix it — resize for {spec.name.split(" (")[0]} <ArrowRight className="h-4 w-4" />
-                </Link>
-              )
+              // this keys off the file verdict, not the face checks. An exam
+              // without its own page goes to the Exam Application Kit, which
+              // offers every exam listed here.
+              <button type="button" onClick={fixFile} className={FIX_BUTTON}>
+                {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Application Kit"}{" "}
+                <ArrowRight className="h-4 w-4" />
+              </button>
             )}
             <button
               type="button"
               onClick={shareResult}
-              disabled={sharing}
+              disabled={sharing || busy}
               className="inline-flex items-center gap-1.5 rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50 disabled:opacity-60"
             >
               {sharing ? (
@@ -466,8 +490,9 @@ export function ComplianceCheckerTool() {
             canCheck={kind === "photo"
               ? [
                   "File size, dimensions, and format against the selected listing",
-                  "Background uniformity at the image corners",
+                  "Whether the background beside the head looks plain and light",
                   "Approximate face position, framing, and lighting",
+                  "A nearly black face, strong blur, and dark glasses",
                 ]
               : [
                   "File size, dimensions, and format against the selected listing",
@@ -475,7 +500,7 @@ export function ComplianceCheckerTool() {
                 ]}
             cannotCheck={kind === "photo"
               ? [
-                  "Identity, recency, expression, or glasses glare in every case",
+                  "Identity, recency, expression, closed eyes, or glasses glare in every case",
                   "Requirements that are not encoded in the selected listing",
                   "The portal or reviewing authority’s final decision",
                 ]

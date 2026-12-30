@@ -27,7 +27,7 @@ const SIZE = { width: 1000, height: 1000 };
 function face(over: Record<string, unknown> = {}) {
   return {
     faceCount: 1, faceCenterX: 500, crownY: 200, chinY: 800, eyeCenterY: 400,
-    faceXSpan: { min: 300, max: 700 }, crownIsEstimated: false,
+    faceXSpan: { min: 300, max: 700 }, faceYSpan: { min: 280, max: 790 }, crownIsEstimated: false,
     leftEyeCenter: { x: 430, y: 400 }, rightEyeCenter: { x: 570, y: 400 },
     rollDeg: 0, ...over,
   };
@@ -140,7 +140,7 @@ describe("the checker page documents the thresholds the engine actually uses", (
     };
     detectFace.mockResolvedValue(face());
     const checks = await checkPhotoQuality({} as HTMLImageElement, SIZE);
-    const bg = checks.find((c) => c.label === "Plain light background");
+    const bg = checks.find((c) => c.label === "Background");
     const light = checks.find((c) => c.label === "Even lighting");
     expect(bg?.status, "background must warn, never fail").toBe("warn");
     expect(light?.status, "lighting must warn, never fail").toBe("warn");

@@ -30,6 +30,7 @@ beforeEach(() => {
   })) as never;
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("Image", class {
     onload?: () => void;
     naturalWidth = 1000;

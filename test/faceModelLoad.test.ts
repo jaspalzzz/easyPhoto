@@ -164,6 +164,14 @@ describe("how many faces are looked for", () => {
     expect(second.value).toBeDefined();
   });
 
+  it("measures the larger of two faces, whichever comes first", async () => {
+    const at = (x: number, half: number) => Array.from({ length: 478 }, (_, i) => ({ x, y: 0.5 + (i === 152 ? half : i === 10 ? -half : 0) }));
+    const lm = landmarker();
+    lm.detect.mockReturnValue({ faceLandmarks: [at(0.2, 0.05), at(0.7, 0.2)] });
+    vision.createFromOptions.mockResolvedValue(lm);
+    expect(await detectFace(IMAGE, SIZE, 2)).toMatchObject({ faceCenterX: 700, chinY: 700, faceCount: 2 });
+  });
+
   it("looks for two only when asked, and goes back to one", async () => {
     const lm = landmarker(2);
     vision.createFromOptions.mockResolvedValue(lm);

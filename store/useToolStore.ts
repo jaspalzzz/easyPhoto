@@ -7,7 +7,7 @@
 
 import { create } from "zustand";
 import { renderSpec as toRenderSpec, type CountrySpec } from "@/lib/countrySpecs";
-import type { CropRect, CropResult } from "@/lib/headPositioning";
+import type { CropRect, CropResult, PersonEdges } from "@/lib/headPositioning";
 import { recommendedDigitalDpi } from "@/lib/headPositioning";
 import {
   detectFace,
@@ -63,6 +63,10 @@ interface ToolState {
 
   /** Raw RGBA person cutout at source dims — re-composited when bg changes. */
   cutout: HTMLCanvasElement | null;
+  /** Where the person reaches the photo's own sides; null when it isn't known. */
+  personEdges: PersonEdges | null;
+  /** What is wrong with the photo itself, whatever its crop. In the visitor's words. */
+  photoFaults: string[];
   /** Person cutout over the spec background, at source dims (Phase 2). */
   composite: HTMLCanvasElement | null;
   compositeUrl: string | null;
@@ -84,11 +88,10 @@ interface ToolState {
 
   setSpec: (spec: CountrySpec) => void;
   setPendingFile: (file: File | null) => void;
-  setBrightness: (b: number) => void;
-  setContrast: (c: number) => void;
+  /** Both at once: one new photo for the two. */
+  setLight: (brightness: number, contrast: number) => void;
   processFile: (file: File) => Promise<void>;
   applyManualCrop: (cropRect: CropRect) => Promise<void>;
-  cropAndRetry: (cropRect: CropRect) => Promise<void>;
   recomputeAuto: () => Promise<void>;
   reset: () => void;
 }
@@ -104,6 +107,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
   sourceSize: null,
   measurements: null,
   cutout: null,
+  personEdges: null,
+  photoFaults: [],
   composite: null,
   compositeUrl: null,
   segmented: false,
@@ -118,13 +123,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
 
   setPendingFile: (file) => set({ pendingFile: file }),
 
-  setBrightness: (b) => {
-    set({ brightness: b });
-    void rebuildPresets(set, get);
-  },
-
-  setContrast: (c) => {
-    set({ contrast: c });
+  setLight: (brightness, contrast) => {
+    set({ brightness, contrast });
     void rebuildPresets(set, get);
   },
 
@@ -169,6 +169,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
       digital: null,
       measurements: null,
       cutout: null,
+      personEdges: null,
+      photoFaults: [],
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -191,6 +193,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
     let usedEngine: EngineLabel = "none";
     track({ name: "tool_start", tool: "passport-photo", device: dev });
 
+    void checkPhoto(() => null); // fetches its code while the photo opens
+
     try {
       // iPhone HEIC → JPEG (no-op for already-decodable formats).
       const decodable = await ensureDecodable(file);
@@ -204,8 +208,10 @@ export const useToolStore = create<ToolState>((set, get) => ({
       // detectFace bounds the model load itself (FACE_MODEL_LOAD_TIMEOUT_MS) and
       // throws FaceModelLoadError if it stalls or fails, so a stalled model can
       // never strand the user on an endless spinner.
-      const measurements = await detectFace(image, size);
+      const measurements = await detectFace(image, size, 2);
+      const photoFaults = (await checkPhoto((c) => c.photoFaults(image, size, measurements))) ?? [];
       if (overtaken()) return;
+      set({ photoFaults });
 
       // Segmentation: real background removal + the PREFERRED crownY.
       set({ status: "segmenting" });
@@ -229,7 +235,10 @@ export const useToolStore = create<ToolState>((set, get) => ({
         const composite = compositeFull(cutout, get().spec!.background.hex);
         const compositeUrl = await canvasToObjectURL(composite);
         if (overtaken()) return URL.revokeObjectURL(compositeUrl);
-        set({ measurements, cutout, composite, compositeUrl, segmented: true });
+        const made = cutout;
+        const personEdges = await checkPhoto((c) => c.personEdges(made));
+        if (overtaken()) return URL.revokeObjectURL(compositeUrl);
+        set({ measurements, cutout, personEdges, composite, compositeUrl, segmented: true });
       } catch (segErr) {
         if (overtaken()) return;
         // Graceful fallback: crop the original (correct sizing), keep the
@@ -284,55 +293,6 @@ export const useToolStore = create<ToolState>((set, get) => ({
     await rebuildPresets(set, get);
   },
 
-  cropAndRetry: async (cropRect) => {
-    // Recovery path for a no-face result: the user boxes their head on the
-    // original photo; we crop that region and re-run the FULL pipeline on it.
-    // A tighter crop makes the face large enough for MediaPipe to detect — the
-    // common failure mode on full-body / wide / group shots.
-    const { sourceImage, sourceSize, sourceFile } = get();
-    if (!sourceImage || !sourceSize) return;
-
-    // Clamp the crop to the image bounds (the cropper can report a box that
-    // slightly overruns the natural edges).
-    const sx = Math.max(0, Math.min(cropRect.sx, sourceSize.width - 1));
-    const sy = Math.max(0, Math.min(cropRect.sy, sourceSize.height - 1));
-    const sw = Math.max(1, Math.min(cropRect.sw, sourceSize.width - sx));
-    const sh = Math.max(1, Math.min(cropRect.sh, sourceSize.height - sy));
-
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(sw);
-    canvas.height = Math.round(sh);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      set({
-        status: "error",
-        error: "Couldn't prepare the crop. Try another photo.",
-        errorKind: "error",
-      });
-      return;
-    }
-    ctx.drawImage(sourceImage, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/png")
-    );
-    if (!blob) {
-      set({
-        status: "error",
-        error: "Couldn't prepare the crop. Try another photo.",
-        errorKind: "error",
-      });
-      return;
-    }
-
-    const baseName = sourceFile?.name?.replace(/\.[^.]+$/, "") ?? "photo";
-    const file = new File([blob], `${baseName}-cropped.png`, { type: "image/png" });
-    // Re-enter the standard pipeline — detection, segmentation, render, and all
-    // error handling are reused. If the crop still has no face, the user simply
-    // lands back on the recovery screen and can crop tighter or pick a new photo.
-    await get().processFile(file);
-  },
-
   recomputeAuto: async () => {
     set({ manualCrop: null });
     await rebuildPresets(set, get);
@@ -356,6 +316,8 @@ export const useToolStore = create<ToolState>((set, get) => ({
       sourceSize: null,
       measurements: null,
       cutout: null,
+      personEdges: null,
+      photoFaults: [],
       composite: null,
       compositeUrl: null,
       segmented: false,
@@ -368,6 +330,16 @@ export const useToolStore = create<ToolState>((set, get) => ({
     });
   },
 }));
+
+/** Runs a check of the photo. A photo is never lost for a check that couldn't run: null then. */
+async function checkPhoto<T>(read: (checks: typeof import("@/lib/makerChecks")) => T): Promise<T | null> {
+  try {
+    return read(await import("@/lib/makerChecks"));
+  } catch (err) {
+    console.warn("[maker] could not check the photo", err);
+    return null;
+  }
+}
 
 /** Counts photos and resets, so a photo the visitor has left is dropped. */
 let photoRun = 0;
@@ -383,7 +355,7 @@ async function rebuildPresets(
   set: (partial: Partial<ToolState>) => void,
   get: () => ToolState
 ) {
-  const { spec, sourceImage, sourceSize, measurements, cutout, composite, manualCrop, brightness, contrast } =
+  const { spec, sourceImage, sourceSize, measurements, cutout, personEdges, photoFaults, composite, manualCrop, brightness, contrast } =
     get();
   if (!spec || !sourceImage || !sourceSize || !measurements) return;
 
@@ -409,10 +381,15 @@ async function rebuildPresets(
             brightness,
             contrast,
             plainBackground: !!cutout,
+            personEdges: personEdges ?? undefined,
             digitalUploadHint,
             exactOutput,
           });
-      return { ...preset, dpi, previewUrl: await canvasToObjectURL(preset.canvas) };
+      const frame = await checkPhoto((c) =>
+        c.frameWarnings(preset.result.crop, measurements, rspec, sourceSize, personEdges, manualCrop !== null),
+      );
+      const result = { ...preset.result, warnings: [...photoFaults, ...preset.result.warnings, ...(frame ?? [])] };
+      return { canvas: preset.canvas, result, dpi, previewUrl: await canvasToObjectURL(preset.canvas) };
     };
 
     const print = await build(
