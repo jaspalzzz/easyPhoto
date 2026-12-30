@@ -170,6 +170,23 @@ it("offers to turn a photo that lies on its side, and starts again with the turn
   expect(h.opened[1]).toBe(h.opened[0]);
 });
 
+it("keeps the size and the background asked for when the photo is turned", async () => {
+  // A 50 KB choice went back to 100 KB, and the form can refuse that file (30 Dec 2026).
+  h.detect.mockResolvedValueOnce(lying).mockResolvedValue(face());
+  await open();
+  await tap("50 KB");
+  await tap("Use original background");
+  expect(h.asked.at(-1)).toBe(50);
+  h.asked.length = 0;
+  await tap("Turn it");
+  await settle();
+  await settle();
+  expect(new Set(h.asked)).toEqual(new Set([50]));
+  expect([...box.querySelectorAll("input")].map((field) => field.value)).toContain("50");
+  // Its own background stays: the button still offers the white one.
+  expect([...box.querySelectorAll("button")].some((b) => b.textContent!.includes("Make background white"))).toBe(true);
+});
+
 it("notices a photo on its side that the finder reads as nearly level", async () => {
   h.detect.mockResolvedValueOnce(face({ rollDeg: 8, faceXSpan: { min: 400, max: 700 } }));
   await open();

@@ -15,6 +15,7 @@ import type { QuarterTurns } from "@/lib/turnImage";
 import { turnOn, turnPhoto, turnsToUpright, type TurnedPhoto } from "@/lib/uprightTurns";
 import { setWorkflowPayload } from "@/lib/workflowHandoff";
 import type { ToolSource } from "./ImageToolShell";
+import type { KeptChoices } from "./ResizeKbBody";
 import { ResizeKbTool } from "./ResizeKbTool";
 import { preloadResizeKbBody } from "./LazyResizeKbBody";
 
@@ -158,9 +159,11 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
     });
   }, [source]);
 
-  // A turned photo starts afresh, as if it had been chosen that way.
+  // A turned photo starts afresh, as if it had been chosen that way, with the size and
+  // background that were asked for: a 50 KB choice went back to 100 KB (30 Dec 2026).
   const [round, setRound] = React.useState(0);
   const [turned, setTurned] = React.useState<TurnedPhoto | null>(null);
+  const kept = React.useRef<KeptChoices | null>(null);
   const turning = React.useRef(false);
   const [turnFailed, setTurnFailed] = React.useState(false);
   const onPage = React.useRef<ToolSource | null>(null);
@@ -238,9 +241,12 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
             turning.current = false;
             onPhoto?.(chosen.file);
           } else if (!turning.current) {
+            // The next photo may be for another form.
+            kept.current = null;
             setTurned(null);
           }
         }}
+        kept={kept}
         photoLook={{ line, note }}
         afterDownload={(photo, cropped) => (
           <>
