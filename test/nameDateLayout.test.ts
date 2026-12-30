@@ -3,6 +3,7 @@
  * each line only down to 8 px and then draw it anyway, so on TNPSC's 130 px
  * frame any name over ~20 characters was cut off at both edges.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   layoutStripText,
@@ -62,4 +63,12 @@ describe("layoutStripText", () => {
     expect(texts(layoutStripText("TEST USER", "", measure, 300, 60, 20).lines)).toEqual(["TEST USER"]);
     expect(layoutStripText("  ", " ", measure, 300, 60, 20)).toEqual({ lines: [], legible: true });
   });
+});
+
+// Below 16 px an iPhone zooms the page in when the date is tapped.
+it("the date box has 16 px letters on a phone, as the name box has", () => {
+  const css = readFileSync("app/globals.css", "utf8");
+  const rule = css.match(/@media \(max-width: 640px\) \{[^{]*\{\s*font-size: 16px/)![0];
+  expect(rule).toContain('input[type="text"]');
+  expect(rule).toContain('input[type="date"]');
 });
