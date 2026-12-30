@@ -36,6 +36,8 @@ export async function signatureInk(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
   cut?: TransparentOptions,
+  /** How many signatures one below another the exam wants. */
+  copies = 1,
 ): Promise<CleanSignature> {
   // Loaded on demand: people who draw their signature never need it.
   const { readSignature } = await import("@/lib/signatureRead");
@@ -52,7 +54,7 @@ export async function signatureInk(
     faint,
     colour: reading.colourOf(canvas),
     looksLikePhoto,
-    sideways: reading.sideways(canvas),
+    sideways: reading.sideways(canvas, copies),
     strayMarks: reading.strayMarksIn(ink, bbox),
   };
 }

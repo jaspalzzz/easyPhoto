@@ -293,6 +293,29 @@ it("turns the picture, and asks only while it stands on end", async () => {
   h.box = { x: 0, y: 0, width: 180, height: 60 };
   await press(/^Turn it$/);
   expect(box.textContent).not.toContain("sideways");
+  // One way in two it is upside down now, and "Turn" had scrolled off a phone's screen.
+  const place = button(/^Turn it over$/).closest('[role="status"]')!;
+  expect(place.textContent).toContain("Is it upside down now?");
+  h.read.mockClear();
+  await press(/^Turn it over$/);
+  expect(h.read.mock.calls.at(-1)![1]).toEqual({ width: 200, height: 400 });
+  expect(box.textContent).toContain("Is it upside down now?");
+  // The next photo starts afresh.
+  h.source = photo(3);
+  await show();
+  expect(box.textContent).not.toContain("upside down");
+});
+
+it("asks whether a sheet of three is sideways, not to sign again", async () => {
+  h.reading.sideways = vi.fn((_: unknown, copies?: number) => copies === 3);
+  await show({ defaultPresetKey: "upsc" });
+  expect(box.textContent).toContain("Is your sheet sideways?");
+  expect(box.textContent).not.toContain("Sign 3 times");
+  // Turned, and still not three: now it is said.
+  h.reading.sideways = () => false;
+  await press(/^Turn it$/);
+  expect(box.textContent).not.toContain("sideways");
+  expect(box.textContent).toContain("Sign 3 times");
 });
 
 it("shows that it is at work before it reads the turned picture", async () => {

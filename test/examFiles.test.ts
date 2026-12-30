@@ -71,8 +71,9 @@ describe("files the Exam Kit makes", () => {
     expect(await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.ibps)).toMatchObject({
       sideways: true, strayMarks: true, inkColour: "blue", looksLikePhoto: true,
     });
-    // Three signatures one below another are tall by rule.
-    expect((await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.upsc)).sideways).toBe(false);
+    // Three signatures one below another are tall by rule: they are read as a sheet of three.
+    expect((await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.upsc)).sideways).toBe(true);
+    expect(h.ink.mock.calls.map((call) => call[3])).toEqual([1, 3]);
   });
 
   it("can make the ink black, at the signature's own DPI", async () => {

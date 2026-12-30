@@ -5,7 +5,7 @@
  */
 
 import { SIGNATURE_PAPER_FLOOR_SHARE, whitenedPaperCopy, type FlattenOptions } from "@/lib/paperFlatten";
-import { signatureStackParams } from "@/lib/signature";
+import { signatureStackParams, stackedBands } from "@/lib/signature";
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
@@ -517,6 +517,27 @@ export function liesOnSide(alpha: ArrayLike<number>, w: number, h: number): bool
   return tall(all) > wide(all) * 1.4 && tall(tallest) > wide(tallest) * 0.75;
 }
 
+/**
+ * Whether a sheet with `copies` signatures one below another lies on its side: they are
+ * counted across it instead, and each is longer than it is thick. Three names side by
+ * side are counted across too, but those are upright, and not what the exam asks for.
+ */
+export function sheetLiesOnSide(alpha: ArrayLike<number>, w: number, h: number, copies: number): boolean {
+  const rows = new Uint32Array(h);
+  const columns = new Uint32Array(w);
+  for (let y = 0, p = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1, p += 1) {
+      if (alpha[p] <= 16) continue;
+      rows[y] += 1;
+      columns[x] += 1;
+    }
+  }
+  const down = stackedBands(rows, signatureStackParams(w, h));
+  const across = stackedBands(columns, signatureStackParams(h, w));
+  if (down.length === copies || across.length !== copies) return false;
+  return Math.max(...across) < Math.max(...down);
+}
+
 // ---- Canvas side ----
 
 /** Size of the small copy of a `width` × `height` picture. */
@@ -596,8 +617,12 @@ function smallAlpha(ink: HTMLCanvasElement): { alpha: Uint8Array; width: number;
   return { alpha, width, height };
 }
 
-/** {@link liesOnSide} for a cleaned, trimmed signature. */
-export function isSideways(ink: HTMLCanvasElement): boolean {
+/** {@link liesOnSide} for a cleaned, trimmed signature, or {@link sheetLiesOnSide} for a sheet of several. */
+export function isSideways(ink: HTMLCanvasElement, copies = 1): boolean {
+  if (copies > 1) {
+    const { alpha, width, height } = smallAlpha(ink);
+    return sheetLiesOnSide(alpha, width, height, copies);
+  }
   if (ink.height <= ink.width) return false;
   const { alpha, width, height } = smallAlpha(ink);
   return liesOnSide(alpha, width, height);

@@ -21,6 +21,7 @@ import { forgetLastExam, lastExam } from "@/lib/lastExam";
 import {
   hasNameDate,
   kitForm,
+  maybeSideways,
   photoKbText,
   photoNeedsLook,
   photoShape,
@@ -790,7 +791,7 @@ export function ExamPackageTool() {
                 This exam&apos;s form takes your photo live through the camera, so you don&apos;t need a photo file.
               </p>
             )}
-            {spec.sigCopies && spec.sigCopies > 1 && signature.asset?.stacked !== spec.sigCopies && (
+            {spec.sigCopies && spec.sigCopies > 1 && signature.asset?.stacked !== spec.sigCopies && !(signature.asset && maybeSideways(signature.asset)) && (
               <p className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 {form.shortName} needs your signature {spec.sigCopies} times, one below another, on one image.
                 Sign {spec.sigCopies} times in black ink on plain white paper, leave clear space between them, then

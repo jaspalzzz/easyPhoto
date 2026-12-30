@@ -55,7 +55,7 @@ import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 type Tab = "clean" | "crop" | "resize";
 
 /** The picture worked on: the visitor's own, or a turned copy of it. */
-type WorkSource = Omit<ToolSource, "image"> & { image: HTMLImageElement | HTMLCanvasElement };
+type WorkSource = Omit<ToolSource, "image"> & { image: HTMLImageElement | HTMLCanvasElement; turns: QuarterTurns };
 
 /** What the visitor should know about the signature in the finished file. */
 interface SignatureNotes {
@@ -66,6 +66,8 @@ interface SignatureNotes {
   faint: boolean;
   /** It seems to lie on its side. */
   sideways: boolean;
+  /** How often the visitor had turned the picture. */
+  turns: QuarterTurns;
   /** Null when it isn't clear. */
   inkColour: InkColour | null;
 }
@@ -99,12 +101,22 @@ const NOTICE =
   "border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300";
 
 /** One thing to know about the file, with the way to put it right. It never stops the download. */
-function Notice({ children, action, onAction }: { children: React.ReactNode; action?: string; onAction?: () => void }) {
+function Notice({
+  children,
+  action,
+  disabled,
+  onAction,
+}: {
+  children: React.ReactNode;
+  action?: string;
+  disabled?: boolean;
+  onAction?: () => void;
+}) {
   return (
     <div role="status" className={cn(NOTICE, "flex flex-wrap items-center justify-between gap-2")}>
       <span className="min-w-0 flex-1 basis-44">{children}</span>
       {action && (
-        <Button type="button" variant="outline" size="sm" onClick={onAction}>
+        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onAction}>
           {action}
         </Button>
       )}
@@ -189,7 +201,6 @@ function Body({
   lockLimits = false,
   chosenExam,
   onExamChange,
-  turned,
   onTurn,
 }: {
   source: WorkSource;
@@ -208,8 +219,6 @@ function Body({
   /** The exam picked for the last photo; "" when it was taken off, undefined when none was touched. */
   chosenExam?: string;
   onExamChange: (key: string) => void;
-  /** The visitor has turned the picture. */
-  turned: boolean;
   onTurn: () => void;
 }) {
   // Tabs & Navigation
@@ -535,6 +544,7 @@ function Body({
               strokesLost: reading.strokesLost,
               faint: reading.faint,
               sideways: !!bbox && reading.sideways(trimmed),
+              turns: source.turns,
               inkColour: reading.colourOf(trimmed),
             },
           };
@@ -682,7 +692,10 @@ function Body({
           underCap: isUnderCap,
           stacked,
           cropped: clean.cropped,
-          notes: clean.notes,
+          // A sheet that counts right lies right.
+          notes: stacked === undefined
+            ? clean.notes
+            : { ...clean.notes, sideways: stacked !== requiredCopies && reading.sideways(clean.canvas, requiredCopies) },
           exam: selectedPreset
             ? {
                 key: presetKey,
@@ -843,6 +856,7 @@ function Body({
   const madeForName = examNameOf(madeFor?.key ?? "");
   const examInk = madeFor?.ink;
   const inkColour = notes?.inkColour ?? null;
+  const asksToTurn = !!notes?.sideways && !notes.turns && !notes.looksLikePhoto;
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
@@ -939,8 +953,16 @@ function Body({
         )}
         {notes && !notes.looksLikePhoto && (
           <>
-            {notes.sideways && !turned && requiredCopies === 1 && (
-              <Notice action="Turn it" onAction={putRight(onTurn)}>Is your signature sideways?</Notice>
+            {asksToTurn && (
+              <Notice action="Turn it" disabled={busy} onAction={putRight(onTurn)}>
+                Is your {out.stacked === undefined ? "signature" : "sheet"} sideways?
+              </Notice>
+            )}
+            {/* In the same place: which way round it lay can't be told. */}
+            {!notes.sideways && notes.turns % 2 === 1 && (
+              <Notice action="Turn it over" disabled={busy} onAction={putRight(() => { onTurn(); onTurn(); })}>
+                Is it upside down now?
+              </Notice>
             )}
             {notes.strayMarks && (
               <Notice action={eraserEnabled ? undefined : "Rub them out"} onAction={putRight(eraseByHand)}>
@@ -1014,7 +1036,7 @@ function Body({
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
             </div>
             
-            {out.stacked !== undefined && out.stacked < requiredCopies && (
+            {out.stacked !== undefined && out.stacked < requiredCopies && !asksToTurn && (
               <p role="alert" className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
                 {out.stacked === 0 ? "No signature found" : `Only ${out.stacked} signature${out.stacked === 1 ? "" : "s"} found`} —
                 {" "}{examName} needs your signature {requiredCopies} times, one below
@@ -1462,7 +1484,7 @@ function TurnableBody({
   ...body
 }: { source: ToolSource; onSourceChange?: (source: ToolSource | null) => void } & Omit<
   React.ComponentProps<typeof Body>,
-  "source" | "turned" | "onTurn"
+  "source" | "onTurn"
 >) {
   const [turns, setTurns] = React.useState<QuarterTurns>(0);
   React.useEffect(() => {
@@ -1472,15 +1494,15 @@ function TurnableBody({
   }, [source]);
 
   const work = React.useMemo<WorkSource>(() => {
-    if (!turns) return source;
+    if (!turns) return { ...source, turns };
     const image = turnImage(source.image, source.size, turns);
     const size = { width: image.width, height: image.height };
     const k = Math.min(1, 480 / Math.max(size.width, size.height));
     const small = imageToCanvas(image, Math.round(size.width * k), Math.round(size.height * k), "#ffffff");
-    return { ...source, image, size, url: small.toDataURL("image/jpeg", 0.85) };
+    return { ...source, turns, image, size, url: small.toDataURL("image/jpeg", 0.85) };
   }, [source, turns]);
 
-  return <Body {...body} source={work} turned={turns > 0} onTurn={() => setTurns(nextTurn)} />;
+  return <Body {...body} source={work} onTurn={() => setTurns(nextTurn)} />;
 }
 
 export function SignatureWorkflowTool({

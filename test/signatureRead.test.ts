@@ -214,6 +214,34 @@ describe("a signature lying on its side", () => {
   });
 });
 
+// UPSC wants three signatures one below another. The right sheet, photographed sideways, was
+// called "Only 1 signature found", and the visitor was told to sign again (30 Dec 2026).
+describe("a sheet of three signatures", () => {
+  /** A joined-up name `length` px long and 40 px high, with its initial set apart. */
+  const name = (length: number) => (along: number, up: number) =>
+    along >= 0 && along < length && (along < 22 || along > 40) &&
+    Math.abs(up - (20 + 17 * Math.sin(along / 7))) * Math.min(1, 0.35 + Math.abs(Math.sin(along / 7))) < 3;
+  const asks = (w: number, h: number, inked: (x: number, y: number) => boolean) => {
+    const photo = picture(w, h, (x, y) => lit(inked(x, y) ? BLUE : PAPER, x, y));
+    const { reading, ink } = read(photo);
+    return reading.sideways(trimToContent(ink, signatureUploadTrim(w, h)).canvas, 3);
+  };
+  const three = (length: number) => (along: number, down: number) =>
+    [0, 1, 2].some((i) => name(length)(along - 90 - i * 12, down - 70 - i * 120));
+
+  it.each([230, 90])("is seen to lie on its side, turned either way: names %i px long", (length) => {
+    expect(asks(400, 420, three(length))).toBe(false);
+    expect(asks(420, 400, (x, y) => three(length)(399 - y, x))).toBe(true);
+    expect(asks(420, 400, (x, y) => three(length)(y, 419 - x))).toBe(true);
+  });
+
+  it("isn't taken for one when the names stand side by side, or there are only two", () => {
+    const word = (along: number, up: number) => along > 40 && name(120)(along, up);
+    expect(asks(600, 300, (x, y) => [0, 1, 2].some((i) => word(x - 40 - i * 170, y - 130)))).toBe(false);
+    expect(asks(420, 400, (x, y) => [0, 1].some((i) => name(230)(399 - y - 90, x - 70 - i * 150)))).toBe(false);
+  });
+});
+
 describe("thin strokes of a small signature", () => {
   // A nib pen photographed from too far: under 3 px down, half of one across.
   const photo = (ruled: boolean) =>

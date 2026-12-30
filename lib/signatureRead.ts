@@ -30,8 +30,8 @@ export interface SignatureReading {
   colourOf: (ink: HTMLCanvasElement) => InkColour | null;
   /** Whether something besides the signature is left in the part of the ink kept. */
   strayMarksIn: (ink: HTMLCanvasElement, box: BBox) => boolean;
-  /** Whether the ink, trimmed, seems to lie on its side. */
-  sideways: (trimmed: HTMLCanvasElement) => boolean;
+  /** Whether the ink, trimmed, seems to lie on its side. `copies`: how many signatures the exam wants on the sheet. */
+  sideways: (trimmed: HTMLCanvasElement, copies?: number) => boolean;
 }
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
