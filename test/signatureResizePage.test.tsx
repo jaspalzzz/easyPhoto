@@ -362,3 +362,11 @@ it("tells a lost connection from a bad photo, and tries again", async () => {
   expect(box.textContent).not.toContain("Check your connection");
   expect(button(/^Download/).disabled).toBe(false);
 });
+
+// At 1024 to 1100 px the settings stood 50 px over the side ad (30 Dec 2026).
+it("keeps the settings inside the page's column, whatever they need for themselves", async () => {
+  await show();
+  const tabs = box.querySelector("#sig-tab-resize")!.parentElement!;
+  expect(tabs.className).not.toContain("overflow-x-auto");
+  expect(tabs.closest(".grid")!.className).toContain("md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]");
+});

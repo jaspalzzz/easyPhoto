@@ -859,7 +859,7 @@ function Body({
   const asksToTurn = !!notes?.sideways && !notes.turns && !notes.looksLikePhoto;
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[1.2fr_1fr]">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
       {/* Left: Preview */}
       <div ref={previewStep} tabIndex={-1} className="space-y-4 outline-none">
         {out || busy ? (
@@ -1111,7 +1111,7 @@ function Body({
       {/* Right: Controls Panel with Tabs */}
       <div className={`space-y-4 ${busy ? "pointer-events-none opacity-50" : ""}`}>
         {/* Navigation Tabs */}
-        <div className="flex overflow-x-auto border-b border-hairline">
+        <div className="flex flex-wrap border-b border-hairline">
           <button
             id="sig-tab-clean"
             type="button"
