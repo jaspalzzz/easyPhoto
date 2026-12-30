@@ -45,6 +45,7 @@ import {
   getExamWorkflowDraft,
   setWorkflowPayload,
 } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 /** 600 × 800 unless a test says otherwise. */
 let picture = { width: 600, height: 800 };
@@ -86,6 +87,7 @@ const signatureFor = (more: object = {}) => (_: unknown, spec: PortalSpec) =>
 beforeAll(async () => { await import("@/components/tools/ExamPackageSteps"); });
 
 beforeEach(() => {
+  siteAnswers();
   picture = { width: 600, height: 800 };
   vi.stubGlobal("Image", FakeImage);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, drawImage() {}, setTransform() {} } as never);

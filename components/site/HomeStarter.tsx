@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Uploader } from "@/components/tool/Uploader";
+import { useGoOn } from "@/components/site/useGoOn";
 import { setWorkflowPayload } from "@/lib/workflowHandoff";
 import { track } from "@/lib/analytics";
 
@@ -42,17 +42,14 @@ export function HomeStarter({ art }: {
   /** Drawing in the upload box, drawn by the server page. */
   art: React.ReactNode;
 }) {
-  const router = useRouter();
+  const { goOn, going, note } = useGoOn();
 
-  const start = React.useCallback(
-    (file: File) => {
+  const start = (file: File) =>
+    void goOn("/tools/resize-kb/", () => {
       // Hand the file to the KB resizer; its ImageToolShell auto-loads it.
       setWorkflowPayload(file, file.name, { kind: "image" });
       track({ name: "tool_start", tool: "resize-kb" });
-      router.push("/tools/resize-kb/");
-    },
-    [router],
-  );
+    });
 
   return (
     <div className="rf-tray">
@@ -72,6 +69,8 @@ export function HomeStarter({ art }: {
           art={art}
           hint="JPG, PNG or HEIC — a clear, front-facing photo works best"
         />
+        {going && !note && <p role="status" className="mt-2.5 text-center text-sm">Opening your photo…</p>}
+        {note && <div className="rf-tray-sheet rf-tray-note">{note}</div>}
       </div>
 
       <div className="rf-tray-pick">

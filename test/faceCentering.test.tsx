@@ -19,6 +19,7 @@ vi.mock("heic2any", () => ({ default: convert }));
 
 import { FaceCenteringTool } from "@/components/tools/FaceCenteringTool";
 import { useToolStore } from "@/store/useToolStore";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 const face = (over = {}) => ({
   faceCount: 1, faceCenterX: 1500, crownY: 900, chinY: 1900, rollDeg: 1,
@@ -30,6 +31,7 @@ let root: ReturnType<typeof createRoot>;
 const scrolled = vi.fn();
 const opened: Blob[] = [];
 beforeEach(async () => {
+  siteAnswers();
   for (const mock of [push, detect, convert, scrolled]) mock.mockReset();
   opened.length = 0;
   convert.mockResolvedValue(new Blob(["jpg"], { type: "image/jpeg" }));

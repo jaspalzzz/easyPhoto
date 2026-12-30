@@ -137,7 +137,7 @@ export function PhotoValidatorTool() {
   const [dragging, setDragging] = React.useState(false);
   // Retain the validated file so an adjust routes WITH it — no re-upload.
   const [sourceFile, setSourceFile] = React.useState<File | null>(null);
-  const handoff = useWorkflowHandoff("photo");
+  const [handoff, handoffNote] = useWorkflowHandoff("photo", sourceFile);
   const prevPreviewRef = React.useRef<string | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -300,6 +300,7 @@ export function PhotoValidatorTool() {
             )}
             , then validate again — your file carries over, no re-upload.
           </p>
+          {handoffNote}
         </div>
       )}
 

@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { SupportInline } from "@/components/site/SupportInline";
+import { useGoOn } from "@/components/site/useGoOn";
 import {
   keepPhotoForReturn,
   setWorkflowPayload,
@@ -47,26 +47,35 @@ export function WorkflowNextSteps({
   // Never send a visitor on to a tool that has been taken out of the index
   // (e.g. the PDF tools after the scanner): it is a page we no longer list.
   const steps = allSteps.filter((step) => !isDeindexed(`/tools/${step.slug}/`));
-  const router = useRouter();
+  const { goOn, note } = useGoOn();
   const [loading, setLoading] = React.useState<string | null>(null);
+  // The file can be made again while the next page is asked for.
+  const latest = React.useRef({ getBlob, outOfDate });
+  React.useEffect(() => {
+    latest.current = { getBlob, outOfDate };
+  });
 
   const handleStep = async (slug: string) => {
     if (loading) return;
     setLoading(slug);
+    let left = false;
     try {
-      const blob = await getBlob();
-      setWorkflowPayload(blob, filename, {
-        kind: assetKind,
-        ...(rememberForExamKit && (assetKind === "photo" || assetKind === "signature")
-          ? { rememberForExamKit: true }
-          : {}),
-        ...(examId ? { examId } : {}),
+      left = await goOn(`/tools/${slug}/`, async () => {
+        if (latest.current.outOfDate) return false;
+        const blob = await latest.current.getBlob();
+        setWorkflowPayload(blob, filename, {
+          kind: assetKind,
+          ...(rememberForExamKit && (assetKind === "photo" || assetKind === "signature")
+            ? { rememberForExamKit: true }
+            : {}),
+          ...(examId ? { examId } : {}),
+        });
+        keepPhotoForReturn();
       });
-      keepPhotoForReturn();
-      router.push(`/tools/${slug}/`);
-    } catch {
-      setLoading(null);
+    } catch (err) {
+      console.error("[next-step] could not hand the file over", err);
     }
+    if (!left) setLoading(null);
   };
 
   return (
@@ -110,6 +119,7 @@ export function WorkflowNextSteps({
             );
           })}
         </div>
+        {note && <div className="mt-3">{note}</div>}
       </div>
       )}
     </>

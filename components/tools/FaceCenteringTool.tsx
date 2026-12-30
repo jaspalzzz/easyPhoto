@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { UNREADABLE_PICTURE } from "@/lib/imageType";
 import { ensureDecodable } from "@/lib/heic";
 import { Loader2, RefreshCcw } from "lucide-react";
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { useShowOnce } from "@/components/tool/useShowOnce";
+import { useGoOn } from "@/components/site/useGoOn";
 import { detectFace, FaceModelLoadError } from "@/lib/faceDetection";
 
 type Status = "centered" | "slightly-off" | "off";
@@ -62,7 +62,7 @@ export function FaceCenteringTool() {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
   const prevUrlRef = React.useRef<string | null>(null);
 
-  const router = useRouter();
+  const { goOn, note } = useGoOn(analysis);
   const answer = React.useRef<HTMLDivElement>(null);
   const [pickedAt, setPickedAt] = React.useState(0);
   const showAnswer = useShowOnce(answer, pickedAt);
@@ -249,16 +249,11 @@ export function FaceCenteringTool() {
   };
 
   /** To the passport photo maker, with the photo. */
-  const toMaker = async (file: File) => {
-    try {
+  const toMaker = (file: File) =>
+    void goOn("/passport-photo/", async () => {
       const { useToolStore } = await import("@/store/useToolStore");
       useToolStore.getState().setPendingFile(file);
-    } catch (e) {
-      // The maker still opens; the photo has to be chosen again there.
-      console.warn("[face-centering] could not hand the photo over", e);
-    }
-    router.push("/passport-photo/");
-  };
+    });
 
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -346,8 +341,9 @@ export function FaceCenteringTool() {
             <div className="rounded-lg border border-amber-200/60 bg-amber-50/40 px-4 py-3 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
               Your face centre is about <strong>{offsetPct}% off-centre</strong>. Re-crop the photo so the face sits in the middle.
               The{" "}
-              <button type="button" onClick={() => void toMaker(analysis.file)} className="underline underline-offset-2">passport photo maker</button>{" "}
+              <button type="button" onClick={() => toMaker(analysis.file)} className="underline underline-offset-2">passport photo maker</button>{" "}
               crops and centres it for you.
+              {note && <div className="mt-2">{note}</div>}
             </div>
           )}
         </div>

@@ -19,10 +19,12 @@ import { ExportPanel } from "@/components/tool/ExportPanel";
 import { FaceCenteringTool } from "@/components/tools/FaceCenteringTool";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import { consumeWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  siteAnswers();
   h.rects.length = 0;
   HTMLCanvasElement.prototype.getContext = vi.fn(() => new Proxy({}, {
     get: (_, k) => (k === "strokeRect" ? (...a: number[]) => h.rects.push(a) : vi.fn()),

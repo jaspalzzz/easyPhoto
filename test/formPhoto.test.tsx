@@ -55,6 +55,7 @@ import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 import { PortalResizer } from "@/components/tools/PortalResizer";
 import { HeroStarter } from "@/components/site/HeroStarter";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -67,6 +68,7 @@ const pending = () => useToolStore.getState().pendingFile;
 
 beforeAll(preloadResizeKbBody);
 beforeEach(async () => {
+  siteAnswers();
   push.mockReset();
   useToolStore.setState({ pendingFile: null });
   consumeWorkflowPayload(["photo"]);
