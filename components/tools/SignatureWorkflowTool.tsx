@@ -765,10 +765,11 @@ function Body({
     act();
   };
 
-  /** Which way up it is now can only be told from the picture, which may be above the screen. */
+  /** Which way up it is now can only be told from the picture, which may be above the screen.
+      Not its frame: on a phone that pushed Download down to the ad at the bottom. */
   const turnAndShow = () => {
     onTurn();
-    afterStep.current?.scrollIntoView({ block: "nearest" });
+    imgRef.current?.scrollIntoView({ block: "nearest" });
   };
 
   const eraseByHand = () => {
@@ -865,7 +866,7 @@ function Body({
                       src={eraserEnabled && cleanedUrl ? cleanedUrl : out.url}
                       alt="Processed signature preview"
                       onLoad={showResult}
-                      className={`max-h-[220px] ${eraserEnabled ? "" : "max-sm:[@media(max-height:700px)]:max-h-[130px]"} w-auto object-contain select-none ${
+                      className={`max-h-[220px] scroll-mt-20 ${eraserEnabled ? "" : "max-sm:[@media(max-height:700px)]:max-h-[130px]"} w-auto object-contain select-none ${
                         bgFormat === "jpeg" ? "bg-white" : ""
                       } ${busy ? "opacity-40" : ""} ${eraserEnabled ? "cursor-crosshair touch-none outline-dashed outline-1 outline-brand/40" : ""}`}
                       draggable={false}

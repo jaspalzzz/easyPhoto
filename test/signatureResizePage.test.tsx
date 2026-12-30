@@ -295,7 +295,7 @@ it("turns the picture, and asks only while it stands on end", async () => {
   HTMLElement.prototype.scrollIntoView = function () { shown(this); };
   await press(/^Turn it$/);
   // The next question is about the picture, which was half above a phone's screen.
-  expect(shown).toHaveBeenCalledWith(box.querySelector('img[alt="Processed signature preview"]')!.closest("figure"));
+  expect(shown).toHaveBeenCalledWith(box.querySelector('img[alt="Processed signature preview"]'));
   expect(box.textContent).not.toContain("sideways");
   // One way in two it is upside down now, and "Turn" had scrolled off a phone's screen.
   const place = button(/^Turn it over$/).closest('[role="status"]')!;
