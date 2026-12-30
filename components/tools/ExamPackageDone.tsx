@@ -119,12 +119,13 @@ export function KitDone({
       )}
       {/* Forms take the files one by one, and not every phone opens a ZIP. */}
       {assets.length > 1 && (
-        <div className="grid grid-cols-2 gap-2">
+        // Side by side, or one under the other when the words are large.
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
           {assets.map((asset) => (
             <Button
               key={asset.kind}
               variant="outline"
-              className="border-brand px-2 text-brand"
+              className="h-auto min-h-10 whitespace-normal border-brand px-2 text-brand"
               aria-label={`Download ${asset.kind} only`}
               onClick={() => saveOne(asset)}
             >

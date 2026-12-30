@@ -62,6 +62,10 @@ function preloadMaker({ spec, livePhoto }: KitForm) {
     // Choosing a file tries again, and says so when it can't.
     console.warn("[exam-kit] could not preload the file maker", err);
   });
+  // The maker fetches these itself while it works: on a slow phone the photo waited for them.
+  Promise.all([import("pica"), spec.faceCoverage && import("@/lib/measureFace")]).catch((err: unknown) =>
+    console.warn("[exam-kit] could not preload the resizer", err),
+  );
   if (livePhoto || !(photoShape(spec) || spec.faceCoverage)) return;
   import("@/lib/headBox")
     .then(({ preloadFaceFinder }) => preloadFaceFinder())

@@ -735,6 +735,17 @@ describe("the exam of last time", () => {
   });
 });
 
+// At 200% text the words of the two buttons ran over each other.
+it("the single downloads go under each other when their words don't fit", async () => {
+  send("photo", { examId: "ibps", rememberForExamKit: true });
+  await open();
+  await add("sign.jpg");
+  await tap("Finish");
+  const single = button("Photo only")!;
+  expect(single.className).toMatch(/h-auto.*whitespace-normal/);
+  expect(single.parentElement!.className).toContain("auto-fit");
+});
+
 describe("the search", () => {
   const search = async (query: string) => {
     await act(async () => root.render(<ExamSearchProvider><ExamSearchControls /><ExamPackageTool /></ExamSearchProvider>));
