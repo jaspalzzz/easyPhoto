@@ -49,7 +49,7 @@ import {
   SignatureInkControls,
   useSignatureInkControls,
 } from "./SignatureInkControls";
-import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 
 type Tab = "clean" | "crop" | "resize";
 
