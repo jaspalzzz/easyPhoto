@@ -409,7 +409,7 @@ it("holds the face to the share of the photo the form publishes", async () => {
   });
   expect((await head({ faceXSpan: { min: 140, max: 860 }, faceYSpan: { min: 330, max: 960 }, crownY: 70, chinY: 960 }))?.status).toBe("pass");
   // A file our own closer crop made, read a little low: not told to crop again.
-  expect((await head({ faceXSpan: { min: 170, max: 860 }, faceYSpan: { min: 340, max: 960 }, crownY: 70, chinY: 960 }))?.status).toBe("pass");
+  expect((await head({ faceXSpan: { min: 180, max: 850 }, faceYSpan: { min: 340, max: 960 }, crownY: 70, chinY: 960 }))?.status).toBe("pass");
   // A closer crop is no cure for a head that is cut off already.
   expect(await head({ faceXSpan: { min: -100, max: 500 } })).not.toHaveProperty("cropCloser");
 });
@@ -417,9 +417,13 @@ it("holds the face to the share of the photo the form publishes", async () => {
 describe("the background of a finished file, for its receipt", () => {
   const look = async (lumaAt: Parameters<typeof stubCanvas>[0]) => {
     const restore = stubCanvas(lumaAt);
-    vi.stubGlobal("Image", class { naturalWidth = 1000; naturalHeight = 1000; decode = async () => {}; });
+    const opened = vi.fn<(file: Blob, how?: ImageBitmapOptions) => Promise<object>>(async () => ({ ...SIZE, close() {} }));
+    vi.stubGlobal("createImageBitmap", opened);
     try {
-      return await lookBehind("blob:file");
+      const seen = await lookBehind(new Blob());
+      // Not at full size: that held a slow phone for up to 2 s, just as its Download came up.
+      expect(opened.mock.calls[0][1]?.resizeWidth).toBeLessThan(400);
+      return seen;
     } finally {
       restore();
       vi.unstubAllGlobals();
@@ -451,6 +455,12 @@ describe("the background of a finished file, for its receipt", () => {
     detectFace.mockRejectedValue(new Error("no face"));
     expect(await look(() => 250)).toBe("white");
     expect(await look(() => 120)).toBeNull();
+  });
+
+  it("doesn't look for a face when the sides are plainly white", async () => {
+    detectFace.mockResolvedValue(face());
+    expect(await look(() => 250)).toBe("white");
+    expect(detectFace).not.toHaveBeenCalled();
   });
 
   it("doesn't download the face finder just for this", async () => {

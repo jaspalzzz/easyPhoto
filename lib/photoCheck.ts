@@ -29,7 +29,7 @@ export interface PhotoCheck {
 
 /** Draw onto a small canvas for cheap pixel sampling (keeps mobile memory low). */
 function sampleCanvas(
-  image: HTMLImageElement | HTMLCanvasElement,
+  image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   size: { width: number; height: number }
 ): { data: Uint8ClampedArray; w: number; h: number } | null {
   const cap = 320;
@@ -100,20 +100,27 @@ function readBackground(
   };
 }
 
+/** Wide enough for the background and the face finder. */
+const LOOK_PX = 320;
+
 /**
  * What stands behind the person in a finished file, for its receipt. Null when that can't
  * be told. The face finder is used only when the page has it: it is a large download.
  */
-export async function lookBehind(url: string): Promise<BackgroundLook | null> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  const size = { width: image.naturalWidth, height: image.naturalHeight };
-  // Without a face the sides are guessed. White there is white; hair and shoulders are not a colour.
-  const face = faceFinderReady() ? await detectFace(image, size, 1, false).catch(() => null) : null;
-  const sample = sampleCanvas(image, size);
-  const look = sample && readBackground(sample, size, face).look;
-  return face || look === "white" ? look : null;
+export async function lookBehind(photo: Blob): Promise<BackgroundLook | null> {
+  // Opened small, off the page's own thread: a large one held a slow phone for up to 2 s, just
+  // as its Download came up (30 Dec 2026).
+  const image = await createImageBitmap(photo, { resizeWidth: LOOK_PX, resizeQuality: "high" });
+  try {
+    const sample = sampleCanvas(image, image);
+    if (!sample) return null;
+    // Without a face the sides are guessed. White there is white; hair and shoulders are not a colour.
+    if (readBackground(sample, image, null).look === "white") return "white";
+    const face = faceFinderReady() ? await detectFace(image, image, 1, false).catch(() => null) : null;
+    return face && readBackground(sample, image, face).look;
+  } finally {
+    image.close();
+  }
 }
 
 /** A finished file measures up to 3 points off what its crop aimed for: ours for NTA, cut at 82%, read 79%. */

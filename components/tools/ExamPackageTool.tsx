@@ -204,7 +204,7 @@ export function ExamPackageTool() {
     };
   }, [photoBlob, wantsFaceCheck]);
   const face: KitFace = measured && measured.blob === photoBlob ? measured.face : { state: "checking" };
-  const behind = useLookBehind(photo.asset?.url, spec?.photoBackground);
+  const behind = useLookBehind(photo.asset?.blob, spec?.photoBackground);
 
   const { goOn, note: goOnNote } = useGoOn(
     React.useMemo(() => [photo.asset, signature.asset], [photo.asset, signature.asset]),

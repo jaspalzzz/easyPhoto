@@ -97,7 +97,7 @@ describe("the background the form names", () => {
 
   it("is looked at in the finished file, and a white one keeps the green line", async () => {
     await make("voter-id");
-    expect(h.behind).toHaveBeenCalledWith("blob:r");
+    expect(h.behind).toHaveBeenCalledWith(expect.any(Blob));
     expect(text()).toContain("✓ looks white (needs white)");
     expect(text()).toContain("No detectable issues found.");
   });

@@ -558,7 +558,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
     enlarged?: boolean;
   } | null>(null);
   const asksBackground = examWorkflow?.photoBackground;
-  const behind = useLookBehind(result?.url, asksBackground);
+  const behind = useLookBehind(result?.blob, asksBackground);
 
   React.useEffect(() => {
     track({ name: "tool_start", tool: toolName, device: deviceClass() });
