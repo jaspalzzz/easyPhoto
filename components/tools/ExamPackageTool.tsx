@@ -37,7 +37,8 @@ import {
   setWorkflowPayload,
   type WorkflowPayload,
 } from "@/lib/workflowHandoff";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { SAME_EXAM } from "@/components/site/useToolSearch";
 import { KitArrived } from "./ExamPackageArrived";
 import type { KitFace } from "./ExamPackageNotes";
 import { useKitFile } from "./useKitFile";
@@ -116,6 +117,24 @@ function Working({ children }: { children: React.ReactNode }) {
       <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> {children}
     </p>
   );
+}
+
+/** `?exam=gate`: site search opens the Kit on the exam that was searched for. */
+function ExamFromAddress({ onExam }: { onExam: (id: string) => void }) {
+  const exam = useSearchParams().get("exam");
+  // Always the newest one: it knows which exam and photo are open.
+  const latest = React.useRef(onExam);
+  latest.current = onExam;
+  React.useEffect(() => {
+    if (!exam || !Object.hasOwn(PORTAL_PRESETS, exam)) return;
+    // Once for each address: the visitor may go back and pick another exam, then
+    // search for this one again.
+    const open = () => latest.current(exam);
+    open();
+    window.addEventListener(SAME_EXAM, open);
+    return () => window.removeEventListener(SAME_EXAM, open);
+  }, [exam]);
+  return null;
 }
 
 export function ExamPackageTool() {
@@ -397,6 +416,14 @@ export function ExamPackageTool() {
 
   return (
     <ToolCard className="min-w-0">
+      <React.Suspense fallback={null}>
+        <ExamFromAddress
+          onExam={(id) => {
+            chooseExam(id);
+            stepsTop.current?.scrollIntoView({ block: "start" });
+          }}
+        />
+      </React.Suspense>
       <CardContent className="min-w-0 space-y-6 p-4 sm:p-6">
         {/* Stepper — premium progress bar with connecting fill */}
         <nav ref={stepsTop} aria-label="Progress" className="scroll-mt-20">

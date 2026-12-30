@@ -155,7 +155,7 @@ function NumberInput({
   max: number;
   suffix: string;
 }) {
-  const field = useNumericField(value, onChange, { min, max });
+  const field = useNumericField(value, onChange, { min, max, kb: suffix === "KB" });
   return (
     <label className="text-sm">
       <span className="mb-1 block text-xs text-muted-foreground">{label}</span>

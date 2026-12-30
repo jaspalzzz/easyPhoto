@@ -49,6 +49,14 @@ describe("compressor result", () => {
     expect(show({ imageDpi: 150, blackWhite: true })).toMatch(/Colour is gone/);
     expect(button(/Make it black and white/)).toBeUndefined();
   });
+  it("says one thing when the PDF can't get smaller: what the visitor's own file is", () => {
+    // 25 typed pages, 87 KB: "the smallest is 335 KB", then an offer of black and white at 677 KB.
+    const text = show({ underTarget: false, bytes: 1_300_000, imageDpi: 32 });
+    expect(text).toMatch(/can't make your PDF smaller than the 878.91 KB it already is/);
+    expect(text).not.toMatch(/the smallest is|pictures/);
+    expect(button(/./)).toBeUndefined();
+    expect(show({ underTarget: false, bytes: 1_300_000, imageDpi: 72, blackWhite: true })).toMatch(/black and white doesn't make/);
+  });
   it("never calls a file over the limit a success", () => {
     const text = show({ underTarget: false, bytes: 140_000, imageDpi: 32 });
     expect(text).toMatch(/Couldn't reach 100 KB/);
@@ -75,6 +83,25 @@ describe("JPG to PDF", () => {
     expect(files.map((f: File) => f.name)).toEqual(["a.jpg", "c.jpg", "b.jpg"]);
     expect(options).toEqual({ maxKb: 100, blackWhite: false });
     expect(box.textContent).toMatch(/under your 100 KB limit/);
+  });
+
+  it("stays ready after Cancel, though the page being made still reports", async () => {
+    let late: (message: string) => void = () => {};
+    let end = () => {};
+    photosToPdf.mockImplementation((_files, _options, onProgress) => {
+      late = onProgress;
+      return new Promise((resolve) => { end = () => resolve({ blob: null, pages: 0, underCap: false, skipped: [], qualityReduced: false, blackWhite: false }); });
+    });
+    await addPhotos();
+    await click(/Make the PDF/);
+    await act(async () => late("Page 1 of 3…"));
+    expect(box.textContent).toMatch(/Page 1 of 3/);
+    await click(/Cancel/);
+    await act(async () => late("Page 2 of 3…"));
+    await act(async () => end());
+    expect(box.textContent).not.toMatch(/Page 2 of 3/);
+    expect(button(/Make the PDF \(3 pages\)/)).toBeTruthy();
+    expect(button(/Cancel/)).toBeUndefined();
   });
 
   it("drops the result when the limit changes, so it can't claim the wrong one", async () => {

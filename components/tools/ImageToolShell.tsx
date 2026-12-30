@@ -11,6 +11,9 @@ import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
 import { ensureDecodable } from "@/lib/heic";
 import {
   consumeWorkflowPayload,
+  loadLastPhoto,
+  photoLeftHere,
+  photoOnPage,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
@@ -56,6 +59,8 @@ function makeThumbDataUrl(
     return ""; // fall back to no thumbnail rather than break the tool
   }
 }
+
+const LastPhoto = React.lazy(loadLastPhoto);
 
 /**
  * Shared chrome for the single-image tools: in-memory upload (never sent to a
@@ -147,6 +152,11 @@ export function ImageToolShell({
     void loadFile(file, true);
   }, [acceptedWorkflowKinds, loadFile]);
 
+  React.useEffect(
+    () => (source ? photoOnPage(source.file, acceptedWorkflowKinds, source.handedOver) : undefined),
+    [source, acceptedWorkflowKinds],
+  );
+
   const onFile = (file: File) => loadFile(file);
 
   const reset = () => {
@@ -163,7 +173,14 @@ export function ImageToolShell({
       <span>{error}</span>
     </div>
   );
-  const uploader = !source && !loading && !bulkFiles && (
+  const empty = !source && !loading && !bulkFiles;
+  const left = empty ? photoLeftHere(acceptedWorkflowKinds) : null;
+  const lastPhoto = left && (
+    <React.Suspense fallback={null}>
+      <LastPhoto file={left} photo={acceptedWorkflowKinds.some((kind) => kind === "photo")} onFile={onFile} />
+    </React.Suspense>
+  );
+  const uploader = empty && (
     <Uploader
       onFile={onFile}
       onFiles={bulk && mounted ? (files) => { setError(null); openBulk(files); } : undefined}
@@ -182,6 +199,7 @@ export function ImageToolShell({
       <div className="rf-tray rf-tray-solo">
         <div className="rf-tray-drop">
           {errorNote && <div className="rf-tray-sheet">{errorNote}</div>}
+          {lastPhoto}
           {uploader}
           {progress && <div className="rf-tray-sheet">{progress}</div>}
         </div>
@@ -198,7 +216,7 @@ export function ImageToolShell({
 
         {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null), bulkPickedAt.current)}
 
-        {uploader}
+        {empty && <div>{lastPhoto}{uploader}</div>}
 
         {progress}
 

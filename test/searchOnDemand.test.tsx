@@ -105,4 +105,20 @@ describe("the search box on the page", () => {
     expect(box.querySelectorAll('[role="option"]').length).toBeGreaterThan(1);
     window.history.replaceState(null, "", "/");
   });
+
+  // It did nothing, though the ⌘K search opens the first result.
+  it("opens the first result on Enter", async () => {
+    const opened: (string | null)[] = [];
+    box.addEventListener("click", (e) => {
+      e.preventDefault();
+      opened.push((e.target as Element).closest("a")?.getAttribute("href") ?? null);
+    }, true);
+    const { ToolSearch } = await import("@/components/site/ToolSearch");
+    await act(async () => root.render(<ToolSearch />));
+    arrive();
+    await type("ssc");
+    await text('[role="option"]');
+    await act(async () => { input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(opened).toEqual(["/exam-requirements/ssc"]);
+  });
 });

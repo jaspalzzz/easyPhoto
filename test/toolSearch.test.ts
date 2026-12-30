@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import { buildSearchIndex, queryTokens, searchTools } from "@/lib/toolSearch";
 
 const index = buildSearchIndex();
@@ -111,6 +112,63 @@ describe("searchTools", () => {
     const r = searchTools(index, "photo", 3);
     expect(r.results).toHaveLength(3);
     expect(r.total).toBeGreaterThan(3);
+  });
+});
+
+// 30 Dec 2026: each of these got "No tools match", though the site can do the job.
+describe("searchTools — everyday words", () => {
+  it.each([
+    ["photo under 50kb", "/tools/resize-kb/?target=50"],
+    ["photo up to 50 kb", "/tools/resize-kb/?target=50"],
+    ["ssc cgl", "/exam-requirements/ssc/"],
+    ["rrb ntpc", "/exam-requirements/rrb/"],
+    ["usa visa", "/us-passport-photo-maker/"],
+    ["ds-160", "/us-passport-photo-maker/"],
+    ["pancard", "/exam-requirements/pan/"],
+    ["aadhar card", "/aadhaar-photo/"],
+    ["voter card", "/exam-requirements/voter-id/"],
+    ["certificate pdf", "/tools/pdf-compress/"],
+    ["pdf 200 KB", "/tools/pdf-compress/"],
+    ["photo 75 kb", "/tools/resize-kb/"],
+    ["2 MB", "/tools/resize-kb/"],
+    ["crop photo", "/tools/resize-kb/"],
+    ["increase kb", "/tools/resize-kb/"],
+    ["join photo and signature", "/tools/photo-signature-merge/"],
+    ["schengen visa", "/schengen-visa-photo/"],
+    ["heic to jpg", "/convert/"],
+    ["signature crop", "/tools/signature-crop/"],
+    ["up police", "/exam-requirements/up-police/"],
+    ["compress image", "/tools/resize-kb/"],
+    ["image compressor", "/tools/resize-kb/"],
+    ["compress jpg", "/tools/resize-kb/"],
+  ])("%s → %s", (query, expected) => {
+    expect(paths(query, 8)[0]).toBe(expected);
+  });
+
+  it("opens the Exam Kit, and says so, for an exam that has no page of its own", () => {
+    for (const [query, exam] of [["gate", "gate"], ["ctet", "ctet"], ["bpsc", "bpsc"], ["sbi po", "sbi"], ["neet pg", null], ["lic", "lic"]] as const) {
+      const first = searchTools(index, query, 8).results[0]!;
+      if (!exam) expect(first.path).toBe("/exam-requirements/jee-main-neet/");
+      else expect(first).toMatchObject({ path: `/tools/exam-package/?exam=${exam}`, category: "Opens in the Exam Application Kit" });
+    }
+  });
+
+  it("offers each page once, and only an exam the Kit has", () => {
+    expect(new Set(index.map((i) => i.path)).size).toBe(index.length);
+    const inKit = index.flatMap((i) => i.path.match(/\?exam=(.+)$/)?.[1] ?? []);
+    expect(inKit.length).toBeGreaterThan(20);
+    for (const id of inKit) expect(Object.keys(PORTAL_PRESETS)).toContain(id);
+  });
+
+  it("shows what has the most of the words when nothing has them all", () => {
+    expect(paths("ssc photo jaipur", 8)).toEqual(["/exam-requirements/ssc/"]);
+    // Another word can't narrow a list that already leaves one out.
+    const found = searchTools(index, "photo zzzz", 3);
+    expect(found.total).toBe(found.results.length);
+  });
+
+  it("still finds nothing for a job the site doesn't do", () => {
+    for (const q of ["income tax", "hindi typing", "zzzz"]) expect(paths(q)).toEqual([]);
   });
 });
 

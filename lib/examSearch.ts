@@ -2,7 +2,7 @@
  * What applicants call an exam, when that isn't in its name. "cgl", "bank po" and
  * "up police" found nothing in the Exam Kit (29 Dec 2026).
  */
-const ALSO_CALLED: Record<string, string> = {
+export const ALSO_CALLED: Readonly<Record<string, string>> = {
   ssc: "cgl chsl mts gd constable cpo steno stenographer je junior engineer delhi police",
   upsc: "ias ips ifs cse civil services",
   ds160: "usa american",

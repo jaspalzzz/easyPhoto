@@ -52,7 +52,7 @@ export function UpPoliceGuide() {
         </a>
       </section>
 
-      <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 sm:p-6">
+      <section id="resizer" className="scroll-mt-20 space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 sm:p-6">
         <h2 className="text-base font-semibold tracking-tight">Prepare the signature for UP Police</h2>
         <PortalResizer portalId="up-police" hideDescription compact />
         <p className="text-xs text-muted-foreground">

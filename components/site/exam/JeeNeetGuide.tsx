@@ -78,7 +78,7 @@ export function JeeNeetGuide() {
         </a>
       </section>
 
-      <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 sm:p-6">
+      <section id="resizer" className="scroll-mt-20 space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 sm:p-6">
         <h2 className="text-base font-semibold tracking-tight">Make your JEE Main or NEET files the right size</h2>
         <PortalResizer portalId={JEE_NEET_PAGE.presetId} displayName="JEE Main and NEET" hideDescription compact />
         <p className="text-sm leading-relaxed text-muted-foreground">

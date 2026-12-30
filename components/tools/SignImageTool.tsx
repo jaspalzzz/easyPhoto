@@ -136,7 +136,7 @@ function measure(url: string): Promise<{ width: number; height: number }> {
 }
 
 function KbInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const field = useNumericField(value, onChange, { min: 5, max: 5000 });
+  const field = useNumericField(value, onChange, { min: 5, max: 5000, kb: true });
   return (
     <input
       type="text"

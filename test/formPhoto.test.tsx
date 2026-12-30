@@ -418,7 +418,7 @@ describe("the India form photo makes itself", () => {
     expect(h.compress).toHaveBeenCalledTimes(2);
   });
 
-  it("has a photo to download while the background is made, and says what it costs", async () => {
+  it("has a photo to download while the background is made, and says what it waits for", async () => {
     h.white.mockReturnValue(new Promise(() => {}));
     await open();
     expect(h.compress).toHaveBeenCalledTimes(1);
@@ -427,7 +427,7 @@ describe("the India form photo makes itself", () => {
     // By Download, with its Cancel: further down it was below the screen, and the
     // finished photo replaced the file without a word (strict review, 28 Dec 2026).
     const wait = button("Cancel")!.parentElement!;
-    expect(wait.textContent).toContain("about 100 MB the first time");
+    expect(wait.textContent).toContain("Making the background white…");
     expect(wait.textContent).toContain("You can download your photo now, on its own background");
     expect(readyStep().contains(wait)).toBe(true);
   });

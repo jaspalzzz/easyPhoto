@@ -385,6 +385,26 @@ describe("PhotoSignatureMergeTool", () => {
   });
 });
 
+it("reads MB in the size limit, and only there", async () => {
+  // "2 MB" was read as 2, then raised to a 5 KB limit.
+  act(() => root.render(<PhotoSignatureMergeTool />));
+  await pick(0, image("photo.jpg"));
+  await pick(1, image("signature.jpg"));
+  const box = (label: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  const type = (label: string, text: string) => act(async () => {
+    box(label).focus();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box(label), text);
+    box(label).dispatchEvent(new Event("input", { bubbles: true }));
+    box(label).blur();
+  });
+  await act(async () => buttonByText(/^Other$/)!.click());
+  await type("Limit (KB)", "2 MB");
+  expect(box("Limit (KB)").value).toBe("2000");
+  await act(async () => buttonByText(/^Size in pixels$/)!.click());
+  await type("Width (px)", "300 mb");
+  expect(box("Width (px)").value).toBe("300");
+});
+
 describe("photo-signature-merge page", () => {
   const page = fs.readFileSync("app/tools/photo-signature-merge/page.tsx", "utf8");
 

@@ -7,7 +7,13 @@ import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { signatureExportFormat } from "@/lib/signature";
 import type { ToolSource } from "@/components/tools/ImageToolShell";
-import { peekWorkflowPayloadKind, setWorkflowPayload } from "@/lib/workflowHandoff";
+import {
+  peekWorkflowPayloadKind,
+  photoLeftHere,
+  setWorkflowPayload,
+  WORKFLOW_GENERIC_IMAGE_KINDS,
+  WORKFLOW_SIGNATURE_KINDS,
+} from "@/lib/workflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { AlertCircle, AlertTriangle, Camera, ExternalLink, PenLine, ShieldCheck } from "lucide-react";
 
@@ -47,7 +53,10 @@ export function PortalResizer({
   const [activeSubTool, setActiveSubTool] = React.useState<"photo" | "signature">(() => {
     if (signatureOnly) return "signature";
     const incoming = peekWorkflowPayloadKind();
-    return incoming === "photo" || incoming === "image" ? "photo" : defaultSubTool;
+    if (incoming === "photo" || incoming === "image") return "photo";
+    // Back after "Continue editing": the tab that offers the file the visitor left.
+    if (photoLeftHere(WORKFLOW_SIGNATURE_KINDS)) return "signature";
+    return photoLeftHere(WORKFLOW_GENERIC_IMAGE_KINDS) ? "photo" : defaultSubTool;
   });
 
   // Keep the two inputs separate. A face photo must never be auto-loaded into
