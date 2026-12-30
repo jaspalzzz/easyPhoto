@@ -51,7 +51,7 @@ function isAcceptedImage(file: File): boolean {
 const WRONG_FILE_MESSAGE = "Only image files work here. Please choose a JPG, PNG, WebP or HEIC.";
 
 /** The box can reach past the bottom of a small screen, and the message is under it. Runs once, as it appears. */
-const revealNote = (note: HTMLElement | null) => note?.scrollIntoView?.({ block: "nearest" });
+export const revealNote = (note: HTMLElement | null) => note?.scrollIntoView?.({ block: "nearest" });
 
 /**
  * File / drag-drop input: one gold button in a navy box.

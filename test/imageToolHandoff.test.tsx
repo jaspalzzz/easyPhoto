@@ -54,4 +54,18 @@ describe("ImageToolShell workflow receiver", () => {
     expect(loadImageFromFile).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain("WORKSPACE_SOURCE_READY");
   });
+
+  // On an exam page only the first pixels of the message were on a small phone's screen (30 Dec 2026).
+  it("brings the message for a damaged file into view", async () => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function () { shown.push(this); };
+    loadImageFromFile.mockRejectedValue(new Error("This picture can't be opened."));
+    await act(async () => root.render(<ImageToolShell acceptedWorkflowKinds={WORKFLOW_SIGNATURE_KINDS}>{() => null}</ImageToolShell>));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [new File(["x"], "broken.jpg", { type: "image/jpeg" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    const message = container.querySelector('[role="alert"]')!;
+    expect(message.textContent).toBe("This picture can't be opened.");
+    expect(shown).toContain(message);
+  });
 });
