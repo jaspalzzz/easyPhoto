@@ -500,7 +500,7 @@ describe("the India form photo makes itself", () => {
       await open();
       expect(h.white).not.toHaveBeenCalled();
       expect(h.compress).toHaveBeenCalledTimes(1);
-      expect(box.textContent).toContain("use Wi-Fi if you can");
+      expect(box.textContent).toContain("Use Wi-Fi if you can");
       expect(button("Make background white")).toBeDefined();
     } finally {
       delete (navigator as { connection?: unknown }).connection;

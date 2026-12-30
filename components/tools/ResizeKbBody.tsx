@@ -1411,8 +1411,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
           // Its space is kept, but the wait by Download already says it (autoMake).
           <p className={`text-sm text-muted-foreground${whitening ? " invisible" : ""}`}>
             {!autoMake && whiteStoppedText}
-            Making the background white downloads about 50 MB the first time, or 100 MB on some
-            devices, so use Wi-Fi if you can.
+            Making the background white downloads 50 to 100 MB the first time. Use Wi-Fi if you can.
           </p>
         )}
         {!autoMake && whiteningStatus}

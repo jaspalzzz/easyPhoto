@@ -161,7 +161,7 @@ describe("the white background", () => {
   it("replaces the photo, at its own scale, and drops the old file", async () => {
     h.white.mockResolvedValue(whiteCanvas());
     await mount();
-    expect(box.textContent).toContain("about 50 MB the first time, or 100 MB on some devices");
+    expect(box.textContent).toContain("50 to 100 MB the first time");
     await tap("Compress to size");
     expect(button("Download JPG")).toBeDefined();
     await tap("Make background white");
@@ -206,10 +206,10 @@ describe("the white background", () => {
         await vi.advanceTimersByTimeAsync(ms);
       });
       await send(12_500_000, 10);
-      expect(box.textContent).toContain("Downloading the cut-out software: 12 of 44 MB.");
+      expect(box.textContent).toContain("Downloading the background tool: 12 of 44 MB.");
       // A slow line: it gave up after ten minutes, with the download still coming in.
       for (let i = 0; i < 33; i++) await send(500_000, 20_000);
-      expect(box.textContent).toContain("Still downloading the cut-out software: 29 of 44 MB.");
+      expect(box.textContent).toContain("Still downloading the background tool: 29 of 44 MB.");
       expect(box.querySelector('[role="alert"]')).toBeNull();
       expect(button("Cancel")).toBeDefined();
       line.close();

@@ -1088,7 +1088,7 @@ export function BulkTool({
 
       {removeBackground && !hasOutput && (
         <p className="text-sm text-muted-foreground">
-          Each photo takes a few seconds. The first one also downloads the cut-out software.
+          Each photo takes a few seconds. The first one also downloads the background tool.
         </p>
       )}
 

@@ -26,15 +26,15 @@ it("tells the size, the progress and that it is still going, in every tool that 
   let send!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({ start(c) { send = c; } });
   act(() => root.render(<CutoutProgress label="Removing background…" />));
-  expect(box.textContent).toContain("also downloads the cut-out software");
+  expect(box.textContent).toContain("The first time, the background tool is downloaded.");
   expect(box.textContent).not.toContain("a few seconds");
 
   const file = watchDownload(new Response(body, { headers: { "content-length": "44403226" } }), true).arrayBuffer();
   await act(async () => { send.enqueue(new Uint8Array(12_500_000)); await vi.advanceTimersByTimeAsync(10); });
-  expect(box.textContent).toContain("Downloading the cut-out software: 12 of 44 MB.");
+  expect(box.textContent).toContain("Downloading the background tool: 12 of 44 MB.");
 
   await act(async () => { await vi.advanceTimersByTimeAsync(SLOW_DOWNLOAD_MS); });
-  expect(box.textContent).toContain("Still downloading the cut-out software: 12 of 44 MB.");
+  expect(box.textContent).toContain("Still downloading the background tool: 12 of 44 MB.");
 
   await act(async () => { send.enqueue(new Uint8Array(31_903_226)); send.close(); await vi.advanceTimersByTimeAsync(10); });
   expect((await file).byteLength).toBe(44_403_226);

@@ -63,7 +63,7 @@ describe("Background removal, several photos", () => {
     expect(output.getAttribute("aria-describedby")).toBe("bulk-white-note");
   });
 
-  it("stops at once on Stop, also while the cut-out software downloads", async () => {
+  it("stops at once on Stop, also while the background tool downloads", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["x"])));
     cut.mockReturnValue(new Promise(() => {})); // a download that goes on and on

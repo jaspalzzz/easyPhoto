@@ -26,7 +26,7 @@ export const CUTOUT_FAILED =
 const CONNECTION_DROPPED =
   "The connection dropped. Tap Try again. If it stops again, reload this page. Your photo stays on your device.";
 const CUTOUT_OFFLINE =
-  "You are offline, and the cut-out software still has to be downloaded. Connect to the internet and try again; your photo is safe on your device.";
+  "You are offline, and the background tool still has to be downloaded. Connect to the internet and tap Try again. Your photo stays on your device.";
 
 const isLostDownload = (error: unknown) => error instanceof CutoutDownloadError || isConnectionError(error);
 

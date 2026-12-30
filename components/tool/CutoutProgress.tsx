@@ -4,13 +4,13 @@ import * as React from "react";
 import { ScanProgress, type ScanStep } from "@/components/site/ScanProgress";
 import { cutoutStage, onCutoutStage, type CutoutStage } from "@/lib/cutoutDownload";
 
-/** What the visitor reads while the cut-out software downloads; null when it doesn't. */
+/** What the visitor reads while the background tool downloads; null when it doesn't. */
 function downloadWords(stage: CutoutStage): string | null {
   if (stage.at !== "downloading") return null;
   const done = stage.totalMb ? `${stage.receivedMb} of ${stage.totalMb} MB` : `${stage.receivedMb} MB so far`;
   return stage.slow
-    ? `Still downloading the cut-out software: ${done}. Please keep this page open. Your next photo won't need this.`
-    : `Downloading the cut-out software: ${done}. Your next photo won't need this.`;
+    ? `Still downloading the background tool: ${done}. Keep this page open. Only needed once.`
+    : `Downloading the background tool: ${done}. Only needed once.`;
 }
 
 function useCutoutStage(): CutoutStage {
@@ -47,7 +47,7 @@ export function CutoutProgress({
   const hint =
     downloadWords(stage) ??
     (stage.at === "start"
-      ? "Your first photo here also downloads the cut-out software. After that it is quicker."
+      ? "The first time, the background tool is downloaded. Your next photo will be quicker."
       : cuttingOut
         ? "Cutting out your photo now."
         : undefined);

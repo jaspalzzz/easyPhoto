@@ -16,7 +16,7 @@ export type CutoutStage =
 /** The download could not be finished: the connection is the cause, not the photo or the device. */
 export class CutoutDownloadError extends Error {
   constructor(cause?: unknown) {
-    super("The cut-out software could not be downloaded.", { cause });
+    super("The background tool could not be downloaded.", { cause });
     this.name = "CutoutDownloadError";
   }
 }
