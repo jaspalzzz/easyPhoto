@@ -78,6 +78,10 @@ it("gives no score before the photo itself was looked at", async () => {
   await act(async () => root.render(<ComplianceCheckerTool />));
   await settled("Looking at the photo");
   expect(host.textContent).not.toContain("/100");
+  // The photo checks come in above them, and pushed them away from under a finger.
+  expect(host.textContent).not.toContain("Save / share result");
+  expect(host.textContent).not.toContain("See the full spec");
+  expect(host.querySelector('[aria-hidden="true"].min-h-\\[26rem\\]')).not.toBeNull();
   await act(async () => finish([{ label: "Face brightness", status: "fail", detail: "The face is so dark that it is hard to see." }]));
   await settled("60/100");
 });

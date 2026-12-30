@@ -492,29 +492,35 @@ export function ComplianceCheckerTool() {
               ))}
             </div>
           )}
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={shareResult}
-              disabled={sharing || busy}
-              className="inline-flex items-center gap-1.5 rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50 disabled:opacity-60"
-            >
-              {sharing ? (
-                <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
-              ) : (
-                <Share2 className="h-4 w-4" strokeWidth={1.75} />
-              )}
-              Save / share result
-            </button>
-            {examPage && (
-              <Link
-                href={examPage}
-                className="rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50"
+          {busy ? (
+            // The photo checks come here seconds later. The buttons under them wait, and the place
+            // is kept: they went off the screen under a finger (31 Dec 2026).
+            <div aria-hidden="true" className="min-h-[26rem]" />
+          ) : (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <button
+                type="button"
+                onClick={shareResult}
+                disabled={sharing}
+                className="inline-flex items-center gap-1.5 rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50 disabled:opacity-60"
               >
-                See the full spec
-              </Link>
-            )}
-          </div>
+                {sharing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+                ) : (
+                  <Share2 className="h-4 w-4" strokeWidth={1.75} />
+                )}
+                Save / share result
+              </button>
+              {examPage && (
+                <Link
+                  href={examPage}
+                  className="rounded-md border border-hairline-strong bg-card px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent/50"
+                >
+                  See the full spec
+                </Link>
+              )}
+            </div>
+          )}
           <ToolLimitationsNotice
             canCheck={kind === "photo"
               ? [
