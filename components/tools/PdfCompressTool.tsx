@@ -259,7 +259,7 @@ export function PdfCompressTool({
         {error && (
           <div ref={errorRow} role="alert" className="scroll-mb-40 scroll-mt-20">
             {error === "encrypted" ? (
-              <EncryptedPdfNotice />
+              <EncryptedPdfNotice passwordOnly />
             ) : (
               <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
                 {error}
