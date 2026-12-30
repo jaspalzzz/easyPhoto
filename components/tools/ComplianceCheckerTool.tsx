@@ -208,6 +208,13 @@ export function ComplianceCheckerTool() {
     router.push(examPage ? `${examPage}#resizer` : EXAM_KIT_PATH);
   };
 
+  /** Photo with Name & Date opens at this exam's size, and leads on to the Exam Kit. */
+  const addNameDate = () => {
+    if (!sourceFile || !spec) return;
+    setWorkflowPayload(sourceFile, sourceFile.name, { kind: "photo", examId: spec.id, rememberForExamKit: true });
+    router.push("/tools/photo-with-name-date/");
+  };
+
   const pickKind = (next: DocKind) => {
     setKind(next);
     setReport(null);
@@ -362,17 +369,22 @@ export function ComplianceCheckerTool() {
 
       {report && verdict && (() => {
         const all = [...report.checks, ...(photoChecks ?? [])];
+        // Resizing fixes file-fact failures (size/dimensions/format), so this keys off the file
+        // verdict, which no longer changes while the photo itself is looked at.
+        const canFix = report.verdict !== "pass" && !!spec;
         return (
         <div className="space-y-4">
           {/* No score before the photo itself has been looked at: a green 100 that turns
               into 60 a moment later would be read as the answer. */}
-          <div role="status" className={`flex min-h-[5.5rem] items-center gap-4 rounded-lg border p-4 ${busy ? "border-hairline bg-paper text-ink-soft" : VERDICT[verdict].cls}`}>
-            {busy ? (
+          <div role="status" className={`grid min-h-[5.5rem] items-center rounded-lg border p-4 [&>*]:[grid-area:1/1] ${busy ? "border-hairline bg-paper text-ink-soft" : VERDICT[verdict].cls}`}>
+            {busy && (
               <p className="flex items-center gap-2 text-sm font-medium">
                 <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> Looking at the photo…
               </p>
-            ) : (
-              <>
+            )}
+            {/* Its place is kept while it waits, so the button below stays under the finger. */}
+            {(!busy || canFix) && (
+              <div className={`flex items-center gap-4 ${busy ? "invisible" : ""}`}>
                 <div className="shrink-0 text-center">
                   <div className="text-3xl font-bold leading-none">
                     {readinessScore(all)}
@@ -390,9 +402,17 @@ export function ComplianceCheckerTool() {
                       : "Each ⚠ takes off 10 points and each ✗ takes off 40. Fix them before you upload."}
                   </p>
                 </div>
-              </>
+              </div>
             )}
           </div>
+          {canFix && (
+            // An exam without its own page goes to the Exam Application Kit,
+            // which offers every exam listed here.
+            <button type="button" onClick={fixFile} className={FIX_BUTTON}>
+              {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Application Kit"}{" "}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          )}
           <ul className="space-y-2.5">
             {report.checks.map((c) => (
               <li key={c.label} className="flex items-start gap-2.5 text-sm">
@@ -410,9 +430,9 @@ export function ComplianceCheckerTool() {
           {kind === "photo" && spec?.requiresNameDate && (
             <p className="text-sm text-muted-foreground">
               This form also needs your name and the photo date printed on the photo. We can&apos;t check that here.{" "}
-              <Link href="/tools/photo-with-name-date/" className="text-brand underline underline-offset-2">
+              <button type="button" onClick={addNameDate} className="py-1 text-brand underline underline-offset-2">
                 Add name and date
-              </Link>
+              </button>
             </p>
           )}
 
@@ -454,16 +474,6 @@ export function ComplianceCheckerTool() {
             </div>
           )}
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {report.verdict !== "pass" && spec && (
-              // Resizing fixes file-fact failures (size/dimensions/format), so
-              // this keys off the file verdict, not the face checks. An exam
-              // without its own page goes to the Exam Application Kit, which
-              // offers every exam listed here.
-              <button type="button" onClick={fixFile} className={FIX_BUTTON}>
-                {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Application Kit"}{" "}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            )}
             <button
               type="button"
               onClick={shareResult}
