@@ -9,7 +9,7 @@ import { useResized } from "./useResized";
 import { compressToCap } from "@/lib/compress";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
-import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 import { formatKb, minCapKbForFloor } from "@/lib/utils";
 import { getPortalSpec, specProvenance } from "@/lib/specRegistry";
 import {
