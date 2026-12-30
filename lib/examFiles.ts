@@ -13,6 +13,9 @@ import {
 } from "@/lib/imaging";
 import { startingCrop } from "@/lib/photoEdit";
 import { padBlobToMin } from "@/lib/padBytes";
+import { photoShape } from "@/lib/examPackage";
+import type { CropRect } from "@/lib/faceCoverage";
+import type { InkColour } from "@/lib/inkColour";
 import type { PortalSpec } from "@/lib/portalPresets";
 import {
   alphaRowHits,
@@ -40,6 +43,12 @@ export interface ExamFile {
   stacked?: number;
   /** The ink was pale; it has been made stronger, but may still look light. */
   faint?: boolean;
+  /** The colour of the signature's ink; null when it isn't clear. */
+  inkColour?: InkColour | null;
+  /** The signature shows a person or a thing, not ink on paper. */
+  looksLikePhoto?: boolean;
+  /** One signature, much taller than wide: it may lie on its side. */
+  tall?: boolean;
 }
 
 type Sides = { min: number; max: number };
@@ -61,36 +70,38 @@ export type FaceInCut =
   /** Couldn't look, or not in time. */
   | "unchecked";
 
+/** Whether the face is looked for before this photo is cut. */
+export const looksForFace = (spec: PortalSpec, size: { width: number; height: number }) => {
+  const aspect = photoShape(spec);
+  return !!aspect && (!!spec.photoFrameHead || !!startingCrop(size, aspect));
+};
+
 /**
  * The photo in the exam's shape, cut round the head as on the exam's own page: head and
  * shoulders where the exam's page frames it so, otherwise as much of the photo as the shape
- * allows. Without a head to go by the photo is unchanged, makeExamPhoto cuts its middle, and
- * `face` says so: tell the visitor to check the picture.
+ * allows. Without a head to go by the photo is unchanged, `cut` is null, and `face` says so:
+ * tell the visitor to check the picture.
  */
 export async function cutExamPhoto(
   source: HTMLCanvasElement,
   spec: PortalSpec,
-): Promise<{ canvas: HTMLCanvasElement; face: FaceInCut }> {
-  const aspect =
-    spec.photoWidthPx && spec.photoHeightPx ? spec.photoWidthPx / spec.photoHeightPx : spec.photoAspectRatio;
-  if (!aspect || (!spec.photoFrameHead && !startingCrop(source, aspect))) return { canvas: source, face: "uncut" };
+  signal?: AbortSignal,
+): Promise<{ canvas: HTMLCanvasElement; face: FaceInCut; cut: CropRect | null }> {
+  const aspect = photoShape(spec);
+  if (!aspect || !looksForFace(spec, source)) return { canvas: source, face: "uncut", cut: null };
   try {
     const { cutRoundHead, findHead } = await import("@/lib/headBox");
     const size = { width: source.width, height: source.height };
-    const look = await findHead(source, size);
-    if (look.state !== "found") return { canvas: source, face: look.state };
+    const look = await findHead(source, size, { signal });
+    if (look.state !== "found") return { canvas: source, face: look.state, cut: null };
     const cut = cutRoundHead(look.head, size, aspect, spec.photoFrameHead);
-    if (!cut) return { canvas: source, face: "missing" };
-    return { canvas: drawPart(source, cut, ""), face: "found" };
+    if (!cut) return { canvas: source, face: "missing", cut: null };
+    return { canvas: drawPart(source, cut, ""), face: "found", cut };
   } catch (err) {
     console.warn("[exam-kit] could not find the head", err);
-    return { canvas: source, face: "unchecked" };
+    return { canvas: source, face: "unchecked", cut: null };
   }
 }
-
-/** The picture from cutExamPhoto, for a caller that doesn't say what became of the face. */
-export const cropWithHead = async (source: HTMLCanvasElement, spec: PortalSpec): Promise<HTMLCanvasElement> =>
-  (await cutExamPhoto(source, spec)).canvas;
 
 export async function makeExamPhoto(source: HTMLCanvasElement, spec: PortalSpec): Promise<ExamFile> {
   const frame =
@@ -137,19 +148,36 @@ export async function makeExamPhoto(source: HTMLCanvasElement, spec: PortalSpec)
 }
 
 /** Cleans the paper off a signature photo or scan, trims it, and makes the exam's file. */
-export async function makeExamSignature(source: HTMLCanvasElement, spec: PortalSpec): Promise<ExamFile> {
+export async function makeExamSignature(
+  source: HTMLCanvasElement,
+  spec: PortalSpec,
+  {
+    dpi = spec.dpi,
+    blackInk = false,
+  }: {
+    /** The signature's own DPI, when it isn't the photo's. */
+    dpi?: number;
+    /** The form takes a black-and-white signature: make the ink black. */
+    blackInk?: boolean;
+  } = {},
+): Promise<ExamFile> {
   const limitKb = spec.sigLimitKb!;
   const frame =
     spec.sigWidthPx && spec.sigHeightPx ? { width: spec.sigWidthPx, height: spec.sigHeightPx } : undefined;
   const sides = frame ? undefined : spec.sigSidePx;
   const jpeg = signatureExportFormat(spec) === "jpeg";
 
-  const { canvas: ink, faint } = await signatureInk(source, source);
+  const {
+    canvas: ink,
+    faint,
+    colour,
+    looksLikePhoto,
+  } = await signatureInk(source, source, blackInk ? { inkColor: "black" } : undefined);
+  const copies = spec.sigCopies ?? 1;
   // On the see-through ink, before white paper is put under it.
-  const stacked =
-    (spec.sigCopies ?? 1) > 1
-      ? countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height))
-      : undefined;
+  const countSignatures = () => countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height));
+  const stacked = copies > 1 ? countSignatures() : undefined;
+  const tall = copies === 1 && ink.height > ink.width * 1.4 && countSignatures() === 1;
 
   let canvas = ink;
   if (frame) {
@@ -170,7 +198,7 @@ export async function makeExamSignature(source: HTMLCanvasElement, spec: PortalS
       minDimensions: frame,
       minKb: spec.sigMinKb,
       maxQuality: 1,
-      densityDpi: spec.dpi,
+      densityDpi: dpi,
     });
     blob = res.blob;
     size = res;
@@ -188,6 +216,9 @@ export async function makeExamSignature(source: HTMLCanvasElement, spec: PortalS
     format: jpeg ? "jpg" : "png",
     stacked,
     faint,
+    tall,
+    looksLikePhoto,
+    inkColour: blackInk ? null : colour,
     compliant:
       withinBand(blob.size, limitKb, spec.sigMinKb) &&
       (!frame || (width === frame.width && height === frame.height)) &&

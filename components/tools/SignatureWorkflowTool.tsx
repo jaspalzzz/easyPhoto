@@ -1058,14 +1058,14 @@ function Body({
                 filename={`prepared-signature.${bgFormat === "jpeg" ? "jpg" : "png"}`}
                 assetKind="signature"
                 rememberForExamKit
-                examId={defaultPresetKey}
+                examId={presetKey || undefined}
                 steps={[
                   {
                     slug: "exam-package",
-                    label: defaultPresetKey
+                    label: presetKey
                       ? "Continue in the Exam Kit"
                       : "Add this signature to an Exam Kit",
-                    hint: defaultPresetKey
+                    hint: presetKey
                       ? "The selected exam and signature will carry into the package builder"
                       : "Choose the application, then add its separate photo",
                     icon: <FileStack className="h-4 w-4" strokeWidth={1.75} />,

@@ -51,7 +51,7 @@ describe("face check on the receipt", () => {
 
 it("the Exam Kit's file line claims only what it checks", () => {
   // It sits under a receipt that may have failed the photo's face size.
-  const kit = fs.readFileSync("components/tools/ExamPackageTool.tsx", "utf8");
+  const kit = fs.readFileSync("components/tools/ExamPackageStep.tsx", "utf8");
   expect(kit).toContain("size OK");
   expect(kit).not.toMatch(/no measurable issue/i);
 });

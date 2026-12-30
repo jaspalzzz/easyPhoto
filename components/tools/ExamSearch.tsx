@@ -33,6 +33,10 @@ const TRUST = [
   { Icon: Gift, text: "Free, with no sign-up" },
 ];
 
+const SEARCH_ID = "exam-search";
+/** From the list, which starts a screen below the search box on a phone. */
+export const focusExamSearch = () => document.getElementById(SEARCH_ID)?.focus();
+
 const scrollToPicker = () =>
   document.getElementById("exam-picker")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -49,6 +53,7 @@ export function ExamSearchControls() {
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.75} />
         <input
+          id={SEARCH_ID}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && scrollToPicker()}

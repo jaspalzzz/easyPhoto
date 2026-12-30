@@ -1,0 +1,601 @@
+/**
+ * The Exam Kit from the first file to Download (tester's findings of 30 Dec 2026): a file
+ * for one exam arrived under another's name, SSC couldn't be finished without a photo it
+ * doesn't take, and a sideways or blue signature passed with green ticks.
+ */
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PortalSpec } from "@/lib/portalPresets";
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Canvas = { width: number; height: number };
+const h = vi.hoisted(() => ({
+  photo: vi.fn(),
+  signature: vi.fn(),
+  cut: vi.fn(),
+  measure: vi.fn(),
+  preload: vi.fn(async () => {}),
+  save: vi.fn(),
+  push: vi.fn(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: h.push, replace() {} }),
+  usePathname: () => "/tools/exam-package/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/lib/download", () => ({ downloadBlob: h.save }));
+vi.mock("@/lib/nextPaint", () => ({ nextPaint: async () => {} }));
+vi.mock("@/lib/measureFace", () => ({ measureFace: h.measure }));
+vi.mock("@/lib/faceDetection", () => ({ loadFaceFinder: h.preload }));
+vi.mock("@/lib/examFiles", async (orig) => ({
+  ...(await orig<object>()),
+  cutExamPhoto: h.cut,
+  makeExamPhoto: h.photo,
+  makeExamSignature: h.signature,
+}));
+
+import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
+import { ExamSearchControls, ExamSearchProvider } from "@/components/tools/ExamSearch";
+import {
+  clearExamWorkflowDraft,
+  discardWorkflowPayload,
+  getExamWorkflowDraft,
+  setWorkflowPayload,
+} from "@/lib/workflowHandoff";
+
+/** 600 × 800 unless a test says otherwise. */
+let picture = { width: 600, height: 800 };
+class FakeImage {
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  naturalWidth = 0;
+  naturalHeight = 0;
+  set src(_: string) {
+    ({ width: this.naturalWidth, height: this.naturalHeight } = picture);
+    queueMicrotask(() => this.onload?.());
+  }
+}
+
+let box: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const text = () => box.textContent!;
+const button = (name: string) => [...box.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(name));
+const settle = (ms = 60) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+/** As a click does in a browser, it takes the focus along. */
+const tap = async (name: string) => { await act(async () => { button(name)!.focus(); button(name)!.click(); }); await settle(); };
+const add = async (name = "me.jpg") => {
+  const input = box.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], name, { type: "image/jpeg" })] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+};
+const open = async () => { await act(async () => root.render(<ExamPackageTool />)); await settle(); };
+
+const made = (spec: PortalSpec, kb: number, size: Canvas, more: object = {}) => ({
+  blob: new Blob([new Uint8Array(kb * 1000)], { type: "image/jpeg" }), ...size, format: "jpg", compliant: true, ...more,
+});
+const photoFor = (spec: PortalSpec) =>
+  made(spec, spec.photoLimitKb - 1, { width: spec.photoWidthPx ?? 600, height: spec.photoHeightPx ?? 800 });
+const signatureFor = (more: object = {}) => (_: unknown, spec: PortalSpec) =>
+  Promise.resolve(made(spec, spec.sigLimitKb! - 1, { width: spec.sigWidthPx ?? 300, height: spec.sigHeightPx ?? 100 }, more));
+
+// The steps load by themselves in the browser; here the first test would wait for them.
+beforeAll(async () => { await import("@/components/tools/ExamPackageSteps"); });
+
+beforeEach(() => {
+  picture = { width: 600, height: 800 };
+  vi.stubGlobal("Image", FakeImage);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, drawImage() {}, setTransform() {} } as never);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  h.photo.mockReset().mockImplementation(async (_: Canvas, spec: PortalSpec) => photoFor(spec));
+  h.signature.mockReset().mockImplementation(signatureFor());
+  h.cut.mockReset().mockImplementation(async (canvas: Canvas) => ({ canvas, face: "found", cut: null }));
+  h.measure.mockReset().mockResolvedValue({ state: "unavailable" });
+  h.preload.mockClear();
+  h.save.mockClear();
+  clearExamWorkflowDraft();
+  discardWorkflowPayload();
+  localStorage.clear();
+  URL.createObjectURL = vi.fn(() => "blob:r");
+  URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
+  window.matchMedia ??= vi.fn(() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
+  box = document.body.appendChild(document.createElement("div"));
+  root = createRoot(box);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  box.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("another exam chosen while a file is being made", () => {
+  it.each(["photo", "signature"] as const)("never gets the %s made for the first one", async (kind) => {
+    let finish!: () => void;
+    h[kind].mockImplementationOnce((_: unknown, spec: PortalSpec) =>
+      new Promise((r) => { finish = () => r(kind === "photo" ? photoFor(spec) : made(spec, 19, { width: 140, height: 60 })); }));
+    await open();
+    await tap("IBPS");
+    await add();
+    if (kind === "signature") { await tap("Next: signature"); await add(); }
+    await tap("Back");
+    if (kind === "signature") await tap("Back");
+    await tap("PAN Card");
+    await act(async () => finish());
+    await settle();
+    if (kind === "signature") { await add(); await tap("Next: signature"); }
+    expect(box.querySelector(`img[alt="${kind}"]`)).toBeNull();
+    expect(button(kind === "photo" ? "Next" : "Finish")).toBeUndefined();
+    expect(text()).toContain(kind === "photo" ? "Upload your passport-style photo" : "Upload a scan/photo of your signature");
+  });
+
+  it("the work goes on when the visitor comes back to the same exam", async () => {
+    let finish!: () => void;
+    h.photo.mockImplementationOnce((_: unknown, spec: PortalSpec) => new Promise((r) => { finish = () => r(photoFor(spec)); }));
+    await open();
+    await tap("IBPS");
+    await add();
+    await tap("Back");
+    await tap("IBPS");
+    await act(async () => finish());
+    await settle();
+    expect(button("Next: signature")!.disabled).toBe(false);
+  });
+});
+
+describe("exams whose form takes the photo live", () => {
+  it.each([["SSC", "ssc"], ["RRB", "rrb"], ["UP Police", "up-police"]])("%s needs the signature alone", async (name, id) => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    await open();
+    await tap(name);
+    expect(text()).toContain("Upload a scan/photo of your signature");
+    expect(text()).toContain("you don't need a photo file");
+    await add();
+    await tap("Finish");
+    expect(text()).toContain("No measurable issues detected");
+    expect(text()).toContain("Signature size");
+    // The photo limit is ours, not published by these exams.
+    expect(text()).not.toMatch(/photo size|20–50 KB/i);
+    await tap("Download signature");
+    expect(h.save.mock.calls[0][1]).toBe(`${id}-signature.jpg`);
+  });
+
+  it("still makes a spare photo for who wants one, without judging it", async () => {
+    await open();
+    await tap("SSC");
+    await add();
+    await tap("Add a spare photo");
+    await add();
+    await tap("Finish");
+    expect(button("Download all as ZIP (photo + signature)")).toBeDefined();
+    expect(text()).not.toMatch(/photo size|20–50 KB/i);
+  });
+
+  it("waits for a spare photo turned just before Finish, and never offers the old one", async () => {
+    await open();
+    await tap("SSC");
+    await add();
+    await tap("Add a spare photo");
+    await add();
+    let finish!: () => void;
+    h.photo.mockImplementationOnce((_: unknown, spec: PortalSpec) =>
+      new Promise((r) => { finish = () => r(made(spec, 49, { width: 800, height: 600 })); }));
+    await tap("Turn");
+    await tap("Back");
+    await tap("Finish");
+    expect(button("Photo only")).toBeUndefined();
+    expect(text()).toContain("Making your photo…");
+    await act(async () => finish());
+    await settle();
+    expect(button("Photo only")).toBeDefined();
+    expect(text()).toContain("800×600px");
+  });
+
+  it("goes straight to Download with a signature brought from the exam's page", async () => {
+    setWorkflowPayload(new Blob(["x"], { type: "image/jpeg" }), "ssc-signature.jpg", { kind: "signature", examId: "ssc", rememberForExamKit: true });
+    await open();
+    await settle();
+    expect(button("Download signature")).toBeDefined();
+  });
+
+  it("no other exam can be finished without its photo", async () => {
+    setWorkflowPayload(new Blob(["x"], { type: "image/jpeg" }), "s.jpg", { kind: "signature", examId: "ibps", rememberForExamKit: true });
+    await open();
+    await settle();
+    expect(text()).toContain("Upload your passport-style photo");
+    await add();
+    await tap("Next: signature");
+    // Kept, so nothing is asked for twice.
+    expect(button("Finish")!.disabled).toBe(false);
+  });
+});
+
+describe("a picture that lies on its side", () => {
+  it.each(["photo", "signature"] as const)("%s can be turned, from the original", async (kind) => {
+    await open();
+    await tap("IBPS");
+    await add();
+    if (kind === "signature") { await tap("Next: signature"); await add(); }
+    h.cut.mockClear();
+    h.signature.mockClear();
+    await tap("Turn");
+    const seen = () => (kind === "photo" ? h.cut : h.signature).mock.calls.at(-1)![0] as Canvas;
+    expect([seen().width, seen().height]).toEqual([800, 600]);
+    await tap("Turn");
+    expect([seen().width, seen().height]).toEqual([600, 800]);
+  });
+
+  it("Turn stays under the finger: the file's facts keep their place while it is made again", async () => {
+    await open();
+    await tap("SSC");
+    await add();
+    h.signature.mockReturnValue(new Promise(() => {}));
+    await tap("Turn");
+    expect(text()).toContain("Making your signature…");
+    expect(text()).toContain("300×100px");
+  });
+
+  it("asks about a signature much taller than wide, and says so on the receipt", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black", tall: true }));
+    await open();
+    await tap("RRB");
+    await add();
+    expect(text()).toContain("Is your signature sideways?");
+    await tap("Finish");
+    expect(text()).not.toContain("No measurable issues");
+    await tap("Back");
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    await tap("Turn it");
+    expect(text()).not.toContain("sideways");
+    // The button has gone: the next Tab goes on from the picture, not from the top of the page.
+    expect(document.activeElement?.querySelector('img[alt="signature"]')).not.toBeNull();
+    await tap("Finish");
+    expect(text()).toContain("No measurable issues");
+  });
+});
+
+describe("a signature in the wrong ink", () => {
+  it("is told of beside the file and on the receipt", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "blue" }));
+    await open();
+    await tap("RRB");
+    await add();
+    expect(text()).toContain("RRB: sign in black ink. This looks blue. Sign again with a black pen.");
+    await tap("Finish");
+    expect(text()).toContain("looks blue (needs black)");
+    expect(text()).not.toContain("No measurable issues");
+  });
+
+  it("is fine where the exam takes blue, or doesn't say", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "blue" }));
+    await open();
+    await tap("SSC");
+    await add();
+    expect(text()).not.toMatch(/sign in|looks blue/i);
+  });
+});
+
+describe("the PAN card's two agencies", () => {
+  it("makes the files again to UTIITSL's sizes, and says whose they are", async () => {
+    await open();
+    await tap("PAN Card");
+    expect(text()).toContain("Set to Protean. Applying through UTIITSL?");
+    await add();
+    await tap("Next: signature");
+    await add();
+    await tap("Back");
+    await tap("Use UTIITSL sizes");
+    expect(h.photo.mock.calls.at(-1)![1]).toMatchObject({ photoWidthPx: 213, photoHeightPx: 213, photoLimitKb: 30, dpi: 300 });
+    expect(h.signature.mock.calls.at(-1)![1]).toMatchObject({ sigLimitKb: 60, sigWidthPx: undefined });
+    expect(h.signature.mock.calls.at(-1)![2]).toEqual({ dpi: 600, blackInk: true });
+    await tap("Next: signature");
+    expect(text()).toContain("UTIITSL asks for a black-and-white signature, so the ink is made black.");
+    await tap("Finish");
+    expect(text()).toContain("Your PAN Card (UTIITSL) prepared files");
+    expect(text()).toContain("(needs 213×213px)");
+    expect(text()).not.toContain("Protean");
+  });
+
+  it("names Protean alone on files made to Protean's sizes, and keeps both after two taps", async () => {
+    await open();
+    await tap("PAN Card");
+    await add();
+    await tap("Next: signature");
+    await add();
+    await tap("Back");
+    await act(async () => { button("Use UTIITSL sizes")!.click(); });
+    await act(async () => { button("Use Protean sizes")!.click(); });
+    await settle();
+    await tap("Next: signature");
+    await tap("Finish");
+    expect(text()).toContain("Your PAN Card (Protean) prepared files");
+    expect(text()).toContain("(needs 197×276px)");
+    expect(text()).not.toContain("UTIITSL");
+    expect(button("Download all as ZIP (photo + signature)")).toBeDefined();
+  });
+});
+
+describe("the face", () => {
+  it("fetches the finder when an exam that cuts the photo is chosen, not before", async () => {
+    await open();
+    expect(h.preload).not.toHaveBeenCalled();
+    await tap("SSC");
+    expect(h.preload).not.toHaveBeenCalled();
+    await tap("Back");
+    await tap("IBPS");
+    expect(h.preload).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what the wait is for", async () => {
+    h.cut.mockReturnValue(new Promise(() => {}));
+    await open();
+    await tap("IBPS");
+    await add();
+    expect(text()).toContain("Finding your face…");
+  });
+
+  it.each([
+    ["missing", "We couldn't find one clear face.", "no single face found"],
+    ["unchecked", "We couldn't check where your face is.", "not checked"],
+  ])("%s: never a clean pass, and the crop can be changed", async (face, note, row) => {
+    h.cut.mockImplementation(async (canvas: Canvas) => ({ canvas, face, cut: null }));
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    await open();
+    await tap("IBPS");
+    await add();
+    expect(text()).toContain(note);
+    expect(button("Adjust crop")!.disabled).toBe(false);
+    await tap("Next: signature");
+    await add();
+    await tap("Finish");
+    expect(text()).toContain(row);
+    expect(text()).not.toContain("No measurable issues");
+  });
+
+  it("offers a crop to a face found too late, and doesn't swap the file", async () => {
+    let found!: (v: unknown) => void;
+    h.cut.mockImplementation(async (canvas: Canvas) => ({ canvas, face: "unchecked", cut: null }));
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    await open();
+    await tap("IBPS");
+    await add();
+    await act(async () => found({ state: "measured", faces: 1, head: { left: 200, right: 400, top: 560, bottom: 780 } }));
+    await settle();
+    expect(h.photo).toHaveBeenCalledTimes(1);
+    await tap("Crop to the face");
+    expect(h.photo).toHaveBeenCalledTimes(2);
+    expect(text()).not.toMatch(/face/);
+  });
+
+  it("UPSC: the share of the face is on the photo step, with a closer crop", async () => {
+    h.measure.mockResolvedValueOnce({
+      state: "measured", faces: 1, cut: false, coverage: 0.08, head: { left: 250, right: 350, top: 200, bottom: 340 },
+    });
+    await open();
+    await tap("UPSC");
+    await add();
+    expect(text()).toContain("Your face fills about 8% of the photo. UPSC asks for 75% or more.");
+    h.measure.mockResolvedValue({ state: "measured", faces: 1, cut: false, coverage: 0.8, head: { left: 0, right: 1, top: 0, bottom: 1 } });
+    await tap("Crop closer");
+    const cropped = h.photo.mock.calls.at(-1)![0] as Canvas;
+    expect((100 * 140) / (cropped.width * cropped.height)).toBeGreaterThan(0.75);
+    expect(button("Crop closer")).toBeUndefined();
+  });
+});
+
+describe("a lost connection", () => {
+  it.each(["photo", "signature"] as const)("isn't blamed on the %s, and can be tried again", async (kind) => {
+    await open();
+    await tap("IBPS");
+    if (kind === "signature") { await add(); await tap("Next: signature"); }
+    h[kind].mockRejectedValueOnce(Object.assign(new Error("Loading chunk 12 failed."), { name: "ChunkLoadError" }));
+    await add();
+    expect(text()).toContain("Check your connection and try again. Your file is fine.");
+    await tap("Try again");
+    expect(text()).not.toContain("connection");
+    expect(box.querySelector(`img[alt="${kind}"]`)).not.toBeNull();
+  });
+
+  it("a damaged photo still gets its own words", async () => {
+    h.photo.mockRejectedValueOnce(new Error("decode"));
+    await open();
+    await tap("IBPS");
+    await add();
+    expect(text()).toContain("Could not process that photo.");
+    expect(button("Try again")).toBeUndefined();
+  });
+});
+
+const send = (kind: "photo" | "signature", more: { examId?: string; rememberForExamKit?: boolean } = { rememberForExamKit: true }) =>
+  setWorkflowPayload(new Blob([kind], { type: "image/jpeg" }), `${kind}.jpg`, { kind, ...more });
+
+describe("a file sent here by another tool", () => {
+  it("is seen at once, before an exam is chosen, and is made for that exam", async () => {
+    send("signature");
+    await open();
+    expect(text()).toContain("Your signature is here. Choose your exam below.");
+    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalled();
+    await tap("IBPS");
+    expect(text()).toMatch(/Your signature is here\. Now add your photo\.Download \([\d.]+ KB\)/);
+    await tap("Download (");
+    expect(h.save.mock.calls[0][1]).toBe("ibps-signature.jpg");
+  });
+
+  it("can be tried again where it is shown, when the connection was lost", async () => {
+    h.signature.mockRejectedValueOnce(new Error("Failed to fetch"));
+    send("signature");
+    await open();
+    await tap("IBPS");
+    expect(text()).toContain("Check your connection and try again.");
+    await tap("Try again");
+    expect(text()).toContain("Your signature is here. Now add your photo.");
+  });
+
+  it("isn't lost when the first exam tapped was the wrong one", async () => {
+    send("signature");
+    await open();
+    await tap("IBPS");
+    await tap("Back");
+    expect(text()).toContain("Your signature is here. Choose your exam below.");
+    await tap("PAN Card");
+    expect(h.signature.mock.calls.at(-1)![1]).toMatchObject({ id: "pan" });
+    expect(text()).toContain("Now add your photo.");
+  });
+
+  it("opens its exam, without asking again", async () => {
+    send("photo", { examId: "gate", rememberForExamKit: true });
+    await act(async () => root.render(<ExamPackageTool />));
+    expect(text()).not.toContain("Which exam or form");
+    await settle();
+    expect(text()).toContain("Your photo is here. Now add your signature.");
+    expect(h.photo.mock.calls[0][1]).toMatchObject({ id: "gate" });
+  });
+
+  it("is shown large when there is something to look at", async () => {
+    h.cut.mockImplementation(async (canvas: Canvas) => ({ canvas, face: "missing", cut: null }));
+    send("photo", { examId: "ibps", rememberForExamKit: true });
+    await open();
+    expect(text()).toContain("We couldn't find one clear face.");
+    expect(button("Adjust crop")).toBeDefined();
+  });
+
+  it.each(["photo", "signature"] as const)("a %s sent without being kept for the Kit arrives too", async (kind) => {
+    send(kind, { examId: "gate" });
+    await open();
+    expect(text()).toContain(`Your ${kind} is here`);
+    expect(getExamWorkflowDraft()).toBeNull();
+  });
+
+  it("is asked an exam for when the Kit doesn't have the one it came with", async () => {
+    send("photo", { examId: "no-such-exam", rememberForExamKit: true });
+    await open();
+    expect(text()).toContain("Your photo is here. Choose your exam below.");
+    await tap("GATE");
+    expect(h.photo.mock.calls.at(-1)![1]).toMatchObject({ id: "gate" });
+  });
+
+  it("the signature waits while name and date are added to the photo", async () => {
+    await open();
+    await tap("TNPSC");
+    await add();
+    await tap("Next: signature");
+    await add("sign.jpg");
+    await tap("Back");
+    await tap("Add name & date to this photo");
+    expect(h.push).toHaveBeenCalledWith("/tools/photo-with-name-date/");
+    expect(getExamWorkflowDraft()).toMatchObject({ examId: "tnpsc", photo: { filename: "me.jpg" }, signature: { filename: "sign.jpg" } });
+  });
+});
+
+describe("the last step", () => {
+  const finish = async () => {
+    await open();
+    await tap("IBPS");
+    await add();
+    await tap("Next: signature");
+    await add();
+    await tap("Finish");
+  };
+  const before = (a: string, b: string) => text().indexOf(a) < text().indexOf(b);
+
+  it("puts Download above the receipt when nothing is marked, with each file by itself", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black" }));
+    await finish();
+    expect(before("Download all as ZIP", "No measurable issues")).toBe(true);
+    await tap("Photo only");
+    await tap("Signature only");
+    expect(h.save.mock.calls.map((call) => call[1])).toEqual(["ibps-photo.jpg", "ibps-signature.jpg"]);
+  });
+
+  it("is shown from its top, though Finish is pressed far down the page", async () => {
+    await finish();
+    await tap("Back");
+    const nav = box.querySelector<HTMLElement>('nav[aria-label="Progress"]')!;
+    nav.getBoundingClientRect = () => ({ top: -300 }) as DOMRect;
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await tap("Finish");
+    expect(scroll.mock.contexts).toEqual([nav]);
+  });
+
+  it("puts a marked line above Download", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "blue" }));
+    await finish();
+    expect(before("looks blue", "Download all as ZIP")).toBe(true);
+  });
+});
+
+describe("a keyboard", () => {
+  it("goes on from the new step, not from the top of the page", async () => {
+    await open();
+    const stepName = () => document.activeElement?.textContent?.trim();
+    await tap("IBPS");
+    expect(stepName()).toBe("Photo step");
+    await act(async () => box.querySelector<HTMLElement>('[role="button"]')!.focus());
+    await add();
+    expect(document.activeElement?.querySelector('img[alt="photo"]')).not.toBeNull();
+    await tap("Next: signature");
+    expect(stepName()).toBe("Signature step");
+    await add();
+    await tap("Finish");
+    expect(stepName()).toBe("Done step");
+    await tap("Prepare another exam");
+    expect(stepName()).toBe("Exam step");
+  });
+});
+
+describe("the exam of last time", () => {
+  it("is one tap away after a download, and only then", async () => {
+    await open();
+    expect(button("Continue with")).toBeUndefined();
+    await tap("UP Police");
+    await add();
+    await tap("Finish");
+    expect(localStorage.getItem("ep:last-exam")).toBeNull();
+    await tap("Download signature");
+    expect(localStorage.getItem("ep:last-exam")).toBe("up-police");
+    await tap("Prepare another exam");
+    await tap("Continue with UP Police");
+    expect(text()).toContain("Upload a scan/photo of your signature");
+  });
+
+  it("isn't offered when storage is off, or for an exam that is gone", async () => {
+    localStorage.setItem("ep:last-exam", "gone");
+    await open();
+    expect(button("Continue with")).toBeUndefined();
+    expect(localStorage.getItem("ep:last-exam")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(box);
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("off"); });
+    await open();
+    expect(button("Continue with")).toBeUndefined();
+    expect(button("IBPS")).toBeDefined();
+  });
+});
+
+describe("the search", () => {
+  const search = async (query: string) => {
+    await act(async () => root.render(<ExamSearchProvider><ExamSearchControls /><ExamPackageTool /></ExamSearchProvider>));
+    const input = box.querySelector<HTMLInputElement>('[aria-label="Search exams"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    return [...box.querySelectorAll(".ep-card")].map((card) => card.querySelector(".font-semibold")!.textContent);
+  };
+
+  it("answers with a name the visitor knows", async () => {
+    expect(await search("neet ug 2027")).toEqual(["NTA (NEET / JEE)"]);
+    expect(text()).toContain("Showing exams matching “neet ug 2027”");
+  });
+
+  it("says when it can only offer the closest", async () => {
+    expect(await search("ibps scale two")).toEqual(["IBPS Exams"]);
+    expect(text()).toContain("No exam matches all of “ibps scale two”. Showing the closest");
+  });
+});

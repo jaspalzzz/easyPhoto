@@ -74,8 +74,9 @@ export async function picaResizeTo(
 
 /**
  * Whether encoded integer pixel dimensions still represent a published aspect
- * ratio. A one-pixel rounding allowance is needed when proportional compression
- * turns, for example, a 35:45 crop into a much smaller integer-sized JPEG.
+ * ratio. The crop, the width and the height are each rounded to a whole pixel, so each may
+ * be half a pixel off: one pixel in all was too little for a 1450×1864 crop saved as
+ * 1233×1584, and DSSSB, UPSSSC and CRPF couldn't be finished with it (30 Dec 2026).
  */
 export function matchesAspectRatio(
   width: number,
@@ -84,7 +85,7 @@ export function matchesAspectRatio(
 ): boolean {
   if (width <= 0 || height <= 0 || requiredAspect <= 0) return false;
   const actualAspect = width / height;
-  const roundingAllowance = 1 / height;
+  const roundingAllowance = (0.5 + 0.5 * requiredAspect + 0.5 * Math.max(1, requiredAspect)) / height;
   return Math.abs(actualAspect - requiredAspect) <= roundingAllowance;
 }
 
