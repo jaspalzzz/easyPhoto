@@ -18,7 +18,7 @@ vi.mock("@huggingface/transformers", () => {
   const tensor = { mul: () => ({ to: () => null }) };
   return {
     RawImage,
-    env: {},
+    env: { fetch: async () => new Response("engine") },
     AutoModel: { from_pretrained: async () => async () => ({ output: [tensor] }) },
     AutoProcessor: { from_pretrained: async () => async (image: RawImage) => { seen.pixels = image.data; return { pixel_values: null }; } },
   };

@@ -24,7 +24,7 @@ vi.mock("@huggingface/transformers", () => {
   }
   return {
     RawImage,
-    env: {},
+    env: { fetch: async () => new Response("engine") },
     AutoModel: {
       from_pretrained: async (_id: string, { dtype }: { dtype: string }) => {
         h.dtypes.push(dtype);

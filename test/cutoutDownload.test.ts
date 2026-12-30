@@ -12,6 +12,10 @@ const ENGINE = "https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.wasm";
 const h = vi.hoisted(() => ({
   fetch: null as unknown as typeof fetch,
   dtypes: [] as string[],
+  /** Set to make the engine fail to start with this model. */
+  startError: null as ((dtype: string) => Error | null) | null,
+  /** The second, larger engine. */
+  isnet: vi.fn(async (_photo: unknown, _options: unknown): Promise<Blob> => { throw new Error("not asked for"); }),
   env: {} as { fetch?: typeof fetch; backends?: unknown; __epSegPinned?: boolean },
 }));
 vi.mock("@huggingface/transformers", () => {
@@ -26,6 +30,8 @@ vi.mock("@huggingface/transformers", () => {
     AutoModel: {
       from_pretrained: async (_id: string, { dtype }: { dtype: string }) => {
         h.dtypes.push(dtype);
+        const failure = h.startError?.(dtype);
+        if (failure) throw failure;
         await (await h.env.fetch!(WEIGHTS)).arrayBuffer();
         return async () => ({ output: [{ mul: () => ({ to: () => null }) }] });
       },
@@ -33,7 +39,7 @@ vi.mock("@huggingface/transformers", () => {
     AutoProcessor: { from_pretrained: async () => async () => ({ pixel_values: null }) },
   };
 });
-vi.mock("@imgly/background-removal", () => ({ removeBackground: vi.fn(async () => { throw new Error("not asked for"); }) }));
+vi.mock("@imgly/background-removal", () => ({ removeBackground: h.isnet }));
 
 /** A line that brings `mbPerSecond`, stops after `stopAt` MB, or is cut there. */
 const line = (mbPerSecond: number, { size = 44, stopAt = Infinity, cutAt = Infinity } = {}) => {
@@ -56,6 +62,9 @@ const line = (mbPerSecond: number, { size = 44, stopAt = Infinity, cutAt = Infin
 let segmentation: typeof import("@/lib/segmentation");
 let download: typeof import("@/lib/cutoutDownload");
 let answer: (url: string) => Promise<Response>;
+/** The script the engine runs in beside the page: the site's own file. */
+const isWorker = (url: string) => /ort\.webgpu\.bundle/.test(url);
+let workerAnswer: () => Promise<Response>;
 const asDevice = (userAgent: string) => vi.stubGlobal("navigator", { userAgent, onLine: true });
 const ANDROID = "Mozilla/5.0 (Linux; Android 11; Redmi 9A) Chrome/130 Mobile";
 const WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130";
@@ -64,8 +73,12 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.resetModules();
   h.dtypes.length = 0;
+  h.startError = null;
+  h.isnet.mockClear();
+  sessionStorage.clear();
+  workerAnswer = async () => new Response("worker");
   for (const key of Object.keys(h.env)) delete h.env[key as keyof typeof h.env];
-  h.env.fetch = ((url: RequestInfo | URL) => answer(String(url))) as typeof fetch;
+  h.env.fetch = ((url: RequestInfo | URL) => (isWorker(String(url)) ? workerAnswer() : answer(String(url)))) as typeof fetch;
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage() {}, putImageData() {},
@@ -158,6 +171,75 @@ describe("the first download", () => {
   });
 });
 
+describe("the engine's own worker script", () => {
+  it.each([["a phone", ANDROID], ["a laptop", WINDOWS]])("lost once on %s: no large download is started, and Try again asks for it again", async (_n, agent) => {
+    asDevice(agent);
+    const asked = vi.fn(async (): Promise<Response> => { throw new TypeError("Failed to fetch"); });
+    workerAnswer = asked;
+    answer = async () => line(44);
+    const run = cut();
+    await pass(5);
+    expect(run.error).toBeInstanceOf(download.CutoutDownloadError);
+    expect(h.dtypes).toEqual([]);
+    expect(h.isnet).not.toHaveBeenCalled();
+    asked.mockResolvedValue(new Response("worker"));
+    const again = cut();
+    await pass(5);
+    expect(again.cutout).toBeDefined();
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked for once, so a photo can be cut out offline after the first", async () => {
+    const asked = vi.fn(async () => new Response("worker"));
+    workerAnswer = asked;
+    answer = async () => line(44);
+    cut();
+    await pass(5);
+    cut();
+    await pass(5);
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("after a failed start", () => {
+  it("on the graphics chip, the page takes the small model at once when it is loaded again", async () => {
+    vi.stubGlobal("navigator", { userAgent: ANDROID, onLine: true, gpu: { requestAdapter: async () => ({ features: { has: () => true } }) } });
+    h.startError = () => new Error("device lost");
+    answer = async () => line(44);
+    const run = cut();
+    await pass(10);
+    expect(run.error).toBeInstanceOf(Error);
+    expect(h.dtypes).toEqual(["fp16", "q8"]);
+    // Loaded again: a new page, in the same tab.
+    h.dtypes.length = 0;
+    h.startError = (dtype) => (dtype === "fp16" ? new Error("device lost") : null);
+    vi.resetModules();
+    segmentation = await import("@/lib/segmentation");
+    const again = cut();
+    await pass(10);
+    expect(h.dtypes).toEqual(["q8"]);
+    expect(again.cutout).toBeDefined();
+  });
+
+  it("a lost part of the library is a lost connection, not a reason for the second engine", async () => {
+    asDevice(WINDOWS);
+    h.startError = () => Object.assign(new Error("Loading chunk 12 failed."), { name: "ChunkLoadError" });
+    const run = cut();
+    await pass(5);
+    expect(run.error).toBeInstanceOf(download.CutoutDownloadError);
+    expect(h.isnet).not.toHaveBeenCalled();
+  });
+
+  it("the last engine really starts again: it keeps the outcome of its first start with the same options", async () => {
+    asDevice(WINDOWS);
+    h.startError = () => new Error("out of memory");
+    for (let i = 0; i < 2; i += 1) { cut(); await pass(5); }
+    const options = h.isnet.mock.calls.map(([, config]) => JSON.stringify(config));
+    expect(options).toHaveLength(2);
+    expect(options[0]).not.toBe(options[1]);
+  });
+});
+
 describe("the cut-out itself", () => {
   it("is given up after 120 seconds without a download", async () => {
     const run = vi.fn();
@@ -180,11 +262,14 @@ describe("the size of the download", () => {
   });
 });
 
-describe("the words after a failure on a phone that is offline", () => {
+describe("the words after a failure", () => {
+  const LOST = "[model-load] ChunkLoadError: Loading chunk 12 failed.";
   it("name the connection only when a download needed it", () => {
-    vi.stubGlobal("navigator", { userAgent: ANDROID, onLine: false });
-    expect(segmentation.cutoutFailedWords(new download.CutoutDownloadError())).toContain("You are offline");
-    expect(segmentation.cutoutFailedWords(new Error("[model-load] ChunkLoadError: Loading chunk 12 failed."))).toContain("You are offline");
-    expect(segmentation.cutoutFailedWords(new Error("Out of memory"))).toBe(segmentation.CUTOUT_FAILED);
+    for (const [onLine, words] of [[false, "You are offline"], [true, "The connection dropped"]] as const) {
+      vi.stubGlobal("navigator", { userAgent: ANDROID, onLine });
+      expect(segmentation.cutoutFailedWords(new download.CutoutDownloadError())).toContain(words);
+      expect(segmentation.cutoutFailedWords(new Error(LOST))).toContain(words);
+      expect(segmentation.cutoutFailedWords(new Error("Out of memory"))).toBe(segmentation.CUTOUT_FAILED);
+    }
   });
 });

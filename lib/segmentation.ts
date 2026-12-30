@@ -22,13 +22,21 @@ import { withTimeout } from "./withTimeout";
 
 /** What the visitor reads when the cut-out engine gave up. Not "try another image": the photo is not the cause. */
 export const CUTOUT_FAILED =
-  "Background removal didn't finish — the first run can take a little longer on a slow connection. Wait a moment and try again; your photo is safe on your device.";
+  "Background removal didn't finish. Close other tabs and tap Try again. If it stops again, reload this page. Your photo stays on your device.";
+const CONNECTION_DROPPED =
+  "The connection dropped. Tap Try again. If it stops again, reload this page. Your photo stays on your device.";
 const CUTOUT_OFFLINE =
   "You are offline, and the cut-out software still has to be downloaded. Connect to the internet and try again; your photo is safe on your device.";
 
-/** Why there is no cut-out, for the visitor. Offline is the reason only when something had to be downloaded. */
-export const cutoutFailedWords = (error: unknown): string =>
-  navigator.onLine === false && (error instanceof CutoutDownloadError || isConnectionError(error)) ? CUTOUT_OFFLINE : CUTOUT_FAILED;
+const isLostDownload = (error: unknown) => error instanceof CutoutDownloadError || isConnectionError(error);
+
+/** Why there is no cut-out, for the visitor. The connection is the reason only when something had to be downloaded. */
+export const cutoutFailedWords = (error: unknown): string => {
+  if (!isLostDownload(error)) return CUTOUT_FAILED;
+  return navigator.onLine === false ? CUTOUT_OFFLINE : CONNECTION_DROPPED;
+};
+
+let isnetFailures = 0;
 
 /**
  * Remove the background from a source image, returning an RGBA cutout canvas
@@ -41,6 +49,9 @@ export async function removeBg(
 ): Promise<HTMLCanvasElement> {
   const { removeBackground } = await import("@imgly/background-removal");
   const cutBlob = await removeBackground(source, {
+    // @imgly keeps the outcome of its first start for each set of options, also a
+    // failed one. After a failure the options differ, so it really starts again.
+    fetchArgs: { attempt: isnetFailures },
     // fp16 balances quality vs. speed; default output is a transparent PNG.
     model: "isnet_fp16",
     // Self-hosted on R2 — keeps staticimgly.com out of the CSP and hides the
@@ -48,6 +59,9 @@ export async function removeBg(
     // of the easyphoto-models bucket. Staging helper: scripts/prepare-imgly-folder.mjs
     publicPath: "https://models.easyphoto.in/seg/imgly/",
     output: { format: "image/png" },
+  }).catch((e: unknown) => {
+    isnetFailures += 1;
+    throw e;
   });
 
   const bitmap = await createImageBitmap(cutBlob);
@@ -534,6 +548,28 @@ async function fetchEngine(
   }));
 }
 
+/**
+ * The script the engine runs in beside the page. The engine asks for it itself,
+ * but only after the 44 MB model, and when that one request is lost it never
+ * asks again: "Try again" failed until the page was loaded again (30 Dec 2026).
+ * So it is fetched before the engine starts, and the engine then finds it in the
+ * browser's cache. It has to be transformers.js's own copy, the file the engine asks for.
+ */
+const engineWorkerUrl = () =>
+  new URL(
+    "../node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs",
+    import.meta.url
+  ).href;
+let engineWorkerFetched = false;
+async function fetchEngineWorker(fetchFn: typeof fetch): Promise<void> {
+  if (engineWorkerFetched) return;
+  const response = await fetchFn(engineWorkerUrl());
+  if (!response.ok) throw new Error(`${response.status} for the engine's worker`);
+  // Read to the end, or the browser keeps only a part of it.
+  await response.arrayBuffer();
+  engineWorkerFetched = true;
+}
+
 async function getRMBG(opts: {
   device: string;
   dtype: string;
@@ -593,7 +629,10 @@ async function getRMBG(opts: {
   }
 
   try {
-    await fetchEngine(env.fetch, env.backends?.onnx?.wasm?.wasmPaths);
+    await Promise.all([
+      fetchEngine(env.fetch, env.backends?.onnx?.wasm?.wasmPaths),
+      opts.device === "wasm" && fetchEngineWorker(env.fetch),
+    ]);
   } catch (e) {
     throw new CutoutDownloadError(e);
   }
@@ -612,7 +651,7 @@ async function getRMBG(opts: {
       config: { model_type: "custom" } as any,
     }).catch((e: unknown) => {
       rmbgModelPromise = null;
-      throw e instanceof CutoutDownloadError || isConnectionError(e) ? new CutoutDownloadError(e) : e;
+      throw isLostDownload(e) ? new CutoutDownloadError(e) : e;
     });
   }
   if (!rmbgProcessorPromise) {
@@ -708,7 +747,8 @@ export async function removeBgWebGPU(
     if (opts.threads === 1) disposeRMBG();
     return cutout;
   } catch (e) {
-    if (e instanceof CutoutDownloadError) throw e;
+    // Also a lost part of the library itself: the next engine would be another large download.
+    if (isLostDownload(e)) throw e instanceof CutoutDownloadError ? e : new CutoutDownloadError(e);
     // Tag the failing stage for logs; the store turns this into a graceful
     // fallback (original background + notice), never a hard failure.
     const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
@@ -722,6 +762,27 @@ const PHONE = /Android|iPhone|iPad|iPod/i;
 const deviceIs = (kind: RegExp) => typeof navigator !== "undefined" && kind.test(navigator.userAgent);
 
 /** One way to run the cut-out model on this device. */
+/**
+ * Set when the graphics chip gave up. The engine then stays broken until the page
+ * is loaded again, and without this it chose the graphics chip again and failed
+ * again, so such a phone never got a cut-out (30 Dec 2026). Kept for this tab only.
+ */
+const GPU_GAVE_UP = "cutout-gpu-gave-up";
+const gpuGaveUp = () => {
+  try {
+    return sessionStorage.getItem(GPU_GAVE_UP) === "1";
+  } catch {
+    return false; // storage switched off
+  }
+};
+const rememberGpuGaveUp = () => {
+  try {
+    sessionStorage.setItem(GPU_GAVE_UP, "1");
+  } catch {
+    /* storage switched off: the graphics chip is tried again after a reload */
+  }
+};
+
 interface CutoutEngine {
   device: "webgpu" | "wasm";
   dtype: "fp16" | "q8";
@@ -739,7 +800,8 @@ interface CutoutEngine {
  *                         30 Dec 2026 it read a 256 px copy to save memory. The
  *                         model enlarged that to 1024 anyway, so it only blurred
  *                         the hair edge.
- *   • newer GPU (f16)   → fp16 on the GPU, then q8 if the GPU gives up.
+ *   • newer GPU (f16)   → fp16 on the GPU, then q8 if the GPU gives up; after
+ *                         that q8 alone for as long as the tab is open.
  *   • everything else   → q8. fp32 ran low-memory Android phones out of memory,
  *                         q8 on webgpu gives a broken mask, and fp32 on webgpu
  *                         crashes GPUs without f16.
@@ -747,7 +809,7 @@ interface CutoutEngine {
 async function cutoutEngines(): Promise<CutoutEngine[]> {
   const small: CutoutEngine = { device: "wasm", dtype: "q8", inputSize: 1024, label: "wasm-q8" };
   if (deviceIs(IOS)) return [{ ...small, threads: 1 }];
-  if (!(await webgpuSupportsF16())) return [small];
+  if (gpuGaveUp() || !(await webgpuSupportsF16())) return [small];
   const gpu: CutoutEngine = { device: "webgpu", dtype: "fp16", inputSize: 1024, label: "webgpu-fp16" };
   return deviceIs(PHONE) ? [gpu, small] : [{ ...gpu, inputSize: 2048 }, gpu, small];
 }
@@ -765,6 +827,8 @@ export async function cutOut(
 ): Promise<{ cutout: HTMLCanvasElement; engine: EngineLabel }> {
   let lastErr: unknown;
   for (const { label, ...engine } of await cutoutEngines()) {
+    // The small model's turn after a failure: every try on the graphics chip failed.
+    if (lastErr && engine.device === "wasm") rememberGpuGaveUp();
     try {
       return { cutout: await withCutoutLimit(removeBgWebGPU(image, size, engine)), engine: label };
     } catch (e) {
