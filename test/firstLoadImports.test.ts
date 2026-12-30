@@ -65,3 +65,12 @@ describe("exam rules stay out of pages that don't need them at once", () => {
     expect(shipped("app/tools/photo-with-name-date/page.tsx")).toContain("lib/portalPresets.ts");
   });
 });
+
+// Every byte here waits on a slow phone before the page can be used. The notes are only
+// needed once a photo is read: they come with the code that reads it (30 Dec 2026).
+it("an exam page fetches the notes about a signature with the photo's reader", () => {
+  const files = shipped("app/exam-requirements/[exam]/page.tsx");
+  expect(files).toContain("components/tools/SignatureWorkflowTool.tsx");
+  expect(files).not.toContain("components/tools/SignatureResultNotes.tsx");
+  expect(files).not.toContain("lib/signatureRead.ts");
+});

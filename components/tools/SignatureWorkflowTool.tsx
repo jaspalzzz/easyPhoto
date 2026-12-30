@@ -30,7 +30,6 @@ import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import type { InkColour } from "@/lib/inkColour";
 import type { SignatureReading } from "@/lib/signatureRead";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { FAINT_SIGNATURE, NOT_A_SIGNATURE } from "@/lib/toolWords";
 import { nextPaint } from "@/lib/nextPaint";
 import { nextTurn, turnImage, type QuarterTurns } from "@/lib/turnImage";
 
@@ -50,27 +49,13 @@ import {
   SignatureInkControls,
   useSignatureInkControls,
 } from "./SignatureInkControls";
+import type { SignatureNotes } from "./SignatureResultNotes";
 import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 
 type Tab = "clean" | "crop" | "resize";
 
 /** The picture worked on: the visitor's own, or a turned copy of it. */
 type WorkSource = Omit<ToolSource, "image"> & { image: HTMLImageElement | HTMLCanvasElement; turns: QuarterTurns };
-
-/** What the visitor should know about the signature in the finished file. */
-interface SignatureNotes {
-  looksLikePhoto: boolean;
-  /** Something besides the signature is left in it. */
-  strayMarks: boolean;
-  strokesLost: boolean;
-  faint: boolean;
-  /** It seems to lie on its side. */
-  sideways: boolean;
-  /** How often the visitor had turned the picture. */
-  turns: QuarterTurns;
-  /** Null when it isn't clear. */
-  inkColour: InkColour | null;
-}
 
 /** The ink cut out of the photo with one set of settings, whatever size it is then made. */
 interface CleanedInk {
@@ -96,33 +81,6 @@ const PNG_MIN_SIDE = 200;
 const SIGNATURE_EXAMS = Object.keys(PORTAL_PRESETS).filter((key) => PORTAL_PRESETS[key].sigLimitKb);
 
 const examNameOf = (key: string) => PORTAL_PRESETS[key]?.name.split(" (")[0] ?? "this form";
-
-const NOTICE =
-  "border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300";
-
-/** One thing to know about the file, with the way to put it right. It never stops the download. */
-function Notice({
-  children,
-  action,
-  disabled,
-  onAction,
-}: {
-  children: React.ReactNode;
-  action?: string;
-  disabled?: boolean;
-  onAction?: () => void;
-}) {
-  return (
-    <div role="status" className={cn(NOTICE, "flex flex-wrap items-center justify-between gap-2")}>
-      <span className="min-w-0 flex-1 basis-44">{children}</span>
-      {action && (
-        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={onAction}>
-          {action}
-        </Button>
-      )}
-    </div>
-  );
-}
 
 interface SignatureWorkflowProps {
   defaultTab?: Tab;
@@ -303,6 +261,8 @@ function Body({
     /** False when auto-crop found no ink to crop to. */
     cropped: boolean;
     notes: SignatureNotes;
+    /** What shows the notes: it comes with the code that reads the photo. */
+    ui: typeof import("./SignatureResultNotes");
     /** The exam it was made for: the ink it allows, and what of it this file does not meet. */
     exam: { key: string; ink: InkColour[] | null; needs: string | null } | null;
     /** The settings it was made with. */
@@ -475,9 +435,10 @@ function Body({
         // Step 1: read the photo. Phone photos of a signature have grey paper,
         // shadows and often the table round it, which all read as ink; see
         // lib/signatureRead.ts.
-        const [{ readSignature }, { allowedInk, outsideExam }] = await Promise.all([
+        const [{ readSignature }, { allowedInk, outsideExam }, ui] = await Promise.all([
           import("@/lib/signatureRead"),
           import("@/lib/signatureExam"),
+          import("./SignatureResultNotes"),
         ]);
         if (cancelled) return;
         let reading = readingRef.current?.source === source ? readingRef.current.reading : null;
@@ -695,6 +656,7 @@ function Body({
           underCap: isUnderCap,
           stacked,
           cropped: clean.cropped,
+          ui,
           // A sheet that counts right lies right.
           notes: stacked === undefined
             ? clean.notes
@@ -853,13 +815,10 @@ function Body({
   }, []);
 
   const examName = examNameOf(presetKey);
-  const notes = out?.notes;
   // What the notes say is about the file shown, so also about the exam that was made for.
   const madeFor = out?.exam;
   const madeForName = examNameOf(madeFor?.key ?? "");
   const examInk = madeFor?.ink;
-  const inkColour = notes?.inkColour ?? null;
-  const asksToTurn = !!notes?.sideways && !notes.turns && !notes.looksLikePhoto;
 
   return (
     <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -953,36 +912,15 @@ function Body({
           </div>
         )}
 
-        {notes?.looksLikePhoto && (
-          <Notice>{NOT_A_SIGNATURE}</Notice>
-        )}
-        {notes && !notes.looksLikePhoto && (
-          <>
-            {asksToTurn && (
-              <Notice action="Turn it" disabled={busy} onAction={putRight(onTurn)}>
-                Is your {out.stacked === undefined ? "signature" : "sheet"} sideways?
-              </Notice>
-            )}
-            {/* In the same place: which way round it lay can't be told. */}
-            {!notes.sideways && notes.turns % 2 === 1 && (
-              <Notice action="Turn it over" disabled={busy} onAction={putRight(() => { onTurn(); onTurn(); })}>
-                Is it upside down now?
-              </Notice>
-            )}
-            {notes.strayMarks && (
-              <Notice action={eraserEnabled ? undefined : "Rub them out"} onAction={putRight(eraseByHand)}>
-                There are other marks in the picture. Rub them out, or take a new photo of only the paper.
-              </Notice>
-            )}
-            {notes.strokesLost && (
-              <Notice>Some thin strokes are missing. Take a closer photo of your signature.</Notice>
-            )}
-            {notes.faint && <Notice>{FAINT_SIGNATURE}</Notice>}
-          </>
-        )}
-
-        {out && !out.cropped && (
-          <p className={NOTICE}>Auto-crop found no ink content — check your threshold settings.</p>
+        {out && (
+          <out.ui.PictureNotes
+            notes={out.notes}
+            sheet={out.stacked !== undefined}
+            cropped={out.cropped}
+            busy={busy}
+            onTurn={putRight(onTurn)}
+            onErase={eraserEnabled ? undefined : putRight(eraseByHand)}
+          />
         )}
 
         {/* One-tap settings for the most-searched exams, right above Download, so
@@ -1018,18 +956,7 @@ function Body({
         )}
 
         {/* Below the exam buttons: a note that comes with a tap on one must not move them. */}
-        {examInk && notes && !notes.looksLikePhoto && !(inkColour && examInk.includes(inkColour)) && (
-          inkColour ? (
-            <Notice>
-              {madeForName}: sign in {[...examInk].reverse().join(" or ")} ink. This looks {inkColour}. Sign again with a{" "}
-              {examInk[0]} pen.
-            </Notice>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              {madeForName}: sign in {[...examInk].reverse().join(" or ")} ink.
-            </p>
-          )
-        )}
+        {out && examInk && <out.ui.InkNote notes={out.notes} exam={madeForName} ink={examInk} />}
 
         {/* Holds the place of the box below, so the settings don't move when it comes. */}
         {!out && busy && <div aria-hidden="true" className="h-60 rounded-md border border-hairline bg-paper" />}
@@ -1041,13 +968,8 @@ function Body({
               <span>Dimensions: <strong className="text-foreground text-sm">{out.w}×{out.h}px</strong></span>
             </div>
             
-            {out.stacked !== undefined && out.stacked < requiredCopies && !asksToTurn && (
-              <p role="alert" className="border-l-2 border-amber-500 bg-amber-50/60 p-2 text-xs text-amber-900 leading-normal dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
-                {out.stacked === 0 ? "No signature found" : `Only ${out.stacked} signature${out.stacked === 1 ? "" : "s"} found`} —
-                {" "}{examName} needs your signature {requiredCopies} times, one below
-                another, on one image. Sign {requiredCopies} times on plain white paper with clear space between them, then upload
-                a new photo of the sheet.
-              </p>
+            {out.stacked !== undefined && (
+              <out.ui.CountNote notes={out.notes} exam={examName} found={out.stacked} needs={requiredCopies} />
             )}
 
             {!out.underCap && (
@@ -1059,9 +981,7 @@ function Body({
             )}
 
             {madeFor?.needs && (
-              <Notice action={`Use ${madeForName} settings`} onAction={putRight(() => applyPreset(madeFor.key))}>
-                {madeForName}: the signature must be {madeFor.needs}. This file is different.
-              </Notice>
+              <out.ui.ExamNote exam={madeForName} needs={madeFor.needs} onUse={putRight(() => applyPreset(madeFor.key))} />
             )}
 
             <div ref={resultStep} className="scroll-mb-40 scroll-mt-20 pt-1">
