@@ -18,6 +18,9 @@ import { track, deviceClass } from "@/lib/analytics";
 const TOOL = "background-removal";
 const BULK_TOOL = "background-removal-bulk";
 
+/** The tallest the finished picture is shown, in px. */
+const SHOWN_H = 360;
+
 function Body({ source }: { source: ToolSource }) {
   const downloadRow = React.useRef<HTMLDivElement>(null);
   const showDownload = useShowOnce(downloadRow, source.pickedAt);
@@ -101,12 +104,14 @@ function Body({ source }: { source: ToolSource }) {
     );
   if (!url) return null;
 
+  const { width, height } = source.size;
   return (
     <div className="space-y-4">
       <div className="relative">
         <PreviewFrame checker>
+          {/* Its place is held until it is drawn: Download slid from under the finger. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Background removed" className="max-h-[360px] w-auto" onLoad={showDownload} />
+          <img src={url} alt="Background removed" className="h-auto" style={{ width: Math.min(width, (SHOWN_H * width) / height), aspectRatio: width / height }} onLoad={showDownload} />
         </PreviewFrame>
         <CropMarks size={16} inset={8} />
       </div>
