@@ -68,4 +68,15 @@ describe("ImageToolShell workflow receiver", () => {
     expect(message.textContent).toBe("This picture can't be opened.");
     expect(shown).toContain(message);
   });
+
+  // The ad below slid up under the message, and away again six seconds later (30 Dec 2026).
+  it("holds a phone's screen while a large photo opens", async () => {
+    loadImageFromFile.mockReturnValue(new Promise(() => {}));
+    await act(async () => root.render(<ImageToolShell acceptedWorkflowKinds={WORKFLOW_SIGNATURE_KINDS}>{() => null}</ImageToolShell>));
+    const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [new File(["x"], "large.jpg", { type: "image/jpeg" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(container.textContent).toContain("Reading your image…");
+    expect(container.querySelector(".max-md\\:min-h-screen")!.textContent).toContain("Reading your image…");
+  });
 });

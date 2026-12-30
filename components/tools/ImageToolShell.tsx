@@ -218,7 +218,9 @@ export function ImageToolShell({
 
         {empty && <div>{lastPhoto}{uploader}</div>}
 
-        {progress}
+        {/* A large photo takes seconds to open on a slow phone. Without this height an ad
+            slid up under the message, and away again when the tool came. */}
+        {progress && <div className="max-md:min-h-screen">{progress}</div>}
 
         {source && (
           <div className="space-y-6">
