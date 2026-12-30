@@ -262,6 +262,13 @@ export function FaceCenteringTool() {
       useToolStore.getState().setPendingFile(file);
     });
 
+  /** To the photo resizer, with the photo. */
+  const toResizer = (file: File) =>
+    void goOn("/tools/resize-kb/", async () => {
+      const { setWorkflowPayload } = await import("@/lib/workflowHandoff");
+      setWorkflowPayload(file, file.name, { kind: "photo" });
+    });
+
   const onInput = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (f) analyse(f);
@@ -292,6 +299,7 @@ export function FaceCenteringTool() {
         ? "Head is tilted. Straighten the photo."
         : null;
     const placed = !!faceBox && offsetPct != null && !onSide;
+    const centred = status === "centered" && !turned;
     const centerPct = offsetRatio != null ? Math.round((1 - offsetRatio) * 100) : 0;
 
     return (
@@ -347,8 +355,8 @@ export function FaceCenteringTool() {
               <p className="text-sm text-ink">
                 <span className="font-medium">Head tilt: </span>
                 {Math.abs(rollDeg) <= 5
-                  ? `${Math.round(Math.abs(rollDeg))}° — eyes are level`
-                  : `${Math.round(Math.abs(rollDeg))}° tilt — ${Math.abs(rollDeg) <= 10 ? "slight tilt, may warn" : "significant tilt, may be rejected"}`}
+                  ? `${Math.round(Math.abs(rollDeg))}°. Your eyes are level.`
+                  : `${Math.round(Math.abs(rollDeg))}°. A form may ${Math.abs(rollDeg) <= 10 ? "warn about" : "refuse"} this. Straighten the photo, or take it again with your eyes level.`}
               </p>
             </div>
           )}
@@ -360,10 +368,24 @@ export function FaceCenteringTool() {
               The{" "}
               <button type="button" onClick={() => toMaker(analysis.file)} className="underline underline-offset-2">passport photo maker</button>{" "}
               crops and centres it for you.
-              {note && <div className="mt-2">{note}</div>}
             </div>
           )}
         </div>
+
+        {faceBox && faceCount === 1 && (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-ink">
+              {onSide ? "The passport size photo page can turn it for you." : "Go on with this photo"}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {!onSide && (
+                <Button variant={centred ? "cta" : "outline"} onClick={() => toResizer(analysis.file)}>Set its size in KB</Button>
+              )}
+              <Button variant={centred ? "outline" : "cta"} onClick={() => toMaker(analysis.file)}>Make a passport size photo</Button>
+            </div>
+          </div>
+        )}
+        {note}
 
         <Button variant="outline" size="sm" onClick={reset}>
           <RefreshCcw className="mr-2 h-4 w-4" strokeWidth={1.75} />
