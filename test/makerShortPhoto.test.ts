@@ -122,6 +122,14 @@ it("a frame set by hand is told which way to move it", () => {
   for (const line of [...said(-400), ...said(1500)]) expect(needsNewPhoto(line)).toBe(false);
 });
 
+it("a frame set by hand is not sent down where the photo ends", () => {
+  // "Move the box down" and, once moved, "past the bottom of the photo, move the box up".
+  const photo = { width: 2400, height: 1400 };
+  const lines = frameWarnings({ sx: 350, sy: -250, sw: 1700, sh: 1700 }, face(2400), us, photo, FREE, true);
+  expect(lines.join(" ")).toMatch(/^The eyes are too low: 26 mm.*Use a photo that shows more of the shoulders and chest\..*Move the box up\.$/);
+  expect(lines.join(" ")).not.toContain("Move the box down");
+});
+
 it("a frame set by hand that cuts the head or puts it aside is no good framing", () => {
   // India has no eye rule: with the right head size, the check stayed green (30 Dec 2026).
   const india = COUNTRY_SPECS.india!;

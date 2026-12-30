@@ -90,12 +90,15 @@ export function frameWarnings(
   const warnings: string[] = [];
   const rule = spec.eyeHeightFromBottomMm;
   if (rule && face.eyeCenterY != null) {
-    const mm = Math.round(((crop.sy + crop.sh - face.eyeCenterY) / crop.sh) * spec.printMm.height);
+    const eyesAt = (bottom: number) => Math.round(((bottom - face.eyeCenterY!) / crop.sh) * spec.printMm.height);
+    const mm = eyesAt(crop.sy + crop.sh);
     if (mm < rule.min || mm > rule.max) {
       const low = mm < rule.min;
+      // Further down there may be no photo left to move the box to.
+      const movable = byHand && (!low || eyesAt(photo.height) >= rule.min);
       const fact = `${mm} mm from the bottom, and the rule is ${rule.min} to ${rule.max} mm.`;
       warnings.push(
-        byHand
+        movable
           ? `${HAND_CROP} puts the eyes ${fact} Move the box ${low ? "down" : "up"}.`
           : `The eyes are too ${low ? "low" : "high"}: ${fact} Use a photo ` +
               (low ? "that shows more of the shoulders and chest." : "with more space above the head."),
