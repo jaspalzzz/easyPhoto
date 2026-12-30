@@ -761,7 +761,6 @@ const PHONE = /Android|iPhone|iPad|iPod/i;
 /** Decides the engine only; what a phone is shown never depends on it. */
 const deviceIs = (kind: RegExp) => typeof navigator !== "undefined" && kind.test(navigator.userAgent);
 
-/** One way to run the cut-out model on this device. */
 /**
  * Set when the graphics chip gave up. The engine then stays broken until the page
  * is loaded again, and without this it chose the graphics chip again and failed
@@ -783,6 +782,7 @@ const rememberGpuGaveUp = () => {
   }
 };
 
+/** One way to run the cut-out model on this device. */
 interface CutoutEngine {
   device: "webgpu" | "wasm";
   dtype: "fp16" | "q8";
