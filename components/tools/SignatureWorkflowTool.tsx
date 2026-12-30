@@ -821,6 +821,12 @@ function Body({
     downloadBlob(out.blob, `${name}.${ext}`, toolName);
   };
 
+  // On a phone the row is wider than the screen: it opens at the exam that is set.
+  const showChosenExam = React.useCallback((row: HTMLDivElement | null) => {
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && chosen) row.scrollLeft = chosen.offsetLeft - row.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
+  }, []);
+
   const examName = examNameOf(presetKey);
   const notes = out?.notes;
   // What the notes say is about the file shown, so also about the exam that was made for.
@@ -952,7 +958,7 @@ function Body({
         {!lockLimits && (out || busy) && (
           <div>
             <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
-            <div className="-mx-1 flex gap-1.5 overflow-x-auto p-1">
+            <div ref={showChosenExam} className="-mx-1 flex gap-1.5 overflow-x-auto p-1">
               {QUICK_EXAMS.map(({ key, label }) => {
                 const p = PORTAL_PRESETS[key];
                 if (!p?.sigLimitKb) return null;

@@ -135,6 +135,16 @@ it("brings the picture onto the screen with Download, from above it or from belo
   expect(await arrive(200)).toEqual([{ block: "nearest" }]);
 });
 
+it("opens the row of exams at the one that is set", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+    return this.tagName === "BUTTON" ? 388 : 20;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(120);
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(320);
+  await show({ defaultPresetKey: "upsc" });
+  expect(button(/^UPSC/).parentElement!.scrollLeft).toBe(268);
+});
+
 it("puts the exams between the picture and Download", async () => {
   await show();
   const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
