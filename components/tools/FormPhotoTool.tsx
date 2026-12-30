@@ -157,11 +157,19 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   // A turned photo starts afresh, as if it had been chosen that way.
   const [round, setRound] = React.useState(0);
   const [turnFailed, setTurnFailed] = React.useState(false);
+  const onPage = React.useRef<ToolSource | null>(null);
+  const tool = React.useRef<HTMLDivElement>(null);
+  // The button that had the focus is gone.
+  React.useEffect(() => {
+    if (round) tool.current?.focus({ preventScroll: true });
+  }, [round]);
   const turnIt = async (turns: QuarterTurns) => {
     if (!source) return;
     setTurnFailed(false);
     try {
       const upright = await encode(turnImage(source.image, source.size, turns));
+      // Another photo or page meanwhile: this one would turn up there.
+      if (onPage.current !== source) return;
       setWorkflowPayload(upright, source.file.name, { kind: "photo" });
       setRound((n) => n + 1);
     } catch (err) {
@@ -192,44 +200,47 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   );
 
   return (
-    <ResizeKbTool
-      key={round}
-      toolName={TOOL}
-      downloadName="passport-size-photo"
-      requirementLabel="35 × 45 mm photo"
-      defaultKb={100}
-      minField
-      quickSizes
-      requiredWidth={PHOTO_PX.width}
-      requiredHeight={PHOTO_PX.height}
-      requiredAspectRatio={PHOTO_MM.width / PHOTO_MM.height}
-      densityDpi={DPI}
-      photoEdit
-      frameHead
-      autoMake
-      actionLabel="Make my photo"
-      allowCamera
-      onSourceChange={(chosen) => {
-        setSource(chosen);
-        setLook("looking");
-        lookedAt.current = null;
-        if (chosen) onPhoto?.(chosen.file);
-      }}
-      photoLook={{ line, note }}
-      afterDownload={(photo, cropped) => (
-        <>
-          <LookWhenMade photo={photo} cropped={cropped} onMade={onMade} />
-          <PrintSheet photo={photo} />
-        </>
-      )}
-      nextSteps={[
-        {
-          slug: "photo-with-name-date",
-          label: "Add your name and date",
-          hint: "For forms that ask for them printed on the photo",
-          icon: <FileText className="h-4 w-4" strokeWidth={1.75} />,
-        },
-      ]}
-    />
+    <div ref={tool} tabIndex={-1} className="focus:outline-none">
+      <ResizeKbTool
+        key={round}
+        toolName={TOOL}
+        downloadName="passport-size-photo"
+        requirementLabel="35 × 45 mm photo"
+        defaultKb={100}
+        minField
+        quickSizes
+        requiredWidth={PHOTO_PX.width}
+        requiredHeight={PHOTO_PX.height}
+        requiredAspectRatio={PHOTO_MM.width / PHOTO_MM.height}
+        densityDpi={DPI}
+        photoEdit
+        frameHead
+        autoMake
+        actionLabel="Make my photo"
+        allowCamera
+        onSourceChange={(chosen) => {
+          onPage.current = chosen;
+          setSource(chosen);
+          setLook("looking");
+          lookedAt.current = null;
+          if (chosen) onPhoto?.(chosen.file);
+        }}
+        photoLook={{ line, note }}
+        afterDownload={(photo, cropped) => (
+          <>
+            <LookWhenMade photo={photo} cropped={cropped} onMade={onMade} />
+            <PrintSheet photo={photo} />
+          </>
+        )}
+        nextSteps={[
+          {
+            slug: "photo-with-name-date",
+            label: "Add your name and date",
+            hint: "For forms that ask for them printed on the photo",
+            icon: <FileText className="h-4 w-4" strokeWidth={1.75} />,
+          },
+        ]}
+      />
+    </div>
   );
 }
