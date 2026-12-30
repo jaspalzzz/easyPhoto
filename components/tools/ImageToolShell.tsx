@@ -211,7 +211,9 @@ export function ImageToolShell({
   const working = !!source || !!bulkFiles;
   return (
     <div className={cn(working && "panel", uploaderVariant && "rf-work")}>
-      <div className={cn("space-y-6", working && "p-4 sm:p-6")}>
+      {/* On a phone a large photo takes seconds to open. The wait is about as tall as the
+          shortest open tool, or the ad below came into view and was pushed away (30 Dec 2026). */}
+      <div className={cn("space-y-6", working ? "p-4 sm:p-6" : loading && "max-md:min-h-[38rem]")}>
         {errorNote}
 
         {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null), bulkPickedAt.current)}

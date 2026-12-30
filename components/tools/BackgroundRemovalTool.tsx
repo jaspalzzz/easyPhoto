@@ -71,9 +71,13 @@ function Body({ source }: { source: ToolSource }) {
     downloadBlob(blob, "background-removed.png", TOOL);
   };
 
-  if (busy)
+  // From the first paint, and as tall as the wait for the photo to open: a moment with
+  // nothing here closed the page up and opened it again.
+  if (busy || (!url && !error))
     return (
-      <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
+      <div className="max-md:min-h-[33rem]">
+        <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
+      </div>
     );
 
   if (error)
