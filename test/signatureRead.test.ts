@@ -168,6 +168,15 @@ describe("a sheet that fills the photo, a little crooked", () => {
     expect(read(scene(crooked(degrees, [28, 28, 34]), [25, 28, 45])).stray).toBe(true);
   });
 
+  // The table was found on the left, where it is wide, and only that part was taken out.
+  it("has the strip along one side noticed when the rest of the table was taken out", () => {
+    const table = (x: number, y: number) => (x < 34 || (y > H - 1 - (x - 250) / 50 && x > 250) ? WOOD : null);
+    const { box, stray } = read(scene(table));
+    expect(box.x).toBeGreaterThan(34);
+    expect(box.y + box.height).toBe(H);
+    expect(stray).toBe(true);
+  });
+
   it("isn't seen in long strokes that run off the photo, or in a line at its edge", () => {
     const off = (x: number, y: number) =>
       stroke(x, y) || (x <= 160 && Math.abs(y - 200) < 4) || (x > 300 && x < 306 && y < 200) || (y > H - 6 && x > 60 && x < 540);
@@ -239,6 +248,21 @@ describe("a sheet of three signatures", () => {
     const word = (along: number, up: number) => along > 40 && name(120)(along, up);
     expect(asks(600, 300, (x, y) => [0, 1, 2].some((i) => word(x - 40 - i * 170, y - 130)))).toBe(false);
     expect(asks(420, 400, (x, y) => [0, 1].some((i) => name(230)(399 - y - 90, x - 70 - i * 150)))).toBe(false);
+  });
+
+  // Counted across, the three words made three. Turned as asked, the sheet counted right
+  // and went out on its side.
+  it.each([
+    ["of about the same length", [70, 80, 75]],
+    ["with initials", [30, 34, 110]],
+  ])("isn't taken for one when three words %s were written three times too close together", (_, words) => {
+    const line = (along: number, up: number) =>
+      words.some((length, i) => {
+        const from = words.slice(0, i).reduce((sum, w) => sum + w + 40, 0);
+        const at = along - from;
+        return at >= 0 && at < length && (Math.abs(up - (20 + 17 * Math.sin(at / 7))) < 3 || Math.abs(up - 20) < 3);
+      });
+    expect(asks(460, 300, (x, y) => [0, 1, 2].some((i) => line(x - 50, y - 80 - i * 36)))).toBe(false);
   });
 });
 

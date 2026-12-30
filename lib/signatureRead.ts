@@ -60,7 +60,7 @@ function readScene(image: Picture, size: { width: number; height: number }, scen
       return pale && !own ? cutPaleInk(pale, cut) : whiteToTransparent(paper, cut);
     },
     colourOf: (ink) => inkColourOf(ink, scene.paper),
-    strayMarksIn: hasStrayMarks,
+    strayMarksIn: (ink, box) => hasStrayMarks(ink, box, !!scene.table),
     sideways: isSideways,
   };
 }

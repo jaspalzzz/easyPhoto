@@ -401,8 +401,9 @@ function hasSheetEdges(ink: ArrayLike<number>, w: number, h: number, box: Box): 
  * fills the photo, turned a few degrees, leaves a thin wedge at each corner: too thin to
  * be told from a pen line as the table, and no straight line either. A stroke that runs
  * off the photo covers little of a side, and has the rest of the name close beside it.
+ * `partCut`: some of the table was found and taken out, so one side is enough.
  */
-function hasTableStrips(ink: ArrayLike<number>, w: number, h: number, box: Box): boolean {
+function hasTableStrips(ink: ArrayLike<number>, w: number, h: number, box: Box, partCut: boolean): boolean {
   const long = Math.max(w, h);
   // Cut to the name, its own strokes and the line under it lie along the sides.
   if (Math.min(w, h) < 0.5 * long) return false;
@@ -436,20 +437,22 @@ function hasTableStrips(ink: ArrayLike<number>, w: number, h: number, box: Box):
     strip(top, bottom, (inward, along) => inked(inward, along)),
     strip(top, bottom, (inward, along) => inked(w - 1 - inward, along)),
   ];
-  return sides.filter((length) => length >= 0.25).length >= 2;
+  return sides.filter((length) => length >= 0.25).length >= (partCut ? 1 : 2);
 }
 
 /**
  * Whether more than a signature is left in the finished picture: a thick dark
  * patch at the photo's edge, marks all along three sides of it, such as a
  * patterned cloth, strips of the table, or the edges of the sheet. `alpha` is
- * the cleaned ink on a small copy, `box` the part kept.
+ * the cleaned ink on a small copy, `box` the part kept, `partCut` as for
+ * {@link hasTableStrips}.
  */
 export function strayMarks(
   alpha: Uint8Array,
   w: number,
   h: number,
   box: Box,
+  partCut = false,
 ): boolean {
   const ink = alpha.map((v) => (v > 128 ? 1 : 0));
   const kept = new Uint8Array(ink.length);
@@ -468,7 +471,7 @@ export function strayMarks(
   if (sides.filter(crowded).length >= 3) return true;
   // The shadow at a sheet's edge can be fainter than ink.
   const pale = alpha.map((v) => (v > 60 ? 1 : 0));
-  if (hasTableStrips(pale, w, h, box) || hasSheetEdges(pale, w, h, box)) return true;
+  if (hasTableStrips(pale, w, h, box, partCut) || hasSheetEdges(pale, w, h, box)) return true;
   const r = solidRadius(w, h);
   const patch = joinedTo(partsWithCore(solidParts(ink, w, h, r), w, h, r), w, h, sides.flat());
   return share(patch.map((v, p) => v & kept[p])) >= 0.005;
@@ -521,6 +524,7 @@ export function liesOnSide(alpha: ArrayLike<number>, w: number, h: number): bool
  * Whether a sheet with `copies` signatures one below another lies on its side: they are
  * counted across it instead, and each is longer than it is thick. Three names side by
  * side are counted across too, but those are upright, and not what the exam asks for.
+ * So are the three words of a name written three times with no clear space between.
  */
 export function sheetLiesOnSide(alpha: ArrayLike<number>, w: number, h: number, copies: number): boolean {
   const rows = new Uint32Array(h);
@@ -535,7 +539,40 @@ export function sheetLiesOnSide(alpha: ArrayLike<number>, w: number, h: number, 
   const down = stackedBands(rows, signatureStackParams(w, h));
   const across = stackedBands(columns, signatureStackParams(h, w));
   if (down.length === copies || across.length !== copies) return false;
-  return Math.max(...across) < Math.max(...down);
+  if (Math.max(...across) >= Math.max(...down)) return false;
+  // One name signed again and again is about as thick each time; its words differ in length.
+  if (Math.max(...across) > 1.5 * Math.min(...across)) return false;
+  // Wider apart than a line is high: more than the space between two words.
+  const apart = (w - across.reduce((sum, thick) => sum + thick, 0)) / (copies - 1);
+  return apart > (1.3 * Math.max(...down)) / copies || !hasEvenLines(rows, copies);
+}
+
+/** Whether `count` lines of writing at even distances show in the ink per row, though they touch. */
+function hasEvenLines(rows: ArrayLike<number>, count: number): boolean {
+  const n = rows.length;
+  const reach = Math.round(n * 0.01);
+  const ink = Array.from(rows, (_, y) => {
+    let sum = 0;
+    for (let i = Math.max(0, y - reach); i <= Math.min(n - 1, y + reach); i += 1) sum += rows[i];
+    return sum;
+  });
+  const most = Math.max(...ink);
+  for (let part = 0.1; part <= 0.7; part += 0.05) {
+    const lines: Array<{ start: number; end: number }> = [];
+    let start = -1;
+    for (let y = 0; y <= n; y += 1) {
+      const inked = y < n && ink[y] > part * most;
+      if (inked && start < 0) start = y;
+      if (inked || start < 0) continue;
+      if (y - start >= 0.03 * n) lines.push({ start, end: y });
+      start = -1;
+    }
+    if (lines.length !== count) continue;
+    const thick = lines.map((line) => line.end - line.start);
+    const apart = lines.slice(1).map((line, i) => (line.start + line.end - lines[i].start - lines[i].end) / 2);
+    if (Math.max(...thick) < 1.6 * Math.min(...thick) && Math.max(...apart) < 1.3 * Math.min(...apart)) return true;
+  }
+  return false;
 }
 
 // ---- Canvas side ----
@@ -629,7 +666,7 @@ export function isSideways(ink: HTMLCanvasElement, copies = 1): boolean {
 }
 
 /** {@link strayMarks} for a cleaned signature; `box` is the part kept, in its own pixels. */
-export function hasStrayMarks(ink: HTMLCanvasElement, box: Box): boolean {
+export function hasStrayMarks(ink: HTMLCanvasElement, box: Box, partCut = false): boolean {
   const { alpha, width, height } = smallAlpha(ink);
   const k = width / ink.width;
   return strayMarks(alpha, width, height, {
@@ -637,5 +674,5 @@ export function hasStrayMarks(ink: HTMLCanvasElement, box: Box): boolean {
     y: box.y * k,
     width: box.width * k,
     height: box.height * k,
-  });
+  }, partCut);
 }
