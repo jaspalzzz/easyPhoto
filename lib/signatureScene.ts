@@ -322,10 +322,85 @@ interface Box {
   height: number;
 }
 
+/** Steepest slope of a side of the sheet: a photo held about 7 degrees off. */
+const SLANT = 0.12;
+/** Thickest a line is taken to be, soft edge included, in px of the small copy. */
+const LINE_PX = 5;
+
+/**
+ * How much clear paper lies on the inner side of a straight line along one side of a
+ * picture, up to `most` px; 0 without such a line. Letters stand close to the line
+ * under a name, and a straight stroke of a letter has the rest of the letter beside it.
+ * `inked` takes how far in from that side, and how far along it.
+ */
+function clearBesideLine(
+  inked: (inward: number, along: number) => boolean,
+  depth: number,
+  length: number,
+  most: number,
+): number {
+  const middle = (length - 1) / 2;
+  const samples = Math.ceil(length / 2);
+  let best = 0;
+  for (let slope = -SLANT; slope <= SLANT + 0.001; slope += 0.01) {
+    for (let start = 0; start <= depth / 4; start += 1) {
+      const line = (along: number) => Math.round(start + slope * (along - middle));
+      let misses = 0;
+      for (let a = 0; a < length && misses <= samples / 4; a += 2) {
+        const inward = line(a);
+        if (!inked(inward, a) && !inked(inward - 1, a) && !inked(inward + 1, a)) misses += 1;
+      }
+      if (misses > samples / 4) continue;
+      const gaps: number[] = [];
+      // Its ends don't count: there the next side of the sheet comes in.
+      for (let a = Math.round(length / 10); a < length * 0.9; a += 2) {
+        let gap = LINE_PX;
+        while (gap < most && !inked(line(a) + gap, a)) gap += 1;
+        gaps.push(gap === LINE_PX ? 0 : gap);
+      }
+      best = Math.max(best, at(gaps, 0.05));
+    }
+  }
+  return best;
+}
+
+/**
+ * Whether the edge of the sheet, or a printed box, was read as ink: lines along two
+ * neighbouring sides of the part kept, or one right across the photo and far from
+ * the name. Any other single line is the visitor's own, under or over the name.
+ */
+function hasSheetEdges(ink: ArrayLike<number>, w: number, h: number, box: Box): boolean {
+  const left = Math.max(0, Math.floor(box.x));
+  const top = Math.max(0, Math.floor(box.y));
+  const right = Math.min(w, Math.ceil(box.x + box.width)) - 1;
+  const bottom = Math.min(h, Math.ceil(box.y + box.height)) - 1;
+  const width = right - left + 1;
+  const height = bottom - top + 1;
+  const long = Math.max(w, h);
+  // A side this short may be the height of a letter.
+  if (Math.min(width, height) < 0.15 * long) return false;
+  const far = Math.round(0.1 * long);
+  const inked = (x: number, y: number) => x >= left && x <= right && y >= top && y <= bottom && !!ink[y * w + x];
+  const level = Math.max(
+    clearBesideLine((inward, along) => inked(left + along, top + inward), height, width, far),
+    clearBesideLine((inward, along) => inked(left + along, bottom - inward), height, width, far),
+  );
+  const upright = Math.max(
+    clearBesideLine((inward, along) => inked(left + inward, top + along), width, height, far),
+    clearBesideLine((inward, along) => inked(right - inward, top + along), width, height, far),
+  );
+  return (
+    Math.min(level, upright) >= 0.025 * long ||
+    (level >= far && width >= w - 2) ||
+    (upright >= far && height >= h - 2)
+  );
+}
+
 /**
  * Whether more than a signature is left in the finished picture: a thick dark
- * patch at the photo's edge, or marks all along three sides of it, such as a
- * patterned cloth. `alpha` is the cleaned ink on a small copy, `box` the part kept.
+ * patch at the photo's edge, marks all along three sides of it, such as a
+ * patterned cloth, or the edges of the sheet. `alpha` is the cleaned ink on a
+ * small copy, `box` the part kept.
  */
 export function strayMarks(
   alpha: Uint8Array,
@@ -348,6 +423,8 @@ export function strayMarks(
     return crossings >= 4 || inked.filter(Boolean).length >= side.length * 0.6;
   };
   if (sides.filter(crowded).length >= 3) return true;
+  // The shadow at a sheet's edge can be fainter than ink.
+  if (hasSheetEdges(alpha.map((v) => (v > 60 ? 1 : 0)), w, h, box)) return true;
   const r = solidRadius(w, h);
   const patch = joinedTo(partsWithCore(solidParts(ink, w, h, r), w, h, r), w, h, sides.flat());
   return share(patch.map((v, p) => v & kept[p])) >= 0.005;

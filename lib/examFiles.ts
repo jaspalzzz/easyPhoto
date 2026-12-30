@@ -49,6 +49,8 @@ export interface ExamFile {
   looksLikePhoto?: boolean;
   /** The signature seems to lie on its side. */
   sideways?: boolean;
+  /** Something besides the signature is left in it, such as the edge of the paper. */
+  strayMarks?: boolean;
 }
 
 type Sides = { min: number; max: number };
@@ -173,6 +175,7 @@ export async function makeExamSignature(
     colour,
     looksLikePhoto,
     sideways,
+    strayMarks,
   } = await signatureInk(source, source, blackInk ? { inkColor: "black" } : undefined);
   const copies = spec.sigCopies ?? 1;
   // On the see-through ink, before white paper is put under it.
@@ -218,6 +221,7 @@ export async function makeExamSignature(
     faint,
     sideways: copies === 1 && sideways,
     looksLikePhoto,
+    strayMarks,
     inkColour: blackInk ? null : colour,
     compliant:
       withinBand(blob.size, limitKb, spec.sigMinKb) &&

@@ -261,6 +261,17 @@ describe("a picture that lies on its side", () => {
   });
 });
 
+it("says that the edge of the paper is still in the signature, beside the file and on the receipt", async () => {
+  h.signature.mockImplementation(signatureFor({ inkColour: "black", strayMarks: true }));
+  await open();
+  await tap("RRB");
+  await add();
+  expect(text()).toContain("Something besides your signature is in the picture.");
+  await tap("Finish");
+  expect(text()).toContain("other marks in the picture");
+  expect(text()).not.toContain("No measurable issues");
+});
+
 describe("a signature in the wrong ink", () => {
   it("is told of beside the file and on the receipt", async () => {
     h.signature.mockImplementation(signatureFor({ inkColour: "blue" }));

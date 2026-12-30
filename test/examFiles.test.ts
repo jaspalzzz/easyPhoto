@@ -67,9 +67,9 @@ describe("files the Exam Kit makes", () => {
       fillRect() {}, drawImage() {},
       getImageData: (_x: number, _y: number, w: number, hh: number) => ({ data: new Uint8ClampedArray(w * hh * 4).fill(255), width: w, height: hh }),
     } as never);
-    h.ink.mockImplementation(async (c: HTMLCanvasElement) => ({ canvas: c, faint: false, colour: "blue", looksLikePhoto: true, sideways: true }));
+    h.ink.mockImplementation(async (c: HTMLCanvasElement) => ({ canvas: c, faint: false, colour: "blue", looksLikePhoto: true, sideways: true, strayMarks: true }));
     expect(await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.ibps)).toMatchObject({
-      sideways: true, inkColour: "blue", looksLikePhoto: true,
+      sideways: true, strayMarks: true, inkColour: "blue", looksLikePhoto: true,
     });
     // Three signatures one below another are tall by rule.
     expect((await makeExamSignature(sheet(200, 600), PORTAL_PRESETS.upsc)).sideways).toBe(false);

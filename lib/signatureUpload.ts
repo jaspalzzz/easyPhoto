@@ -23,6 +23,8 @@ export interface CleanSignature {
   looksLikePhoto: boolean;
   /** It seems to lie on its side. */
   sideways: boolean;
+  /** Something besides the signature is left in it. */
+  strayMarks: boolean;
 }
 
 /**
@@ -51,6 +53,7 @@ export async function signatureInk(
     colour: reading.colourOf(canvas),
     looksLikePhoto,
     sideways: reading.sideways(canvas),
+    strayMarks: reading.strayMarksIn(ink, bbox),
   };
 }
 

@@ -123,6 +123,35 @@ it("whitens the paper under a deep shadow, and keeps the ink in it", () => {
   expect(stray).toBe(false);
 });
 
+describe("the edge of the sheet on a table of about its own colour", () => {
+  const TABLE = [190, 187, 180];
+  /** The dark line of the sheet's own shadow, along the sides it falls on. */
+  const sheet = (sides: string) => (x: number, y: number) => {
+    const [left, top, right, bottom] = [60, 60, 540, 330];
+    if (sides.includes("r") && x > right && x < right + 7 && y > top && y < bottom + 7) return [80, 78, 75];
+    if (sides.includes("b") && y > bottom && y < bottom + 7 && x > left && x < right + 7) return [80, 78, 75];
+    if (sides.includes("B") && y > bottom && y < bottom + 7) return [80, 78, 75];
+    return x < left || x > right || y < top || y > bottom ? TABLE : null;
+  };
+  it.each([["two sides that meet", "rb"], ["one side, right across the photo", "B"]])("is noticed on %s", (_, sides) => {
+    const { box, stray } = read(scene(sheet(sides)));
+    expect(box.y + box.height).toBeGreaterThan(330);
+    expect(stray).toBe(true);
+  });
+
+  it("isn't seen in a name with a line under it or over it, or in its own straight strokes", () => {
+    const under = (x: number, y: number) => stroke(x, y) || (x > 100 && x < 500 && Math.abs(y - 300 + x / 30) < 3);
+    const both = (x: number, y: number) => under(x, y) || (x > 100 && x < 500 && Math.abs(y - 120) < 3);
+    expect(read(scene(() => null, BLUE, under)).stray).toBe(false);
+    expect(read(scene(() => null, BLUE, both)).stray).toBe(false);
+    // An L, and a line under the name.
+    const el = (x: number, y: number) =>
+      (x >= 150 && x < 158 && y > 120 && y < 260) || (x >= 150 && x < 215 && y > 252 && y < 260) ||
+      (x > 230 && stroke(x, y)) || (x > 150 && x < 460 && Math.abs(y - 272) < 3);
+    expect(read(scene(() => null, BLUE, el)).stray).toBe(false);
+  });
+});
+
 describe("a signature lying on its side", () => {
   /** Words as joined-up waves of the given widths, 60 px high, one 30 px gap apart. */
   const name = (words: number[]) => (along: number, up: number) => {
