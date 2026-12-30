@@ -27,6 +27,7 @@ import { cutRoundHead, findHead } from "./headBox";
 import { ensureDecodable } from "./heic";
 import { canvasToBlob, cropAndResizeToExact, drawPart, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
 import { originalDpi, setBlobDensityDpi } from "./jpegDensity";
+import { CONNECTION_LOST, isConnectionError } from "./loadError";
 import { padBlobToMin } from "./padBytes";
 import { startingCrop } from "./photoEdit";
 import { loadImageFromFile } from "./pipeline";
@@ -381,7 +382,10 @@ export async function processFiles(
       };
     } catch (error) {
       console.error("[bulk] could not process a file", error);
-      const problem = error instanceof PrepareError ? BULK_PROBLEMS.backgroundFailed : BULK_PROBLEMS.unreadable;
+      const problem =
+        error instanceof PrepareError ? BULK_PROBLEMS.backgroundFailed
+        : isConnectionError(error) ? CONNECTION_LOST
+        : BULK_PROBLEMS.unreadable;
       result = {
         index,
         sourceName: file.name,
@@ -477,6 +481,8 @@ async function prepareForPdf(
       out.push(new File([blob], file.name, { type: "image/jpeg" }));
     } catch (error) {
       console.error("[bulk] could not prepare a page", error);
+      // As below: the PDF would look finished without it.
+      if (isConnectionError(error)) throw error;
       (error instanceof PrepareError ? prepareFailed : unreadable).push(file.name);
     }
     onProgress({ done: index + 1, total: files.length, latest: null });
@@ -562,6 +568,10 @@ export async function buildPdf(
         if (cropped) cut++;
       } catch (error) {
         console.error("[bulk] could not add a page", error);
+        // A PDF without that page would look finished.
+        if (isConnectionError(error)) {
+          return { blob: null, pages: 0, ok: false, problem: CONNECTION_LOST, skipped: [], prepareFailed, qualityReduced };
+        }
         skipped.push(sources[index].name);
       }
       onProgress({ done: index + 1, total, latest: null });

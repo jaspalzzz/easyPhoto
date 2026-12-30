@@ -134,6 +134,12 @@ describe("a second look", () => {
     expect(gpu.setOptions).toHaveBeenCalledWith({ numFaces: 2 });
   });
 
+  it("leaves the GPU out for a caller that can't have the page held", async () => {
+    vision.createFromOptions.mockResolvedValue(landmarker(0));
+    await expect(detectFace(IMAGE, SIZE, 1, false)).rejects.toBeInstanceOf(NoFaceError);
+    expect(made()).toEqual(["CPU"]);
+  });
+
   it("doesn't start the GPU for a face the CPU has found", async () => {
     vision.createFromOptions.mockResolvedValue(landmarker(1));
     await detectFace(IMAGE, SIZE);

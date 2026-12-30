@@ -34,6 +34,7 @@ import {
   WORKFLOW_SIGNATURE_KINDS,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot> | null = null;
@@ -73,6 +74,7 @@ const choose = async (name: string) => {
 const AGAIN = "Use your last photo again";
 
 beforeEach(async () => {
+  siteAnswers();
   discardWorkflowPayload();
   // As in today's Chrome: an effect that returned this promise crashed the tool.
   Element.prototype.scrollIntoView = vi.fn(() => Promise.resolve()) as never;

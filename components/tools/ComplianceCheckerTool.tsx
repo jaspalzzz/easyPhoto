@@ -2,11 +2,10 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertTriangle, XCircle, Loader2, ArrowRight, FileImage, Share2 } from "lucide-react";
 import { Uploader } from "@/components/tool/Uploader";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
+import { useGoOn } from "@/components/site/useGoOn";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { allPortalSpecs, examPagePath, EXAM_KIT_PATH, getPortalSpec } from "@/lib/specRegistry";
 import {
@@ -22,7 +21,7 @@ import type { PhotoCheck } from "@/lib/photoCheck";
 import { realImageType, UNREADABLE_PICTURE } from "@/lib/imageType";
 import { downloadBlob } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
-import { consumeWorkflowPayload, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
+import { consumeWorkflowPayload, keepPhotoForReturn, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 
 const SPECS = allPortalSpecs();
 
@@ -85,8 +84,7 @@ export function ComplianceCheckerTool() {
   const [photoChecks, setPhotoChecks] = React.useState<PhotoCheck[] | null>(null);
   // Retain the checked file so a fix routes WITH the photo — no re-upload.
   const [sourceFile, setSourceFile] = React.useState<File | null>(null);
-  const handoff = useWorkflowHandoff(kind === "signature" ? "signature" : "photo");
-  const router = useRouter();
+  const { goOn, note: goOnNote } = useGoOn(report);
   const tool = React.useRef<HTMLDivElement>(null);
   const [pickedAt, setPickedAt] = React.useState(0);
   const showResult = useShowOnce(tool, pickedAt);
@@ -199,13 +197,23 @@ export function ComplianceCheckerTool() {
   /** To the tool that makes the file right, with the file and the exam. */
   const fixFile = () => {
     if (!sourceFile || !spec) return;
-    setWorkflowPayload(sourceFile, sourceFile.name, {
-      kind,
-      examId: spec.id,
-      // The kit offers every exam listed here, and reads its files from its own draft.
-      rememberForExamKit: !examPage,
+    void goOn(examPage ? `${examPage}#resizer` : EXAM_KIT_PATH, () =>
+      setWorkflowPayload(sourceFile, sourceFile.name, {
+        kind,
+        examId: spec.id,
+        // The kit offers every exam listed here, and reads its files from its own draft.
+        rememberForExamKit: !examPage,
+      }),
+    );
+  };
+
+  /** To the tool that puts one failed check right, with the photo. */
+  const carryTo = (href: string) => {
+    if (!sourceFile) return;
+    void goOn(href, () => {
+      setWorkflowPayload(sourceFile, sourceFile.name, { kind });
+      keepPhotoForReturn();
     });
-    router.push(examPage ? `${examPage}#resizer` : EXAM_KIT_PATH);
   };
 
   const pickKind = (next: DocKind) => {
@@ -434,7 +442,7 @@ export function ComplianceCheckerTool() {
                           // Carry the checked photo straight into the fix tool.
                           <button
                             type="button"
-                            onClick={() => handoff(sourceFile, sourceFile.name, c.href!)}
+                            onClick={() => carryTo(c.href!)}
                             className="underline underline-offset-2"
                           >
                             {c.fix}
@@ -486,6 +494,7 @@ export function ComplianceCheckerTool() {
               </Link>
             )}
           </div>
+          {goOnNote}
           <ToolLimitationsNotice
             canCheck={kind === "photo"
               ? [

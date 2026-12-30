@@ -311,6 +311,6 @@ describe("on the standalone resizer, with no shape set", () => {
     expect(box.textContent!.indexOf("part of a signature")).toBeLessThan(box.textContent!.indexOf("Download JPG"));
     if (button("Before")) await tap("Before");
     expect(box.querySelector('img[alt="Original"]')!.getAttribute("src")).toBe("blob:x");
-    expect(box.textContent).not.toContain("at full quality");
+    expect(box.textContent).not.toContain("best quality there is");
   });
 });

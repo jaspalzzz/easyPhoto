@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Uploader } from "@/components/tool/Uploader";
 import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/site/Flag";
+import { useGoOn } from "@/components/site/useGoOn";
 import { useToolStore } from "@/store/useToolStore";
 import { hubCountries } from "@/lib/makerPages";
 import { loadLastPhoto, photoLeftHere, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
@@ -44,7 +44,7 @@ export function HeroStarter({
 }: {
   kind?: "primary" | "passport" | "visa";
 }) {
-  const router = useRouter();
+  const { goOn, stay, note } = useGoOn();
   const setPendingFile = useToolStore((s) => s.setPendingFile);
   // A photo handed over by another tool (e.g. camera-capture's "Make a
   // passport photo") arrives before the country is known. Keep it and let the
@@ -118,10 +118,15 @@ export function HeroStarter({
     });
   };
 
+  /** The photo waits in the store, so it is still here when the maker can't be reached. */
+  const openMaker = (path: string, file: File) => {
+    setPendingFile(file);
+    void goOn(path, () => {});
+  };
+
   const start = async (file: File) => {
     if (!wantsForm) {
-      setPendingFile(file);
-      router.push(sel);
+      openMaker(sel, file);
       return;
     }
     setOpening(true);
@@ -148,6 +153,7 @@ export function HeroStarter({
   };
 
   const pick = (o: Opt) => {
+    stay();
     setSel(o.path);
     selRef.current = o.path;
     setReserved(false);
@@ -212,6 +218,7 @@ export function HeroStarter({
               The photo tool couldn&apos;t open. Check your connection and try again.
             </p>
           )}
+          {note && <div className="mb-3">{note}</div>}
           {opening ? (
             <p role="status" className="flex min-h-[230px] items-center justify-center text-sm text-muted-foreground">
               Opening your photo…
@@ -233,8 +240,7 @@ export function HeroStarter({
                     type="button"
                     className="font-medium text-brand hover:underline"
                     onClick={() => {
-                      if (formFile) setPendingFile(formFile);
-                      router.push(formPath);
+                      if (formFile) openMaker(formPath, formFile);
                     }}
                   >
                     Use the India passport photo maker
@@ -250,10 +256,10 @@ export function HeroStarter({
                 Choose your country above, then continue — no need to add it again.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" onClick={() => (wantsForm ? void start(pendingFile) : router.push(sel))}>
+                <Button type="button" onClick={() => void start(pendingFile)}>
                   Continue with this photo
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setPendingFile(null)}>
+                <Button type="button" variant="outline" onClick={() => { stay(); setPendingFile(null); }}>
                   Use a different photo
                 </Button>
               </div>

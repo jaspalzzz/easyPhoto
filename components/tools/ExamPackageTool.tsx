@@ -6,6 +6,7 @@ import { Check, ArrowRight, ChevronLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CardContent, ToolCard } from "@/components/ui/card";
 import { ToolIconTile } from "@/components/site/ToolIcon";
+import { useGoOn } from "@/components/site/useGoOn";
 import { PORTAL_PRESETS, PORTAL_KEYS, type PortalSpec } from "@/lib/portalPresets";
 import {
   formatIsoDate,
@@ -37,7 +38,7 @@ import {
   setWorkflowPayload,
   type WorkflowPayload,
 } from "@/lib/workflowHandoff";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { SAME_EXAM } from "@/components/site/useToolSearch";
 import { KitArrived } from "./ExamPackageArrived";
 import type { KitFace } from "./ExamPackageNotes";
@@ -198,28 +199,26 @@ export function ExamPackageTool() {
   // TNPSC, Kerala PSC, APPSC…: the photo must carry the candidate's name and
   // the photo date. A physical slate is photographed in-shot, so it's excluded.
   const needsNameDate = !!spec?.requiresNameDate && !spec.requiresSlateNameDate;
-  const router = useRouter();
+  const { goOn, note: goOnNote } = useGoOn(
+    React.useMemo(() => [photo.asset, signature.asset], [photo.asset, signature.asset]),
+  );
 
   // Round-trip through the Name & Date tool: it reads the exam draft, stamps the original
   // upload (the finished JPEG is already cropped and compressed), and its "Continue in the
   // Exam Kit" step brings back a lossless composite that is encoded to the spec once.
-  const addNameDate = async () => {
+  const addNameDate = () => {
     const from = photo.asset?.from;
+    const signedFrom = signature.asset?.from;
     if (!from || !examId) return;
-    const { uprightFile } = await import("@/lib/examPackageMake");
-    const file = await uprightFile(from);
-    clearExamWorkflowDraft();
-    // The signature waits there too, or it would have to be chosen again afterwards.
-    if (signature.asset) {
-      const signed = await uprightFile(signature.asset.from);
-      setWorkflowPayload(signed, signed.name, { kind: "signature", examId, rememberForExamKit: true });
-    }
-    setWorkflowPayload(file, file.name, {
-      kind: "photo",
-      examId,
-      rememberForExamKit: true,
+    void goOn("/tools/photo-with-name-date/", async () => {
+      const { uprightFile } = await import("@/lib/examPackageMake");
+      const file = await uprightFile(from);
+      // The signature waits there too, or it would have to be chosen again afterwards.
+      const signed = signedFrom && (await uprightFile(signedFrom));
+      clearExamWorkflowDraft();
+      if (signed) setWorkflowPayload(signed, signed.name, { kind: "signature", examId, rememberForExamKit: true });
+      setWorkflowPayload(file, file.name, { kind: "photo", examId, rememberForExamKit: true });
     });
-    router.push("/tools/photo-with-name-date/");
   };
   const prov = spec ? specProvenance(spec) : undefined;
 
@@ -666,6 +665,7 @@ export function ExamPackageTool() {
                     Add name &amp; date to this photo
                   </Button>
                 )}
+                {goOnNote && <div className="mt-2">{goOnNote}</div>}
               </div>
             )}
             {besideStep && !photo.asset && !livePhoto && <steps.KitOtherFile kind="signature" form={form} file={signature} />}

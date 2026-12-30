@@ -7,9 +7,10 @@ import { Button } from "@/components/ui/button";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { useResized } from "./useResized";
 import { compressToCap } from "@/lib/compress";
+import { originalDpi } from "@/lib/jpegDensity";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
-import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 import { formatKb, minCapKbForFloor } from "@/lib/utils";
 import { getPortalSpec, specProvenance } from "@/lib/specRegistry";
 import {
@@ -81,9 +82,10 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
     kb: 100,
     minKb: null,
     stripHeightPx: null,
+    dpi: 300,
   },
   // The photo as it is, for searchers with no form in mind ("add date to photo").
-  { id: "whole", name: "Whole photo, no crop", specId: null, width: null, height: null, ar: Number.NaN, kb: 500, minKb: null, stripHeightPx: null },
+  { id: "whole", name: "Whole photo, no crop", specId: null, width: null, height: null, ar: Number.NaN, kb: 500, minKb: null, stripHeightPx: null, dpi: null },
   // Free-form crop: NaN is Cropper.js's "no aspect-ratio lock" value, so the
   // box can be dragged to ANY size — including the full width/height of a tall
   // screenshot or an odd source photo. The spec presets above stay locked to
@@ -91,7 +93,7 @@ const PRESETS: Array<NameDatePreset | (Omit<NameDatePreset, "specId"> & { specId
   // hatch for anyone who needs to crop an arbitrary region. Was mistakenly
   // pinned to DEFAULT_AR, which made "Free Resize" behave identically to a
   // locked preset and blocked full-length cropping.
-  { id: "custom", name: "Custom / Free Resize", specId: null, width: null, height: null, ar: Number.NaN, kb: 100, minKb: null, stripHeightPx: null },
+  { id: "custom", name: "Custom / Free Resize", specId: null, width: null, height: null, ar: Number.NaN, kb: 100, minKb: null, stripHeightPx: null, dpi: null },
 ];
 
 type TextAlign = "left" | "center" | "right";
@@ -128,13 +130,19 @@ function examOfLastPage(): string | undefined {
 }
 
 /**
- * Cropper puts its box in the middle. In a photo much taller than the size that can be
- * the chest, with the head cut off; in a much wider one, an empty wall beside a person
- * at one side. The crop box that shows it is below Download. When the box takes at least
- * this share of the photo both ways the middle is right, and nobody waits for the face
- * finder.
+ * Cropper puts its box in the middle. In a tall photo that can be the chest, with the head
+ * cut off, and in a wide one an empty wall beside a person at one side. An ordinary phone
+ * portrait lost its hair (30 Dec 2026). The crop box that shows it is below Download. Only
+ * a box that takes this share of the photo both ways cuts nothing worth looking for.
  */
-const MIDDLE_BOX_SHARE = 0.6;
+const WHOLE_PHOTO_SHARE = 0.98;
+
+/**
+ * A box that takes this share of the photo both ways gets a quick look only. The slow one
+ * finds smaller faces, but held the page for 5 to 7 seconds, while the name was being typed,
+ * on every photo without a face (30 Dec 2026). In a longer photo more can be lost.
+ */
+const QUICK_LOOK_SHARE = 0.6;
 
 /** A press sooner than this after a question appears was not an answer to it. */
 const TIME_TO_READ_MS = 500;
@@ -346,12 +354,12 @@ function Body({
   const spec = activePreset.specId ? getPortalSpec(activePreset.specId) : undefined;
   const provenance = spec ? specProvenance(spec) : undefined;
 
-  // Where the head is, looked for once and only when a long photo needs it, with code
+  // Where the head is, looked for once each way and only when a size cuts the photo, with code
   // that loads only then. Gives a function that moves a crop box to it.
-  const headLook = React.useRef<Promise<((box: CropRect) => CropRect | null) | null> | null>(null);
-  const findHead = () =>
-    (headLook.current ??= import("@/lib/headBox")
-      .then(({ headBoxMover }) => headBoxMover(source.image, source.size))
+  const headLooks = React.useRef<Partial<Record<"quick" | "slow", Promise<((box: CropRect) => CropRect | null) | null>>>>({});
+  const findHead = (look: "quick" | "slow") =>
+    (headLooks.current[look] ??= import("@/lib/headBox")
+      .then(({ headBoxMover }) => headBoxMover(source.image, source.size, look === "slow"))
       .catch((err: unknown) => {
         // Optional: the box stays in the middle, and can be moved.
         console.warn("[name-date] could not find the head", err);
@@ -396,9 +404,10 @@ function Body({
     if (!cropper) return;
     const { naturalWidth, naturalHeight } = cropper.getImageData();
     const { width, height } = cropper.getData();
-    if (width >= naturalWidth * MIDDLE_BOX_SHARE && height >= naturalHeight * MIDDLE_BOX_SHARE) return;
+    const share = Math.min(width / naturalWidth, height / naturalHeight);
+    if (share >= WHOLE_PHOTO_SHARE) return;
     setHeadState("looking");
-    void findHead().then((around) => {
+    void findHead(share < QUICK_LOOK_SHARE ? "slow" : "quick").then((around) => {
       if (placing.current !== run) return;
       const now = cropperRef.current?.cropper;
       const at = now?.getData();
@@ -436,7 +445,7 @@ function Body({
     const cropper = cropperRef.current?.cropper;
     if (cropper) {
       cropper.setAspectRatio(p.ar);
-      if (cropperReady && Number.isFinite(p.ar)) placeBox();
+      if (cropperReady && p.id !== "whole") placeBox();
     }
     // The crop box is not on the page for a whole photo; it gets ready again after.
     if (p.id === "whole") setCropperReady(false);
@@ -705,6 +714,7 @@ function Body({
             ? { width: activePreset.width, height: activePreset.height }
             : undefined,
         minKb: activePreset.minKb ?? undefined,
+        densityDpi: activePreset.dpi ?? (await originalDpi(source.file)),
       });
 
       if (edits.current !== made) return;
@@ -1227,7 +1237,7 @@ function Body({
               guides={true}
               ready={() => {
                 if (keptCrop.current) putCrop(cropperRef.current?.cropper, keptCrop.current);
-                else if (Number.isFinite(activePreset.ar)) placeBox();
+                else placeBox();
                 keptCrop.current = null;
                 setCropperReady(true);
                 updatePreview();

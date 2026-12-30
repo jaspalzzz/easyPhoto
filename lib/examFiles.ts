@@ -47,8 +47,10 @@ export interface ExamFile {
   inkColour?: InkColour | null;
   /** The signature shows a person or a thing, not ink on paper. */
   looksLikePhoto?: boolean;
-  /** One signature, much taller than wide: it may lie on its side. */
-  tall?: boolean;
+  /** The signature seems to lie on its side. */
+  sideways?: boolean;
+  /** Something besides the signature is left in it, such as the edge of the paper. */
+  strayMarks?: boolean;
 }
 
 type Sides = { min: number; max: number };
@@ -172,12 +174,13 @@ export async function makeExamSignature(
     faint,
     colour,
     looksLikePhoto,
+    sideways,
+    strayMarks,
   } = await signatureInk(source, source, blackInk ? { inkColor: "black" } : undefined);
   const copies = spec.sigCopies ?? 1;
   // On the see-through ink, before white paper is put under it.
-  const countSignatures = () => countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height));
-  const stacked = copies > 1 ? countSignatures() : undefined;
-  const tall = copies === 1 && ink.height > ink.width * 1.4 && countSignatures() === 1;
+  const stacked =
+    copies > 1 ? countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height)) : undefined;
 
   let canvas = ink;
   if (frame) {
@@ -216,8 +219,9 @@ export async function makeExamSignature(
     format: jpeg ? "jpg" : "png",
     stacked,
     faint,
-    tall,
+    sideways: copies === 1 && sideways,
     looksLikePhoto,
+    strayMarks,
     inkColour: blackInk ? null : colour,
     compliant:
       withinBand(blob.size, limitKb, spec.sigMinKb) &&

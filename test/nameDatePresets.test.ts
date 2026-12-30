@@ -65,4 +65,11 @@ describe("name/date presets", () => {
     // The size is ours, from centimetres: the menu must not show it as APPSC's own.
     expect(appsc.name).not.toMatch(/px|413/);
   });
+
+  // The TNPSC file came out at 72 DPI, beside the 200 the exam asks for (30 Dec 2026).
+  it("knows the DPI each file has to state", () => {
+    const dpi = Object.fromEntries(NAME_DATE_PRESETS.map((preset) => [preset.id, preset.dpi]));
+    // APPSC gives centimetres: 413 x 531 px is 3.5 x 4.5 cm only at 300. Kerala gives pixels alone.
+    expect(dpi).toMatchObject({ tnpsc: 200, appsc: 300, "kerala-psc": null });
+  });
 });

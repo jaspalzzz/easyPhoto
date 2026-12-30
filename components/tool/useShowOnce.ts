@@ -2,6 +2,9 @@ import * as React from "react";
 
 const TOUCHES = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
 
+/** What the site's header covers at the top of the screen, as in `scroll-mt-20`. */
+const HEADER_PX = 80;
+
 /** When the visitor last touched the page, on the performance.now() clock. */
 let lastTouch = -Infinity;
 const noteTouch = () => { lastTouch = performance.now(); };
@@ -27,13 +30,22 @@ export const touchedSince = (pickedAt: number): boolean => lastTouch > pickedAt;
  * nothing if the visitor has touched the page since choosing: a page that moves by
  * itself under a finger turns a scroll into a tap on whatever slides there, an ad
  * included.
+ *
+ * `picture` is what the visitor has to see together with the target. Going up the page,
+ * the shortest way there stops at the target, with the picture still above the screen.
  */
-export function useShowOnce(target: React.RefObject<HTMLElement | null>, pickedAt: number): () => void {
+export function useShowOnce(
+  target: React.RefObject<HTMLElement | null>,
+  pickedAt: number,
+  picture?: React.RefObject<HTMLElement | null>,
+): () => void {
   useTouchWatch();
   const shownFor = React.useRef<number | null>(null);
   return React.useCallback(() => {
     if (shownFor.current === pickedAt) return;
     shownFor.current = pickedAt;
-    if (!touchedSince(pickedAt)) target.current?.scrollIntoView({ block: "nearest" });
-  }, [target, pickedAt]);
+    if (touchedSince(pickedAt)) return;
+    const above = !!picture?.current && picture.current.getBoundingClientRect().top < HEADER_PX;
+    target.current?.scrollIntoView({ block: above ? "end" : "nearest" });
+  }, [target, pickedAt, picture]);
 }

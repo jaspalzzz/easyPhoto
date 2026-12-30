@@ -128,6 +128,38 @@ describe("a photo cut to the exam's shape", () => {
     expect(text()).toContain("No measurable issues");
   });
 
+  // Every press after a lost connection gave the middle of the photo, a wall (30 Dec 2026).
+  it("looks for the face again on the next press, when it couldn't look before", async () => {
+    h.measure.mockResolvedValue({ state: "unavailable" });
+    await open();
+    await tap("Compress to size");
+    expect(text()).toContain("We couldn't check where the face is.");
+    const looks = h.measure.mock.calls.length;
+    let found!: (v: unknown) => void;
+    h.measure.mockReturnValue(new Promise((r) => { found = r; }));
+    await tap("Compress to size");
+    expect(h.measure.mock.calls.length).toBe(looks + 1);
+    expect(text()).toContain("Finding your face…");
+    expect(button("Download JPG")).toBeUndefined();
+    await act(async () => found(face({ left: 300, right: 700, top: 1300, bottom: 1860 })));
+    await settle();
+    expect(h.compress).toHaveBeenCalledTimes(2);
+    const [, , y, , height] = drawImage.mock.calls.at(-1)!;
+    expect(y + height).toBeGreaterThanOrEqual(1860);
+    expect(text()).toContain("No measurable issues");
+  });
+
+  it("makes the photo all the same when it still can't look, one search for each press", async () => {
+    h.measure.mockResolvedValue({ state: "unavailable" });
+    await open();
+    await tap("Compress to size");
+    const looks = h.measure.mock.calls.length;
+    await tap("Compress to size");
+    expect(h.measure.mock.calls.length).toBe(looks + 1);
+    expect(h.compress).toHaveBeenCalledTimes(2);
+    expect(button("Download JPG")).toBeDefined();
+  });
+
   // Seen on a slow run: the photo was framed, with "couldn't check" beside it.
   it("believes a face found just as the seven seconds end", async () => {
     let found!: (v: unknown) => void;
@@ -257,6 +289,26 @@ describe("a document on a photo's page", () => {
 });
 
 describe("a finished exam photo", () => {
+  // A typed 2 MB passed as "needs 20–2000 KB" under the exam's name (30 Dec 2026).
+  it.each([
+    ["ibps", "2 MB", 62_000, "60.55 KB (needs 20–50 KB)", false],
+    ["ibps", "30", 29_000, "28.32 KB (needs 20–50 KB)", true],
+    ["gpsc", "40", 38_000, "37.11 KB (needs ≤ 15 KB)", false],
+  ])("is judged by the limit of %s, not by the typed %s", async (exam, typed, bytes, line, ok) => {
+    h.measure.mockResolvedValue(face({ left: 300, right: 700, top: 200, bottom: 760 }));
+    const make = h.compress.getMockImplementation()!;
+    h.compress.mockImplementation(async (c: object) => ({ ...(await make(c)), bytes }));
+    await open(exam);
+    const input = box.querySelector<HTMLInputElement>('input[aria-label="Target size in KB"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, typed);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await tap("Compress to size");
+    expect(text()).toContain(line);
+    expect(text().includes("No measurable issues")).toBe(ok);
+  });
+
   const saved = async () => { await tap("Download JPG"); return vi.mocked(downloadBlob).mock.calls.at(-1)![1]; };
 
   it("is saved under the exam's name, or the authority's own", async () => {

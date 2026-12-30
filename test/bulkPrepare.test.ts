@@ -30,6 +30,8 @@ vi.mock("@/lib/imaging", () => ({
 }));
 
 import { cropAndResizeToExact, drawPart, padToExact, picaResizeTo } from "@/lib/imaging";
+import { ensureDecodable } from "@/lib/heic";
+import { CONNECTION_LOST } from "@/lib/loadError";
 import { loadImageFromFile } from "@/lib/pipeline";
 import { buildPdf, oneAtATime, processFiles, stopAfterFailuresInARow } from "@/lib/bulkProcess";
 import { BULK_PROBLEMS, DEFAULT_BULK_SETTINGS, type BulkSettings } from "@/lib/bulk";
@@ -50,6 +52,27 @@ beforeEach(() => {
   }));
   // Always too big, so buildPdf runs every size attempt.
   pdfOutput.mockReturnValue(new Blob([new Uint8Array(500 * 1024)], { type: "application/pdf" }));
+});
+
+describe("a part of the tool that didn't load", () => {
+  const lost = () => Object.assign(new Error("Loading chunk 7 failed."), { name: "ChunkLoadError" });
+  beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
+
+  it.each([
+    ["the size finder", () => compressToCap.mockRejectedValueOnce(lost())],
+    ["the iPhone photo converter", () => vi.mocked(ensureDecodable).mockRejectedValueOnce(new Error("Couldn't load the HEIC converter — your connection may be offline or blocked."))],
+  ])("%s: the photo isn't called unreadable", async (_, fail) => {
+    fail();
+    const [first, second] = await processFiles([file("a.jpg"), file("b.jpg")], { ...DEFAULT_BULK_SETTINGS, maxKb: 50 }, () => {});
+    expect(first).toMatchObject({ ok: false, problem: CONNECTION_LOST });
+    expect(second.ok).toBe(true);
+  });
+
+  it("makes no PDF without that page", async () => {
+    compressToCap.mockResolvedValueOnce({ blob: new Blob(["jpg"]), width: 40, height: 30, underCap: true, qualityReduced: false }).mockRejectedValueOnce(lost());
+    const made = await buildPdf([file("a.jpg"), file("b.jpg")], { ...DEFAULT_BULK_SETTINGS, output: "pdf", maxKb: 100 }, () => {});
+    expect(made).toMatchObject({ blob: null, ok: false, problem: CONNECTION_LOST, skipped: [] });
+  });
 });
 
 describe("processFiles with a prepare step (bulk background removal)", () => {

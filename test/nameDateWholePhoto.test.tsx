@@ -12,7 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 const h = vi.hoisted(() => ({
   size: { width: 1600, height: 1200 },
-  from: { name: "a.jpg", handedOver: false },
+  from: { name: "a.jpg", handedOver: false, bytes: [] as number[] },
   draft: null as { examId: string } | null,
   cropper: {
     setAspectRatio: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock("react-cropper", async () => {
 vi.mock("@/components/tools/ImageToolShell", () => ({
   PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => (
-    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([], h.from.name), pickedAt: 0, handedOver: h.from.handedOver })}</>
+    <>{children({ image: {}, size: h.size, url: "blob:x", file: new File([new Uint8Array(h.from.bytes)], h.from.name), pickedAt: 0, handedOver: h.from.handedOver })}</>
   ),
 }));
 
@@ -77,13 +77,27 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.size = { width: 1600, height: 1200 };
   h.draft = null;
-  h.from = { name: "a.jpg", handedOver: false };
+  h.from = { name: "a.jpg", handedOver: false, bytes: [] };
+  h.measure.mockReset().mockResolvedValue({ state: "measured", faces: 1, coverage: 0.3, cut: false, head: { left: 300, right: 600, top: 100, bottom: 500 } });
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
 });
 afterEach(() => {
   act(() => root.unmount());
   box.remove();
+});
+
+/** jsdom's Blob has no arrayBuffer(); the browser's does. */
+beforeAll(async () => {
+  Blob.prototype.arrayBuffer ??= function (this: Blob) {
+    return new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result as ArrayBuffer);
+      reader.readAsArrayBuffer(this);
+    });
+  };
+  // It loads when a photo is cut, which takes longer than `settle` on a busy machine.
+  await import("@/lib/headBox");
 });
 
 describe("which size the tool opens with", () => {
@@ -186,7 +200,7 @@ describe("the size beside Download", () => {
 
   it("keeps a photo merged with its signature whole", async () => {
     h.size = { width: 560, height: 886 };
-    h.from = { name: "photo-signature.jpg", handedOver: true };
+    h.from = { name: "photo-signature.jpg", handedOver: true, bytes: [] };
     await mount();
     expect(size().value).toBe("whole");
   });
@@ -443,6 +457,22 @@ describe("what the file must have", () => {
     expect(alerts()).toBe(said);
   });
 
+  // A TNPSC file said nothing, which reads as 72 DPI, beside the 200 the exam asks for.
+  it("states the DPI of the size chosen, or else the photo's own", async () => {
+    h.compress.mockResolvedValue({ blob: new Blob(["x"]), bytes: 30_000, width: 130, height: 170, underCap: true });
+    // The start of a JPEG that states 240 DPI.
+    h.from.bytes = [255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 1, 0, 240, 0, 240, 0, 0, 255, 217];
+    await mount();
+    await type("#name-date-candidate", "Asha");
+    for (const [id, dpi] of [["tnpsc", 200], ["passport-35x45", 300], ["whole", 240]] as const) {
+      await pick(id);
+      if (id !== "whole") await tap("cropper ready");
+      await press();
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+      expect([id, h.compress.mock.calls.at(-1)![2].densityDpi]).toEqual([id, dpi]);
+    }
+  });
+
   describe("a file made before the last change", () => {
     const over = { blob: new Blob(["x"]), bytes: 90_000, width: 413, height: 531, underCap: false };
     const open = async () => {
@@ -503,8 +533,6 @@ describe("what the file must have", () => {
   });
 
   describe("the head in a tall photo", () => {
-    // It loads when first needed, which takes longer than `settle` on a busy machine.
-    beforeAll(async () => { await import("@/lib/headBox"); });
     const HEAD = { left: 300, right: 600, top: 100, bottom: 500 };
     const found = (head = HEAD) => ({ state: "measured", faces: 1, coverage: 0.3, cut: false, head });
     const middle = { x: 90, y: 600, width: 720, height: 800 };
@@ -544,8 +572,62 @@ describe("what the file must have", () => {
       expect(h.cropper.setData).not.toHaveBeenCalled();
     });
 
-    it("doesn't look in any other photo", async () => {
+    // An ordinary phone portrait: the box takes 80% of its width, and the hair was cut (30 Dec 2026).
+    it("looks in every photo that is cut, and gives a head close to the edge some space", async () => {
       h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 210, bottom: 600 }));
+      await open();
+      expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 114, width: 720, height: 800 });
+    });
+
+    // A person low in the photo lost the neck, with empty space over the head (30 Dec 2026).
+    it("gives a chin at the bottom edge some space", async () => {
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 550, bottom: 950 }));
+      await open();
+      const [[moved]] = h.cropper.setData.mock.calls as unknown as [[{ y: number }]];
+      expect(moved.y).toBe(400);
+    });
+
+    it("doesn't push a chin lower to make space above the hair", async () => {
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 256, bottom: 944 }));
+      await open();
+      expect(h.cropper.setData).not.toHaveBeenCalled();
+    });
+
+    // The second look held the page for 5 to 7 seconds without a face (30 Dec 2026).
+    it("takes the slow second look only where a size cuts a lot of the photo", async () => {
+      const looks = () => [...new Set(h.measure.mock.calls.map((call) => call[2]))];
+      h.measure.mockResolvedValue({ state: "noFace" });
+      await open();
+      expect(looks()).toEqual([true]);
+      h.measure.mockClear();
+      act(() => root.unmount());
+      root = createRoot(box);
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 200, width: 720, height: 800 });
+      await open();
+      expect(looks()).toEqual([false]);
+      expect(line()).toContain("Check that your whole head shows.");
+    });
+
+    it("looks for a free crop too", async () => {
+      h.size = { width: 900, height: 1200 };
+      h.cropper.getData.mockReturnValue({ x: 90, y: 120, width: 720, height: 960 });
+      h.measure.mockResolvedValue(found({ ...HEAD, top: 100, bottom: 500 }));
+      await mount();
+      await pick("custom");
+      await tap("cropper ready");
+      await settle();
+      expect(h.cropper.setData).toHaveBeenCalledWith({ x: 90, y: 0, width: 720, height: 960 });
+    });
+
+    it("doesn't look when the size takes the whole photo", async () => {
+      h.size = { width: 725, height: 805 };
       await open();
       expect(h.measure).not.toHaveBeenCalled();
     });

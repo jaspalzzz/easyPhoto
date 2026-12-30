@@ -10,11 +10,13 @@ export type MeasuredFace =
 export async function measureFace(
   image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   size: { width: number; height: number },
+  /** See detectFace. */
+  secondLook = true,
 ): Promise<MeasuredFace> {
   try {
     const { detectFace, NoFaceError } = await import("@/lib/faceDetection");
     try {
-      const face = await detectFace(image, size);
+      const face = await detectFace(image, size, 1, secondLook);
       const head = estimateHeadBox({ xSpan: face.faceXSpan, ySpan: face.faceYSpan });
       return {
         state: "measured",

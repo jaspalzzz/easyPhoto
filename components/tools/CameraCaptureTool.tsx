@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Download, Share2, RefreshCcw, IdCard, Crop, Eraser, Minimize2, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CameraCapture } from "@/components/tool/CameraCapture";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { useGoOn } from "@/components/site/useGoOn";
 import { useToolStore } from "@/store/useToolStore";
 import { downloadBlob, shareFile } from "@/lib/download";
 import { track, deviceClass } from "@/lib/analytics";
@@ -16,9 +16,9 @@ import { track, deviceClass } from "@/lib/analytics";
  * download / share panel once a shot is confirmed.
  */
 export function CameraCaptureTool() {
-  const router = useRouter();
   const setPendingFile = useToolStore((s) => s.setPendingFile);
   const [file, setFile] = React.useState<File | null>(null);
+  const { goOn, note } = useGoOn(file);
   const [resultUrl, setResultUrl] = React.useState<string | null>(null);
   const urlRef = React.useRef<string | null>(null);
 
@@ -66,9 +66,8 @@ export function CameraCaptureTool() {
   // uploader uses) so it's already loaded — no re-pick.
   const makePassport = () => {
     if (!file) return;
-    setPendingFile(file);
     track({ name: "tool_success", tool: "camera-capture", device: deviceClass() });
-    router.push("/passport-photo/");
+    void goOn("/passport-photo/", () => setPendingFile(file));
   };
 
   if (!file || !resultUrl) {
@@ -86,6 +85,7 @@ export function CameraCaptureTool() {
         <IdCard className="h-4 w-4" strokeWidth={1.75} /> Make a passport photo
         <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
       </Button>
+      {note}
 
       <div className="flex flex-wrap items-center justify-center gap-3">
         <Button variant="outline" size="sm" onClick={handleDownload}>

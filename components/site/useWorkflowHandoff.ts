@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { useGoOn } from "@/components/site/useGoOn";
 import {
   keepPhotoForReturn,
   setWorkflowPayload,
@@ -16,16 +16,17 @@ import {
  * This is the lightweight primitive behind inline "fix this" actions — verdict
  * tools route a failed check straight to the tool that resolves it, handing
  * over the exact file the user just checked. `href` is a full route, e.g.
- * "/tools/resize-kb/".
+ * "/tools/resize-kb/". The second value is shown when that page can't be reached; for `carried` see useGoOn.
  */
-export function useWorkflowHandoff(kind: WorkflowAssetKind) {
-  const router = useRouter();
-  return React.useCallback(
-    (blob: Blob, filename: string, href: string) => {
-      setWorkflowPayload(blob, filename, { kind });
-      keepPhotoForReturn();
-      router.push(href);
-    },
-    [kind, router]
+export function useWorkflowHandoff(kind: WorkflowAssetKind, carried: unknown) {
+  const { goOn, note } = useGoOn(carried);
+  const handoff = React.useCallback(
+    (blob: Blob, filename: string, href: string) =>
+      void goOn(href, () => {
+        setWorkflowPayload(blob, filename, { kind });
+        keepPhotoForReturn();
+      }),
+    [kind, goOn]
   );
+  return [handoff, note] as const;
 }

@@ -83,6 +83,17 @@ afterEach(() => {
   box.remove();
 });
 
+// It read "already 26.81 KB … nothing to compress" about a 5 MB photo (30 Dec 2026).
+it("a file far under the limit says why it is no larger", async () => {
+  h.compress.mockResolvedValue({
+    blob: new Blob(["x"]), bytes: 27_453, width: 200, height: 230, quality: 1, scale: 1, underCap: true, qualityReduced: false,
+  });
+  await mount();
+  await tap("50 KB");
+  expect(text()).toContain("At 200 × 230 px this is the best quality there is: 26.81 KB. It is under your 50 KB limit.");
+  expect(text()).not.toContain("nothing to compress");
+});
+
 describe("what was typed", () => {
   // "2 MB" and Hindi digits made a 5 KB thumbnail, "20-50" a 1 MB file, all marked Done.
   it.each([

@@ -122,7 +122,7 @@ export function inkAdvice(spec: PortalSpec, signature: ExamFile): { asks: InkCol
 
 /** The signature may lie on its side, and the visitor hasn't turned it. */
 export const maybeSideways = (signature: KitFile) =>
-  !!signature.tall && !signature.looksLikePhoto && signature.from.turns === 0;
+  !!signature.sideways && !signature.looksLikePhoto && signature.from.turns === 0;
 
 /** Something about the finished photo has to be looked at before going on. */
 export const photoNeedsLook = ({ compliant, face }: KitFile) =>
@@ -194,6 +194,7 @@ export function kitChecks(
     }
     if (signature.looksLikePhoto) checks.push({ label: "Signature", value: "looks like a photo", ok: false });
     else if (maybeSideways(signature)) checks.push({ label: "Signature", value: "may be sideways", ok: false });
+    else if (signature.strayMarks) checks.push({ label: "Signature", value: "other marks in the picture", ok: false });
   }
   const formats = [photo, signature].flatMap((file) => (file ? [file.format] : []));
   checks.push({ label: "Format", value: displayFileFormatBundle(formats), ok: true });

@@ -45,6 +45,7 @@ import {
   getExamWorkflowDraft,
   setWorkflowPayload,
 } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 /** 600 × 800 unless a test says otherwise. */
 let picture = { width: 600, height: 800 };
@@ -86,6 +87,7 @@ const signatureFor = (more: object = {}) => (_: unknown, spec: PortalSpec) =>
 beforeAll(async () => { await import("@/components/tools/ExamPackageSteps"); });
 
 beforeEach(() => {
+  siteAnswers();
   picture = { width: 600, height: 800 };
   vi.stubGlobal("Image", FakeImage);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, drawImage() {}, setTransform() {} } as never);
@@ -240,8 +242,8 @@ describe("a picture that lies on its side", () => {
     expect(text()).toContain("300×100px");
   });
 
-  it("asks about a signature much taller than wide, and says so on the receipt", async () => {
-    h.signature.mockImplementation(signatureFor({ inkColour: "black", tall: true }));
+  it("asks about a signature that seems to lie on its side, and says so on the receipt", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black", sideways: true }));
     await open();
     await tap("RRB");
     await add();
@@ -257,6 +259,17 @@ describe("a picture that lies on its side", () => {
     await tap("Finish");
     expect(text()).toContain("No measurable issues");
   });
+});
+
+it("says that the edge of the paper is still in the signature, beside the file and on the receipt", async () => {
+  h.signature.mockImplementation(signatureFor({ inkColour: "black", strayMarks: true }));
+  await open();
+  await tap("RRB");
+  await add();
+  expect(text()).toContain("Something besides your signature is in the picture.");
+  await tap("Finish");
+  expect(text()).toContain("other marks in the picture");
+  expect(text()).not.toContain("No measurable issues");
 });
 
 describe("a signature in the wrong ink", () => {

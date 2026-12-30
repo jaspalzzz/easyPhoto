@@ -22,10 +22,12 @@ import {
   peekWorkflowPayloadKind,
   setWorkflowPayload,
 } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  siteAnswers();
   push.mockReset();
   discardWorkflowPayload();
   clearExamWorkflowDraft();

@@ -312,6 +312,7 @@ export function PortalResizer({
               lockLimits={!!route}
               densityDpi={route?.signature.dpi}
               defaultInkColor={route ? "black" : undefined}
+              downloadName={`${portalId}-signature`}
               autoCropDefault={true}
               onSourceChange={handleSignatureSourceChange}
             />

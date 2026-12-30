@@ -17,7 +17,7 @@ import { NoSignatureError } from "@/lib/signatureErrors";
 
 const file = new File(["x"], "sig.jpg", { type: "image/jpeg" });
 
-const reading = { faint: false, looksLikePhoto: false, cut: () => "ink", colourOf: () => "blue" };
+const reading = { faint: false, looksLikePhoto: false, cut: () => "ink", colourOf: () => "blue", sideways: () => false, strayMarksIn: () => true };
 
 beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
@@ -45,8 +45,8 @@ describe("signatureFromPhoto", () => {
   });
 });
 
-it("tells the exam tools the ink's colour and whether it is a photo", async () => {
+it("tells the exam tools what to say about the signature", async () => {
   const size = { width: 300, height: 100 };
   const image = Object.assign(document.createElement("canvas"), size);
-  expect(await signatureInk(image, size)).toMatchObject({ faint: false, colour: "blue", looksLikePhoto: false });
+  expect(await signatureInk(image, size)).toMatchObject({ faint: false, colour: "blue", looksLikePhoto: false, sideways: false, strayMarks: true });
 });

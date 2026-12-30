@@ -156,7 +156,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
     }
   };
 
-  const handoff = useWorkflowHandoff("photo");
+  const [handoff, handoffNote] = useWorkflowHandoff("photo", digital);
   /** "Compress this photo" opens the next tool with this photo already in it. */
   const carryPhoto = async (e: React.MouseEvent, href: string) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -426,6 +426,7 @@ export function ExportPanel({ spec, print, digital, updating = false, cropping =
             Custom Size
           </Link>
         </div>
+        {handoffNote}
       </div>}
     </div>
   );

@@ -49,7 +49,7 @@ import {
   SignatureInkControls,
   useSignatureInkControls,
 } from "./SignatureInkControls";
-import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
+import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 
 type Tab = "clean" | "crop" | "resize";
 
@@ -63,8 +63,8 @@ interface SignatureNotes {
   strayMarks: boolean;
   strokesLost: boolean;
   faint: boolean;
-  /** One signature, much taller than wide. */
-  tall: boolean;
+  /** It seems to lie on its side. */
+  sideways: boolean;
   /** Null when it isn't clear. */
   inkColour: InkColour | null;
 }
@@ -129,6 +129,8 @@ interface SignatureWorkflowProps {
   densityDpi?: number;
   /** Ink colour the cleaner starts on. */
   defaultInkColor?: SignatureInkColor;
+  /** File name without its extension, where no exam gives one. */
+  downloadName?: string;
   /** The page sets the limits: no exam presets or Exam Kit step, which would change them. */
   lockLimits?: boolean;
   /** Reports the currently-loaded source up to a parent that embeds this tool
@@ -179,6 +181,7 @@ function Body({
   defaultFormat,
   densityDpi,
   defaultInkColor,
+  downloadName = "signature-processed",
   lockLimits = false,
   chosenExam,
   onExamChange,
@@ -196,6 +199,7 @@ function Body({
   defaultFormat?: "png" | "jpeg";
   densityDpi?: number;
   defaultInkColor?: SignatureInkColor;
+  downloadName?: string;
   lockLimits?: boolean;
   /** The exam picked for the last photo; "" when it was taken off, undefined when none was touched. */
   chosenExam?: string;
@@ -299,7 +303,7 @@ function Body({
   const resultStep = React.useRef<HTMLDivElement>(null);
   const previewStep = React.useRef<HTMLDivElement>(null);
   const afterStep = React.useRef<HTMLElement>(null);
-  const showResult = useShowOnce(resultStep, source.pickedAt);
+  const showResult = useShowOnce(resultStep, source.pickedAt, afterStep);
 
   // On a phone the picture to rub on is above the screen when the eraser is switched on.
   React.useEffect(() => {
@@ -525,10 +529,7 @@ function Body({
                 reading.strayMarksIn(full, autoCrop ? bbox : { x: 0, y: 0, width: full.width, height: full.height }),
               strokesLost: reading.strokesLost,
               faint: reading.faint,
-              tall:
-                !!bbox &&
-                bbox.height > bbox.width * 1.4 &&
-                countStackedSignatures(alphaRowHits(trimmed), signatureStackParams(trimmed.width, trimmed.height)) === 1,
+              sideways: !!bbox && reading.sideways(trimmed),
               inkColour: reading.colourOf(trimmed),
             },
           };
@@ -820,9 +821,15 @@ function Body({
     if (!out) return;
     const ext = bgFormat === "jpeg" ? "jpg" : "png";
     // The authority's own file name when it names one (UPSC: "signature").
-    const name = selectedPreset ? selectedPreset.sigFileName ?? `${presetKey}-signature` : "signature-processed";
+    const name = selectedPreset ? selectedPreset.sigFileName ?? `${presetKey}-signature` : downloadName;
     downloadBlob(out.blob, `${name}.${ext}`, toolName);
   };
+
+  // On a phone the row is wider than the screen: it opens at the exam that is set.
+  const showChosenExam = React.useCallback((row: HTMLDivElement | null) => {
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && chosen) row.scrollLeft = chosen.offsetLeft - row.offsetLeft - (row.clientWidth - chosen.offsetWidth) / 2;
+  }, []);
 
   const examName = examNameOf(presetKey);
   const notes = out?.notes;
@@ -929,7 +936,7 @@ function Body({
         )}
         {notes && !notes.looksLikePhoto && (
           <>
-            {notes.tall && !turned && requiredCopies === 1 && (
+            {notes.sideways && !turned && requiredCopies === 1 && (
               <Notice action="Turn it" onAction={putRight(onTurn)}>Is your signature sideways?</Notice>
             )}
             {notes.strayMarks && (
@@ -955,7 +962,7 @@ function Body({
         {!lockLimits && (out || busy) && (
           <div>
             <span className="mb-1.5 block text-xs font-medium text-muted-foreground">Quick exam settings</span>
-            <div className="-mx-1 flex gap-1.5 overflow-x-auto p-1">
+            <div ref={showChosenExam} className="-mx-1 flex gap-1.5 overflow-x-auto p-1">
               {QUICK_EXAMS.map(({ key, label }) => {
                 const p = PORTAL_PRESETS[key];
                 if (!p?.sigLimitKb) return null;
@@ -1485,6 +1492,7 @@ export function SignatureWorkflowTool({
   defaultFormat,
   densityDpi,
   defaultInkColor,
+  downloadName,
   lockLimits = false,
   onSourceChange,
   targetFromUrl = false,
@@ -1517,6 +1525,7 @@ export function SignatureWorkflowTool({
           defaultFormat={defaultFormat}
           densityDpi={densityDpi}
           defaultInkColor={defaultInkColor}
+          downloadName={downloadName}
           lockLimits={lockLimits}
           chosenExam={chosenExam}
           onExamChange={setChosenExam}

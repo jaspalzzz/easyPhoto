@@ -159,6 +159,11 @@ export function SignatureNotes({
           Is your signature sideways?
         </KitNotice>
       )}
+      {signature.strayMarks && (
+        <KitNotice>
+          Something besides your signature is in the picture. Crop your photo to the paper and choose it again.
+        </KitNotice>
+      )}
       {ink?.looks && (
         <KitNotice>
           {asks} This looks {ink.looks}. Sign again with a {ink.asks[0]} pen.

@@ -30,6 +30,7 @@ vi.mock("@/lib/signatureRead", async (original) => {
 import { readSignature } from "@/lib/signatureRead";
 import { SignatureManualCropTool } from "@/components/tools/SignatureManualCropTool";
 import { consumeWorkflowPayload } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 const W = 500;
 const H = 300;
@@ -47,6 +48,7 @@ let root: ReturnType<typeof createRoot>;
 let encoded: HTMLCanvasElement[];
 
 beforeEach(() => {
+  siteAnswers();
   vi.mocked(readSignature).mockClear();
   h.push.mockReset();
   h.saved.mockReset();

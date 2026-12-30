@@ -39,7 +39,6 @@ vi.mock("@/lib/imaging", async (orig) => ({
 vi.mock("@/lib/signature", async (orig) => ({
   ...(await orig<object>()),
   trimToContent: () => ({ canvas: Object.assign(document.createElement("canvas"), { width: h.box.width, height: h.box.height }), bbox: h.box }),
-  countStackedSignatures: () => 1,
   alphaRowHits: () => [],
 }));
 
@@ -54,7 +53,7 @@ beforeEach(() => {
   h.source = photo(1);
   h.box = { x: 0, y: 0, width: 300, height: 90 };
   h.cut.mockReset().mockImplementation(() => Object.assign(document.createElement("canvas"), { width: 400, height: 200 }));
-  h.reading = { empty: false, faint: false, strokesLost: false, looksLikePhoto: false, cut: h.cut, colourOf: () => "black", strayMarksIn: () => false };
+  h.reading = { empty: false, faint: false, strokesLost: false, looksLikePhoto: false, cut: h.cut, colourOf: () => "black", strayMarksIn: () => false, sideways: (ink: HTMLCanvasElement) => ink.height > ink.width };
   h.read.mockReset().mockImplementation(() => h.reading);
   const file = (kb: number) => new Blob([new Uint8Array(kb * 1000 - 12)]);
   h.jpg.mockReset().mockImplementation(async (c: HTMLCanvasElement, kb: number) => ({ blob: file(kb), width: c.width, height: c.height, underCap: true }));
@@ -117,6 +116,38 @@ it("offers a white JPG first on the resize page, and a PNG one tap away", async 
   await show();
   await press(/^PNG/);
   expect(h.png.mock.calls.at(-1)!.slice(1)).toEqual([20, 0.1]);
+});
+
+// Coming from a finished photo further down the page, the shortest way up stopped at Download:
+// the picture and "Is your signature sideways?" were above a phone's screen (30 Dec 2026).
+it("brings the picture onto the screen with Download, from above it or from below", async () => {
+  const arrive = async (top: number) => {
+    h.source = photo(performance.now());
+    await show();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top } as DOMRect);
+    const ways: unknown[] = [];
+    HTMLElement.prototype.scrollIntoView = function (way) { ways.push(way); };
+    await act(async () => { box.querySelector('img[alt="Processed signature preview"]')!.dispatchEvent(new Event("load")); });
+    return ways;
+  };
+  expect(await arrive(-150)).toEqual([{ block: "end" }]);
+  // Already on the screen: it moves only if Download isn't.
+  expect(await arrive(200)).toEqual([{ block: "nearest" }]);
+});
+
+it("opens the row of exams at the one that is set", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+    return this.tagName === "BUTTON" ? 388 : 20;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(120);
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(320);
+  await show({ defaultPresetKey: "upsc" });
+  expect(button(/^UPSC/).parentElement!.scrollLeft).toBe(268);
+});
+
+it("takes the page's name for the file where no exam gives one", async () => {
+  await show({ lockLimits: true, downloadName: "pan-signature" });
+  expect((await saved()).name).toBe("pan-signature.jpg");
 });
 
 it("puts the exams between the picture and Download", async () => {

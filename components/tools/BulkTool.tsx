@@ -45,7 +45,9 @@ import { preloadFaceFinder } from "@/lib/headBox";
 import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { plainDigits, readKb } from "@/lib/readNumber";
+import { ConnectionNote } from "@/components/site/ConnectionNote";
 import { BulkSummaryLine, PhotoTiles, cropNote, describeBulk } from "./BulkSimple";
 import { MoreOptions, ResultSpace, SizeQuestion } from "./ResizeKbSimple";
 
@@ -100,8 +102,15 @@ const EMPTY_FORM: Form = {
 const num = (text: string): number => (text.trim() === "" ? NaN : Number(plainDigits(text)));
 const optional = (text: string): number | null => (text.trim() === "" ? null : num(text));
 
-/** The form with its size read as the visitor meant it, as for one photo: "2 MB", "20-50", "५०". */
-function readSize(form: Form): Form {
+/** To compare settings. A box that can't be read is NaN, which JSON writes as null: an empty box. */
+const asText = (settings: BulkSettings): string =>
+  JSON.stringify(settings, (_, value: unknown) => (Number.isNaN(value) ? "unreadable" : value));
+
+/** The form with its sizes read as the visitor meant them, as for one photo: "2 MB", "20-50", "५०". */
+function readSize(typedForm: Form): Form {
+  const least = readKb(typedForm.minKb);
+  // A range is no minimum: left as typed, and named as the problem.
+  const form = least && least.minKb === undefined ? { ...typedForm, minKb: String(least.kb) } : typedForm;
   const typed = readKb(form.maxKb);
   // Not a size: left as typed, and named as the problem.
   if (!typed && form.maxKb.trim()) return form;
@@ -280,11 +289,16 @@ export function BulkTool({
   resultsRef.current = results;
   const summary = summarize(results);
   const hasOutput = results.length > 0 || pdf !== null;
-  // Simple layout: a size was typed after the files were made. They can't be downloaded under
-  // it (20 in the box, 50 KB files in the ZIP, 30 Dec 2026), and come back with their own size.
+  // Something else is asked for than the files were made with. They can't be downloaded under
+  // it (20 in the box, 50 KB files in the ZIP; PNG chosen, a JPG saved, 30 Dec 2026), and come
+  // back with their own settings. In the simple layout only a size does that: see `update`.
   const stale =
-    simple && hasOutput && !running && !!madeWith &&
-    (typedSettings.maxKb !== madeWith.maxKb || typedSettings.minKb !== madeWith.minKb);
+    hasOutput && !running && !!madeWith &&
+    (simple
+      ? typedSettings.maxKb !== madeWith.maxKb || typedSettings.minKb !== madeWith.minKb
+      : asText(typedSettings) !== asText(madeWith));
+  // No photo could be opened because a part of the tool didn't load: said once, not under each.
+  const allLost = !running && results.length > 0 && results.every((r) => r.problem === CONNECTION_LOST);
 
   React.useEffect(() => {
     track({ name: "tool_view", tool: TOOL });
@@ -322,7 +336,7 @@ export function BulkTool({
   const [moreOpen, setMoreOpen] = React.useState(false);
   const workRow = React.useRef<HTMLDivElement>(null);
   const sizeStep = React.useRef<HTMLDivElement>(null);
-  /** Files were on screen and something changed: the simple layout took them away, the full form keeps them and says so. */
+  /** Files were on screen and something changed that took them away. */
   const [outdated, setOutdated] = React.useState(false);
   /** One more for each error, so the same words come onto the screen again. */
   const [errorCount, setErrorCount] = React.useState(0);
@@ -374,15 +388,14 @@ export function BulkTool({
     setForm((f) => ({ ...f, ...patch }));
     setPresetId("custom");
     // The simple layout says "In use: pixels" beside a big Download, so files made
-    // without them can't stay. Another KB only sets them aside: see `stale`.
-    if (!simple) markOutdated();
-    else if (Object.keys(patch).some((key) => key !== "maxKb")) dropOutput();
+    // without them can't stay. Another KB only sets them aside, and in the full form
+    // anything does: see `stale`.
+    if (simple && Object.keys(patch).some((key) => key !== "maxKb")) dropOutput();
   };
 
   const choosePreset = (id: string) => {
     setPresetId(id);
     if (simple) dropOutput();
-    else markOutdated();
     const chosen = presets.find((p) => p.id === id);
     if (chosen) setForm((f) => settingsToForm(chosen.settings, f));
     else setForm((f) => settingsToForm(DEFAULT_BULK_SETTINGS, f));
@@ -394,11 +407,6 @@ export function BulkTool({
     setPdf(null);
     setError(null);
     setNothingMade(null);
-  };
-
-  /** The full form keeps the files (a run can take minutes on a phone), but not as if they were up to date. */
-  const markOutdated = () => {
-    if (hasOutput) setOutdated(true);
   };
 
   /** The files on screen no longer match what is asked for. */
@@ -507,7 +515,11 @@ export function BulkTool({
       }
     } catch (e) {
       console.error("[bulk] run failed", e);
-      setError("Something went wrong while processing. Close other tabs and try again, or try fewer images at a time.");
+      setError(
+        isConnectionError(e)
+          ? CONNECTION_LOST
+          : "Something went wrong while processing. Close other tabs and try again, or try fewer images at a time.",
+      );
       track({ name: "tool_failure", tool: TOOL, device, reason: "crash" });
     } finally {
       setRunning(false);
@@ -530,7 +542,11 @@ export function BulkTool({
       downloadBlob(zip, "easyphoto-images.zip", TOOL);
     } catch (e) {
       console.error("[bulk] zip failed", e);
-      setError("Couldn't make the ZIP. Download the files one by one below, or try fewer images.");
+      setError(
+        isConnectionError(e)
+          ? `${CONNECTION_LOST} You can also download the files one by one below.`
+          : "Couldn't make the ZIP. Download the files one by one below, or try fewer images.",
+      );
     } finally {
       setZipping(false);
     }
@@ -671,7 +687,7 @@ export function BulkTool({
   const minField = minAllowed && (
     <div>
       <label htmlFor="bulk-min" className={LABEL}>Each at least (KB)</label>
-      <input id="bulk-min" inputMode="numeric" placeholder="Optional" className={INPUT} value={form.minKb} onChange={(e) => update({ minKb: e.target.value })} />
+      <input id="bulk-min" inputMode="numeric" placeholder="Optional" className={INPUT} value={form.minKb} onChange={(e) => update({ minKb: e.target.value })} onBlur={readTypedSize} />
     </div>
   );
   const dpiField = dpiAllowed && (
@@ -712,7 +728,7 @@ export function BulkTool({
     <p className="sr-only" aria-live="polite">
       {running
         ? `${progress.done} of ${progress.total} done`
-        : stale
+        : stale || allLost
           ? ""
         : results.length > 0
           ? simple
@@ -731,12 +747,13 @@ export function BulkTool({
       {removeBackground && <CutoutDownloadNote />}
     </div>
   );
-  const errorNote = error && (
+  const connectionNote = <ConnectionNote onAgain={() => void run()} />;
+  const errorNote = error === CONNECTION_LOST ? connectionNote : error && (
     <p role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} /> {error}
     </p>
   );
-  const pdfProblem = pdf && !pdf.blob && pdf.problem && (
+  const pdfProblem = pdf?.problem === CONNECTION_LOST ? connectionNote : pdf && !pdf.blob && pdf.problem && (
     <p className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive" role="status">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
       <span>
@@ -746,6 +763,19 @@ export function BulkTool({
     </p>
   );
   const cropped = results.filter((r) => r.ok && r.cropped).length;
+  // In the place of Download, which can be all that is on the screen while a setting changes.
+  const makeAgain = stale && !simple && (
+    <div className="space-y-3">
+      <p role="status" className="text-sm text-amber-900 dark:text-amber-200">
+        You changed a setting, so {pdf || files.length === 1 ? "this file is" : "these files are"} out of date.
+      </p>
+      {problems.length === 0 && (
+        <Button variant="cta" className="h-auto min-h-10 max-w-full whitespace-normal" onClick={() => void run()}>
+          Make {pdf || files.length === 1 ? "it" : "them"} again
+        </Button>
+      )}
+    </div>
+  );
   const pdfResult = pdf && pdf.blob && (
     <div className="space-y-3 rounded-md border border-hairline p-4">
       <p className={`flex items-center gap-2 text-sm ${pdf.ok ? "text-foreground" : "text-amber-900 dark:text-amber-200"}`}>
@@ -769,9 +799,11 @@ export function BulkTool({
           Left out because the background couldn&apos;t be removed: {pdf.prepareFailed.join(", ")}
         </p>
       )}
-      <Button variant="cta" onClick={() => downloadBlob(pdf.blob!, "easyphoto-images.pdf", TOOL)}>
-        <Download className="h-4 w-4" strokeWidth={1.75} /> Download the PDF
-      </Button>
+      {makeAgain || (
+        <Button variant="cta" onClick={() => downloadBlob(pdf.blob!, "easyphoto-images.pdf", TOOL)}>
+          <Download className="h-4 w-4" strokeWidth={1.75} /> Download the PDF
+        </Button>
+      )}
     </div>
   );
   const resultList = (
@@ -814,7 +846,8 @@ export function BulkTool({
             </span>
           )}
           {r.blob && (
-            <Button variant="ghost" size="icon" onClick={() => downloadBlob(r.blob!, r.outputName, TOOL)} aria-label={`Download ${r.outputName}`}>
+            // Its space stays, so nothing moves under a finger while a setting changes.
+            <Button variant="ghost" size="icon" className={stale ? "invisible" : undefined} onClick={() => downloadBlob(r.blob!, r.outputName, TOOL)} aria-label={`Download ${r.outputName}`}>
               <Download className="h-4 w-4" strokeWidth={1.75} />
             </Button>
           )}
@@ -898,6 +931,7 @@ export function BulkTool({
       <Button
         type="button"
         variant="outline"
+        className="h-auto min-h-10 max-w-full whitespace-normal"
         onClick={() => void run()}
         disabled={running || (showProblems && problems.length > 0)}
       >
@@ -933,12 +967,12 @@ export function BulkTool({
               />
               <div>
                 <label htmlFor="bulk-max" className={LABEL}>Target size (KB)</label>
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   <input
                     id="bulk-max"
                     inputMode="numeric"
                     placeholder={inUse.length > 0 ? "No limit" : ""}
-                    className={`${INPUT} min-w-0 flex-1`}
+                    className={`${INPUT} min-w-[5.5rem] flex-1`}
                     value={form.maxKb}
                     disabled={running}
                     onChange={(e) => update({ maxKb: e.target.value })}
@@ -973,7 +1007,8 @@ export function BulkTool({
                 )}
                 {pdfProblem}
                 {pdfResult}
-                {!running && results.length > 0 && (
+                {allLost && connectionNote}
+                {!running && results.length > 0 && !allLost && (
                   <>
                     <BulkSummaryLine
                       summary={summary}
@@ -1014,7 +1049,7 @@ export function BulkTool({
           {/* The first one is off the screen by the time these are filled in. */}
           {runButton}
         </MoreOptions>
-        {results.length > 0 && !stale && (
+        {results.length > 0 && !stale && !allLost && (
           <div>
             <p className={LABEL}>Your files</p>
             {resultList}
@@ -1072,7 +1107,7 @@ export function BulkTool({
       <div ref={runRow} className="flex scroll-mb-40 scroll-mt-20 flex-wrap items-center gap-3">
         {!running ? (
           // One orange action per screen: once there's something to download, that's it.
-          <Button variant={hasOutput && !outdated ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
+          <Button variant={hasOutput ? "outline" : "cta"} size="lg" onClick={() => void run()} disabled={(showProblems && problems.length > 0) || files.length === 0}>
             {form.output === "pdf" ? `Make one PDF of ${plural(files.length, "image", "images")}` : `Process ${plural(files.length, "image", "images")}`}
           </Button>
         ) : (
@@ -1089,12 +1124,6 @@ export function BulkTool({
       {liveStatus}
       {runningNote}
 
-      {outdated && hasOutput && !running && (
-        <p role="status" className="text-sm text-amber-900 dark:text-amber-200">
-          You changed something after these files were made. Press the button above to make new ones.
-        </p>
-      )}
-
       {(errorNote || pdfProblem || pdfResult) && (
         <div ref={results.length > 0 ? undefined : readyRow} className="scroll-mb-40 scroll-mt-20 space-y-6">
           {errorNote}
@@ -1104,22 +1133,24 @@ export function BulkTool({
         </div>
       )}
 
+      {allLost && <div ref={readyRow}>{connectionNote}</div>}
+
       {/* Files result */}
-      {results.length > 0 && (
+      {results.length > 0 && !allLost && (
         <div className="space-y-3">
           <div ref={readyRow} className="scroll-mb-40 scroll-mt-20 space-y-3">
             {cropped > 0 && <p className="text-sm text-amber-900 dark:text-amber-200">{cropNote(cropped)}</p>}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm">
+              {!stale && <p className="text-sm">
                 <strong>{summary.passed} of {summary.total}</strong> ready · {formatKb(summary.bytes)} in all
                 {summary.failed > 0 && <span className="text-amber-900 dark:text-amber-200"> · {summary.failed} need a look</span>}
-              </p>
-              {!running && summary.passed > 0 && (
-                <Button variant={outdated ? "outline" : "cta"} onClick={download} disabled={zipping || summary.passed === 0}>
+              </p>}
+              {makeAgain || (!running && summary.passed > 0 && (
+                <Button variant="cta" onClick={download} disabled={zipping || summary.passed === 0}>
                   {zipping ? <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} /> : <Download className="h-4 w-4" strokeWidth={1.75} />}
                   {onlyFileLabel ?? (summary.failed === 0 ? "Download all as ZIP" : `Download ${plural(summary.passed, "ready file", "ready files")} as ZIP`)}
                 </Button>
-              )}
+              ))}
             </div>
           </div>
           {resultList}
