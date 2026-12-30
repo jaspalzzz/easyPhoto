@@ -24,12 +24,13 @@ async function decode(page: Page, bytes: Buffer): Promise<[number, number]> {
 }
 
 /** Sets the KB target, compresses, waits for the receipt, downloads. Returns
- * the downloaded bytes. */
-async function compressAndDownload(page: Page, target: number): Promise<Buffer> {
+ * the downloaded bytes. `formLimit`: a form page's receipt names the form's own
+ * limit, not the smaller size the visitor typed. */
+async function compressAndDownload(page: Page, target: number, formLimit = target): Promise<Buffer> {
   await page.getByLabel("Target size in KB").first().fill(String(target));
   await page.getByRole("button", { name: /compress to size/i }).click();
   // Form pages show a receipt; /tools/resize-kb/ says it in one line.
-  await expect(page.getByText(new RegExp(`needs ≤ ${target} KB|^Done: .* under ${target} KB$`))).toBeVisible({
+  await expect(page.getByText(new RegExp(`needs ≤ ${formLimit} KB|^Done: .* under ${target} KB$`))).toBeVisible({
     timeout: 30_000,
   });
   const [dl] = await Promise.all([
@@ -105,7 +106,7 @@ test("voter-id-photo-resizer: surfaces the ECI spec and binds output to a set ta
   // The embedded resizer (defaultKb 2000) must still compress to a tight target
   // — the spec description itself recommends ~100-300 KB for fast upload.
   await page.setInputFiles('input[type="file"]', FACE_PHOTO);
-  const bytes = await compressAndDownload(page, 100);
+  const bytes = await compressAndDownload(page, 100, 2000);
   expect(bytes.length, `downloaded ${bytes.length} B`).toBeLessThanOrEqual(100 * 1000);
   const [w, h] = await decode(page, bytes);
   expect(
@@ -149,7 +150,7 @@ test("portal resizer: photo and signature tabs restore only their own source", a
 
   await page.getByRole("button", { name: /clean & compress signature/i }).click();
   await expect(page.getByText(/face-photo\.jpg/i)).toHaveCount(0);
-  await expect(page.getByText(/drop a photo, or click to browse/i)).toBeVisible();
+  await expect(page.getByText(/drop your signature, or click to browse/i)).toBeVisible();
 
   await page.getByRole("button", { name: /compress portal photo/i }).click();
   await expect(page.getByText(/face-photo\.jpg/i)).toBeVisible({ timeout: 15_000 });

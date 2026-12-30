@@ -133,7 +133,7 @@ test("transparent-signature: removes the white paper (transparent) and keeps the
   expect(corner[3], `corner should be transparent paper, got alpha ${corner[3]}`).toBeLessThan(40);
 
   await page
-    .getByRole("button", { name: /add this signature to an exam kit/i })
+    .getByRole("button", { name: /continue in the exam kit/i })
     .click();
   await expect(page).toHaveURL(/\/tools\/exam-package\/$/);
   await expect(page.getByText(/Which exam or form are you applying for/i)).toBeVisible();
