@@ -1532,8 +1532,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       {!autoMake && resultWarnings}
       {atFullFidelity && (
         <p className="border-l-2 border-brand bg-brand-soft/50 py-2 pl-3 pr-2 text-sm text-foreground">
-          At {result.width} × {result.height} px this is the best quality there is:{" "}
-          {formatKb(result.bytes)}. It is under your {result.target} KB limit.
+          This is the best quality at {result.width} × {result.height} px: {formatKb(result.bytes)}. It is under your {result.target} KB limit.
         </p>
       )}
       {frameHead && !white && !whitening && (
@@ -1876,7 +1875,8 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
                 : []),
               { label: "Format", value: "JPG", ok: true },
               ...(wantsFaceCheck ? [faceLine] : []),
-              ...(photoLook ? [photoLook.line] : []),
+              // No green tick beside a cross for the same face.
+              ...(photoLook && !(photoLook.line.ok && (headDoubt === "missing" || headDoubt === "cut")) ? [photoLook.line] : []),
               ...(headDoubt
                 ? [
                     headDoubt === "missing"

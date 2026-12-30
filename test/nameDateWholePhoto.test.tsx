@@ -485,7 +485,7 @@ describe("what the file must have", () => {
 
     it("stays below the summary for everyone else", async () => {
       const at = await save("Compress to KB");
-      expect(at("Compress to KB")).toBeGreaterThan(at("Export Summary"));
+      expect(at("Compress to KB")).toBeGreaterThan(at("Your file"));
     });
   });
 
@@ -534,11 +534,11 @@ describe("what the file must have", () => {
       expect(button("Download anyway").disabled).toBe(true);
       expect(button("Compress to KB").disabled).toBe(true);
       expect(box.textContent).not.toContain(LINE);
-      expect(box.textContent).toContain("Export Summary, before your last change:");
+      expect(box.textContent).toContain("Your file, before your last change:");
       await press();
       expect(button("Download anyway").disabled).toBe(false);
       expect(button("Compress to KB").disabled).toBe(false);
-      expect(box.textContent).toContain("Export Summary:");
+      expect(box.textContent).toContain("Your file:");
     });
 
     it("isn't called unsaved once it is saved anyway", async () => {
@@ -790,7 +790,7 @@ describe("what the file must have", () => {
       await act(async () => finish({ blob: new Blob(["x"]), bytes: 15_000, width: 413, height: 531, underCap: true }));
       await settle();
       expect(h.saved).not.toHaveBeenCalled();
-      expect(box.textContent).not.toContain("Export Summary");
+      expect(box.textContent).not.toContain("Your file");
       await press();
       expect(h.saved).toHaveBeenCalledTimes(1);
     });

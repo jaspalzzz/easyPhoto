@@ -222,7 +222,7 @@ export async function checkPhotoQuality(
               detail: "The eyes look covered or very dark.",
               fix: "Take off dark glasses and use a photo where both eyes can be seen.",
             }
-          : { label: "Dark glasses", status: "pass", detail: "None seen over the eyes." }
+          : { label: "Dark glasses", status: "pass", detail: "No dark glasses seen." }
       );
     }
 

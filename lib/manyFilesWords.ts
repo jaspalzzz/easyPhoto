@@ -10,9 +10,9 @@ export const ZIP_NOT_LOADED = `${CONNECTION_LOST} You can also download the file
 
 /** Background removal for several photos. The photos are still chosen, so nobody is told to reload the page. */
 export const BACKGROUND_LOST =
-  "You are offline, or the connection dropped. Connect to the internet and press Make again. Your photos are still here.";
+  "You are offline, or the connection dropped. Connect to the internet and press the Make button again. Your photos are still here.";
 export const BACKGROUND_NOT_WORKING =
-  "Background removal isn't working in this browser right now. Close other tabs and press Make again. Your photos are still here.";
+  "Background removal isn't working in this browser right now. Close other tabs and press the Make button again. Your photos are still here.";
 
 /** When it is so for every file chosen; for one file, see lib/imageType.ts. */
 export const NO_READABLE_PICTURE = "None of these files can be opened as a picture. Choose JPG or PNG files.";

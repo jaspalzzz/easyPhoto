@@ -90,7 +90,7 @@ it("a file far under the limit says why it is no larger", async () => {
   });
   await mount();
   await tap("50 KB");
-  expect(text()).toContain("At 200 × 230 px this is the best quality there is: 26.81 KB. It is under your 50 KB limit.");
+  expect(text()).toContain("This is the best quality at 200 × 230 px: 26.81 KB. It is under your 50 KB limit.");
   expect(text()).not.toContain("nothing to compress");
 });
 

@@ -123,7 +123,7 @@ describe("registry-aware photo next steps", () => {
   it("routes ordinary photo/signature workflows to the Exam Kit", () => {
     expect(actionFor("ibps")).toMatchObject({
       slug: "exam-package",
-      label: "Do both in the Exam Kit",
+      label: "Add your signature in the Exam Kit",
     });
     expect(actionFor("voter-id").slug).toBe("exam-package");
   });

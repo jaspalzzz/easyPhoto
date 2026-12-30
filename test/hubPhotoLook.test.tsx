@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {} }), usePathname: () => "/passport-photo/" }));
-const h = vi.hoisted(() => ({ detect: vi.fn(), saving: false, encoding: undefined as undefined | Promise<void>, turned: null as null | { name: string; kind: string }, chosen: { tag: "the photo as chosen" }, opened: [] as File[], asked: [] as number[] }));
+const h = vi.hoisted(() => ({ detect: vi.fn(), saving: false, encoding: undefined as undefined | Promise<void>, turned: null as null | { name: string; kind: string }, chosen: { tag: "the photo as chosen" }, opened: [] as File[], asked: [] as number[], headCut: false }));
 vi.mock("@/lib/faceDetection", async (orig) => ({ ...(await orig<object>()), detectFace: h.detect }));
 vi.mock("@/lib/pipeline", async (orig) => ({
   ...(await orig<object>()),
@@ -18,7 +18,7 @@ vi.mock("@/lib/pipeline", async (orig) => ({
 }));
 vi.mock("@/lib/savingData", () => ({ savingData: () => h.saving }));
 vi.mock("@/lib/measureFace", () => ({
-  measureFace: async () => ({ state: "measured", head: { left: 400, right: 600, top: 300, bottom: 580 }, coverage: 0.04, cut: false, faces: 1 }),
+  measureFace: async () => ({ state: "measured", head: h.headCut ? { left: 200, right: 800, top: -120, bottom: 700 } : { left: 400, right: 600, top: 300, bottom: 580 }, coverage: 0.04, cut: false, faces: 1 }),
 }));
 vi.mock("@/lib/photoEdit", async (orig) => ({ ...(await orig<object>()), withWhiteBackground: async () => document.createElement("canvas") }));
 vi.mock("@/lib/compress", async (orig) => ({
@@ -94,6 +94,7 @@ beforeAll(async () => {
 beforeEach(() => {
   h.detect.mockReset().mockResolvedValue(face());
   h.saving = false;
+  h.headCut = false;
   h.turned = null;
   h.opened.length = 0;
   h.asked.length = 0;
@@ -127,8 +128,16 @@ it("says the makers' words beside Download, and marks the receipt", async () => 
 
 it("gives the all-clear for a good photo", async () => {
   await open();
-  expect(receipt()).toContain("✓ one face, straight and clear");
+  expect(receipt()).toContain("✓ one face found, no problem seen");
   expect(receipt()).toContain("No detectable issues found");
+});
+
+// "✓ one face, straight and clear" stood above "✗ no single face found" (31 Dec 2026).
+it("gives no green tick for the face when the hair is cut off", async () => {
+  h.headCut = true;
+  await open();
+  expect(receipt()).toContain("✗ no single face found");
+  expect(receipt()).not.toContain("one face found");
 });
 
 it("looks at the finished photo once the visitor has set the crop: somebody else may be out of it", async () => {

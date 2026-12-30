@@ -198,9 +198,9 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   const line = {
     label: "Photo",
     // Holds the line's height, so the receipt doesn't move when the look is over.
-    holds: "one face, straight and clear",
+    holds: "one face found, no problem seen",
     ...(found
-      ? { value: wrong ? "see the note under Download" : "one face, straight and clear", ok: !wrong }
+      ? { value: wrong ? "see the note under Download" : "one face found, no problem seen", ok: !wrong }
       : { value: look === "looking" ? "still checking…" : "not checked", ok: null, pending: look === "looking" }),
   };
   const sideways = !!found && found.turns !== 0;

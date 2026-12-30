@@ -99,7 +99,7 @@ export function PictureNotes({
           {notes.faint && <Notice>{FAINT_SIGNATURE}</Notice>}
         </>
       )}
-      {!cropped && <p className={NOTICE}>Auto-crop found no ink content — check your threshold settings.</p>}
+      {!cropped && <p className={NOTICE}>We couldn&apos;t find the signature. Use a darker pen, or take a closer photo.</p>}
     </>
   );
 }

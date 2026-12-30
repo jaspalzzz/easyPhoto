@@ -12,7 +12,7 @@ export function EncryptedPdfNotice({ passwordOnly = false }: { passwordOnly?: bo
       {passwordOnly
         ? "This PDF needs a password to open. Open it in your PDF app with the password, choose Print, then Save as PDF."
         : "This PDF is password-protected or has editing restrictions, so it can't be processed here. Open it in your PDF app, choose Print, then Save as PDF."}{" "}
-      Then choose that new file here.
+      Then choose that new file here. If it won&apos;t print, ask the sender for an open copy.
     </p>
   );
 }

@@ -31,7 +31,7 @@ export function examPhotoNextAction(
   if (flags.hasSignature) {
     return {
       slug: "exam-package",
-      label: "Do both in the Exam Kit",
+      label: "Add your signature in the Exam Kit",
       hint: "Your exam and photo go with you",
     };
   }

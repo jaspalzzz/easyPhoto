@@ -1053,7 +1053,7 @@ function Body({
         {/* Compression statistics */}
         {result && (
           <div ref={resultNote} className="scroll-mb-40 scroll-mt-20 rounded-md border border-hairline bg-paper p-4 text-xs space-y-2">
-            <p className="font-semibold text-ink">Export Summary{outOfDate && ", before your last change"}:</p>
+            <p className="font-semibold text-ink">Your file{outOfDate && ", before your last change"}:</p>
             <ul className="space-y-1 text-ink-soft font-mono">
               <li>· Actual Size: {formatKb(result.bytes)}</li>
               <li>· Dimensions: {result.width}×{result.height}px</li>

@@ -9,8 +9,8 @@ function downloadWords(stage: CutoutStage): string | null {
   if (stage.at !== "downloading") return null;
   const done = stage.totalMb ? `${stage.receivedMb} of ${stage.totalMb} MB` : `${stage.receivedMb} MB so far`;
   return stage.slow
-    ? `Still downloading the background tool: ${done}. Keep this page open. Only needed once.`
-    : `Downloading the background tool: ${done}. Only needed once.`;
+    ? `Still downloading the background tool: ${done}. Keep this page open. Your next photo won't need this.`
+    : `Downloading the background tool: ${done}. Your next photo won't need this.`;
 }
 
 function useCutoutStage(): CutoutStage {

@@ -87,8 +87,8 @@ describe("Background removal, several photos", () => {
 
   // Reloading offline shows the browser's error page, and later an empty tool.
   it.each([
-    [new CutoutDownloadError(), "You are offline, or the connection dropped. Connect to the internet and press Make again. Your photos are still here."],
-    [new Error("no WebAssembly"), "Background removal isn't working in this browser right now. Close other tabs and press Make again. Your photos are still here."],
+    [new CutoutDownloadError(), "You are offline, or the connection dropped. Connect to the internet and press the Make button again. Your photos are still here."],
+    [new Error("no WebAssembly"), "Background removal isn't working in this browser right now. Close other tabs and press the Make button again. Your photos are still here."],
   ])("says the photos are still here when it can't start: %s", async (error, words) => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["x"])));

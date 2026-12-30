@@ -392,7 +392,7 @@ export function FaceCenteringTool() {
         {faceBox && faceCount === 1 && (
           <div className="space-y-2">
             <p className="text-sm font-medium text-ink">
-              {onSide ? "The passport size photo page can turn it for you." : "Go on with this photo"}
+              {onSide ? "The passport size photo page can turn it for you." : "Use this photo next"}
             </p>
             <div className="flex flex-wrap gap-2">
               {!onSide && (
