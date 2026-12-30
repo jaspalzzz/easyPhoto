@@ -5,6 +5,7 @@
  */
 
 import { SIGNATURE_PAPER_FLOOR_SHARE, whitenedPaperCopy, type FlattenOptions } from "@/lib/paperFlatten";
+import { signatureStackParams } from "@/lib/signature";
 
 const luma = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
 
@@ -314,6 +315,13 @@ function isTable(table: Uint8Array, light: Float32Array, tint: Float32Array, w: 
   return marks <= lights.length * 0.002;
 }
 
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
  * Whether more than a signature is left in the finished picture: a thick dark
  * patch at the photo's edge, or marks all along three sides of it, such as a
@@ -323,7 +331,7 @@ export function strayMarks(
   alpha: Uint8Array,
   w: number,
   h: number,
-  box: { x: number; y: number; width: number; height: number },
+  box: Box,
 ): boolean {
   const ink = alpha.map((v) => (v > 128 ? 1 : 0));
   const kept = new Uint8Array(ink.length);
@@ -343,6 +351,49 @@ export function strayMarks(
   const r = solidRadius(w, h);
   const patch = joinedTo(partsWithCore(solidParts(ink, w, h, r), w, h, r), w, h, sides.flat());
   return share(patch.map((v, p) => v & kept[p])) >= 0.005;
+}
+
+/**
+ * Whether a cleaned, trimmed signature seems to lie on its side: much taller than
+ * wide, and not because several lines were written one below another. Of those
+ * even the tallest is a good deal wider than tall. A name on its side also falls
+ * into parts, at each gap between its words or letters, but the longest word, or
+ * the widest letter, is about as tall as the name is wide, or taller.
+ */
+export function liesOnSide(alpha: ArrayLike<number>, w: number, h: number): boolean {
+  const { minInk, minGap } = signatureStackParams(w, h);
+  const parts: Array<{ top: number; bottom: number; left: number; right: number }> = [];
+  for (let y = 0; y < h; y += 1) {
+    let count = 0;
+    let left = w;
+    let right = 0;
+    for (let x = 0; x < w; x += 1) {
+      if (alpha[y * w + x] <= 16) continue;
+      count += 1;
+      if (x < left) left = x;
+      right = x;
+    }
+    if (count <= minInk) continue;
+    const last = parts[parts.length - 1];
+    if (last && y - last.bottom - 1 < minGap) {
+      last.bottom = y;
+      last.left = Math.min(last.left, left);
+      last.right = Math.max(last.right, right);
+    } else {
+      parts.push({ top: y, bottom: y, left, right });
+    }
+  }
+  if (!parts.length) return false;
+  const tall = (part: (typeof parts)[number]) => part.bottom - part.top + 1;
+  const wide = (part: (typeof parts)[number]) => part.right - part.left + 1;
+  const all = {
+    top: parts[0].top,
+    bottom: parts[parts.length - 1].bottom,
+    left: Math.min(...parts.map((part) => part.left)),
+    right: Math.max(...parts.map((part) => part.right)),
+  };
+  const tallest = parts.reduce((most, part) => (tall(part) > tall(most) ? part : most));
+  return tall(all) > wide(all) * 1.4 && tall(tallest) > wide(tallest) * 0.75;
 }
 
 // ---- Canvas side ----
@@ -416,13 +467,26 @@ function whitenTable(canvas: HTMLCanvasElement, table: NonNullable<SignatureScen
   ctx.drawImage(cover, 0, 0, canvas.width, canvas.height);
 }
 
+/** How strong the ink is at each pixel of a small copy. */
+function smallAlpha(ink: HTMLCanvasElement): { alpha: Uint8Array; width: number; height: number } {
+  const { data, width, height } = smallCopy(ink, ink.width, ink.height, false);
+  const alpha = new Uint8Array(width * height);
+  for (let p = 0; p < alpha.length; p += 1) alpha[p] = data[p * 4 + 3];
+  return { alpha, width, height };
+}
+
+/** {@link liesOnSide} for a cleaned, trimmed signature. */
+export function isSideways(ink: HTMLCanvasElement): boolean {
+  if (ink.height <= ink.width) return false;
+  const { alpha, width, height } = smallAlpha(ink);
+  return liesOnSide(alpha, width, height);
+}
+
 /** {@link strayMarks} for a cleaned signature; `box` is the part kept, in its own pixels. */
-export function hasStrayMarks(ink: HTMLCanvasElement, box: { x: number; y: number; width: number; height: number }): boolean {
-  const small = smallCopy(ink, ink.width, ink.height, false);
-  const alpha = new Uint8Array(small.width * small.height);
-  for (let p = 0; p < alpha.length; p += 1) alpha[p] = small.data[p * 4 + 3];
-  const k = small.width / ink.width;
-  return strayMarks(alpha, small.width, small.height, {
+export function hasStrayMarks(ink: HTMLCanvasElement, box: Box): boolean {
+  const { alpha, width, height } = smallAlpha(ink);
+  const k = width / ink.width;
+  return strayMarks(alpha, width, height, {
     x: box.x * k,
     y: box.y * k,
     width: box.width * k,

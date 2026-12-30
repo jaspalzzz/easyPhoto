@@ -242,8 +242,8 @@ describe("a picture that lies on its side", () => {
     expect(text()).toContain("300×100px");
   });
 
-  it("asks about a signature much taller than wide, and says so on the receipt", async () => {
-    h.signature.mockImplementation(signatureFor({ inkColour: "black", tall: true }));
+  it("asks about a signature that seems to lie on its side, and says so on the receipt", async () => {
+    h.signature.mockImplementation(signatureFor({ inkColour: "black", sideways: true }));
     await open();
     await tap("RRB");
     await add();

@@ -39,7 +39,6 @@ vi.mock("@/lib/imaging", async (orig) => ({
 vi.mock("@/lib/signature", async (orig) => ({
   ...(await orig<object>()),
   trimToContent: () => ({ canvas: Object.assign(document.createElement("canvas"), { width: h.box.width, height: h.box.height }), bbox: h.box }),
-  countStackedSignatures: () => 1,
   alphaRowHits: () => [],
 }));
 
@@ -54,7 +53,7 @@ beforeEach(() => {
   h.source = photo(1);
   h.box = { x: 0, y: 0, width: 300, height: 90 };
   h.cut.mockReset().mockImplementation(() => Object.assign(document.createElement("canvas"), { width: 400, height: 200 }));
-  h.reading = { empty: false, faint: false, strokesLost: false, looksLikePhoto: false, cut: h.cut, colourOf: () => "black", strayMarksIn: () => false };
+  h.reading = { empty: false, faint: false, strokesLost: false, looksLikePhoto: false, cut: h.cut, colourOf: () => "black", strayMarksIn: () => false, sideways: (ink: HTMLCanvasElement) => ink.height > ink.width };
   h.read.mockReset().mockImplementation(() => h.reading);
   const file = (kb: number) => new Blob([new Uint8Array(kb * 1000 - 12)]);
   h.jpg.mockReset().mockImplementation(async (c: HTMLCanvasElement, kb: number) => ({ blob: file(kb), width: c.width, height: c.height, underCap: true }));

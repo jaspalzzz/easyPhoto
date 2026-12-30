@@ -122,7 +122,7 @@ export function inkAdvice(spec: PortalSpec, signature: ExamFile): { asks: InkCol
 
 /** The signature may lie on its side, and the visitor hasn't turned it. */
 export const maybeSideways = (signature: KitFile) =>
-  !!signature.tall && !signature.looksLikePhoto && signature.from.turns === 0;
+  !!signature.sideways && !signature.looksLikePhoto && signature.from.turns === 0;
 
 /** Something about the finished photo has to be looked at before going on. */
 export const photoNeedsLook = ({ compliant, face }: KitFile) =>

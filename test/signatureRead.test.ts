@@ -6,7 +6,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readSignature } from "@/lib/signatureRead";
 import { whitenedPaperCopy } from "@/lib/paperFlatten";
-import { getContentBBox, SIGNATURE_CLEAN_DEFAULTS, signatureTrimAttach, whiteToTransparent } from "@/lib/signature";
+import {
+  getContentBBox,
+  SIGNATURE_CLEAN_DEFAULTS,
+  signatureTrimAttach,
+  signatureUploadTrim,
+  trimToContent,
+  whiteToTransparent,
+} from "@/lib/signature";
 import { picture, usePixelCanvas } from "./helpers/pixelCanvas";
 
 beforeEach(usePixelCanvas);
@@ -114,6 +121,45 @@ it("whitens the paper under a deep shadow, and keeps the ink in it", () => {
   const { box, stray } = read(photo);
   expect(around(box)).toEqual(WHOLE);
   expect(stray).toBe(false);
+});
+
+describe("a signature lying on its side", () => {
+  /** Words as joined-up waves of the given widths, 60 px high, one 30 px gap apart. */
+  const name = (words: number[]) => (along: number, up: number) => {
+    let start = 0;
+    for (const width of words) {
+      if (along >= start && along < start + width) {
+        return Math.abs(up - (30 + 27 * Math.sin((along - start) / 9))) * Math.min(1, 0.35 + Math.abs(Math.sin((along - start) / 9))) < 3;
+      }
+      start += width + 30;
+    }
+    return false;
+  };
+  const sideways = (inked: (x: number, y: number) => boolean) => {
+    const photo = picture(400, 600, (x, y) => lit(inked(x, y) ? BLUE : PAPER, x, y));
+    const { reading, ink } = read(photo);
+    return reading.sideways(trimToContent(ink, signatureUploadTrim(400, 600)).canvas);
+  };
+
+  it.each([
+    ["one word", [300]],
+    ["an initial and a name: S. Patil", [45, 230]],
+    ["two initials and a name: R. K. Sharma", [50, 50, 240]],
+    ["two words: Sunita Devi, Mohd Arif", [200, 170]],
+    ["letters set apart: S U N I T A", [50, 50, 55, 50, 50]],
+  ])("is noticed: %s", (_, words) => {
+    const word = name(words);
+    expect(sideways((x, y) => word(y - 80, x - 160))).toBe(true);
+    expect(sideways((x, y) => word(520 - y, x - 160))).toBe(true);
+  });
+
+  it.each([
+    ["three times, one below another", [[200], [200], [200]]],
+    ["a name on three lines", [[90], [170], [120]]],
+    ["a short name twice", [[110], [110], [110]]],
+  ])("isn't asked about when it is upright, only tall: %s", (_, lines) => {
+    expect(sideways((x, y) => lines.some((words, i) => name(words)(x - 90, y - 90 - i * 160)))).toBe(false);
+  });
 });
 
 describe("thin strokes of a small signature", () => {

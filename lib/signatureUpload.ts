@@ -21,6 +21,8 @@ export interface CleanSignature {
   colour: InkColour | null;
   /** It shows a person or a thing, not ink on paper. */
   looksLikePhoto: boolean;
+  /** It seems to lie on its side. */
+  sideways: boolean;
 }
 
 /**
@@ -43,7 +45,13 @@ export async function signatureInk(
   const { canvas, bbox } = trimToContent(ink, signatureUploadTrim(width, height));
   if (!bbox) throw new NoSignatureError();
   const { faint, looksLikePhoto } = reading;
-  return { canvas, faint, colour: reading.colourOf(canvas), looksLikePhoto };
+  return {
+    canvas,
+    faint,
+    colour: reading.colourOf(canvas),
+    looksLikePhoto,
+    sideways: reading.sideways(canvas),
+  };
 }
 
 /** A signature cut out of a photo of it on paper, as a PNG data URL. */

@@ -8,7 +8,7 @@ import {
   type TransparentOptions,
 } from "@/lib/signature";
 import { cutPaleInk, FAINT_ALPHA, readInk } from "@/lib/signatureInk";
-import { hasStrayMarks, sceneOf, whitenScene, type SignatureScene } from "@/lib/signatureScene";
+import { hasStrayMarks, isSideways, sceneOf, whitenScene, type SignatureScene } from "@/lib/signatureScene";
 
 /**
  * A signature photo, read once: its paper made white and the table round it
@@ -30,6 +30,8 @@ export interface SignatureReading {
   colourOf: (ink: HTMLCanvasElement) => InkColour | null;
   /** Whether something besides the signature is left in the part of the ink kept. */
   strayMarksIn: (ink: HTMLCanvasElement, box: BBox) => boolean;
+  /** Whether the ink, trimmed, seems to lie on its side. */
+  sideways: (trimmed: HTMLCanvasElement) => boolean;
 }
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
@@ -59,5 +61,6 @@ function readScene(image: Picture, size: { width: number; height: number }, scen
     },
     colourOf: (ink) => inkColourOf(ink, scene.paper),
     strayMarksIn: hasStrayMarks,
+    sideways: isSideways,
   };
 }

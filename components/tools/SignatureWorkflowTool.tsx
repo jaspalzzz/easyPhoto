@@ -63,8 +63,8 @@ interface SignatureNotes {
   strayMarks: boolean;
   strokesLost: boolean;
   faint: boolean;
-  /** One signature, much taller than wide. */
-  tall: boolean;
+  /** It seems to lie on its side. */
+  sideways: boolean;
   /** Null when it isn't clear. */
   inkColour: InkColour | null;
 }
@@ -525,10 +525,7 @@ function Body({
                 reading.strayMarksIn(full, autoCrop ? bbox : { x: 0, y: 0, width: full.width, height: full.height }),
               strokesLost: reading.strokesLost,
               faint: reading.faint,
-              tall:
-                !!bbox &&
-                bbox.height > bbox.width * 1.4 &&
-                countStackedSignatures(alphaRowHits(trimmed), signatureStackParams(trimmed.width, trimmed.height)) === 1,
+              sideways: !!bbox && reading.sideways(trimmed),
               inkColour: reading.colourOf(trimmed),
             },
           };
@@ -929,7 +926,7 @@ function Body({
         )}
         {notes && !notes.looksLikePhoto && (
           <>
-            {notes.tall && !turned && requiredCopies === 1 && (
+            {notes.sideways && !turned && requiredCopies === 1 && (
               <Notice action="Turn it" onAction={putRight(onTurn)}>Is your signature sideways?</Notice>
             )}
             {notes.strayMarks && (
