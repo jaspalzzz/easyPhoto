@@ -30,8 +30,16 @@ interface EditorProps {
 
 type CropperInstance = ReactCropperElement["cropper"];
 
+/** A phone being turned reports several sizes on the way. */
+const RESIZE_PAUSE_MS = 150;
+
 /** A photo that has to be zoomed out leaves this share of the space free, to grip the corners. */
 const GRIP_SPACE = 0.06;
+
+const read = (cropper: CropperInstance, rounded: boolean): CropRect => {
+  const d = cropper.getData(rounded);
+  return { sx: d.x, sy: d.y, sw: d.width, sh: d.height };
+};
 
 /** Zooms out until a crop that goes past the photo is on the screen. */
 function showWhole(cropper: CropperInstance, crop: CropRect) {
@@ -57,28 +65,47 @@ function showWhole(cropper: CropperInstance, crop: CropRect) {
  */
 export function Editor({ src, aspectRatio, initialCrop, guideFor, surround, onApply, onCancel }: EditorProps) {
   const cropperRef = React.useRef<ReactCropperElement>(null);
+  const frameRef = React.useRef<HTMLDivElement>(null);
   /** Where the box stood before the visitor touched it. */
   const start = React.useRef<CropRect | null>(null);
+  /** Where it stood when the space for it changed. */
+  const kept = React.useRef<CropRect | null>(null);
+  const [drawing, setDrawing] = React.useState(0);
   const [box, setBox] = React.useState<{ top: number; left: number; width: number; height: number } | null>(null);
-
-  const read = (cropper: CropperInstance, rounded: boolean): CropRect => {
-    const d = cropper.getData(rounded);
-    return { sx: d.x, sy: d.y, sw: d.width, sh: d.height };
-  };
 
   const seed = () => {
     const cropper = cropperRef.current?.cropper;
     if (!cropper) return;
-    if (surround) showWhole(cropper, initialCrop);
-    cropper.setData({
-      x: initialCrop.sx,
-      y: initialCrop.sy,
-      width: initialCrop.sw,
-      height: initialCrop.sh,
-    });
-    start.current = read(cropper, false);
+    const crop = kept.current ?? initialCrop;
+    if (surround) showWhole(cropper, crop);
+    cropper.setData({ x: crop.sx, y: crop.sy, width: crop.sw, height: crop.sh });
+    start.current ??= read(cropper, false);
     handleCrop();
   };
+
+  // The library's own answer to a turned phone zooms the photo and cuts the box off, so a
+  // head that filled two thirds of the photo filled nearly twice its height. Drawn anew instead.
+  React.useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const redraw = () => {
+      const cropper = cropperRef.current?.cropper;
+      const frame = frameRef.current;
+      if (!cropper || !frame || !start.current) return;
+      const { width, height } = cropper.getContainerData();
+      if (frame.clientWidth === width && frame.clientHeight === height) return;
+      kept.current = read(cropper, false);
+      setDrawing((n) => n + 1);
+    };
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(redraw, RESIZE_PAUSE_MS);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
 
   const handleCrop = () => {
     const cropper = cropperRef.current?.cropper;
@@ -105,10 +132,12 @@ export function Editor({ src, aspectRatio, initialCrop, guideFor, surround, onAp
         {guide && ` The top of the hair and the chin should touch the oval${guide.eyes === null ? "" : ", and the eyes should be on the line"}.`}
       </p>
       <div
+        ref={frameRef}
         className="relative overflow-hidden rounded-md border border-hairline bg-[var(--surround,hsl(var(--paper)))] [&_.cropper-view-box]:bg-[var(--surround)]"
         style={{ "--surround": surround } as React.CSSProperties}
       >
         <Cropper
+          key={drawing}
           ref={cropperRef}
           src={src}
           // Fixed 380px overflows small phones once the 64px header and the
@@ -120,7 +149,7 @@ export function Editor({ src, aspectRatio, initialCrop, guideFor, surround, onAp
           dragMode="move"
           autoCropArea={1}
           background={false}
-          responsive
+          responsive={false}
           checkOrientation={false}
           guides
           ready={seed}

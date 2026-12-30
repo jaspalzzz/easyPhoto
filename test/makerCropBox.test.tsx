@@ -17,6 +17,7 @@ const box = vi.hoisted(() => ({
   props: {} as Record<string, unknown>,
   data: { x: 0, y: 0, width: 0, height: 0 },
   canvas: null as null | { width: number; left: number; top: number },
+  frame: { width: 300, height: 380 },
 }));
 vi.mock("react-cropper", async () => {
   const { forwardRef, useImperativeHandle, useEffect } = await import("react");
@@ -26,7 +27,7 @@ vi.mock("react-cropper", async () => {
       useImperativeHandle(ref, () => ({
         cropper: {
           getImageData: () => ({ naturalWidth: 1000, naturalHeight: 1200 }),
-          getContainerData: () => ({ width: 300, height: 380 }),
+          getContainerData: () => box.frame,
           getCropBoxData: () => ({ top: 10, left: 10, width: 200, height: 200 }),
           setCanvasData: (canvas: typeof box.canvas) => { box.canvas = canvas; },
           setData: (data: typeof box.data) => {
@@ -72,6 +73,7 @@ beforeAll(() => import("@/components/tool/Editor"));
 beforeEach(() => {
   applied.mockClear();
   box.canvas = null;
+  box.frame = { width: 300, height: 380 };
   HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never;
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
@@ -102,6 +104,26 @@ describe("the crop box", () => {
     expect(box.canvas!.left + 1150 * scale).toBeLessThanOrEqual(300);
     expect(box.canvas!.top - 100 * scale).toBeGreaterThanOrEqual(0);
     expect(box.canvas!.top + 1200 * scale).toBeLessThanOrEqual(380);
+  });
+
+  it("keeps its place in the photo when the phone is turned", async () => {
+    await finished("us");
+    await openCropBox();
+    expect(box.props.responsive).toBe(false); // the library's own answer cut the box off
+    box.data = { ...box.data, y: -60 };
+    box.frame = { width: 600, height: 180 };
+    box.canvas = null;
+    await act(async () => {
+      window.dispatchEvent(new Event("resize"));
+      await new Promise((r) => setTimeout(r, 200));
+    });
+    expect(box.canvas).not.toBeNull();
+    expect(box.data).toEqual({ x: -150, y: -60, width: 1300, height: 1300 });
+    const scale = box.canvas!.width / PHOTO.width;
+    expect(box.canvas!.top - 60 * scale).toBeGreaterThanOrEqual(0);
+    expect(box.canvas!.top + 1240 * scale).toBeLessThanOrEqual(180);
+    await press("Apply crop");
+    expect(applied).toHaveBeenCalledWith({ sx: -150, sy: -60, sw: 1300, sh: 1300 });
   });
 
   it("hands over a box that was moved", async () => {
