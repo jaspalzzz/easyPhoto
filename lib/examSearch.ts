@@ -55,15 +55,16 @@ interface Exam {
   name: string;
 }
 
-const known = (exam: Exam) => ` ${words(`${exam.name} ${exam.id} ${ALSO_CALLED[exam.id] ?? ""}`)}`;
+const known = (exam: Exam) => ` ${words(`${exam.name} ${exam.id} ${ALSO_CALLED[exam.id] ?? ""}`)} `;
 
 /** From the start of a word: "rpf" isn't CRPF, and "ssc" isn't UPSSSC. */
 const has = (names: string, word: string) => names.includes(` ${word}`);
+const hasWhole = (names: string, word: string) => names.includes(` ${word} `);
 
 /**
  * The exams for what was typed. Every word has to fit; words that go with any exam ("neet ug
  * 2026 photo") are left out only when nothing fits with them. `closest`: some word fits none,
- * so these are the exams that the most of the others name.
+ * so these are the exams that the most of the others name in full: "karna" isn't Karnataka.
  */
 export function findExams<T extends Exam>(exams: T[], query: string): { exams: T[]; closest: boolean } {
   const typed = words(query).split(" ");
@@ -87,7 +88,7 @@ export function findExams<T extends Exam>(exams: T[], query: string): { exams: T
   const scored = candidates.map((exam) => {
     const names = known(exam);
     const sameKind = kinds.every((word) => has(names, word));
-    return { exam, score: sameKind ? naming.filter((word) => has(names, word)).length : 0 };
+    return { exam, score: sameKind ? naming.filter((word) => hasWhole(names, word)).length : 0 };
   });
   const best = Math.max(0, ...scored.map(({ score }) => score));
   return { exams: best ? scored.filter(({ score }) => score === best).map(({ exam }) => exam) : [], closest: best > 0 };

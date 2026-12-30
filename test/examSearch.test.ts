@@ -30,7 +30,7 @@ it.each([
   expect(found(query)).toEqual(ids);
 });
 
-it.each(["neet pg", "neet pg 2026 photo", "cuet pg", "jee advanced", "bihar police", "mp police constable", "rpf", "rpf constable", "uk visa", "photo size 50kb"])(
+it.each(["neet pg", "neet pg 2026 photo", "cuet pg", "jee advanced", "bihar police", "mp police constable", "rpf", "rpf constable", "uk visa", "photo size 50kb", "photo kam karna"])(
   "doesn't send %s to another exam's sizes",
   (query) => {
     expect(found(query)).toEqual([]);

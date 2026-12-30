@@ -15,7 +15,7 @@ import { TOOLS_CATALOG } from "@/lib/toolsCatalog";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import { isDeindexed } from "@/lib/deindexed";
 import { JEE_NEET_PAGE } from "@/lib/jeeNeetPage";
-import { ALSO_CALLED } from "@/lib/examSearch";
+import { ALSO_CALLED, findExams } from "@/lib/examSearch";
 import { EXAM_KIT_PATH, examPagePath, portalCategory } from "@/lib/specRegistry";
 
 export interface SearchItem {
@@ -25,6 +25,8 @@ export interface SearchItem {
   keywords: string[];
   /** The page's other name, worth as much as the title shown. */
   otherTitle?: string;
+  /** The exam this result is for. */
+  exam?: { id: string; name: string };
 }
 
 export interface SearchResult {
@@ -43,12 +45,15 @@ const SEARCH_TITLES: Readonly<Record<string, string>> = {
 
 /** What people type for a page whose own words don't say it. Only jobs that page does. */
 const ALSO_SEARCHED: Readonly<Record<string, string>> = {
-  "resize-kb": "crop",
-  "signature-resize": "kb",
+  "resize-kb": "crop pixel",
+  "signature-resize": "kb compress pixel",
+  "white-background": "change blue red",
+  "compliance-checker": "rejected",
+  "resume-photo": "linkedin",
   "pdf-compress": "certificate marksheet document",
   "jpg-to-pdf": "certificate marksheet document",
   // One photo serves the passport and the visa form in these countries.
-  "us-passport-photo-maker": "usa america visa ds-160 ds160 dv lottery",
+  "us-passport-photo-maker": "usa america visa ds-160 ds160 dv lottery 2x2",
   "uk-passport-photo-maker": "visa",
   "australia-passport-photo-maker": "visa",
   "uae-visa-photo-maker": "dubai",
@@ -140,6 +145,7 @@ export function buildSearchIndex(): SearchItem[] {
         title: `${spec.name} Form Resizer`,
         category: "Government Portals",
         path: `/exam-requirements/${key}/`,
+        exam: spec,
         keywords: key === "voter-id" ? [...keywords, "card"] : keywords,
       });
     } else if (!examPagePath(key) && portalCategory(key) !== "visa") {
@@ -147,6 +153,7 @@ export function buildSearchIndex(): SearchItem[] {
         title: spec.name,
         category: "Opens in the Exam Application Kit",
         path: `${EXAM_KIT_PATH}?exam=${key}`,
+        exam: spec,
         keywords,
       });
     }
@@ -201,6 +208,7 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   jpeg: "jpg",
   shrink: "compress",
   reduce: "compress",
+  reducer: "compress",
   compressor: "compress",
   resizer: "resize",
   resizing: "resize",
@@ -218,6 +226,34 @@ const SYNONYMS: Readonly<Record<string, string>> = {
   cropping: "crop",
   certificates: "certificate",
   marksheets: "marksheet",
+  pixels: "pixel",
+  px: "pixel",
+  // Hindi in English letters: "photo ka size kam karna".
+  foto: "photo",
+  kam: "compress",
+  chota: "compress",
+  chhota: "compress",
+  choti: "compress",
+  chhoti: "compress",
+  ghatana: "compress",
+  ghataye: "compress",
+  badhana: "resize",
+  badhaye: "resize",
+  badhao: "resize",
+  hatana: "remove",
+  hataye: "remove",
+  hatao: "remove",
+  badalna: "change",
+  badle: "change",
+  katna: "crop",
+  kaatna: "crop",
+  cut: "crop",
+  jodna: "merge",
+  jode: "merge",
+  sath: "merge",
+  saath: "merge",
+  naam: "name",
+  tarikh: "date",
 };
 
 /**
@@ -228,13 +264,18 @@ const SYNONYMS: Readonly<Record<string, string>> = {
 const STOPWORDS = new Set([
   "a", "an", "the", "to", "for", "of", "in", "on", "and", "my", "me", "i",
   "how", "do", "online", "free", "maker", "tool", "tools", "size", "add",
-  "ka", "ki", "ke", "se", "kaise", "kare", "karein", "kam",
+  "ka", "ki", "ke", "ko", "se", "mein", "par", "pe", "aur", "ek", "hai", "chahiye", "wala", "tarika",
+  "kaise", "kare", "karen", "karein", "karna", "karne", "karni", "karo",
+  "banana", "banaye", "banane", "banao", "likhna", "likhe", "dalna", "dale", "lagana", "lagaye",
   "under", "below", "within", "less", "than", "upto", "with", "from", "into",
 ]);
 
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
+    // The print size of Indian passport photos, in cm or mm, either way round.
+    .replace(/\b(?:3\.?5(?:\s*[cm]m)?\s*(?:[x×*]|by)\s*4\.?5|4\.?5(?:\s*[cm]m)?\s*(?:[x×*]|by)\s*3\.?5)(?:\s*[cm]m)?\b/g, " passport ")
+    .replace(/\b(\d+)\s*[x×*]\s*(\d+)\b/g, "$1x$2")
     // "20 kb" / "20-kb" → "20kb" so a spaced size still matches its preset.
     .replace(/(\d+)\s*-?\s*([km]b)\b/g, "$1$2")
     .replace(/\bup to\b/g, "upto")
@@ -296,6 +337,9 @@ function titleScore(token: string, titleWords: readonly string[]): number {
 
 /** A size typed with its unit: "75kb", "2mb". */
 const SIZE = /^\d+[km]b$/;
+/** In pixels: "200x230". */
+const PIXELS = /^\d{2,4}x\d{2,4}$/;
+const anySize = (token: string) => (SIZE.test(token) ? "kb" : PIXELS.test(token) ? "pixel" : token);
 
 /**
  * Every query token must match somewhere in the item (AND semantics), so an
@@ -304,19 +348,25 @@ const SIZE = /^\d+[km]b$/;
  * of "Signature Check") — then catalog order.
  *
  * When nothing has every word, a size without a page of its own stands for any
- * size ("pdf 200 KB" is Compress PDF to KB). After that, what has the most of
- * the words is shown: one word we don't know used to hide the tool ("No tools
- * match", 30 Dec 2026).
+ * size ("pdf 200 KB" is Compress PDF to KB), and what has the most of the words
+ * is shown: one word we don't know used to hide the tool ("No tools match", 30
+ * Dec 2026). Only whole words count then, and an exam has to be named: "photo
+ * kam karna" opened the Karnataka PSC, and "bihar police" the UP Police.
  */
 export function searchTools(index: readonly SearchItem[], query: string, limit: number): SearchResult {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return { results: [], total: 0 };
 
-  const matches = (wanted: readonly string[], atLeast: number) => {
+  const matches = (
+    wanted: readonly string[],
+    atLeast: number,
+    hit: (token: string, words: readonly string[]) => boolean,
+    offered: (item: SearchItem) => boolean = () => true,
+  ) => {
     const scored: { item: SearchItem; found: number; score: number; order: number }[] = [];
     prepare(index).forEach(({ item, titleWords, allWords }, order) => {
-      const found = wanted.filter((t) => tokenMatches(t, allWords)).length;
-      if (found < atLeast) return;
+      const found = wanted.filter((t) => hit(t, allWords)).length;
+      if (found < atLeast || !offered(item)) return;
       const score = wanted.reduce((sum, t) => sum + titleScore(t, titleWords), 0);
       scored.push({ item, found, score, order });
     });
@@ -327,12 +377,20 @@ export function searchTools(index: readonly SearchItem[], query: string, limit: 
     total,
   });
 
-  const all = matches(tokens, tokens.length);
+  const all = matches(tokens, tokens.length, tokenMatches);
   if (all.length) return result(all, all.length);
 
-  const anySize = tokens.map((t) => (SIZE.test(t) ? "kb" : t));
-  const some = matches(anySize, 1);
+  const named = findExams(index.flatMap(({ exam }) => exam ?? []), query).exams;
+  const some = matches(
+    tokens.filter((t) => !/^\d$/.test(t)).map(anySize),
+    1,
+    (t, words) => words.includes(t),
+    ({ exam }) => !exam || named.includes(exam),
+  );
   const best = some.filter((s) => s.found === some[0].found);
+  // Of equals ("photo zzz") the tool most people come for is first, not five passport makers.
+  const resizer = best.findIndex((s) => s.item.path === "/tools/resize-kb/" && s.score === best[0].score);
+  if (resizer > 0) best.unshift(...best.splice(resizer, 1));
   // Not every word was found, so the list doesn't ask for one more.
   return result(best, Math.min(best.length, limit));
 }
