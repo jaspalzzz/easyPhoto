@@ -99,6 +99,31 @@ it("Fix is right under the score, once, and there before the photo has been look
   expect([...host.querySelectorAll("button")].filter((b) => /^Fix it/.test(b.textContent!))).toHaveLength(1);
 });
 
+// A photo of the right file size with a far too small face got an amber score and no way on.
+it.each([
+  ["upsc", "Fix it — crop closer for UPSC", /upsc.*#resizer$/],
+  ["nta", "Fix it — crop closer for NTA", /jee-main-neet.*#resizer$/],
+] as const)("a face too small for %s can be fixed, with the photo", async (examId, words, to) => {
+  look.mockResolvedValueOnce([{ label: "Head size", status: "warn", detail: "Your head fills about 29% of the height", cropCloser: true }]);
+  setWorkflowPayload(new Blob([new Uint8Array(100_000)], { type: "image/jpeg" }), "mine.jpg", { kind: "photo", examId });
+  await act(async () => root.render(<ComplianceCheckerTool />));
+  await vi.waitFor(() => act(async () => expect(button(/^Fix it/)?.textContent?.trim()).toBe(words)));
+  await act(async () => button(/^Fix it/).click());
+  expect(push).toHaveBeenCalledWith(expect.stringMatching(to));
+});
+
+it.each([
+  ["ibps", { cropCloser: true }],
+  ["upsc", {}],
+])("no such button for %s when a closer crop is not the cure", async (examId, more) => {
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 200, height: 230, close() {} }));
+  look.mockResolvedValueOnce([{ label: "Head size", status: "warn", detail: "x", ...more }]);
+  setWorkflowPayload(new Blob([new Uint8Array(30_000)], { type: "image/jpeg" }), "mine.jpg", { kind: "photo", examId });
+  await act(async () => root.render(<ComplianceCheckerTool />));
+  await vi.waitFor(() => act(async () => expect(host.textContent).toContain("Head size")));
+  expect(button(/^Fix it/)).toBeUndefined();
+});
+
 it("the form's page takes a signature on its signature tab", async () => {
   setWorkflowPayload(new Blob(["x"], { type: "image/jpeg" }), "sign.jpg", { kind: "signature", examId: "ibps" });
   // The tab that is open consumes what was handed over: the photo tab threw a signature away.

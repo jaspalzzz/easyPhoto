@@ -22,6 +22,8 @@ export interface PhotoCheck {
   fix?: string;
   /** Optional internal tool route that resolves the issue (renders the fix as a link). */
   href?: string;
+  /** The head is too small in the photo: a closer crop puts it right. */
+  cropCloser?: true;
 }
 
 /** Draw onto a small canvas for cheap pixel sampling (keeps mobile memory low). */
@@ -211,6 +213,7 @@ export async function checkPhotoQuality(
         status: "warn",
         detail: `Your head fills about ${headPct}% of the height — likely too small.`,
         fix: "Move closer or crop tighter so the head fills roughly 60–80%.",
+        cropCloser: true,
       });
     } else if (headPct > 92) {
       checks.push({

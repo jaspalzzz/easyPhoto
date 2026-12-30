@@ -380,7 +380,9 @@ export function ComplianceCheckerTool() {
         const all = [...report.checks, ...(photoChecks ?? [])];
         // Resizing fixes file-fact failures (size/dimensions/format), so this keys off the file
         // verdict, which no longer changes while the photo itself is looked at.
-        const canFix = report.verdict !== "pass" && !!spec;
+        const resize = report.verdict !== "pass";
+        // UPSC and NTA refuse a face that is too small, and their page crops closer.
+        const canFix = !!spec && (resize || (!!spec.faceCoverage && all.some((c) => "cropCloser" in c)));
         return (
         <div className="space-y-4">
           {/* No score before the photo itself has been looked at: a green 100 that turns
@@ -419,7 +421,7 @@ export function ComplianceCheckerTool() {
             // An exam without its own page goes to the Exam Application Kit,
             // which offers every exam listed here.
             <button type="button" onClick={fixFile} className={FIX_BUTTON}>
-              {examPage ? <>Fix it — resize for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Kit"}{" "}
+              {examPage ? <>Fix it — {resize ? "resize" : "crop closer"} for {spec.name.split(" (")[0]}</> : "Fix it in the Exam Kit"}{" "}
               <ArrowRight className="h-4 w-4" />
             </button>
           )}
