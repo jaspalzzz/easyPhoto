@@ -21,6 +21,12 @@ const SURELY_UPRIGHT = 1.1;
 const PER_DEGREE = 0.006;
 /** A blurred or squashed upright photo reads low too, so a turned one has to beat it by this. */
 const CLEARLY_BETTER = 0.08;
+/**
+ * And it has to look upright itself. A head tilted 15 to 35 degrees, or a photo stretched wide,
+ * was called sideways for a poor face found the other way (21 of 450 altered upright photos,
+ * 6 with this; 30 Dec 2026). The right way up reached these numbers in nearly every photo.
+ */
+const LOOKS_UPRIGHT = { quarter: 1, half: 1.1 };
 /** Longest side of the copies that are looked at. */
 const LOOK_PX = 1024;
 
@@ -40,7 +46,8 @@ export async function turnsToUpright(
   size: { width: number; height: number },
   face: Face | null,
 ): Promise<QuarterTurns> {
-  if (face && isLevel(face) && shapeOf(face) >= SURELY_UPRIGHT) return 0;
+  const level = !!face && isLevel(face);
+  if (level && shapeOf(face) >= SURELY_UPRIGHT) return 0;
   const k = Math.min(1, LOOK_PX / Math.max(size.width, size.height));
   const small = { width: Math.max(1, Math.round(size.width * k)), height: Math.max(1, Math.round(size.height * k)) };
   let best: QuarterTurns = 0;
@@ -51,13 +58,13 @@ export async function turnsToUpright(
       if (err instanceof NoFaceError) return null;
       throw err;
     });
-    if (seen && uprightness(seen) > most) {
-      best = turns;
-      most = uprightness(seen);
-    }
+    const now = seen ? uprightness(seen) : 0;
+    if (now <= most || (level && now < (turns === 2 ? LOOKS_UPRIGHT.half : LOOKS_UPRIGHT.quarter))) continue;
+    best = turns;
+    most = now;
   }
   // On its side for certain, but found in no other direction: the visitor can turn it on.
-  return best || (face && !isLevel(face) ? 1 : 0);
+  return best || (face && !level ? 1 : 0);
 }
 
 /** A photo the visitor has turned. Kept as they chose it, so turning it again loses nothing. */

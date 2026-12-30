@@ -59,6 +59,8 @@ it.each<[string, [Seen, Seen, Seen, Seen], number]>([
 it.each<[string, [Seen, Seen, Seen, Seen]]>([
   ["blurred", [[-5.7, 1.045], [20.1, 0.915], null, [-16.2, 0.577]]],
   ["head tilted by 18 degrees", [[-17.8, 1.092], [71.4, 0.932], [-26.3, 1.058], [68.5, 0.938]]],
+  ["head tilted by 30 degrees", [[-30, 1.06], [60, 0.93], [-15, 1.03], [4, 1.01]]],
+  ["stretched wide", [[-7, 0.95], [56, 1.03], [-8, 1.05], [58, 0.79]]],
   ["squashed by a wrong resize", [[-4.3, 0.865], [83.6, 1.115], [-9.5, 0.928], [-84.2, 1.115]]],
 ])("never calls an upright photo sideways: %s", async (_, seen) => {
   expect(await turnsFor(seen)).toBe(0);
