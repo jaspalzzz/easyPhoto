@@ -10,6 +10,7 @@
  */
 
 import { minCapKbForFloor } from "./utils";
+import { NO_READABLE_PICTURE, UNREADABLE_PICTURE } from "./imageType";
 
 export type BulkFormat = "jpeg" | "png" | "webp";
 
@@ -280,7 +281,7 @@ export function summarize(results: readonly BulkItemResult[]): BulkSummary {
 
 /** Messages shown for a file that could not meet the settings. */
 export const BULK_PROBLEMS = {
-  unreadable: "Couldn't read this file. Re-export it as JPG or PNG from your gallery, then add it again.",
+  unreadable: UNREADABLE_PICTURE,
   overCap: (kb: number) =>
     `Couldn't get it under ${kb} KB without it turning blurry. Try a larger limit or a smaller size.`,
   pngOverCap: (kb: number) =>
@@ -292,7 +293,7 @@ export const BULK_PROBLEMS = {
     "Couldn't remove the background from any of these photos. Run it again, or use photos where the subject stands out from what's behind it.",
   backgroundUnavailable:
     "Background removal isn't working in this browser right now. Check your connection, reload the page and try again.",
-  pdfUnreadable: "Couldn't read any of these files. Re-export them as JPG or PNG from your gallery, then add them again.",
+  pdfUnreadable: NO_READABLE_PICTURE,
   pdfOverCap: (kb: number) =>
     `The PDF couldn't get under ${kb} KB with every page still readable. Try a larger limit or fewer images.`,
   /**

@@ -10,7 +10,7 @@ import { canvasToBlob } from "@/lib/imaging";
 import { ensureDecodable } from "@/lib/heic";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
-import { FAINT_SIGNATURE } from "@/lib/toolWords";
+import { FAINT_SIGNATURE, FILE_NOT_MADE } from "@/lib/toolWords";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { touchedSince, useTouchWatch } from "@/components/tool/useShowOnce";
 import { SignaturePad } from "./SignaturePad";
@@ -548,7 +548,7 @@ export function SignImageTool() {
       downloadBlob(blob, `${baseName}-signed.${keepPng ? "png" : "jpg"}`, TOOL);
     } catch (err) {
       console.error(err);
-      setError("Failed to compile signed image. Please try again.");
+      setError(FILE_NOT_MADE);
       track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "render" });
     } finally {
       setBusy(false);

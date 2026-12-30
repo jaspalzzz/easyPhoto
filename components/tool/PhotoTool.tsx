@@ -30,6 +30,7 @@ import { turnImage, turnsToUpright } from "@/lib/turnImage";
 import { SidewaysNote } from "./SidewaysNote";
 import type { CropRect } from "@/lib/headPositioning";
 import { CONNECTION_LOST } from "@/lib/loadError";
+import { PHOTO_NOT_TURNED } from "@/lib/toolWords";
 import { track } from "@/lib/analytics";
 
 /**
@@ -131,7 +132,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
       pick(new File([upright], sourceFile.name, { type: upright.type }));
     } catch (err) {
       console.warn("[maker] could not turn the photo", err);
-      useToolStore.setState({ status: "error", errorKind: "error", error: "Couldn't turn this photo. Try another photo." });
+      useToolStore.setState({ status: "error", errorKind: "error", error: PHOTO_NOT_TURNED });
     }
   };
 

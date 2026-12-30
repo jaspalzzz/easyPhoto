@@ -81,8 +81,8 @@ it("puts the four sizes in pairs that can go under each other", async () => {
 
 describe("when it can't be made", () => {
   it.each([
-    ["a part that didn't load", Object.assign(new Error("Loading chunk 8 failed."), { name: "ChunkLoadError" }), "connection", "corrupted"],
-    ["a broken photo", new Error("decode"), "corrupted", "connection"],
+    ["a part that didn't load", Object.assign(new Error("Loading chunk 8 failed."), { name: "ChunkLoadError" }), "connection", "smaller photo"],
+    ["the photo", new Error("decode"), "smaller photo", "connection"],
   ])("names the real cause: %s", async (_, error, said, notSaid) => {
     h.compress.mockRejectedValue(error);
     await make({});

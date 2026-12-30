@@ -181,7 +181,7 @@ export function ComplianceCheckerTool() {
       track({ name: "tool_success", tool: "compliance-checker", device: deviceClass() });
     } catch {
       if (!isLatest()) return;
-      setError("Couldn't read that file. Try a JPG or PNG.");
+      setError(UNREADABLE_PICTURE);
       track({ name: "tool_failure", tool: "compliance-checker", device: deviceClass(), reason: "decode" });
     } finally {
       bmp?.close?.(); // release the bitmap's memory once all analysis is done

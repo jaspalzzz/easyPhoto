@@ -4,6 +4,7 @@ import * as React from "react";
 import { FileText, LayoutGrid, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadBlob } from "@/lib/download";
+import { PHOTO_NOT_TURNED } from "@/lib/toolWords";
 import { generatePrintSheet, maxCopiesPerSheet, type PaperSize } from "@/lib/printSheet";
 import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { SidewaysNote } from "@/components/tool/SidewaysNote";
@@ -191,7 +192,7 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   const note = !found || !wrong ? null : found.turns !== 0 ? (
     <>
       <SidewaysNote onTurn={() => void turnIt(found.turns)} />
-      {turnFailed && <p role="alert" className="text-sm text-red-700 dark:text-red-300">Couldn&apos;t turn this photo. Try another photo.</p>}
+      {turnFailed && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{PHOTO_NOT_TURNED}</p>}
     </>
   ) : (
     <div role="status" className="space-y-1 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">

@@ -3,6 +3,7 @@
  * same thing is said the same way everywhere. See also lib/loadError.ts (connection
  * lost) and lib/imageType.ts (not a picture).
  */
+import { CONNECTION_LOST } from "./loadError";
 
 /**
  * True for no face, for two, and for a head that doesn't fit in the shape. Pass every
@@ -25,3 +26,11 @@ export const noFaceForForm = (refusedBy?: string) =>
 export const NOT_A_SIGNATURE =
   "This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.";
 export const FAINT_SIGNATURE = "Your signature looks faint. For a clearer one, sign with a dark pen.";
+
+export const FILE_NOT_MADE = "Couldn't make this file. Try again, or use a smaller photo.";
+export const PHOTO_NOT_TURNED = "Couldn't turn this photo. Try another photo.";
+export const CROP_BOX_FAILED = "The crop box couldn't open. Check your connection and try again.";
+
+/** Both stand above the list of files. */
+export const ZIP_NOT_MADE = "Couldn't make the ZIP. Download the files one by one below.";
+export const ZIP_NOT_LOADED = `${CONNECTION_LOST} You can also download the files one by one below.`;

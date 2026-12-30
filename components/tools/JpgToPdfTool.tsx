@@ -10,6 +10,7 @@ import { useNumericField } from "@/components/tool/useNumericField";
 import { useShowOnce } from "@/components/tool/useShowOnce";
 import { deviceClass, track } from "@/lib/analytics";
 import { downloadBlob } from "@/lib/download";
+import { NO_READABLE_PICTURE } from "@/lib/imageType";
 import { ensureDecodable } from "@/lib/heic";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { READABLE_DPI } from "@/lib/pdfCompress";
@@ -393,7 +394,7 @@ export function JpgToPdfTool() {
           {progress && <p className="text-muted-foreground">{progress}</p>}
           {error && <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-destructive">{error}</p>}
           {result && !blob && (
-            <p className={NOTICE}>None of these photos could be read. Save them again as JPG, then add them again.</p>
+            <p className={NOTICE}>{NO_READABLE_PICTURE}</p>
           )}
           {result && blob && (
             <>

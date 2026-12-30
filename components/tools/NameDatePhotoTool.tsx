@@ -12,6 +12,7 @@ import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
 import { WorkflowNextSteps } from "@/components/site/LazyWorkflowNextSteps";
 import { formatKb, minCapKbForFloor } from "@/lib/utils";
+import { FILE_NOT_MADE } from "@/lib/toolWords";
 import { getPortalSpec, specProvenance } from "@/lib/specRegistry";
 import {
   NAME_DATE_PRESETS,
@@ -755,7 +756,7 @@ function Body({
     } catch (e) {
       // Analytics reason must be a stable CODE, not a free-form message (no PII).
       console.error(e);
-      setExportError("Export didn't complete. Closing other browser tabs frees up memory, which usually fixes this — then try again.");
+      setExportError(FILE_NOT_MADE);
       track({
         name: "tool_failure",
         tool: "photo-with-name-date",

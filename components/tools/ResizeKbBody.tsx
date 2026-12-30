@@ -35,7 +35,7 @@ import { downloadBlob, shareFile } from "@/lib/download";
 import { lastSizeKb, rememberLastSize } from "@/lib/lastSize";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { FACE_MAY_BE_CUT, FACE_NOT_CHECKED, faceNotFound, HEAD_DOES_NOT_FIT } from "@/lib/toolWords";
+import { CROP_BOX_FAILED, FACE_MAY_BE_CUT, FACE_NOT_CHECKED, faceNotFound, FILE_NOT_MADE, HEAD_DOES_NOT_FIT } from "@/lib/toolWords";
 import { MoreOptions, ResultSpace, SimplePhoto, SimpleResultLine, SizeQuestion } from "./ResizeKbSimple";
 import { formatKb, kbCapBytes, kbFloorBytes, minCapKbForFloor } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
@@ -808,7 +808,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       setError(
         isConnectionError(e)
           ? CONNECTION_LOST
-          : "Couldn't compress this image — it may be corrupted. Re-exporting it as a plain JPG from your gallery usually fixes it.",
+          : FILE_NOT_MADE,
       );
     } finally {
       setBusy(false);
@@ -1392,7 +1392,7 @@ export function ResizeKbBody({ source, defaultKb, toolName, downloadName, minFie
       </div>
       {cropError && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-          The crop box couldn&apos;t open. Check your connection and try again.
+          {CROP_BOX_FAILED}
         </p>
       )}
       {frameHead && headDoubt === "missing" ? !autoMake && missingHeadNote : crop && !cropFor && (

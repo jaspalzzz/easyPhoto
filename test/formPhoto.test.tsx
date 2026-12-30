@@ -140,7 +140,7 @@ describe("the passport page's photo picker", () => {
     vi.resetModules();
     vi.doMock("@/components/tools/FormPhotoTool", () => { throw new Error("ChunkLoadError"); });
     await tap("add photo");
-    expect(box.querySelector('[role="alert"]')!.textContent).toContain("couldn't open");
+    expect(box.querySelector('[role="alert"]')!.textContent).toContain("Your file is fine.");
     vi.resetModules();
     vi.doMock("@/components/tools/FormPhotoTool", () => ({ FormPhotoTool: FakeTool }));
     await tap("Continue with this photo");

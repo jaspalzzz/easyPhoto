@@ -4,6 +4,7 @@ import * as React from "react";
 import { deviceClass, track } from "@/lib/analytics";
 import type { KitAsset, KitFile, KitForm, KitKind, KitUpload } from "@/lib/examPackage";
 import type { CropRect } from "@/lib/faceCoverage";
+import { UNREADABLE_PICTURE } from "@/lib/imageType";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
 import { nextPaint } from "@/lib/nextPaint";
 import { signatureErrorMessage } from "@/lib/signatureErrors";
@@ -12,7 +13,7 @@ import { nextTurn } from "@/lib/turnImage";
 function errorText(kind: KitKind, err: unknown): string {
   if (isConnectionError(err)) return CONNECTION_LOST;
   if (err instanceof Error && err.name === "KitFileError") return err.message;
-  return kind === "photo" ? "Could not process that photo. Try a clear JPG/PNG." : signatureErrorMessage(err);
+  return kind === "photo" ? UNREADABLE_PICTURE : signatureErrorMessage(err);
 }
 
 /**

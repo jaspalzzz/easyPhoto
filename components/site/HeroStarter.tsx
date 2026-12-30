@@ -10,6 +10,7 @@ import { useToolStore } from "@/store/useToolStore";
 import { hubCountries } from "@/lib/makerPages";
 import { loadLastPhoto, photoLeftHere, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
+import { CONNECTION_LOST } from "@/lib/loadError";
 import { track } from "@/lib/analytics";
 
 /**
@@ -222,7 +223,7 @@ export function HeroStarter({
         >
           {openFailed && (
             <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
-              The photo tool couldn&apos;t open. Check your connection and try again.
+              {CONNECTION_LOST}
             </p>
           )}
           {note && <div className="mb-3">{note}</div>}

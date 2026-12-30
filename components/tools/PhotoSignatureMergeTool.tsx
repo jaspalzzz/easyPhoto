@@ -8,7 +8,7 @@ import { loadImageFromFile } from "@/lib/pipeline";
 import { NoSignatureError } from "@/lib/signatureErrors";
 import type { CleanSignature } from "@/lib/signatureUpload";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
-import { FAINT_SIGNATURE, NOT_A_SIGNATURE } from "@/lib/toolWords";
+import { CROP_BOX_FAILED, FAINT_SIGNATURE, NOT_A_SIGNATURE } from "@/lib/toolWords";
 import { MERGED_PHOTO_FILE } from "@/lib/workflowHandoff";
 import { fitWithin, startingCrop } from "@/lib/photoEdit";
 import type { CropRect } from "@/lib/faceCoverage";
@@ -735,7 +735,7 @@ export function PhotoSignatureMergeTool() {
             </div>
             {cropFailed && (
               <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
-                The crop box couldn&apos;t open. Check your connection and try again.
+                {CROP_BOX_FAILED}
               </p>
             )}
             {!photo.crop && (

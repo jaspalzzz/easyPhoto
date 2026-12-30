@@ -46,6 +46,7 @@ import { rememberLastSize } from "@/lib/lastSize";
 import { deviceClass, track } from "@/lib/analytics";
 import { formatKb } from "@/lib/utils";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/toolWords";
 import { plainDigits, readKb } from "@/lib/readNumber";
 import { ConnectionNote } from "@/components/site/ConnectionNote";
 import { BulkSummaryLine, PhotoTiles, cropNote, describeBulk } from "./BulkSimple";
@@ -542,11 +543,7 @@ export function BulkTool({
       downloadBlob(zip, "easyphoto-images.zip", TOOL);
     } catch (e) {
       console.error("[bulk] zip failed", e);
-      setError(
-        isConnectionError(e)
-          ? `${CONNECTION_LOST} You can also download the files one by one below.`
-          : "Couldn't make the ZIP. Download the files one by one below, or try fewer images.",
-      );
+      setError(isConnectionError(e) ? ZIP_NOT_LOADED : ZIP_NOT_MADE);
     } finally {
       setZipping(false);
     }

@@ -20,7 +20,8 @@ import {
 } from "@/lib/examPackage";
 import type { FaceFinding } from "@/lib/faceCoverage";
 import { rememberLastExam } from "@/lib/lastExam";
-import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { isConnectionError } from "@/lib/loadError";
+import { ZIP_NOT_LOADED, ZIP_NOT_MADE } from "@/lib/toolWords";
 import { DocumentsPdfStep } from "./DocumentsPdfStep";
 import { KitAssetCard, KitBack, KitNotice } from "./ExamPackageStep";
 
@@ -86,11 +87,7 @@ export function KitDone({
       noteSaved(assets);
     } catch (e) {
       console.error(e);
-      setZipError(
-        isConnectionError(e)
-          ? `${CONNECTION_LOST} You can also download the files one by one below.`
-          : "Could not build the ZIP. Download the files individually below.",
-      );
+      setZipError(isConnectionError(e) ? ZIP_NOT_LOADED : ZIP_NOT_MADE);
     } finally {
       setZipping(false);
     }

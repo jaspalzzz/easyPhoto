@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CONNECTION_LOST } from "@/lib/loadError";
 import { useWhenIdle } from "@/lib/useWhenIdle";
 import type { ResizeKbBodyProps } from "./ResizeKbBody";
 
@@ -77,7 +78,7 @@ export function LazyResizeKbBody(props: ResizeKbBodyProps) {
       {failed ? (
         <>
           <p role="alert" className="text-red-700 dark:text-red-300">
-            The photo tool couldn&apos;t open. Check your connection and try again.
+            {CONNECTION_LOST}
           </p>
           <Button variant="outline" onClick={load}>
             Try again

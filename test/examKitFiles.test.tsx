@@ -425,7 +425,7 @@ describe("a lost connection", () => {
     await open();
     await tap("IBPS");
     await add();
-    expect(text()).toContain("Could not process that photo.");
+    expect(text()).toContain("This file can't be opened as a picture. Choose a JPG or PNG file.");
     expect(button("Try again")).toBeUndefined();
   });
 });

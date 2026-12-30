@@ -9,6 +9,7 @@ import { imageToCanvas, canvasToBlob } from "@/lib/imaging";
 import { detectInkBBox, getContentBBox, signatureUploadTrim } from "@/lib/signature";
 import { NoSignatureError } from "@/lib/signatureErrors";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { FILE_NOT_MADE } from "@/lib/toolWords";
 import { nextPaint } from "@/lib/nextPaint";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
@@ -364,7 +365,7 @@ function Body({ source }: { source: ToolSource }) {
     console.error("[signature-manual-crop] could not make the file", e);
     setPreview(null);
     if (e instanceof NoSignatureError) setError(e.message);
-    else setError(isConnectionError(e) ? CONNECTION_LOST : "Couldn't make this file. Try again, or use a smaller photo.");
+    else setError(isConnectionError(e) ? CONNECTION_LOST : FILE_NOT_MADE);
   };
 
   React.useEffect(() => {

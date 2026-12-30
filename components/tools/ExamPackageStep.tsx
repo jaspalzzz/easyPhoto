@@ -7,6 +7,7 @@ import type { KitAsset, KitKind } from "@/lib/examPackage";
 import type { CropRect } from "@/lib/faceCoverage";
 import { nextPaint } from "@/lib/nextPaint";
 import { formatKb, kbCapBytes, kbFloorBytes } from "@/lib/utils";
+import { CROP_BOX_FAILED } from "@/lib/toolWords";
 import { LazyCropPanel, preloadCropPanel } from "./LazyCropPanel";
 import type { KitFileState } from "./useKitFile";
 
@@ -246,7 +247,7 @@ export function KitUploadStep({
           </KitAssetCard>
           {cropFailed && (
             <p role="alert" className="text-sm text-destructive">
-              The crop box couldn&apos;t open. Check your connection and try again.
+              {CROP_BOX_FAILED}
             </p>
           )}
           {overCap && (
