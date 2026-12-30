@@ -101,3 +101,13 @@ it("says so for a HEIC photo that can't be opened here", async () => {
   expect(host.textContent).toContain("HEIC photo can't be opened here");
   expect(quality).not.toHaveBeenCalled();
 });
+
+// At 390 x 844 the ad at the bottom of the screen covered 22 px of the upload button.
+it("on a phone the exam and document names stand beside their controls, not above", async () => {
+  await act(async () => root.render(<ComplianceCheckerTool />));
+  const names = [host.querySelector('label[for="compliance-exam-select"]')!, [...host.querySelectorAll("span")].find((s) => s.textContent === "Document")!];
+  for (const name of names) {
+    expect(name.parentElement!.className).toMatch(/max-sm:flex /);
+    expect(name.className).not.toMatch(/(^| )mb-/);
+  }
+});

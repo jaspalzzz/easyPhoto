@@ -31,6 +31,9 @@ const CARD_ROWS = 4;
 const FIX_BUTTON =
   "inline-flex items-center gap-1 rounded-md bg-cta px-3.5 py-2 text-sm font-semibold text-cta-foreground transition-colors hover:bg-[hsl(22_89%_46%)]";
 
+const PHONE_ROW = "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1";
+const PHONE_LABEL = "eyebrow block max-sm:w-[6.5rem] sm:mb-1";
+
 type Verdict = ComplianceReport["verdict"];
 
 /** Shown when the code that looks at the photo could not be loaded: no silent green result. */
@@ -293,9 +296,11 @@ export function ComplianceCheckerTool() {
 
   return (
     <div ref={tool} className="scroll-mt-20 space-y-5">
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="text-sm">
-          <label htmlFor="compliance-exam-select" className="eyebrow mb-1 block">
+      {/* On a phone the names stand beside their controls: above them, they pushed the upload
+          button under the ad at the bottom of the screen (30 Dec 2026). */}
+      <div className="flex flex-wrap items-end gap-4 max-sm:gap-2">
+        <div className={`${PHONE_ROW} max-sm:w-full text-sm`}>
+          <label htmlFor="compliance-exam-select" className={PHONE_LABEL}>
             Exam / form
           </label>
           <select
@@ -308,7 +313,7 @@ export function ComplianceCheckerTool() {
               // photo must not need re-uploading just to change the exam.
               if (sourceFile) void runCheck(sourceFile, getPortalSpec(e.target.value), kind);
             }}
-            className="h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm"
+            className="h-10 rounded-md border border-hairline-strong bg-background px-3 text-sm max-sm:min-w-0 max-sm:flex-1 max-sm:basis-44"
           >
             {SPECS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -317,8 +322,8 @@ export function ComplianceCheckerTool() {
             ))}
           </select>
         </div>
-        <div>
-          <span className="eyebrow mb-1 block">Document</span>
+        <div className={PHONE_ROW}>
+          <span className={PHONE_LABEL}>Document</span>
           <div className="flex gap-1.5">
             {(["photo", "signature"] as DocKind[]).map((k) => (
               <button
