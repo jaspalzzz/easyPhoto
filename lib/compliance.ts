@@ -153,7 +153,7 @@ export function checkCompliance(
   }
   // A warning here kept a faultless file for 23 forms from ever being clean.
   const note =
-    !(w && h) && !ar && !sides ? "This form publishes no pixel size, so the size in pixels was not checked." : undefined;
+    !(w && h) && !ar && !sides ? "This form doesn't say how many pixels it needs, so we didn't check that." : undefined;
 
   // --- Format ---
   const isJpg = /jpe?g/.test(f.type);

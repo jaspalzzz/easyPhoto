@@ -14,7 +14,7 @@ const DEFAULT_CAN_CHECK = [
 ];
 
 const DEFAULT_CANNOT_CHECK = [
-  "Identity, recency, or document authenticity",
+  "If it is really you, how old the photo is, or if a document is genuine",
   "Every visual requirement a reviewer may assess",
   "The application authority’s final decision",
 ];

@@ -51,7 +51,7 @@ describe("checkCompliance — photo", () => {
     const noPublishedPixels = checkCompliance(facts({}), ssc, "photo");
     // Said, but not held against the file: nobody could ever put it right.
     expect(noPublishedPixels.checks.find((c) => c.label === "Dimensions")).toBeUndefined();
-    expect(noPublishedPixels.note).toContain("publishes no pixel size");
+    expect(noPublishedPixels.note).toContain("doesn't say how many pixels");
     expect(noPublishedPixels.verdict).toBe("pass");
   });
 

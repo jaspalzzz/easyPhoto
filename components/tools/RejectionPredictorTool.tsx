@@ -191,7 +191,7 @@ export function RejectionPredictorTool() {
           ]}
           cannotCheck={[
             "Required pixel dimensions, format, or file-size limits",
-            "Identity, recency, expression, closed eyes, or glasses glare in every case",
+            "If it is really you, how old the photo is, your expression, closed eyes, or light shining on glasses",
             "The application authority’s final decision",
           ]}
         />

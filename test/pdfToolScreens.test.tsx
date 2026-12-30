@@ -52,10 +52,10 @@ describe("compressor result", () => {
   it("says one thing when the PDF can't get smaller: what the visitor's own file is", () => {
     // 25 typed pages, 87 KB: "the smallest is 335 KB", then an offer of black and white at 677 KB.
     const text = show({ underTarget: false, bytes: 1_300_000, imageDpi: 32 });
-    expect(text).toMatch(/can't make your PDF smaller than the 878.91 KB it already is/);
+    expect(text).toMatch(/Couldn't reach 100 KB. Your PDF is 878.91 KB, and this tool can't make it smaller\./);
     expect(text).not.toMatch(/the smallest is|pictures/);
     expect(button(/./)).toBeUndefined();
-    expect(show({ underTarget: false, bytes: 1_300_000, imageDpi: 72, blackWhite: true })).toMatch(/black and white doesn't make/);
+    expect(show({ underTarget: false, bytes: 1_300_000, imageDpi: 72, blackWhite: true })).toMatch(/and black and white doesn't make it smaller/);
   });
   it("never calls a file over the limit a success", () => {
     const text = show({ underTarget: false, bytes: 140_000, imageDpi: 32 });

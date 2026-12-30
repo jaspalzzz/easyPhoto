@@ -290,7 +290,7 @@ export function DpiConverterTool() {
           <ConvertFirst>
             {loaded.misnamed
               ? `This file is really a ${loaded.misnamed}, even though its name ends in .jpg.`
-              : "DPI metadata editing applies to JPG files."}
+              : "This tool changes the DPI of JPG files only."}
           </ConvertFirst>
           {differentFile}
         </>

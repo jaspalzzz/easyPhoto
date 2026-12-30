@@ -42,8 +42,8 @@ export function PdfCompressResultPanel({
     return (
       <div className="space-y-3 rounded-md border border-hairline bg-paper p-4 text-sm">
         <p className="font-semibold text-ink">
-          Couldn&apos;t reach {sizeName(targetKb)}: {blackWhite ? "black and white doesn't" : "this tool can't"} make
-          your PDF smaller than the {formatKb(originalBytes)} it already is
+          Couldn&apos;t reach {sizeName(targetKb)}. Your PDF is {formatKb(originalBytes)}, and{" "}
+          {blackWhite ? "black and white doesn't" : "this tool can't"} make it smaller.
         </p>
         <p className="text-muted-foreground">Remove pages the form doesn&apos;t ask for, or use a larger limit if it has one.</p>
       </div>

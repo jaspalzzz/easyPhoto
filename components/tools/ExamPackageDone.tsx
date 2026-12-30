@@ -207,7 +207,7 @@ export function KitDone({
         summary="Checks measurable file properties such as dimensions and file size. The kit does not judge every visual photo or signature rule, and it cannot tell you whether the form will accept the files — verify the current application instructions on the official portal."
         canCheck={["Generated photo and signature file sizes", "File format and pixel size of each file"]}
         cannotCheck={[
-          "Identity, recency, expression, or signature authenticity",
+          "If it is really you, how old the photo is, your expression, or whose signature it is",
           "Rules your notice adds beyond KB, pixel size and format",
           "The portal or reviewing authority’s final decision",
         ]}
