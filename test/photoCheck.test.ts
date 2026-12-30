@@ -395,6 +395,23 @@ it("says the face was not checked when the face finder can't be loaded, not that
   expect(checks).toEqual([expect.objectContaining({ status: "warn", detail: expect.stringContaining("was not checked") })]);
 });
 
+// It was 100/100 for UPSC, whose own rule refuses it, and no button led on (30 Dec 2026).
+it("holds the face to the share of the photo the form publishes", async () => {
+  const faceCoverage = { min: 0.75, authority: "UPSC" };
+  const head = async (over = {}) => {
+    detectFace.mockResolvedValue(face(over));
+    return get(await checkPhotoQuality({} as HTMLImageElement, SIZE, { faceCoverage }), "Head size");
+  };
+  expect(await head()).toMatchObject({
+    status: "warn",
+    cropCloser: true,
+    detail: "Your face fills about 35% of the photo. UPSC asks for 75% or more.",
+  });
+  expect((await head({ faceXSpan: { min: 140, max: 860 }, faceYSpan: { min: 330, max: 960 }, crownY: 70, chinY: 960 }))?.status).toBe("pass");
+  // A closer crop is no cure for a head that is cut off already.
+  expect(await head({ faceXSpan: { min: -100, max: 500 } })).not.toHaveProperty("cropCloser");
+});
+
 describe("the background of a finished file, for its receipt", () => {
   const look = async (lumaAt: Parameters<typeof stubCanvas>[0]) => {
     const restore = stubCanvas(lumaAt);

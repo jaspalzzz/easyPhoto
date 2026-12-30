@@ -12,6 +12,7 @@
 
 import { backgroundCheck, type BackgroundLook } from "./compliance";
 import { detectFace, faceFinderReady, type DetectionResult } from "./faceDetection";
+import { coveragePercent, estimateHeadBox, headCoverage, headIsCut, type FaceCoverageRule } from "./faceCoverage";
 import { lookAtFace } from "./faceLook";
 
 export interface PhotoCheck {
@@ -131,12 +132,14 @@ export interface PhotoRules {
   background?: string;
   /** A name and date strip fills the bottom, so the head is a smaller share. */
   nameStrip?: boolean;
+  /** The share of the photo the face must fill, for a form that publishes one. */
+  faceCoverage?: FaceCoverageRule;
 }
 
 export async function checkPhotoQuality(
   image: HTMLImageElement | HTMLCanvasElement,
   size: { width: number; height: number },
-  { background, nameStrip = false }: PhotoRules = {}
+  { background, nameStrip = false, faceCoverage }: PhotoRules = {}
 ): Promise<PhotoCheck[]> {
   const checks: PhotoCheck[] = [];
 
@@ -226,8 +229,19 @@ export async function checkPhotoQuality(
     );
 
     const headPct = Math.round(((det.chinY - det.crownY) / size.height) * 100);
+    const head = estimateHeadBox({ xSpan: det.faceXSpan, ySpan: det.faceYSpan });
+    const share = headCoverage(head, size.width, size.height);
     if (nameStrip) {
       // Our head and eye bands are for a photo without a strip.
+    } else if (faceCoverage && share < faceCoverage.min && !headIsCut(head, size.width)) {
+      // By the form's own rule: a head of half the height passed, and UPSC refuses it (30 Dec 2026).
+      checks.push({
+        label: "Head size",
+        status: "warn",
+        detail: `Your face fills about ${coveragePercent(share)} of the photo. ${faceCoverage.authority} asks for ${coveragePercent(faceCoverage.min)} or more.`,
+        fix: "Crop closer, with your whole head and both ears still showing.",
+        cropCloser: true,
+      });
     } else if (headPct < 45) {
       checks.push({
         label: "Head size",

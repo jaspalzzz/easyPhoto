@@ -172,6 +172,7 @@ export function ComplianceCheckerTool() {
           const quality = await checkPhotoQuality(ac, { width: cw, height: ch }, {
             background: spec.photoBackground,
             nameStrip: spec.requiresNameDate,
+            faceCoverage: spec.faceCoverage,
           });
           if (!isLatest()) return;
           setPhotoChecks(quality);
