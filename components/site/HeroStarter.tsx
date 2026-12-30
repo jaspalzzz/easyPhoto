@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Uploader } from "@/components/tool/Uploader";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/site/Flag";
 import { useToolStore } from "@/store/useToolStore";
@@ -94,6 +95,12 @@ export function HeroStarter({
     el?.addEventListener("cancel", release, true);
     return () => el?.removeEventListener("cancel", release, true);
   }, []);
+  // A photo that came along from another tool waits below a phone's first screen, and
+  // looked lost there (30 Dec 2026).
+  const arrived = React.useRef<HTMLDivElement>(null);
+  const [openedAt] = React.useState(() => performance.now());
+  const showArrived = useShowOnce(arrived, openedAt);
+  React.useEffect(() => showArrived(), [showArrived]);
   const showForm = wantsForm && !!FormPhoto && !!formFile;
   // The drop zone that had the focus is gone.
   React.useEffect(() => {
@@ -244,7 +251,7 @@ export function HeroStarter({
               )}
             </div>
           ) : pendingFile ? (
-            <div className="rounded-lg border border-brand/40 bg-brand-soft/20 p-4 text-sm">
+            <div ref={arrived} className="scroll-mb-40 rounded-lg border border-brand/40 bg-brand-soft/20 p-4 text-sm">
               <p className="font-medium text-ink">Your photo is ready.</p>
               <p className="mt-1 text-muted-foreground">
                 Choose your country above, then continue — no need to add it again.
