@@ -31,6 +31,7 @@ import {
   type KitUpload,
 } from "@/lib/examPackage";
 import { focusExamSearch, useExamSearch } from "@/components/tools/ExamSearch";
+import type { MeasuredFace } from "@/lib/measureFace";
 import { keepKitWork, kitWork, type KitWork } from "@/lib/kitWork";
 import { track, deviceClass } from "@/lib/analytics";
 import {
@@ -75,6 +76,28 @@ function preloadMaker({ spec, livePhoto, needsSignature }: KitForm) {
   import("@/lib/headBox")
     .then(({ preloadFaceFinder }) => preloadFaceFinder())
     .catch((err: unknown) => console.warn("[exam-kit] could not preload the face finder", err));
+}
+
+const faces = new WeakMap<Blob, Promise<MeasuredFace>>();
+
+/** The face in a finished photo, measured once. "unavailable" when that fails. */
+function faceIn(photo: Blob): Promise<MeasuredFace> {
+  const measure = async (): Promise<MeasuredFace> => {
+    try {
+      const [{ measureFace }, { openPicture }] = await Promise.all([
+        import("@/lib/measureFace"),
+        import("@/lib/examPackageMake"),
+      ]);
+      const { image, size } = await openPicture(new File([photo], "photo.jpg", { type: "image/jpeg" }));
+      return await measureFace(image, size);
+    } catch (err) {
+      console.warn("[exam-package] could not check the face size", err);
+      return { state: "unavailable" };
+    }
+  };
+  const face = faces.get(photo) ?? measure();
+  faces.set(photo, face);
+  return face;
 }
 
 const noSubscription = () => () => {};
@@ -186,19 +209,8 @@ export function ExamPackageTool() {
   React.useEffect(() => {
     if (!photoBlob || !wantsFaceCheck) return;
     let active = true;
-    const done = (face: KitFace) => {
+    void faceIn(photoBlob).then((face) => {
       if (active) setMeasured({ blob: photoBlob, face });
-    };
-    (async () => {
-      const [{ measureFace }, { openPicture }] = await Promise.all([
-        import("@/lib/measureFace"),
-        import("@/lib/examPackageMake"),
-      ]);
-      const { image, size } = await openPicture(new File([photoBlob], "photo.jpg", { type: "image/jpeg" }));
-      done(await measureFace(image, size));
-    })().catch((err: unknown) => {
-      console.warn("[exam-package] could not check the face size", err);
-      done({ state: "unavailable" });
     });
     return () => {
       active = false;
@@ -371,10 +383,12 @@ export function ExamPackageTool() {
       files.photo ? photo.make(to, files.photo) : null,
       files.signature && to.needsSignature ? signature.make(to, files.signature) : null,
     ]);
+    // Too small a face is put right on the photo step: later on, only Back leads there.
+    const faceMade = photoMade && to.spec.faceCoverage ? await faceIn(photoMade.blob) : null;
     if (formRun.current !== run) return;
     if (!moved.current) {
       // A photo with something to look at is shown large, with the ways to put it right.
-      const photoDone = photoMade ? !photoNeedsLook(to, photoMade) && look !== "photo" : to.livePhoto;
+      const photoDone = photoMade ? !photoNeedsLook(to, photoMade, faceMade) && look !== "photo" : to.livePhoto;
       if (!photoDone && !to.livePhoto) setStep("photo");
       else if (to.needsSignature && (!signatureMade || look === "signature")) setStep("signature");
       else setStep("done");

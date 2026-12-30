@@ -541,6 +541,23 @@ describe("a file sent here by another tool", () => {
     expect(button("Adjust crop")).toBeDefined();
   });
 
+  // The checker's "Fix it in the Exam Kit" went past the crop that fixes it, to the signature (31 Dec 2026).
+  it.each([
+    ["too small", { coverage: 0.27 }, true],
+    ["one of two", { coverage: 0.8, faces: 2 }, true],
+    ["large enough", { coverage: 0.8 }, false],
+  ])("stays on the photo step when the face is %s for the form", async (_, face, stays) => {
+    h.measure.mockResolvedValue({
+      state: "measured", faces: 1, cut: false, head: { left: 200, right: 400, top: 200, bottom: 440 }, ...face,
+    });
+    send("photo", { examId: "cds", rememberForExamKit: true });
+    await open();
+    expect(!!button("Adjust crop")).toBe(stays);
+    expect(!!button("Crop closer")).toBe(face.coverage < 0.75);
+    expect(text().includes("Now add your signature.")).toBe(!stays);
+    expect(h.measure).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["photo", "signature"] as const)("a %s sent without being kept for the Kit arrives too", async (kind) => {
     send(kind, { examId: "gate" });
     await open();

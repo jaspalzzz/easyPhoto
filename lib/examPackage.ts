@@ -132,9 +132,10 @@ export const maybeSideways = (signature: KitFile) =>
 /** Made by Photo with Name & Date, which saves under this name. */
 export const hasNameDate = ({ from }: Pick<KitFile, "from">) => /^photo-with-name-date\b/i.test(from.file.name);
 
-/** Something about the finished photo has to be looked at before going on. */
-export const photoNeedsLook = ({ needsNameDate }: KitForm, photo: KitFile) =>
+/** Something about the finished photo has to be looked at before going on. `face`: in it, where the form sets its size. */
+export const photoNeedsLook = ({ spec, needsNameDate }: KitForm, photo: KitFile, face?: FaceFinding | null) =>
   !photo.compliant ||
+  (!!spec.faceCoverage && !!face && faceReceiptCheck(face, spec.faceCoverage.min).ok === false) ||
   photo.face === "missing" ||
   photo.face === "unchecked" ||
   photo.face === "late" ||
