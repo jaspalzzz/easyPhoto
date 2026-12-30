@@ -296,6 +296,7 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
   const [cropRect, setCropRect] = React.useState<CropRect | null>(null);
   const [cropping, setCropping] = React.useState(false);
   const cropperRef = React.useRef<ReactCropperElement>(null);
+  const cropBox = React.useRef<HTMLDivElement>(null);
   // The sheet and its Download come onto the screen together, once for each photo.
   const downloads = React.useRef<HTMLDivElement>(null);
   const showDownloads = useShowOnce(downloads, source.pickedAt);
@@ -457,7 +458,7 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
           </span>
         </div>
         {cropping ? (
-          <div className="space-y-3 rounded-xl border border-hairline bg-accent/20 p-4">
+          <div ref={cropBox} className="scroll-mt-20 space-y-3 rounded-xl border border-hairline bg-accent/20 p-4">
             <p className="text-xs text-muted-foreground">
               Drag to choose what appears in every photo on the sheet.
             </p>
@@ -480,6 +481,8 @@ function Body({ source, reset }: { source: import("./ImageToolShell").ToolSource
                 if (cropper && (cropRect || src.trimmed)) {
                   cropper.setData({ x: src.sx, y: src.sy, width: src.sw, height: src.sh });
                 }
+                // On a phone the button that opens it is two screens below.
+                cropBox.current?.scrollIntoView({ block: "nearest" });
               }}
             />
             <div className="flex gap-2">

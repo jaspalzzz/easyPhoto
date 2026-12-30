@@ -78,7 +78,10 @@ it("keeps the whole head when 2 x 2 inch cuts the photo", async () => {
   expect(part.sy + part.sh).toBeGreaterThanOrEqual(head.bottom);
   // The crop box opens on what the sheet shows.
   await tap("Crop photo");
+  Element.prototype.scrollIntoView = vi.fn();
   await tap("box is ready");
+  // It opens at the top, two phone screens above its button.
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   expect(setData).toHaveBeenCalledWith({ x: part.sx, y: part.sy, width: part.sw, height: part.sh });
 });
 
