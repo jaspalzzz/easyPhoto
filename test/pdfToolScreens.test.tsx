@@ -157,6 +157,39 @@ describe("JPG to PDF", () => {
     expect(photosToPdf.mock.calls.map((call) => call[1].maxKb)).toEqual([null, 200]);
   });
 
+  // The box showed 200 with No limit on: the visitor saw the right number and got 641 KB.
+  it("the size box is empty until a limit is set, and again without one", async () => {
+    photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, blackWhite: false });
+    await addPhotos();
+    const field = box.querySelector<HTMLInputElement>("#jpg-to-pdf-limit")!;
+    const pressed = (words: RegExp) => button(words)!.getAttribute("aria-pressed");
+    expect([field.value, field.placeholder]).toEqual(["", "e.g. 200"]);
+    await typeLimit("x");
+    expect([field.value, pressed(/No limit/)]).toEqual(["", "true"]);
+    await typeLimit("150");
+    expect([field.value, pressed(/No limit/)]).toEqual(["150", "false"]);
+    await click(/No limit/);
+    expect(field.value).toBe("");
+    await click(/Under 300 KB/);
+    expect(field.value).toBe("300");
+    await typeLimit("");
+    expect(field.value).toBe("300"); // the limit that was chosen stays
+    await click(/No limit/);
+    // A number typed by mistake and deleted again is no limit.
+    await act(async () => {
+      field.focus();
+      for (const text of ["5", ""]) {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+    await act(async () => field.blur());
+    expect([field.value, pressed(/No limit/)]).toEqual(["", "true"]);
+    expect(box.textContent).not.toMatch(/smallest/);
+    await click(/Make the PDF/);
+    expect(photosToPdf.mock.calls.map((call) => call[1].maxKb)).toEqual([null]);
+  });
+
   it("without a limit, says the photo is small and offers nothing that can't help", async () => {
     photosToPdf.mockResolvedValue({ blob: new Blob(["pdf"]), pages: 3, underCap: true, skipped: [], qualityReduced: false, dpi: 60, blackWhite: false });
     await addPhotos();

@@ -123,6 +123,40 @@ export function JpgToPdfTool() {
   });
   const typedSmall = () => smallLimit(limitField.value, MIN_LIMIT_KB, MAX_LIMIT_KB);
 
+  // The box is empty while there is no limit: it showed 200, and the PDF came out at 641 KB
+  // (30 Dec 2026). It holds what is typed until that is a number, which sets the limit.
+  const [unread, setUnread] = React.useState("");
+  const typedFromNone = React.useRef(false);
+  const noLimit = () => {
+    setLimited(false);
+    setUnread("");
+    setSmall(null);
+    clearOutput();
+  };
+  const limitBox: Partial<typeof limitField> = limited
+    ? {
+        onBlur: (e) => {
+          if (typedFromNone.current && !e.target.value.trim()) {
+            noLimit();
+            return;
+          }
+          typedFromNone.current = false;
+          limitField.onBlur(e);
+        },
+      }
+    : {
+        value: unread,
+        onChange: (e) => {
+          setUnread(e.target.value);
+          if (!readKb(e.target.value)) return;
+          typedFromNone.current = true;
+          setLimited(true);
+          clearOutput();
+          limitField.onChange(e);
+        },
+        onBlur: () => setUnread(""),
+      };
+
   const answerSmall = (kb: number) => {
     setLimit(kb);
     // The question leaves with its buttons: the keyboard goes on to the next step.
@@ -315,11 +349,7 @@ export function JpgToPdfTool() {
                   type="button"
                   aria-pressed={!limited}
                   className={chip(!limited)}
-                  onClick={() => {
-                    setLimited(false);
-                    setSmall(null);
-                    clearOutput();
-                  }}
+                  onClick={noLimit}
                 >
                   No limit
                 </button>
@@ -330,6 +360,7 @@ export function JpgToPdfTool() {
                     aria-pressed={limited && limitKb === kb}
                     className={chip(limited && limitKb === kb)}
                     onClick={() => {
+                      typedFromNone.current = false;
                       setLimited(true);
                       setLimitKb(kb);
                       setSmall(null);
@@ -346,16 +377,9 @@ export function JpgToPdfTool() {
                   id="jpg-to-pdf-limit"
                   type="text"
                   {...limitField}
-                  // Only a number sets a limit: tapping the box did too, and
-                  // the finished PDF was gone (30 Dec 2026).
-                  onChange={(e) => {
-                    if (!limited && readKb(e.target.value)) {
-                      setLimited(true);
-                      clearOutput();
-                    }
-                    limitField.onChange(e);
-                  }}
-                  className={`h-10 w-24 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px] ${limited ? "" : "text-muted-foreground"}`}
+                  {...limitBox}
+                  placeholder="e.g. 200"
+                  className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
                 />
               </label>
               <label className="flex items-start gap-2 text-sm">
