@@ -25,6 +25,9 @@ import {
   type CountrySpec,
 } from "@/lib/countrySpecs";
 import { cropToFile } from "@/lib/cropToFile";
+import { encode } from "@/lib/compress";
+import { turnImage, turnsToUpright } from "@/lib/turnImage";
+import { SidewaysNote } from "./SidewaysNote";
 import type { CropRect } from "@/lib/headPositioning";
 import { CONNECTION_LOST } from "@/lib/loadError";
 import { track } from "@/lib/analytics";
@@ -84,6 +87,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     sourceFile,
     segmented,
     segmentationFailed,
+    measurements,
     setSpec,
     processFile,
     applyManualCrop,
@@ -113,6 +117,19 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     } catch (err) {
       console.warn("[maker] could not crop the photo", err);
       useToolStore.setState({ status: "error", errorKind: "error", error: (err as Error).message });
+    }
+  };
+
+  /** Quarter turns that bring the head upright: a photo saved on its side is no use as it is. */
+  const turns = measurements ? turnsToUpright(measurements) : 0;
+  const turnIt = async () => {
+    if (!sourceImage || !sourceSize || !sourceFile) return;
+    try {
+      const upright = await encode(turnImage(sourceImage, sourceSize, turns));
+      pick(new File([upright], sourceFile.name, { type: upright.type }));
+    } catch (err) {
+      console.warn("[maker] could not turn the photo", err);
+      useToolStore.setState({ status: "error", errorKind: "error", error: "Couldn't turn this photo. Try another photo." });
     }
   };
 
@@ -429,8 +446,9 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
 
               <div className="min-w-0">
                 <ExportPanel
-                  check={<CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
-                  warnings={<PhotoWarnings result={print!.result} />}
+                  // On its side nothing measures right: turning it is all there is to say.
+                  check={turns === 0 && <CompliancePanel spec={spec} result={print!.result} backgroundKept={segmentationFailed} />}
+                  warnings={turns === 0 ? <PhotoWarnings result={print!.result} /> : <SidewaysNote onTurn={() => void turnIt()} />}
                   // Beside Download: the page opens there, and this photo may be refused.
                   notice={segmentationFailed && (
                     <div role="alert" className="w-full space-y-2 border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm leading-relaxed text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
