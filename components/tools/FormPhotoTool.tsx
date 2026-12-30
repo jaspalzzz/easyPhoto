@@ -10,6 +10,7 @@ import { PrintSheetPreview } from "@/components/tool/PrintSheetPreview";
 import { SidewaysNote } from "@/components/tool/SidewaysNote";
 import { detectFace, NoFaceError } from "@/lib/faceDetection";
 import { photoFaults } from "@/lib/makerChecks";
+import { nextPaint } from "@/lib/nextPaint";
 import { savingData } from "@/lib/savingData";
 import type { QuarterTurns } from "@/lib/turnImage";
 import { turnOn, turnPhoto, turnsToUpright, type TurnedPhoto } from "@/lib/uprightTurns";
@@ -175,6 +176,8 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   const turnIt = async () => {
     if (!source) return;
     setTurnFailed(false);
+    // "Turning…" shows first: turning a large photo held a slow phone for 1.5 s after the tap.
+    await nextPaint();
     try {
       const next = turnOn(turned, source.file, typeof look === "object" ? look.turns : 0);
       const upright = await turnPhoto(next, turned ? undefined : source);
@@ -214,7 +217,8 @@ export function FormPhotoTool({ onPhoto }: { onPhoto?: (file: File) => void }) {
   );
 
   return (
-    <div ref={tool} tabIndex={-1} className="focus:outline-none">
+    // Keeps its height while the turned photo opens: what is below jumped up and away again.
+    <div ref={tool} tabIndex={-1} className={turned && !source ? "min-h-[150vh] focus:outline-none has-[[data-upload-error]]:min-h-0" : "focus:outline-none"}>
       <ResizeKbTool
         key={round}
         toolName={TOOL}

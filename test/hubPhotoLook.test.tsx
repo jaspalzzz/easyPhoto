@@ -43,7 +43,12 @@ vi.mock("@/components/tools/ImageToolShell", () => {
   const source = { image: h.chosen, size: { width: 1000, height: 1400 }, url: "blob:x", file: new File([], "a.jpg"), pickedAt: 0 };
   return {
     PreviewFrame: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-    ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => <>{children(source)}</>,
+    // As the real one: the photo is there once it has been opened.
+    ImageToolShell: ({ children }: { children: (s: unknown) => React.ReactNode }) => {
+      const [open, setOpen] = React.useState(false);
+      React.useEffect(() => { const t = setTimeout(() => setOpen(true), 5); return () => clearTimeout(t); }, []);
+      return <>{open && children(source)}</>;
+    },
   };
 });
 
@@ -199,6 +204,36 @@ it("notices a photo on its side in which no face is found at all", async () => {
   h.detect.mockRejectedValueOnce(new NoFaceError("none")).mockRejectedValueOnce(new NoFaceError("none"));
   await open();
   expect(besideDownload()).toContain("Is your photo sideways?");
+});
+
+it("shows that it is turning before the work that holds the page", async () => {
+  // A 20 MP photo showed nothing for 1.5 s after the tap on a slow phone (30 Dec 2026).
+  h.detect.mockResolvedValueOnce(lying);
+  await open();
+  let started = false;
+  Object.defineProperty(h, "encoding", { configurable: true, get() { started = true; return undefined; }, set() {} });
+  try {
+    const button = [...box.querySelectorAll("button")].find((b) => b.textContent === "Turn it")!;
+    await act(async () => button.click());
+    expect(button.textContent).toBe("Turning…");
+    expect(started).toBe(false);
+    await settle();
+    expect(started).toBe(true);
+  } finally {
+    Object.defineProperty(h, "encoding", { configurable: true, writable: true, value: undefined });
+  }
+});
+
+it("keeps its height while the turned photo opens: the page below jumped up and away", async () => {
+  h.detect.mockResolvedValueOnce(lying);
+  await open();
+  const heights: boolean[] = [];
+  const watch = new MutationObserver(() => heights.push(box.firstElementChild!.className.includes("min-h-[150vh]")));
+  watch.observe(box.firstElementChild!, { attributes: true, attributeFilter: ["class"] });
+  await tap("Turn it");
+  await settle();
+  watch.disconnect();
+  expect(heights).toEqual([true, false]);
 });
 
 it("drops the turned photo when the visitor has left meanwhile: another tool would open with it", async () => {

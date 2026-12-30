@@ -25,6 +25,7 @@ import {
   type CountrySpec,
 } from "@/lib/countrySpecs";
 import { cropToFile } from "@/lib/cropToFile";
+import { nextPaint } from "@/lib/nextPaint";
 import type { TurnedPhoto } from "@/lib/uprightTurns";
 import { SidewaysNote } from "./SidewaysNote";
 import type { CropRect } from "@/lib/headPositioning";
@@ -129,7 +130,7 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
     setPickedAt(performance.now());
     useToolStore.setState({ status: "loading" });
     try {
-      const { turnOn, turnPhoto, turnsToUpright } = await import("@/lib/makerChecks");
+      const [{ turnOn, turnPhoto, turnsToUpright }] = await Promise.all([import("@/lib/makerChecks"), nextPaint()]);
       const measured = status === "error" ? await turnsToUpright(sourceImage, sourceSize, null) : turns;
       const next = turnOn(turned, sourceFile, measured);
       const file = await turnPhoto(next, turned ? undefined : { image: sourceImage, size: sourceSize });

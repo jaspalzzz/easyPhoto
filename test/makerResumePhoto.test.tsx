@@ -30,9 +30,10 @@ const photo = new File(["x"], "me.jpg");
 const processFile = vi.fn<(photo: File) => Promise<void>>(async () => {});
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 60)); });
 const press = async (words: string) => {
   await act(async () => [...host.querySelectorAll("button")].find((b) => b.textContent === words)!.click());
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await settle();
 };
 const show = async (informal: boolean, turns: QuarterTurns) => {
   const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
@@ -88,6 +89,10 @@ it("says at once that it is working: a large photo takes seconds to turn", async
     [...host.querySelectorAll("button")].find((b) => b.textContent === "Turn it")!.click();
     expect(useToolStore.getState().status).toBe("loading");
   });
+  // On the screen before the work that holds the page (a second or more, 30 Dec 2026).
+  expect(h.turned).toHaveLength(0);
+  await settle();
+  expect(h.turned).toHaveLength(1);
 });
 
 /** The turned photo has been made, and looks upright to the finder. */
@@ -128,5 +133,6 @@ it("leaves a photo chosen meanwhile alone", async () => {
     [...host.querySelectorAll("button")].find((b) => b.textContent === "Turn it")!.click();
     useToolStore.setState({ sourceFile: new File(["y"], "another.jpg") });
   });
+  await settle();
   expect(processFile).not.toHaveBeenCalled();
 });
