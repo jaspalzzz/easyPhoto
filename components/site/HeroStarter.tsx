@@ -177,11 +177,13 @@ export function HeroStarter({
 
   return (
     <div className="panel overflow-hidden">
-      <div className="border-b border-hairline px-5 py-4 sm:px-6">
+      {/* Less space on a phone: the ad at its bottom covered part of the upload button
+          (390 x 844, 30 Dec 2026). */}
+      <div className="border-b border-hairline px-5 py-4 max-sm:py-3 sm:px-6">
         <span className="eyebrow flex items-center gap-2">
           <span className="text-ink-faint">01</span> Choose country
         </span>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-1.5 max-sm:mt-2">
           {visible.map((o) => (
             <button
               key={o.key}
@@ -211,7 +213,7 @@ export function HeroStarter({
         </div>
       </div>
 
-      <div className="px-5 py-4 sm:px-6">
+      <div className="px-5 py-4 max-sm:pt-3 sm:px-6">
         <span className="eyebrow flex items-center gap-2">
           <span className="text-ink-faint">02</span> Add your photo
         </span>
@@ -219,7 +221,7 @@ export function HeroStarter({
           ref={body}
           tabIndex={-1}
           onClickCapture={prepare}
-          className={cn("mt-3 focus:outline-none", reserved && "min-h-[150vh] has-[[data-upload-error]]:min-h-0")}
+          className={cn("mt-3 focus:outline-none max-sm:mt-2", reserved && "min-h-[150vh] has-[[data-upload-error]]:min-h-0")}
         >
           {openFailed && (
             <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
