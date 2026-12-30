@@ -197,6 +197,17 @@ describe("searchTools — everyday words", () => {
     ["linkedin photo", "/tools/resume-photo/"],
     ["karnataka", "/tools/exam-package/?exam=kpsc"],
     ["kpsc photo", "/tools/exam-package/?exam=kpsc"],
+    // With an exam's name it is that exam's page: PAN's got the DPI tool, IBPS's own size the passport makers.
+    ["pan photo kam karna", "/exam-requirements/pan/"],
+    ["upsc sign kam karna", "/exam-requirements/upsc/"],
+    ["gate photo kam karna", "/tools/exam-package/?exam=gate"],
+    ["ibps photo 4.5 x 3.5 cm", "/exam-requirements/ibps/"],
+    ["ibps photo 200x230", "/exam-requirements/ibps/"],
+    ["image to pdf", "/tools/jpg-to-pdf/"],
+    ["image ko pdf me badalna", "/tools/jpg-to-pdf/"],
+    ["photo ko jpg me badalna", "/convert/"],
+    ["photo ka background badalna", "/tools/white-background/"],
+    ["signature 6 cm x 2 cm", "/tools/signature-resize/"],
   ])("%s → %s", (query, expected) => {
     expect(paths(query, 8)[0]).toBe(expected);
   });
