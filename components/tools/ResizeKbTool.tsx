@@ -112,7 +112,7 @@ export function ResizeKbTool({
   /** See ResizeKbBodyProps.hideNextSteps. */
   hideNextSteps?: boolean;
   /** See ResizeKbBodyProps.onSignature. */
-  onSignature?: () => void;
+  onSignature?: (photo: Blob) => void;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
   /** Style only. See ImageToolShell. */

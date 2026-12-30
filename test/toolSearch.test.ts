@@ -57,7 +57,7 @@ describe("queryTokens", () => {
     expect(queryTokens("20 KB")).toEqual(["20kb"]);
     expect(queryTokens("aadhar")).toEqual(["aadhaar"]);
     expect(queryTokens("passport size photo")).toEqual(["passport", "photo"]);
-    expect(queryTokens("photo ka size kam kaise kare")).toEqual(["photo"]);
+    expect(queryTokens("photo ka size kam kaise kare")).toEqual(["photo", "compress"]);
   });
 });
 
@@ -165,6 +165,57 @@ describe("searchTools — everyday words", () => {
     // Another word can't narrow a list that already leaves one out.
     const found = searchTools(index, "photo zzzz", 3);
     expect(found.total).toBe(found.results.length);
+  });
+
+  // "photo kam karna" listed only Karnataka PSC and "3.5 x 4.5 cm photo" only "Resize Image to 50 KB".
+  it.each([
+    ["photo kam karna", "/tools/resize-kb/"],
+    ["photo ka size kam karna", "/tools/resize-kb/"],
+    ["photo ka size kam kaise kare", "/tools/resize-kb/"],
+    ["photo ka size kam kar", "/tools/resize-kb/"],
+    ["photo chota karna", "/tools/resize-kb/"],
+    ["photo ka mb kam karna hai", "/tools/resize-kb/"],
+    ["photo size kaise kam kare", "/tools/resize-kb/"],
+    ["photo ka size badhana", "/tools/resize-kb/"],
+    ["photo 200 x 230 px", "/tools/resize-kb/"],
+    ["whatsapp photo", "/tools/resize-kb/"],
+    ["photo ko 20 kb me kaise kare", "/tools/resize-kb/?target=20"],
+    ["sign ka size kam kare", "/tools/signature-resize/"],
+    ["140x60 signature", "/tools/signature-resize/"],
+    ["photo ka background hatana", "/tools/background-removal/"],
+    ["blue background photo", "/tools/white-background/"],
+    ["photo me naam aur date likhna", "/tools/photo-with-name-date/"],
+    ["photo aur sign ek sath", "/tools/photo-signature-merge/"],
+    ["pdf ka size kam karna", "/tools/pdf-compress/"],
+    ["photo ko pdf banana", "/tools/jpg-to-pdf/"],
+    ["passport size photo kaise banaye", "/india-passport-photo-maker/"],
+    ["3.5 x 4.5 cm photo", "/india-passport-photo-maker/"],
+    ["photo 3.5x4.5", "/india-passport-photo-maker/"],
+    ["4.5 cm x 3.5 cm", "/india-passport-photo-maker/"],
+    ["35x45 mm", "/india-passport-photo-maker/"],
+    ["2 x 2 inch photo", "/us-passport-photo-maker/"],
+    ["linkedin photo", "/tools/resume-photo/"],
+    ["karnataka", "/tools/exam-package/?exam=kpsc"],
+    ["kpsc photo", "/tools/exam-package/?exam=kpsc"],
+    // With an exam's name it is that exam's page: PAN's got the DPI tool, IBPS's own size the passport makers.
+    ["pan photo kam karna", "/exam-requirements/pan/"],
+    ["upsc sign kam karna", "/exam-requirements/upsc/"],
+    ["gate photo kam karna", "/tools/exam-package/?exam=gate"],
+    ["ibps photo 4.5 x 3.5 cm", "/exam-requirements/ibps/"],
+    ["ibps photo 200x230", "/exam-requirements/ibps/"],
+    ["image to pdf", "/tools/jpg-to-pdf/"],
+    ["image ko pdf me badalna", "/tools/jpg-to-pdf/"],
+    ["photo ko jpg me badalna", "/convert/"],
+    ["photo ka background badalna", "/tools/white-background/"],
+    ["signature 6 cm x 2 cm", "/tools/signature-resize/"],
+  ])("%s → %s", (query, expected) => {
+    expect(paths(query, 8)[0]).toBe(expected);
+  });
+
+  it("offers an exam only when it is named, not for a word it shares or begins with", () => {
+    for (const q of ["bihar police", "rajasthan police", "photo karna zzz"]) {
+      expect(paths(q, 8).filter((p) => /exam=|exam-requirements/.test(p))).toEqual([]);
+    }
   });
 
   it("still finds nothing for a job the site doesn't do", () => {

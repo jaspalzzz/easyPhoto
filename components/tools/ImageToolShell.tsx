@@ -3,7 +3,7 @@
 import * as React from "react";
 import { RotateCcw, AlertCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Uploader } from "@/components/tool/Uploader";
+import { revealNote, Uploader } from "@/components/tool/Uploader";
 import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { CropMarks } from "@/components/site/CropMarks";
@@ -168,7 +168,7 @@ export function ImageToolShell({
   const named = source && ((ownSize && source.originalSize) || source.size);
 
   const errorNote = error && (
-    <div data-upload-error role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+    <div ref={revealNote} data-upload-error role="alert" className="flex scroll-mb-28 scroll-mt-20 items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
       <span>{error}</span>
     </div>

@@ -1,4 +1,5 @@
 import { estimateHeadBox, headCoverage, headIsCut, type Box, type FaceFinding } from "@/lib/faceCoverage";
+import { loadFaceDetection } from "@/lib/loadFaceDetection";
 
 /** A face finding that keeps the head box, for planning a closer crop. */
 export type MeasuredFace =
@@ -14,7 +15,7 @@ export async function measureFace(
   secondLook = true,
 ): Promise<MeasuredFace> {
   try {
-    const { detectFace, NoFaceError } = await import("@/lib/faceDetection");
+    const { detectFace, NoFaceError } = await loadFaceDetection();
     try {
       const face = await detectFace(image, size, 1, secondLook);
       const head = estimateHeadBox({ xSpan: face.faceXSpan, ySpan: face.faceYSpan });

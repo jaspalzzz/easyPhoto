@@ -1,4 +1,5 @@
 import { FIND_HEAD_TIMEOUT_MS, type Box, type CropRect } from "@/lib/faceCoverage";
+import { loadFaceDetection } from "@/lib/loadFaceDetection";
 import { measureFace } from "@/lib/measureFace";
 import { boxAroundHead, fitWithin, FORM_SPACE_ABOVE, headAndShouldersCrop, startingCrop } from "@/lib/photoEdit";
 import { savingData } from "@/lib/savingData";
@@ -97,7 +98,7 @@ export async function findHead(
 export async function preloadFaceFinder(): Promise<void> {
   if (savingData()) return;
   try {
-    const { loadFaceFinder } = await import("@/lib/faceDetection");
+    const { loadFaceFinder } = await loadFaceDetection();
     await loadFaceFinder();
   } catch (err) {
     // The search itself tries again, and says when it couldn't look.

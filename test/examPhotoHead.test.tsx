@@ -39,6 +39,7 @@ vi.mock("@/components/tools/ImageToolShell", () => {
 
 import { PortalResizer } from "@/components/tools/PortalResizer";
 import { downloadBlob } from "@/lib/download";
+import { kitWork } from "@/lib/kitWork";
 import { preloadResizeKbBody } from "@/components/tools/LazyResizeKbBody";
 
 let box: HTMLDivElement;
@@ -332,6 +333,18 @@ describe("a finished exam photo", () => {
     const shown = vi.mocked(Element.prototype.scrollIntoView).mock.instances.at(-1) as unknown as HTMLElement;
     expect(shown.textContent).toContain("signature step");
     expect(document.activeElement).toBe(shown);
+    // The Exam Kit was only sent the signature, and asked for the photo again.
+    expect(kitWork()).toMatchObject({ examId: "ibps", onAltRoute: false });
+    expect(kitWork()?.photo?.file.name).toBe("ibps-photo.jpg");
+  });
+
+  it("keeps the photo as chosen where the other agency's sizes are used", async () => {
+    await open("pan");
+    await tap("UTIITSL");
+    await tap("Compress to size");
+    await tap("Now your signature");
+    expect(kitWork()).toMatchObject({ examId: "pan", onAltRoute: true });
+    expect(kitWork()?.photo?.file.name).toBe("a.jpg");
   });
 
   it("has no signature step where the form asks for none", async () => {

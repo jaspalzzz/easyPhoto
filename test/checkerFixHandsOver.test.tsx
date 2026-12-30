@@ -11,7 +11,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/lib/photoCheck", () => ({ checkPhotoQuality: async () => [] }));
+const look = vi.hoisted(() => vi.fn(async (): Promise<unknown> => []));
+vi.mock("@/lib/photoCheck", () => ({ checkPhotoQuality: look }));
 
 import { ComplianceCheckerTool } from "@/components/tools/ComplianceCheckerTool";
 import { PortalResizer } from "@/components/tools/PortalResizer";
@@ -67,6 +68,35 @@ it.each(["photo", "signature"] as const)("a %s for a form with its own page goes
   expect(push).toHaveBeenCalledWith(expect.stringMatching(/ibps.*#resizer$/));
   expect(peekWorkflowPayloadKind()).toBe(kind);
   expect(getExamWorkflowDraft()).toBeNull();
+});
+
+// It was a plain link: the photo had to be chosen again, for APPSC's size (30 Dec 2026).
+it.each(["tnpsc", "kerala-psc"])("'Add name and date' takes the photo along, for %s", async (examId) => {
+  setWorkflowPayload(new Blob(["x"], { type: "image/jpeg" }), "mine.jpg", { kind: "photo", examId });
+  await act(async () => root.render(<ComplianceCheckerTool />));
+  await vi.waitFor(() => act(async () => expect(button(/^Add name and date$/)).toBeDefined()));
+  await act(async () => button(/^Add name and date$/).click());
+  expect(push).toHaveBeenCalledWith("/tools/photo-with-name-date/");
+  expect(peekWorkflowPayloadKind()).toBe("photo");
+  expect(getExamWorkflowDraft()).toMatchObject({ examId, photo: { filename: "mine.jpg" } });
+});
+
+// On a phone it was two screens below "Fix them before you upload".
+it("Fix is right under the score, once, and there before the photo has been looked at", async () => {
+  let looked!: (rows: unknown[]) => void;
+  look.mockReturnValueOnce(new Promise((done) => (looked = done)));
+  setWorkflowPayload(new Blob([new Uint8Array(4_000_000)], { type: "image/jpeg" }), "mine.jpg", { kind: "photo", examId: "ibps" });
+  await act(async () => root.render(<ComplianceCheckerTool />));
+  await vi.waitFor(() => act(async () => expect(host.textContent).toContain("Looking at the photo")));
+  const score = host.querySelector('[role="status"]')!;
+  const early = score.nextElementSibling;
+  expect(early?.textContent).toMatch(/^Fix it/);
+  await act(async () => looked([]));
+  expect(host.textContent).toContain("/100");
+  expect(score.nextElementSibling).toBe(early);
+  // At 200% text the words beside the number ran out of the box and off the screen.
+  expect(score.querySelector(".flex-wrap > .basis-36")?.textContent).toMatch(/^Measurable issues/);
+  expect([...host.querySelectorAll("button")].filter((b) => /^Fix it/.test(b.textContent!))).toHaveLength(1);
 });
 
 it("the form's page takes a signature on its signature tab", async () => {

@@ -7,7 +7,17 @@ import { ComplianceReceipt } from "@/components/site/ComplianceReceipt";
 import { SupportInline } from "@/components/site/SupportInline";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { downloadBlob } from "@/lib/download";
-import { kitChecks, kitFileName, kitReadme, photoKbText, sigKbText, type KitAsset, type KitForm } from "@/lib/examPackage";
+import {
+  kitChecks,
+  kitFileName,
+  kitReadme,
+  NAME_DATE_CHECK,
+  photoKbText,
+  sigKbText,
+  type KitAsset,
+  type KitForm,
+  type KitKind,
+} from "@/lib/examPackage";
 import type { FaceFinding } from "@/lib/faceCoverage";
 import { rememberLastExam } from "@/lib/lastExam";
 import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
@@ -26,7 +36,7 @@ export function KitDone({
   photo,
   signature,
   face,
-  needsNameDate,
+  onSaved,
   onBack,
   onReset,
 }: {
@@ -35,32 +45,45 @@ export function KitDone({
   signature: KitAsset | null;
   /** The face in the finished photo, for exams that publish a rule. */
   face: FaceFinding;
-  needsNameDate: boolean;
+  /** Every file here has been downloaded. */
+  onSaved: () => void;
   onBack: () => void;
   onReset: () => void;
 }) {
-  const { spec, livePhoto, shortName, route } = form;
+  const { spec, livePhoto, needsNameDate, shortName, route } = form;
   const checks = kitChecks(form, { photo, signature, face });
+  const allMeasuredOk = checks.every((check) => check.ok || check === NAME_DATE_CHECK);
   // With nothing to look at, Download comes first: it was off a small phone's screen. Decided
   // once, so that a check that ends later doesn't move the button under the finger.
-  const [downloadFirst] = React.useState(() => checks.every(({ ok }) => ok) && !photo?.qualityReduced);
+  const [downloadFirst] = React.useState(() => allMeasuredOk && !photo?.qualityReduced);
   const assets = [photo, signature].filter((asset) => asset !== null);
   const [zipping, setZipping] = React.useState(false);
   const [zipError, setZipError] = React.useState<string | null>(null);
 
+  const savedKinds = React.useRef(new Set<KitKind>());
+  const noteSaved = (files: KitAsset[]) => {
+    files.forEach(({ kind }) => savedKinds.current.add(kind));
+    if (assets.every(({ kind }) => savedKinds.current.has(kind))) onSaved();
+  };
+  const saveOne = (asset: KitAsset) => {
+    saveKitFile(form, asset);
+    noteSaved([asset]);
+  };
+
   /** Every file under the name its form uses, with a README of the rules they were sized to. */
   const saveAll = async () => {
-    if (assets.length === 1) return saveKitFile(form, assets[0]);
+    if (assets.length === 1) return saveOne(assets[0]);
     setZipping(true);
     setZipError(null);
     try {
       const JSZip = (await import("jszip")).default;
       const zip = new JSZip();
       for (const asset of assets) zip.file(kitFileName(form, asset), asset.blob);
-      zip.file(`${form.id}-README.txt`, kitReadme(form, photo, signature, needsNameDate));
+      zip.file(`${form.id}-README.txt`, kitReadme(form, photo, signature));
       const kit = await zip.generateAsync({ type: "blob" });
       rememberLastExam(form.id);
       downloadBlob(kit, `${form.id}-application-kit.zip`, "exam-package");
+      noteSaved(assets);
     } catch (e) {
       console.error(e);
       setZipError(
@@ -96,14 +119,15 @@ export function KitDone({
       )}
       {/* Forms take the files one by one, and not every phone opens a ZIP. */}
       {assets.length > 1 && (
-        <div className="grid grid-cols-2 gap-2">
+        // Side by side, or one under the other when the words are large.
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-2">
           {assets.map((asset) => (
             <Button
               key={asset.kind}
               variant="outline"
-              className="border-brand px-2 text-brand"
+              className="h-auto min-h-10 whitespace-normal border-brand px-2 text-brand"
               aria-label={`Download ${asset.kind} only`}
-              onClick={() => saveKitFile(form, asset)}
+              onClick={() => saveOne(asset)}
             >
               <Download className="h-4 w-4 shrink-0" strokeWidth={1.75} />{" "}
               {asset.kind === "photo" ? "Photo only" : "Signature only"}
@@ -124,7 +148,15 @@ export function KitDone({
       {downloadFirst && downloads}
 
       {/* The verdict the applicant came for. */}
-      <ComplianceReceipt requirement={shortName} checks={checks} />
+      <ComplianceReceipt
+        requirement={shortName}
+        checks={checks}
+        uncheckedHeading={
+          needsNameDate && allMeasuredOk
+            ? "Size is right. Check that your photo shows your name and the date."
+            : undefined
+        }
+      />
 
       {photo?.qualityReduced && (
         <KitNotice>
