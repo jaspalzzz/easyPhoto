@@ -477,7 +477,7 @@ describe("a lost connection", () => {
     if (kind === "signature") { await add(); await tap("Next: signature"); }
     h[kind].mockRejectedValueOnce(Object.assign(new Error("Loading chunk 12 failed."), { name: "ChunkLoadError" }));
     await add();
-    expect(text()).toContain("Check your connection and try again. Your file is fine.");
+    expect(text()).toContain("Check your connection and try again. This isn't a problem with your file.");
     await tap("Try again");
     expect(text()).not.toContain("connection");
     expect(box.querySelector(`img[alt="${kind}"]`)).not.toBeNull();

@@ -58,7 +58,7 @@ describe("the resizer's lazy body", () => {
     const m = await fresh(false);
     await act(async () => root.render(<m.LazyResizeKbBody {...props} />));
     await tick();
-    expect(box.querySelector('[role="alert"]')!.textContent).toContain("Your file is fine.");
+    expect(box.querySelector('[role="alert"]')!.textContent).toContain("This isn't a problem with your file.");
     vi.doMock("@/components/tools/ResizeKbBody", () => ({ ResizeKbBody: FakeBody }));
     await act(async () => box.querySelector("button")!.click());
     await tick();

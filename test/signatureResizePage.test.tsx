@@ -371,7 +371,7 @@ it("tells a lost connection from a bad photo, and tries again", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   h.read.mockImplementationOnce(() => { throw new Error("Loading chunk 12 failed"); });
   await show();
-  expect(box.textContent).toContain("Check your connection and try again. Your file is fine.");
+  expect(box.textContent).toContain("Check your connection and try again. This isn't a problem with your file.");
   expect(box.querySelector("#sig-download")).toBeNull();
   // Said first, not under an empty frame that fills a phone.
   expect(box.textContent).not.toContain("No preview available");

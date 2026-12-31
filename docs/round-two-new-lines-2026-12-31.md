@@ -27,12 +27,12 @@ These 15 matter most. Each one is also in its own section below, under the same 
 | ☐ 74 | **Size is right. Check that your photo shows your name and the date.** | The Exam Kit cannot check the name and date itself. |
 | ☐ 86 | **This looks like a photo, not a signature. Sign on plain white paper, take a photo of it and choose that.** | A photo of a person was put in the signature box. |
 | ☐ 93 | **RRB: sign in black ink. This looks blue. Sign again with a black pen. / TNPSC: sign in blue or black ink.** | The ink has another colour than the exam asks for. |
-| ☐ 137 | **The background is still the old one, and we couldn't measure the top of the head. Check that there is space above the hair. Background needed: White or off-white. Check your internet and tap Try again.** | The plain background could not be made for a passport photo. |
+| ☐ 137 | **The background is still the old one, and we couldn't measure the top of the head. Check that there is space above the hair. Background needed: White or off-white. Check your internet, close other tabs and tap Try again. If it still doesn't work, use a laptop or computer.** | The plain background could not be made for a passport photo. |
 | ☐ 143 | **Photo: one face found, no problem seen** | Sounds like a promise, but it is a rough check. |
 | ☐ 218 | **14°. A form may refuse this. Straighten the photo, or take it again with your eyes level.** | The head is tilted a lot. |
 | ☐ 8 | **This is the best quality at 200 × 230 px: 26.81 KB. It is under your 50 KB limit.** | Sounds like a promise about quality. |
 | ☐ 6 | **Downloading the background tool: 12 of 44 MB. Your next photo won't need this.** | A promise, and it holds as long as the visitor stays in the same browser. |
-| ☐ 246 | **The tool couldn't finish loading. Check your connection and try again. Your file is fine. [Try again]** | “Your file is fine” is a promise. |
+| ☐ 246 | **The tool couldn't finish loading. Check your connection and try again. This isn't a problem with your file. [Try again]** | It tells the visitor their file is not the cause. |
 
 ## Photo resizer, one photo
 
@@ -69,7 +69,7 @@ These 15 matter most. Each one is also in its own section below, under the same 
 | ☐ 15 | For a 49 KB minimum, set the maximum to 51 KB or more. | The smallest and largest size are too close. |
 | ☐ 16 | **We cut the edges of 2 photos. Check them. If a head is cut, do that photo alone and move the crop.** | Photos were cut to a shape. |
 | ☐ 17 | edges cut | In the list, beside each photo that was cut. |
-| ☐ 18 | The tool couldn't finish loading. Check your connection and try again. Your file is fine. You can also download the files one by one below. | The ZIP could not start because the internet dropped. |
+| ☐ 18 | The tool couldn't finish loading. Check your connection and try again. This isn't a problem with your file. You can also download the files one by one below. | The ZIP could not start because the internet dropped. |
 | ☐ 19 | [Download JPG] | Only one photo is ready, so no ZIP is needed. |
 
 ### Old lines with new words
@@ -246,7 +246,7 @@ The face lines (line 23, line 24, line 38, line 39), the background lines (line 
 | ☐ 134 | Manual crop puts the head at 76.0% of frame, outside the 50-69% target band. Adjust the crop so the head fills the right amount. | **Your crop makes the head 76% of the photo's height, and the rule is 50 to 69%. Make the box larger.** |
 | ☐ 135 | Drag to reposition · drag a corner to resize. Align your chin and head top to the overlay. | Drag to move, drag a corner to resize. The top of the hair and the chin should touch the oval. |
 | ☐ 136 | The same old words, for a United States photo | The top of the hair and the chin should touch the oval, and the eyes should be on the line. |
-| ☐ 137 | We kept your original background on this device. The crop and sizing are correct and ready to use. For an automatic plain background, try a photo taken against a clear wall, or open this page on a laptop or desktop. | **The background is still the old one, and we couldn't measure the top of the head. Check that there is space above the hair. Background needed: White or off-white. Check your internet and tap Try again.** |
+| ☐ 137 | We kept your original background on this device. The crop and sizing are correct and ready to use. For an automatic plain background, try a photo taken against a clear wall, or open this page on a laptop or desktop. | **The background is still the old one, and we couldn't measure the top of the head. Check that there is space above the hair. Background needed: White or off-white. Check your internet, close other tabs and tap Try again. If it still doesn't work, use a laptop or computer.** |
 | ☐ 138 | Background #FFFFFF: White or off-white | Background: White or off-white |
 | ☐ 139 | Image Adjustments | Brightness and contrast |
 | ☐ 140 | The first run downloads the cut-out software — a few seconds. | **The first time, the background tool is downloaded. Your next photo will be quicker.** |
@@ -416,7 +416,7 @@ The download lines (line 6, line 7, line 113, line 140) show here too.
 | ☐ 220 | [Compress to 2 MB] | Large sizes are now written in MB. |
 | ☐ 221 | The smallest limit here is 20 KB. Did you mean 2 MB? [Yes, 2 MB] [No, 20 KB] / [Use 20 KB] | A very small number was typed. |
 | ☐ 222 | Remove pages the form doesn't ask for, or use a larger limit if it has one. † | The PDF cannot get small enough. |
-| ☐ 223 | The tool couldn't finish loading. Check your connection and try again. Your file is fine. Not added: b.heic | The internet dropped while an iPhone photo was opening. |
+| ☐ 223 | The tool couldn't finish loading. Check your connection and try again. This isn't a problem with your file. Not added: b.heic | The internet dropped while an iPhone photo was opening. |
 | ☐ 224 | **This photo is small, so small print may be hard to read. Take a closer or clearer photo if you can.** | One small photo in the PDF. |
 | ☐ 225 | **At least one photo is small, so small print may be hard to read. Take a closer or clearer photo if you can.** | Several photos, one of them small. |
 | ☐ 226 | e.g. 200 | Grey example in the size box. |
@@ -465,7 +465,7 @@ Format converter also shows line 168 and line 169. Print sheet also shows line 4
 
 | No. | The line | When it shows |
 |---|---|---|
-| ☐ 246 | **The tool couldn't finish loading. Check your connection and try again. Your file is fine. [Try again]** | The internet dropped while a tool was opening. |
+| ☐ 246 | **The tool couldn't finish loading. Check your connection and try again. This isn't a problem with your file. [Try again]** | The internet dropped while a tool was opening. |
 | ☐ 247 | Opening the next page… | After pressing a button that leads to another tool. |
 | ☐ 248 | Opening your photo… † | A large photo, or one that came along. |
 | ☐ 249 | [Use your last photo again] / [Use your last signature again] | After pressing Back. The file's name is beside it. |
@@ -476,6 +476,6 @@ Format converter also shows line 168 and line 169. Print sheet also shows line 4
 
 | No. | Old words | New words |
 |---|---|---|
-| ☐ 252 | The photo tool couldn't open. Check your connection and try again. | The tool couldn't finish loading. Check your connection and try again. Your file is fine. |
+| ☐ 252 | The photo tool couldn't open. Check your connection and try again. | The tool couldn't finish loading. Check your connection and try again. This isn't a problem with your file. |
 
 These also show on many tools: “Couldn't make this file” (line 12), “This file can't be opened as a picture” (line 21) and “Couldn't turn this photo” (line 111).

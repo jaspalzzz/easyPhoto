@@ -480,7 +480,8 @@ export function PhotoTool({ spec }: { spec: CountrySpec }) {
                       <p>
                         <strong>The background is still the old one</strong>, and we couldn&apos;t measure the top of
                         the head. Check that there is space above the hair. Background needed:{" "}
-                        {neededBackground(spec)}. Check your internet and tap Try again.
+                        {neededBackground(spec)}. Check your internet, close other tabs and tap Try again. If it
+                        still doesn&apos;t work, use a laptop or computer.
                       </p>
                       {sourceFile && (
                         <Button variant="outline" onClick={() => pick(sourceFile, turned)}>
