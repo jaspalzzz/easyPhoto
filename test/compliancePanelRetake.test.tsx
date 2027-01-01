@@ -9,7 +9,7 @@
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CompliancePanel } from "@/components/tool/CompliancePanel";
+import { CompliancePanel, PhotoWarnings } from "@/components/tool/CompliancePanel";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import {
   CONFLICTING_HEAD_RULES_WARNING,
@@ -31,7 +31,7 @@ function result(warnings: string[], upscale = 1): CropResult {
 }
 
 function panelText(r: CropResult): string {
-  const html = renderToStaticMarkup(<CompliancePanel spec={india} result={r} />);
+  const html = renderToStaticMarkup(<><PhotoWarnings result={r} /><CompliancePanel spec={india} result={r} /></>);
   const el = document.createElement("div");
   el.innerHTML = html;
   return el.textContent ?? "";
@@ -39,7 +39,7 @@ function panelText(r: CropResult): string {
 
 const count = (text: string, part: string) => text.split(part).length - 1;
 
-describe("CompliancePanel — retake box", () => {
+describe("the retake box and the check list", () => {
   it("says a low-resolution photo will look soft exactly once", () => {
     const text = panelText(result([LOW_RESOLUTION_WARNING], 2.5));
     expect(text).toContain("Retake recommended");
@@ -53,7 +53,7 @@ describe("CompliancePanel — retake box", () => {
     expect(count(text, "too close to the photo edges")).toBe(1);
   });
 
-  it("keeps the second retake reason in the list when both apply", () => {
+  it("says both retake reasons when both apply, once each", () => {
     const text = panelText(
       result([LOW_RESOLUTION_WARNING, PAST_EDGES_WARNING], 2.5)
     );

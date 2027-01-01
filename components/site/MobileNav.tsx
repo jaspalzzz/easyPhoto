@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { MENU_COLUMNS, OPEN_TOOLS_DRAWER, POPULAR_TOOLS, type ColTool } from "@/lib/toolMenu";
-import { SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
+import { pickedSameExam, SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -122,7 +122,8 @@ function DrawerSearch({ onPick, children }: { onPick: () => void; children: Reac
                 <li key={item.path}>
                   <Link
                     href={item.path}
-                    onClick={() => {
+                    onClick={(e) => {
+                      if (pickedSameExam(item.path)) e.preventDefault();
                       track({ name: "search_use", surface, result: "selected" });
                       onPick();
                     }}

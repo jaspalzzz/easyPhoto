@@ -148,7 +148,7 @@ test.describe("sign-image: signature rotation", () => {
 
     const [download] = await Promise.all([
       page.waitForEvent("download"),
-      page.getByRole("button", { name: /save image/i }).click(),
+      page.getByRole("button", { name: /^download (jpg|png)/i }).click(),
     ]);
     const filePath = await download.path();
     expect(filePath, "download did not save to a local path").not.toBeNull();
@@ -238,7 +238,7 @@ test("a signature photographed on grey paper leaves no grey block on the photo",
   await page.setInputFiles("#image-signer-sig-file-input", png("signature.png", signature));
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /save image/i }).click(),
+    page.getByRole("button", { name: /^download (jpg|png)/i }).click(),
   ]);
   const b64 = fs.readFileSync((await download.path())!).toString("base64");
   const { grey, ink } = await page.evaluate(async (data) => {

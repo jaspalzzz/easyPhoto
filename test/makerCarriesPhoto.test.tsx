@@ -13,16 +13,19 @@ const h = vi.hoisted(() => ({ push: vi.fn(), face: vi.fn(), rects: [] as number[
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: h.push }) }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn(), deviceClass: () => "desktop" }));
 vi.mock("@/lib/compress", async (orig) => ({ ...(await orig<object>()), encode: async () => new Blob(["photo"], { type: "image/jpeg" }) }));
+vi.mock("@/lib/jpegDensity", () => ({ setBlobDensityDpi: async (_: Blob, dpi: number) => new Blob([`photo at ${dpi} dpi`]) }));
 vi.mock("@/lib/faceDetection", () => ({ detectFace: h.face, FaceModelLoadError: class extends Error {} }));
 
 import { ExportPanel } from "@/components/tool/ExportPanel";
 import { FaceCenteringTool } from "@/components/tools/FaceCenteringTool";
 import { COUNTRY_SPECS } from "@/lib/countrySpecs";
 import { consumeWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
+import { siteAnswers } from "./helpers/siteAnswers";
 
 let box: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  siteAnswers();
   h.rects.length = 0;
   HTMLCanvasElement.prototype.getContext = vi.fn(() => new Proxy({}, {
     get: (_, k) => (k === "strokeRect" ? (...a: number[]) => h.rects.push(a) : vi.fn()),
@@ -30,6 +33,7 @@ beforeEach(() => {
   })) as never;
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("Image", class {
     onload?: () => void;
     naturalWidth = 1000;
@@ -45,13 +49,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("takes the finished photo along to the size tool", async () => {
+it("takes the finished photo along to the size tool, with the DPI it prints at", async () => {
   const canvas = Object.assign(document.createElement("canvas"), { width: 413, height: 531 });
   const preset = { canvas, dpi: 300, previewUrl: "", result: { output: { width: 413, height: 531 }, warnings: [], achieved: {} } } as never;
   await act(async () => root.render(<ExportPanel spec={COUNTRY_SPECS.india} print={preset} digital={preset} check={null} />));
   await act(async () => box.querySelector<HTMLAnchorElement>("#promo-compress-20kb")!.click());
   expect(h.push).toHaveBeenCalledWith("/tools/resize-kb/?target=20");
-  expect(consumeWorkflowPayload(WORKFLOW_GENERIC_IMAGE_KINDS)?.blob.size).toBe(5);
+  // 531 px on 45 mm. It arrived at 72 dpi (30 Dec 2026).
+  expect(consumeWorkflowPayload(WORKFLOW_GENERIC_IMAGE_KINDS)?.blob.size).toBe("photo at 300 dpi".length);
 });
 
 it("draws the box around the point the score is measured from", async () => {

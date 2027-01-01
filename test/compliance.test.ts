@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkCompliance, overallVerdict, type FileFacts } from "@/lib/compliance";
+import { backgroundCheck, checkCompliance, overallVerdict, readinessScore, type BackgroundLook, type FileFacts } from "@/lib/compliance";
 import { getPortalSpec } from "@/lib/specRegistry";
 
 const ibps = getPortalSpec("ibps")!;
@@ -44,21 +44,15 @@ describe("checkCompliance — photo", () => {
   });
 
   it("warns when the background isn't light", () => {
-    const r = checkCompliance(facts({ background: "other" }), ibps, "photo");
-    expect(r.checks.find((c) => c.label === "Background")?.status).toBe("warn");
+    expect(backgroundCheck("other").status).toBe("warn");
   });
 
-  it("omits an unavailable background check and flags unpublished pixel dimensions", () => {
-    const r = checkCompliance(facts({}), ibps, "photo");
-    expect(r.checks.find((c) => c.label === "Background")).toBeUndefined();
-
+  it("says when a form publishes no pixel size", () => {
     const noPublishedPixels = checkCompliance(facts({}), ssc, "photo");
-    const dimensionCheck = noPublishedPixels.checks.find(
-      (c) => c.label === "Dimensions"
-    );
-    expect(dimensionCheck?.status).toBe("warn");
-    expect(dimensionCheck?.detail).toContain("No pixel dimensions are published");
-    expect(noPublishedPixels.verdict).toBe("warn");
+    // Said, but not held against the file: nobody could ever put it right.
+    expect(noPublishedPixels.checks.find((c) => c.label === "Dimensions")).toBeUndefined();
+    expect(noPublishedPixels.note).toContain("doesn't say how many pixels");
+    expect(noPublishedPixels.verdict).toBe("pass");
   });
 
   it("warns (not fails) when dimensions can't be decoded", () => {
@@ -114,8 +108,7 @@ describe("checkCompliance — each form's own rules", () => {
   });
 
   it("judges the background by what the form asks for, not always by white", () => {
-    const look = (id: string, background: FileFacts["background"]) =>
-      find(checkCompliance(facts({ background }), spec(id), "photo"), "Background");
+    const look = (id: string, seen: BackgroundLook) => backgroundCheck(seen, spec(id).photoBackground);
     expect(look("oci", "white")?.status).toBe("warn");
     expect(look("oci", "light")?.status).toBe("pass");
     expect(look("mpsc", "white")?.status).toBe("warn");
@@ -144,5 +137,15 @@ describe("checkCompliance — each form's own rules", () => {
     const over = checkCompliance(facts({ bytes: 50.2 * 1024 }), spec("ibps"), "photo");
     expect(find(over, "File size")?.detail).toMatch(/^50\.[1-9] KB — over the 50 KB/);
     expect(find(checkCompliance(facts({ type: "image/png" }), spec("tgpsc"), "photo"), "Format")?.status).toBe("pass");
+  });
+});
+
+describe("readinessScore", () => {
+  const rows = (...statuses: ("pass" | "warn" | "fail")[]) => statuses.map((status) => ({ status }));
+  it("is not lifted by the number of green rows", () => {
+    expect(readinessScore(rows("pass", "pass"))).toBe(100);
+    expect(readinessScore(rows("fail", ...Array<"pass">(13).fill("pass")))).toBe(60);
+    expect(readinessScore(rows("warn", "warn", "pass"))).toBe(80);
+    expect(readinessScore(rows("fail", "fail", "fail"))).toBe(0);
   });
 });

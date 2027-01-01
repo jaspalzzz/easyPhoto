@@ -28,6 +28,7 @@ vi.mock("@/lib/segmentation", async (orig) => {
 
 const SOURCE = { image: {}, file: new File(["x"], "p.png"), size: { width: 100, height: 100 }, url: "blob:p", thumbUrl: "", handedOver: true };
 import { WhiteBackgroundTool } from "@/components/tools/WhiteBackgroundTool";
+import { CutoutDownloadError } from "@/lib/cutoutDownload";
 import { CUTOUT_FAILED } from "@/lib/segmentation";
 import "@/lib/plainBackground"; // loaded on demand by the tool; here first, so no test waits for it
 
@@ -106,6 +107,52 @@ describe("WhiteBackgroundTool", () => {
     });
     expect(h.cut).toHaveBeenCalledTimes(1);
     expect(h.drawnFrom).not.toBe(cutOut);
+  });
+
+  it("keeps the photo on white and its Download when another colour can't be made", async () => {
+    h.dark = (x, y) => y > 0.7 || (y > 0.2 && Math.abs(x - 0.5) < 0.2);
+    h.cut.mockRejectedValueOnce(new Error("offline"));
+    await open(() => false);
+    const pickBlue = () => act(async () => {
+      box.querySelector<HTMLButtonElement>('button[aria-label="#A4C8E1"]')!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    await pickBlue();
+    expect(box.querySelector('[role="alert"]')?.textContent).toContain("your photo is still on white");
+    expect(box.querySelector("code")?.textContent).toBe("#FFFFFF");
+    expect(box.textContent).toContain("Download JPG");
+    await pickBlue(); // and picking it again tries again
+    expect(box.querySelector('[role="alert"]')).toBeNull();
+    expect(box.querySelector("code")?.textContent).toBe("#A4C8E1");
+  });
+
+  // It said "tap Try again", and there is no such button beside the colours.
+  it.each([
+    [new CutoutDownloadError(), "Connect to the internet and choose the colour again."],
+    [new Error("out of memory"), "Close other tabs and choose the colour again."],
+  ])("names a way on that is there when another colour can't be made: %s", async (error, words) => {
+    h.dark = (x, y) => y > 0.7 || (y > 0.2 && Math.abs(x - 0.5) < 0.2);
+    h.cut.mockRejectedValueOnce(error);
+    await open(() => false);
+    await act(async () => {
+      box.querySelector<HTMLButtonElement>('button[aria-label="#A4C8E1"]')!.click();
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(box.querySelector('[role="alert"]')?.textContent).toBe(`The colour was not changed: your photo is still on white. ${words}`);
+  });
+
+  it("gives the photo on white back at once while another colour is still being made", async () => {
+    h.dark = (x, y) => y > 0.7 || (y > 0.2 && Math.abs(x - 0.5) < 0.2);
+    let arrive!: (c: HTMLCanvasElement) => void;
+    h.cut.mockReturnValueOnce(new Promise((r) => { arrive = r; }));
+    await open(() => false);
+    await act(async () => { box.querySelector<HTMLButtonElement>('button[aria-label="#A4C8E1"]')!.click(); });
+    expect(box.textContent).not.toContain("Download JPG");
+    await act(async () => { [...box.querySelectorAll("button")].find((b) => b.textContent === "Keep it white")!.click(); });
+    expect(box.textContent).toContain("Download JPG");
+    await act(async () => { arrive(document.createElement("canvas")); }); // the cut-out nobody waits for now
+    expect(box.querySelector("code")?.textContent).toBe("#FFFFFF");
+    expect(box.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("says so when the finished picture can't be drawn, and tries again", async () => {

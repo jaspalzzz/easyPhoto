@@ -11,10 +11,15 @@ import { useShowOnce } from "@/components/tool/useShowOnce";
 import { deviceClass, track } from "@/lib/analytics";
 import { downloadBlob } from "@/lib/download";
 import { ensureDecodable } from "@/lib/heic";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { NO_READABLE_PICTURE } from "@/lib/manyFilesWords";
 import { READABLE_DPI } from "@/lib/pdfCompress";
 import type { PhotosPdfResult } from "@/lib/photosToPdf";
 import { DropCorners, dropBox } from "@/components/tool/DropFace";
+import { readKb } from "@/lib/readNumber";
+import { sizeName, smallLimit, type SmallLimit } from "@/lib/pdfSizeLimit";
 import { cn, formatKb } from "@/lib/utils";
+import { PdfSmallLimitNote } from "./PdfSmallLimitNote";
 
 interface Item {
   id: number;
@@ -23,7 +28,8 @@ interface Item {
 }
 
 const TOOL = "jpg-to-pdf";
-const LIMITS = [100, 200, 300, 500] as const;
+// 1 MB and 2 MB as buttons: a phone's number pad has no letters to type "MB" with.
+const LIMITS = [100, 200, 300, 500, 1000, 2000] as const;
 const MIN_LIMIT_KB = 20;
 const MAX_LIMIT_KB = 100_000;
 const NOTICE = "border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200";
@@ -43,6 +49,8 @@ const chip = (on: boolean) =>
 export function JpgToPdfTool() {
   const [items, setItems] = React.useState<Item[]>([]);
   const [notAdded, setNotAdded] = React.useState<string[]>([]);
+  /** HEIC photos left out because a part of the tool didn't load. */
+  const [lostWhileAdding, setLostWhileAdding] = React.useState<string[]>([]);
   const [limited, setLimited] = React.useState(false);
   const [limitKb, setLimitKb] = React.useState<number>(LIMITS[1]);
   const [blackWhite, setBlackWhite] = React.useState(false);
@@ -93,12 +101,67 @@ export function JpgToPdfTool() {
     setError(null);
   };
 
+  /** The limit typed is under the smallest: asks before a PDF is made from it. */
+  const [small, setSmall] = React.useState<SmallLimit | null>(null);
+  const smallNote = React.useRef<HTMLDivElement>(null);
+  const [askedAt, setAskedAt] = React.useState(0);
+  React.useEffect(() => {
+    if (askedAt) smallNote.current?.querySelector("button")?.focus();
+  }, [askedAt]);
+
   const setLimit = (kb: number) => {
+    setSmall(null);
     if (kb === limitKb) return;
     setLimitKb(kb);
     clearOutput();
   };
-  const limitField = useNumericField(limitKb, setLimit, { min: MIN_LIMIT_KB, max: MAX_LIMIT_KB });
+  const limitField = useNumericField(limitKb, setLimit, {
+    min: MIN_LIMIT_KB,
+    max: MAX_LIMIT_KB,
+    kb: true,
+    onRead: () => setSmall(typedSmall()),
+  });
+  const typedSmall = () => smallLimit(limitField.value, MIN_LIMIT_KB, MAX_LIMIT_KB);
+
+  // The box is empty while there is no limit: it showed 200, and the PDF came out at 641 KB
+  // (30 Dec 2026). It holds what is typed until that is a number, which sets the limit.
+  const [unread, setUnread] = React.useState("");
+  const typedFromNone = React.useRef(false);
+  const noLimit = () => {
+    setLimited(false);
+    setUnread("");
+    setSmall(null);
+    clearOutput();
+  };
+  const limitBox: Partial<typeof limitField> = limited
+    ? {
+        onBlur: (e) => {
+          if (typedFromNone.current && !e.target.value.trim()) {
+            noLimit();
+            return;
+          }
+          typedFromNone.current = false;
+          limitField.onBlur(e);
+        },
+      }
+    : {
+        value: unread,
+        onChange: (e) => {
+          setUnread(e.target.value);
+          if (!readKb(e.target.value)) return;
+          typedFromNone.current = true;
+          setLimited(true);
+          clearOutput();
+          limitField.onChange(e);
+        },
+        onBlur: () => setUnread(""),
+      };
+
+  const answerSmall = (kb: number) => {
+    setLimit(kb);
+    // The question leaves with its buttons: the keyboard goes on to the next step.
+    makeRow.current?.querySelector("button")?.focus({ preventScroll: true });
+  };
 
   const add = async (list: FileList | null) => {
     if (running || adding) return;
@@ -106,7 +169,9 @@ export function JpgToPdfTool() {
     const chosenAt = performance.now();
     const failed = picked.filter((f) => !isPhoto(f)).map((f) => f.name);
     const next: Item[] = [];
+    const lost: string[] = [];
     setAdding(true);
+    setLostWhileAdding([]);
     try {
       for (const f of picked.filter(isPhoto)) {
         try {
@@ -114,13 +179,14 @@ export function JpgToPdfTool() {
           next.push({ id: nextId.current++, file, url: URL.createObjectURL(file) });
         } catch (e) {
           console.error("[jpg-to-pdf] could not open a photo", e);
-          failed.push(f.name);
+          (isConnectionError(e) ? lost : failed).push(f.name);
         }
       }
     } finally {
       setAdding(false);
     }
     setNotAdded(failed);
+    setLostWhileAdding(lost);
     if (next.length) {
       setItems((prev) => [...prev, ...next]);
       setPickedAt(chosenAt);
@@ -147,6 +213,12 @@ export function JpgToPdfTool() {
 
   const make = async (inBlackWhite = blackWhite) => {
     if (running || items.length === 0) return;
+    const unclear = limited ? small ?? typedSmall() : null;
+    if (unclear) {
+      setSmall(unclear);
+      setAskedAt(performance.now());
+      return;
+    }
     const maxKb = limited ? Math.max(MIN_LIMIT_KB, limitKb) : null;
     if (maxKb !== null && maxKb !== limitKb) setLimitKb(maxKb);
     const controller = new AbortController();
@@ -158,9 +230,14 @@ export function JpgToPdfTool() {
     const device = deviceClass();
     const started = performance.now();
     track({ name: "tool_start", tool: TOOL, device });
+    // The page being made when Cancel is tapped still reports: that switched the
+    // whole tool off again, with nothing running (30 Dec 2026).
+    const report = (message: string) => {
+      if (abortRef.current === controller) setProgress(message);
+    };
     try {
       const { photosToPdf } = await import("@/lib/photosToPdf");
-      const made = await photosToPdf(items.map((it) => it.file), { maxKb, blackWhite: inBlackWhite }, setProgress, controller.signal);
+      const made = await photosToPdf(items.map((it) => it.file), { maxKb, blackWhite: inBlackWhite }, report, controller.signal);
       if (controller.signal.aborted) return;
       setResult(made);
       track(made.blob && made.underCap && made.skipped.length === 0
@@ -169,8 +246,9 @@ export function JpgToPdfTool() {
     } catch (e) {
       if (controller.signal.aborted) return;
       console.error("[jpg-to-pdf] failed", e);
-      setError("Something went wrong while making the PDF. Close other tabs and try again, or try fewer photos.");
-      track({ name: "tool_failure", tool: TOOL, device, reason: "crash" });
+      const lost = isConnectionError(e);
+      setError(lost ? CONNECTION_LOST : "Something went wrong while making the PDF. Close other tabs and try again, or try fewer photos.");
+      track({ name: "tool_failure", tool: TOOL, device, reason: lost ? "load-error" : "crash" });
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -233,6 +311,10 @@ export function JpgToPdfTool() {
           </p>
         )}
 
+        {lostWhileAdding.length > 0 && (
+          <p className={`text-sm ${NOTICE}`} role="alert">{CONNECTION_LOST} Not added: {lostWhileAdding.join(", ")}</p>
+        )}
+
         {items.length > 0 && (
           <>
             <ol className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -267,10 +349,7 @@ export function JpgToPdfTool() {
                   type="button"
                   aria-pressed={!limited}
                   className={chip(!limited)}
-                  onClick={() => {
-                    setLimited(false);
-                    clearOutput();
-                  }}
+                  onClick={noLimit}
                 >
                   No limit
                 </button>
@@ -281,12 +360,14 @@ export function JpgToPdfTool() {
                     aria-pressed={limited && limitKb === kb}
                     className={chip(limited && limitKb === kb)}
                     onClick={() => {
+                      typedFromNone.current = false;
                       setLimited(true);
                       setLimitKb(kb);
+                      setSmall(null);
                       clearOutput();
                     }}
                   >
-                    Under {kb} KB
+                    Under {sizeName(kb)}
                   </button>
                 ))}
               </div>
@@ -296,11 +377,9 @@ export function JpgToPdfTool() {
                   id="jpg-to-pdf-limit"
                   type="text"
                   {...limitField}
-                  onFocus={() => {
-                    if (!limited) clearOutput();
-                    setLimited(true);
-                  }}
-                  className={`h-10 w-24 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px] ${limited ? "" : "text-muted-foreground"}`}
+                  {...limitBox}
+                  placeholder="e.g. 200"
+                  className="h-10 w-28 rounded-md border border-hairline-strong bg-background px-3 font-mono text-[14px]"
                 />
               </label>
               <label className="flex items-start gap-2 text-sm">
@@ -330,6 +409,7 @@ export function JpgToPdfTool() {
               </Button>
               {running && <Button variant="ghost" className="h-11" onClick={cancel}>Cancel</Button>}
             </div>
+            {limited && small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_LIMIT_KB} onChoose={answerSmall} />}
           </>
         )}
 
@@ -338,13 +418,13 @@ export function JpgToPdfTool() {
           {progress && <p className="text-muted-foreground">{progress}</p>}
           {error && <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-destructive">{error}</p>}
           {result && !blob && (
-            <p className={NOTICE}>None of these photos could be read. Save them again as JPG, then add them again.</p>
+            <p className={NOTICE}>{NO_READABLE_PICTURE}</p>
           )}
           {result && blob && (
             <>
               <p className="font-semibold text-ink">
                 {result.pages} {result.pages === 1 ? "page" : "pages"}, {formatKb(blob.size)}
-                {limited && (over ? `: over your ${limitKb} KB limit` : `: under your ${limitKb} KB limit`)}
+                {limited && `: ${over ? "over" : "under"} your ${sizeName(limitKb)} limit`}
               </p>
               {result.skipped.length > 0 && (
                 <p className={NOTICE}>Left out because they couldn&apos;t be read: {result.skipped.join(", ")}</p>
@@ -355,7 +435,12 @@ export function JpgToPdfTool() {
                   {!result.blackWhite ? "Try black and white, or use fewer pages." : "Use fewer pages, or a larger limit if your form has one."}
                 </p>
               )}
-              {!over && hardToRead && (
+              {!over && hardToRead && !limited && (
+                <p className={NOTICE}>
+                  {items.length === 1 ? "This photo is small" : "At least one photo is small"}, so small print may be hard to read. Take a closer or clearer photo if you can.
+                </p>
+              )}
+              {!over && hardToRead && limited && (
                 <p className={NOTICE}>Small print may be hard to read. Open the PDF and zoom in before you upload it.
                   {!result.blackWhite && " A larger limit, fewer pages or black and white can help."}
                 </p>
@@ -373,7 +458,7 @@ export function JpgToPdfTool() {
                 <Button variant={over ? "outline" : "cta"} onClick={() => downloadBlob(blob, pdfName(items, result?.skipped), TOOL)}>
                   <Download className="h-4 w-4" strokeWidth={1.75} /> {over ? "Download anyway" : "Download PDF"}
                 </Button>
-                {!result.blackWhite && (over || hardToRead) && (
+                {!result.blackWhite && limited && (over || hardToRead) && (
                   <Button variant="outline" onClick={() => make(true)}>Try black and white</Button>
                 )}
               </div>

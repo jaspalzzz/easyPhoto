@@ -71,7 +71,7 @@ export function SscGuide() {
         </a>
       </section>
 
-      <section id="resizer" className="space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 sm:p-6">
+      <section id="resizer" className="scroll-mt-20 space-y-4 rounded-lg border border-brand/25 bg-brand-soft/15 p-5 sm:p-6">
         <h2 className="text-base font-semibold tracking-tight">Make your SSC signature file</h2>
         <PortalResizer portalId="ssc" hideDescription compact />
         <p className="text-xs text-muted-foreground">

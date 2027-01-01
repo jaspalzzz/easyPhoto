@@ -10,6 +10,7 @@ import { canvasToBlob } from "@/lib/imaging";
 import { ensureDecodable } from "@/lib/heic";
 import { downloadBlob } from "@/lib/download";
 import { formatKb } from "@/lib/utils";
+import { FAINT_SIGNATURE, FILE_NOT_MADE } from "@/lib/toolWords";
 import { useNumericField } from "@/components/tool/useNumericField";
 import { touchedSince, useTouchWatch } from "@/components/tool/useShowOnce";
 import { SignaturePad } from "./SignaturePad";
@@ -136,7 +137,7 @@ function measure(url: string): Promise<{ width: number; height: number }> {
 }
 
 function KbInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  const field = useNumericField(value, onChange, { min: 5, max: 5000 });
+  const field = useNumericField(value, onChange, { min: 5, max: 5000, kb: true });
   return (
     <input
       type="text"
@@ -218,6 +219,20 @@ export function SignImageTool() {
     const sideBySide = window.matchMedia("(min-width: 768px)").matches;
     if (hidden) (sideBySide ? workRef.current : frame)?.scrollIntoView({ block: "start" });
   };
+  // The panel's buttons give way to others when pressed: the drawing box opened below a
+  // small phone's screen, and the keyboard was thrown to the top of the page.
+  const panelRef = React.useRef<HTMLDivElement>(null);
+  const panelMode = showPad ? "pad" : choosing;
+  const shownModeRef = React.useRef(panelMode);
+  React.useEffect(() => {
+    if (shownModeRef.current === panelMode) return;
+    shownModeRef.current = panelMode;
+    // A signature that has just landed is shown below, with its photo.
+    if (showPhotoRef.current) return;
+    panelRef.current?.focus({ preventScroll: true });
+    panelRef.current?.scrollIntoView({ block: "nearest" });
+  }, [panelMode]);
+
   const pickedAtRef = React.useRef(0);
   useTouchWatch();
   React.useEffect(() => {
@@ -459,7 +474,7 @@ export function SignImageTool() {
   };
 
   const runExport = async () => {
-    if (!baseImage) return;
+    if (!baseImage || busy) return;
     setBusy(true);
     setError(null);
 
@@ -533,7 +548,7 @@ export function SignImageTool() {
       downloadBlob(blob, `${baseName}-signed.${keepPng ? "png" : "jpg"}`, TOOL);
     } catch (err) {
       console.error(err);
-      setError("Failed to compile signed image. Please try again.");
+      setError(FILE_NOT_MADE);
       track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "render" });
     } finally {
       setBusy(false);
@@ -570,8 +585,14 @@ export function SignImageTool() {
   // Save keeps one place above this box, and the box is as tall with a signature
   // as without one, so nothing jumps when the signature lands.
   const signaturePanel = (
-    <div className="min-h-[13.5rem] space-y-3 rounded-md border border-hairline bg-paper p-4">
-      <span className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      role="group"
+      aria-labelledby="image-signer-panel-title"
+      className="min-h-[13.5rem] scroll-mb-28 scroll-mt-20 space-y-3 rounded-md border border-hairline bg-paper p-4 outline-none"
+    >
+      <span id="image-signer-panel-title" className="text-xs font-semibold eyebrow uppercase tracking-wider text-brand block">
         {placements.length === 0 ? "Add your signature" : "Your signature"}
       </span>
       {signatureError && (
@@ -596,7 +617,10 @@ export function SignImageTool() {
               accept="image/*,.heic,.heif"
               className="sr-only"
               onChange={onSignatureFile}
-              disabled={signatureBusy}
+              aria-disabled={signatureBusy}
+              onClick={(e) => {
+                if (signatureBusy) e.preventDefault();
+              }}
             />
             {signatureBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
             {signatureBusy ? "Cleaning up your signature…" : "Upload signature photo"}
@@ -634,7 +658,7 @@ export function SignImageTool() {
           <p className="text-xs text-muted-foreground">Drag the signature to move it. Drag the dot at its corner to resize it.</p>
           {signatureFaint && (
             <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
-              Your signature looks faint. For a clearer one, sign with a dark pen.
+              {FAINT_SIGNATURE}
             </p>
           )}
           <div className="flex gap-2">
@@ -749,8 +773,9 @@ export function SignImageTool() {
                 <Button id="image-signer-reset-btn" variant="outline" className="h-11 flex-1" onClick={reset} disabled={busy}>
                   Reset
                 </Button>
-                <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1" onClick={runExport} disabled={busy || edgeBusy || placements.length === 0}>
-                  <Download className="h-4 w-4" /> Save Image
+                {/* Not disabled while it saves: that takes the keyboard's place away. */}
+                <Button id="image-signer-save-btn" variant="cta" className="h-11 flex-1 aria-disabled:opacity-50" onClick={runExport} aria-disabled={busy} disabled={edgeBusy || placements.length === 0}>
+                  <Download className="h-4 w-4" /> Download {savesAsPng(baseFile, limitKb) ? "PNG" : "JPG"}
                 </Button>
               </div>
               {signaturePanel}

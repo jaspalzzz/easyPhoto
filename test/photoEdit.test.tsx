@@ -10,6 +10,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { coversPhoto, fitWithin, startingCrop } from "@/lib/photoEdit";
 import { PORTAL_PRESETS } from "@/lib/portalPresets";
+import { watchDownload } from "@/lib/cutoutDownload";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -160,7 +161,7 @@ describe("the white background", () => {
   it("replaces the photo, at its own scale, and drops the old file", async () => {
     h.white.mockResolvedValue(whiteCanvas());
     await mount();
-    expect(box.textContent).toContain("about 100 MB");
+    expect(box.textContent).toContain("50 to 100 MB the first time");
     await tap("Compress to size");
     expect(button("Download JPG")).toBeDefined();
     await tap("Make background white");
@@ -188,6 +189,35 @@ describe("the white background", () => {
     expect(box.querySelector('[role="alert"]')!.textContent).toContain("couldn't be changed");
     await tap("Compress to size");
     expect(button("Download JPG")).toBeDefined();
+  });
+
+  it("says how far the download is, and waits as long as it takes", async () => {
+    h.white.mockReturnValue(new Promise(() => {}));
+    await mount();
+    vi.useFakeTimers();
+    try {
+      await act(async () => button("Make background white")!.click());
+      expect(box.textContent).toContain("Making the background white…");
+      let line!: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({ start: (c) => { line = c; } });
+      const download = watchDownload(new Response(body, { headers: { "content-length": "44403226" } }), true).arrayBuffer();
+      const send = (bytes: number, ms: number) => act(async () => {
+        line.enqueue(new Uint8Array(bytes));
+        await vi.advanceTimersByTimeAsync(ms);
+      });
+      await send(12_500_000, 10);
+      expect(box.textContent).toContain("Downloading the background tool: 12 of 44 MB.");
+      // A slow line: it gave up after ten minutes, with the download still coming in.
+      for (let i = 0; i < 33; i++) await send(500_000, 20_000);
+      expect(box.textContent).toContain("Still downloading the background tool: 29 of 44 MB.");
+      expect(box.querySelector('[role="alert"]')).toBeNull();
+      expect(button("Cancel")).toBeDefined();
+      line.close();
+      await act(async () => { await download; });
+      expect(box.textContent).toContain("Making the background white…");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("ignores one that was cancelled", async () => {
@@ -281,6 +311,6 @@ describe("on the standalone resizer, with no shape set", () => {
     expect(box.textContent!.indexOf("part of a signature")).toBeLessThan(box.textContent!.indexOf("Download JPG"));
     if (button("Before")) await tap("Before");
     expect(box.querySelector('img[alt="Original"]')!.getAttribute("src")).toBe("blob:x");
-    expect(box.textContent).not.toContain("at full quality");
+    expect(box.textContent).not.toContain("best quality there is");
   });
 });

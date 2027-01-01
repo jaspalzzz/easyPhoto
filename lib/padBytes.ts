@@ -22,7 +22,7 @@ function isJpeg(bytes: Uint8Array): boolean {
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-function isPng(bytes: Uint8Array): boolean {
+export function isPng(bytes: Uint8Array): boolean {
   return (
     bytes.length >= 8 && PNG_SIG.every((b, i) => bytes[i] === b)
   );
@@ -84,7 +84,7 @@ export function padJpegBytesToMin(
 }
 
 /** CRC-32 (PNG variant) over a byte slice. */
-function crc32(bytes: Uint8Array): number {
+export function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
   for (let i = 0; i < bytes.length; i++) {
     crc ^= bytes[i];

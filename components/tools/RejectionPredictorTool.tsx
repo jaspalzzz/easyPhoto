@@ -14,6 +14,7 @@ import { useWorkflowHandoff } from "@/components/site/useWorkflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { track } from "@/lib/analytics";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
+import { readinessScore } from "@/lib/compliance";
 import { checkPhotoQuality, type PhotoCheck } from "@/lib/photoCheck";
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
@@ -56,7 +57,7 @@ export function RejectionPredictorTool() {
   const [error, setError] = React.useState<string | null>(null);
   // Retain the analysed file so a fix routes WITH the photo — no re-upload.
   const [sourceFile, setSourceFile] = React.useState<File | null>(null);
-  const handoff = useWorkflowHandoff("photo");
+  const [handoff, handoffNote] = useWorkflowHandoff("photo", sourceFile);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const prevUrlRef = React.useRef<string | null>(null);
 
@@ -135,8 +136,7 @@ export function RejectionPredictorTool() {
   if (checks) {
     const verdict = overallVerdict(checks);
     const ui = VERDICT_UI[verdict];
-    const passCount = checks.filter((c) => c.status === "pass").length;
-    const score = Math.round((passCount / checks.length) * 100);
+    const score = readinessScore(checks);
 
     return (
       <div className="space-y-5">
@@ -179,6 +179,7 @@ export function RejectionPredictorTool() {
               </span>
             </div>
           ))}
+          {handoffNote}
         </div>
 
         <ToolLimitationsNotice
@@ -190,7 +191,7 @@ export function RejectionPredictorTool() {
           ]}
           cannotCheck={[
             "Required pixel dimensions, format, or file-size limits",
-            "Identity, recency, expression, closed eyes, or glasses glare in every case",
+            "If it is really you, how old the photo is, your expression, closed eyes, or light shining on glasses",
             "The application authority’s final decision",
           ]}
         />

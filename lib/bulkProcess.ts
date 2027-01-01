@@ -11,26 +11,33 @@
 import {
   BULK_PROBLEMS,
   FORMAT_EXTENSION,
+  cutsPortraits,
   effectiveDpi,
   framePixels,
   outputNames,
   pdfPageBudgetKb,
   prescaleForCap,
+  supportsDpi,
   type BulkItemResult,
   type BulkSettings,
 } from "./bulk";
-import { compressToCap } from "./compress";
+import { compressToCap, smallestScale } from "./compress";
+import type { Box } from "./faceCoverage";
+import { cutRoundHead, findHead } from "./headBox";
 import { ensureDecodable } from "./heic";
-import { canvasToBlob, cropAndResizeToExact, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
-import { setBlobDensityDpi } from "./jpegDensity";
+import { canvasToBlob, cropAndResizeToExact, drawPart, padToExact, imageToCanvas, picaResizeTo, pngUnderKb } from "./imaging";
+import { originalDpi, setBlobDensityDpi } from "./jpegDensity";
+import { CONNECTION_LOST, isConnectionError } from "./loadError";
+import { padBlobToMin } from "./padBytes";
+import { startingCrop } from "./photoEdit";
 import { loadImageFromFile } from "./pipeline";
-import { kbCapBytes } from "./utils";
+import { kbCapBytes, kbFloorBytes } from "./utils";
 import { withTimeout } from "@/lib/withTimeout";
 
 /** Quality for a JPG or WebP with no size limit: visually lossless, about a third of PNG. */
 const UNCAPPED_QUALITY = 0.92;
-/** Smallest share of its own size an image may shrink to, to meet a KB limit. */
-const MIN_SCALE_FREE = 0.1;
+/** Smallest share of its own size a PDF page may shrink to, to meet a KB limit: it has to stay readable. */
+const MIN_SCALE_PDF = 0.1;
 /** PNG has no quality knob; it shrinks pixels down to this share at most. */
 const MIN_SCALE_PNG = 0.2;
 /** PDF pages: the longest edge each image is drawn at, before any KB squeeze. */
@@ -62,7 +69,7 @@ export type ImagePrepare = (
  * when the step itself is broken here (the model didn't load), the run stops
  * instead of failing every remaining file one timeout at a time.
  */
-export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, onStop: () => void): ImagePrepare {
+export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, onStop: (error: unknown) => void): ImagePrepare {
   let inARow = 0;
   return async (image, file, size) => {
     try {
@@ -71,7 +78,7 @@ export function stopAfterFailuresInARow(prepare: ImagePrepare, limit: number, on
       return out;
     } catch (error) {
       inARow += 1;
-      if (inARow === limit) onStop();
+      if (inARow === limit) onStop(error);
       throw error;
     }
   };
@@ -108,6 +115,50 @@ interface FramedImage {
   canvas: HTMLCanvasElement;
   /** Set when the file was larger than this device can handle and was scaled down on load. */
   shrunkFrom: { width: number; height: number } | null;
+  /** Edges were cut off to reach the shape asked for. */
+  cropped: boolean;
+}
+
+/** Heads sit in about the upper two thirds of a tall photo: in the full-height selfies tried, the chin was at 0.66. */
+const HEADS_ABOVE = 0.68;
+
+/** Where the head is in one photo of a run, or null when that isn't known. */
+type FindOneHead = (file: File, image: HTMLImageElement | HTMLCanvasElement, size: { width: number; height: number }) => Promise<Box | null>;
+
+/**
+ * Finds the heads for one run. Each file is looked at once, since a PDF is built several
+ * times. When the face finder can't be used (saving data, offline, a slow line) the rest of
+ * the run doesn't wait for it again.
+ */
+function headFinder(signal?: AbortSignal): FindOneHead {
+  const seen = new Map<File, Box | null>();
+  let usable = true;
+  return async (file, image, size) => {
+    const known = seen.get(file);
+    if (known !== undefined || !usable) return known ?? null;
+    const look = await findHead(image, size, { signal });
+    usable = look.state !== "unchecked";
+    const head = look.state === "found" ? look.head : null;
+    seen.set(file, head);
+    return head;
+  };
+}
+
+/**
+ * What stays of a photo cut to `aspect`, or null when it has that shape: round the head, as for
+ * one photo. Without one to go by, a tall photo is cut below where heads usually are first, and
+ * above them only when it must be: cut from the middle, a phone portrait made to 200 × 230 px
+ * lost the forehead (30 Dec 2026). That is a guess, so the result asks to check. A wide frame is
+ * a signature's or a banner's, and is cut from the middle.
+ */
+function frameCut(size: { width: number; height: number }, aspect: number, head: Box | null) {
+  const cut = startingCrop(size, aspect);
+  if (!cut) return null;
+  const round = head && cutRoundHead(head, size, aspect);
+  if (round) return round;
+  const middle = Math.round((size.height - cut.height) / 2);
+  const underHeads = Math.max(0, Math.round(size.height * HEADS_ABOVE) - cut.height);
+  return { ...cut, y: aspect <= 1 ? Math.min(middle, underHeads) : middle };
 }
 
 function background(settings: BulkSettings): string | undefined {
@@ -116,7 +167,7 @@ function background(settings: BulkSettings): string | undefined {
 }
 
 /** Decode a file and put it in the frame asked for. The caller drops the canvas when done. */
-async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, prepare?: ImagePrepare): Promise<FramedImage> {
+async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, prepare?: ImagePrepare, findOneHead?: FindOneHead): Promise<FramedImage> {
   const decodable = await ensureDecodable(file);
   const { image: loaded, size: loadedSize, url, originalSize } = await loadImageFromFile(decodable);
   let image: CanvasImageSource = loaded;
@@ -145,10 +196,18 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, 
     const frame = framePixels(settings.frame);
     if (frame && settings.frame.kind !== "original") {
       if (settings.frame.fit === "crop") {
-        return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
+        const from = image instanceof HTMLCanvasElement ? image : size;
+        const aspect = frame.width / frame.height;
+        const head = findOneHead && cutsPortraits(settings) && startingCrop(from, aspect) ? await findOneHead(file, loaded, size) : null;
+        const cut = frameCut(from, aspect, head);
+        if (!cut) return { canvas: await cropAndResizeToExact(image, frame.width, frame.height, bg ?? ""), shrunkFrom: null, cropped: false };
+        const part = drawPart(image, cut, bg ?? "");
+        const canvas = await picaResizeTo(part, frame.width, frame.height);
+        part.width = 0;
+        return { canvas, shrunkFrom: null, cropped: true };
       }
       const whole = imageToCanvas(image, size.width, size.height);
-      return { canvas: await padToExact(whole, frame.width, frame.height, bg ?? ""), shrunkFrom: null };
+      return { canvas: await padToExact(whole, frame.width, frame.height, bg ?? ""), shrunkFrom: null, cropped: false };
     }
     let { width, height } = size;
     if (maxEdge && Math.max(width, height) > maxEdge) {
@@ -157,7 +216,7 @@ async function frameImage(file: File, settings: BulkSettings, maxEdge?: number, 
       height = Math.max(1, Math.round(height * scale));
     }
     const shrunkFrom = preShrunk ? (originalSize ?? loadedSize) : maxEdge ? null : (originalSize ?? null);
-    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom };
+    return { canvas: imageToCanvas(image, width, height, bg), shrunkFrom, cropped: false };
   } finally {
     URL.revokeObjectURL(url);
     // The prepared copy has been drawn into the frame: free its pixels now.
@@ -175,10 +234,10 @@ interface Encoded {
   qualityReduced: boolean;
 }
 
-/** Encode one framed image to the format and limits asked for. */
-async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, maxKb: number | null): Promise<Encoded> {
+/** Encode one framed image to the format and limits asked for, with its own DPI unless one was asked for. */
+async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, maxKb: number | null, ownDpi?: number): Promise<Encoded> {
   const fixed = settings.frame.kind !== "original";
-  const dpi = effectiveDpi(settings);
+  const dpi = effectiveDpi(settings) ?? ownDpi;
 
   if (settings.format === "png" && settings.output === "files") {
     if (maxKb === null) {
@@ -204,7 +263,12 @@ async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, ma
       // The browser gave a PNG instead: keep nothing rather than a PNG named .webp.
       return { blob: null, width: 0, height: 0, ok: false, problem: BULK_PROBLEMS.webpUnsupported, qualityReduced: false };
     }
-    if (mimeType === "image/jpeg" && dpi && settings.output === "files") blob = await setBlobDensityDpi(blob, dpi);
+    const jpgFile = mimeType === "image/jpeg" && settings.output === "files";
+    const floor = jpgFile && settings.minKb ? kbFloorBytes(settings.minKb) : 0;
+    // More quality first, and padding only for what is still missing.
+    if (blob.size < floor) blob = await canvasToBlob(canvas, mimeType, 1);
+    if (jpgFile && dpi) blob = await setBlobDensityDpi(blob, dpi);
+    if (blob.size < floor) blob = await padBlobToMin(blob, floor);
     return { blob, width: canvas.width, height: canvas.height, ok: true, problem: null, qualityReduced: false };
   }
 
@@ -216,8 +280,9 @@ async function encodeImage(canvas: HTMLCanvasElement, settings: BulkSettings, ma
       ? await picaResizeTo(canvas, Math.max(1, Math.round(canvas.width * prescale)), Math.max(1, Math.round(canvas.height * prescale)))
       : canvas;
   // Same options as the single-file resizer (components/tools/ResizeKbTool.tsx).
+  const minScale = settings.output === "pdf" ? MIN_SCALE_PDF : smallestScale(canvas);
   const res = await compressToCap(start, maxKb, {
-    minScale: fixed ? 1 : Math.min(1, MIN_SCALE_FREE / prescale),
+    minScale: fixed ? 1 : Math.min(1, minScale / prescale),
     minKb: settings.output === "files" ? (settings.minKb ?? undefined) : undefined,
     densityDpi: settings.output === "files" ? (dpi ?? undefined) : undefined,
     allowLowQualityFallback: fixed,
@@ -242,17 +307,18 @@ function aborted(signal?: AbortSignal): boolean {
   return signal?.aborted === true;
 }
 
-/** Longest edge of a result's preview in the list. */
+/** Longest edge of a result's preview in the list, and of one shown larger because its edges were cut. */
 const THUMB_EDGE = 96;
+const CROPPED_THUMB_EDGE = 192;
 
 /**
  * A small PNG preview made from the canvas while it is still in memory, so
  * the list never decodes 100 full-size outputs (MakeAdsenseTool review,
  * 7 Dec 2026). PNG keeps transparency visible on the checkerboard.
  */
-async function makeThumbUrl(canvas: HTMLCanvasElement): Promise<string | null> {
+async function makeThumbUrl(canvas: HTMLCanvasElement, edge: number): Promise<string | null> {
   try {
-    const scale = Math.min(1, THUMB_EDGE / Math.max(canvas.width, canvas.height));
+    const scale = Math.min(1, edge / Math.max(canvas.width, canvas.height));
     const small = imageToCanvas(canvas, Math.max(1, Math.round(canvas.width * scale)), Math.max(1, Math.round(canvas.height * scale)));
     return URL.createObjectURL(await canvasToBlob(small, "image/png"));
   } catch (error) {
@@ -283,6 +349,8 @@ export async function processFiles(
     FORMAT_EXTENSION[settings.format],
   );
   const results: BulkItemResult[] = [];
+  // Not beside a cut-out model: a phone's memory doesn't hold both.
+  const findOneHead = prepare ? undefined : headFinder(signal);
   onProgress({ done: 0, total: files.length, latest: null });
   for (let index = 0; index < files.length; index++) {
     if (aborted(signal)) break;
@@ -290,9 +358,10 @@ export async function processFiles(
     const file = files[index];
     let result: BulkItemResult;
     try {
-      const { canvas, shrunkFrom } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare);
-      const encoded = await encodeImage(canvas, settings, settings.maxKb);
-      const thumbUrl = encoded.blob ? await makeThumbUrl(canvas) : null;
+      const { canvas, shrunkFrom, cropped } = await frameImage(file, settings, prepare ? prepareMaxEdge : undefined, prepare, findOneHead);
+      const ownDpi = supportsDpi(settings) ? await originalDpi(file) : undefined;
+      const encoded = await encodeImage(canvas, settings, settings.maxKb, ownDpi);
+      const thumbUrl = encoded.blob ? await makeThumbUrl(canvas, cropped ? CROPPED_THUMB_EDGE : THUMB_EDGE) : null;
       canvas.width = 0; // release the pixels now, not at the next GC
       result = {
         index,
@@ -305,6 +374,7 @@ export async function processFiles(
         ok: encoded.ok,
         problem: encoded.problem,
         qualityReduced: encoded.qualityReduced,
+        cropped,
         // With a KB limit the image is made smaller to fit anyway; say so only
         // when the visitor asked for each image's own size with no limit.
         shrunkFrom: settings.maxKb === null ? shrunkFrom : null,
@@ -312,7 +382,10 @@ export async function processFiles(
       };
     } catch (error) {
       console.error("[bulk] could not process a file", error);
-      const problem = error instanceof PrepareError ? BULK_PROBLEMS.backgroundFailed : BULK_PROBLEMS.unreadable;
+      const problem =
+        error instanceof PrepareError ? BULK_PROBLEMS.backgroundFailed
+        : isConnectionError(error) ? CONNECTION_LOST
+        : BULK_PROBLEMS.unreadable;
       result = {
         index,
         sourceName: file.name,
@@ -324,6 +397,7 @@ export async function processFiles(
         ok: false,
         problem,
         qualityReduced: false,
+        cropped: false,
         shrunkFrom: null,
         thumbUrl: null,
       };
@@ -361,6 +435,8 @@ export interface PdfResult {
   qualityReduced: boolean;
   /** Sharpness of the least sharp page, from its pixels and printed size. */
   lowestDpi?: number;
+  /** Pages whose edges were cut off to reach the width and height asked for. */
+  cropped?: number;
 }
 
 const A4 = { w: 210, h: 297 };
@@ -405,6 +481,8 @@ async function prepareForPdf(
       out.push(new File([blob], file.name, { type: "image/jpeg" }));
     } catch (error) {
       console.error("[bulk] could not prepare a page", error);
+      // As below: the PDF would look finished without it.
+      if (isConnectionError(error)) throw error;
       (error instanceof PrepareError ? prepareFailed : unreadable).push(file.name);
     }
     onProgress({ done: index + 1, total: files.length, latest: null });
@@ -442,6 +520,7 @@ export async function buildPdf(
     }
   }
   const total = sources.length;
+  const findOneHead = prepare ? undefined : headFinder(signal);
   let tightening = 1;
   let last: PdfResult = {
     blob: null, pages: 0, ok: false, problem: BULK_PROBLEMS.pdfUnreadable, skipped: unreadable, prepareFailed, qualityReduced: false,
@@ -454,12 +533,13 @@ export async function buildPdf(
     let pages = 0;
     let qualityReduced = false;
     let lowestDpi = Infinity;
+    let cut = 0;
     onProgress({ done: 0, total, latest: null });
     for (let index = 0; index < total; index++) {
       if (aborted(signal)) return { blob: null, pages: 0, ok: false, problem: null, skipped, prepareFailed, qualityReduced };
       await yieldToBrowser();
       try {
-        const { canvas } = await frameImage(sources[index], settings, PDF_MAX_EDGE);
+        const { canvas, cropped } = await frameImage(sources[index], settings, PDF_MAX_EDGE, undefined, findOneHead);
         const encoded = await encodeImage(canvas, settings, budget);
         canvas.width = 0;
         if (!encoded.blob) throw new Error("page could not be encoded");
@@ -485,8 +565,13 @@ export async function buildPdf(
         );
         lowestDpi = Math.min(lowestDpi, encoded.width / (drawW / 25.4));
         pages++;
+        if (cropped) cut++;
       } catch (error) {
         console.error("[bulk] could not add a page", error);
+        // A PDF without that page would look finished.
+        if (isConnectionError(error)) {
+          return { blob: null, pages: 0, ok: false, problem: CONNECTION_LOST, skipped: [], prepareFailed, qualityReduced };
+        }
         skipped.push(sources[index].name);
       }
       onProgress({ done: index + 1, total, latest: null });
@@ -503,6 +588,7 @@ export async function buildPdf(
       prepareFailed,
       qualityReduced,
       lowestDpi,
+      cropped: cut,
     };
     if (fits) return last;
     tightening *= PDF_TIGHTENING;

@@ -14,12 +14,26 @@
  * Lazy-loaded so the (heavy) model never blocks first paint.
  */
 
-import { removeMatteSpecks } from "@/lib/matteSpecks";
+import { grainPlainWall, removeMatteSpecks } from "@/lib/matteSpecks";
+import { CutoutDownloadError, isLostDownload, watchDownload, withCutoutLimit } from "@/lib/cutoutDownload";
+import type { EngineLabel } from "@/lib/analytics";
 import { withTimeout } from "./withTimeout";
 
 /** What the visitor reads when the cut-out engine gave up. Not "try another image": the photo is not the cause. */
 export const CUTOUT_FAILED =
-  "Background removal didn't finish — the first run can take a little longer on a slow connection. Wait a moment and try again; your photo is safe on your device.";
+  "Background removal didn't finish. Close other tabs and tap Try again. If it stops again, reload this page. Your photo stays on your device.";
+const CONNECTION_DROPPED =
+  "The connection dropped. Tap Try again. If it stops again, reload this page. Your photo stays on your device.";
+const CUTOUT_OFFLINE =
+  "You are offline, and the background tool still has to be downloaded. Connect to the internet and tap Try again. Your photo stays on your device.";
+
+/** Why there is no cut-out, for the visitor. The connection is the reason only when something had to be downloaded. */
+export const cutoutFailedWords = (error: unknown): string => {
+  if (!isLostDownload(error)) return CUTOUT_FAILED;
+  return navigator.onLine === false ? CUTOUT_OFFLINE : CONNECTION_DROPPED;
+};
+
+let isnetFailures = 0;
 
 /**
  * Remove the background from a source image, returning an RGBA cutout canvas
@@ -32,6 +46,9 @@ export async function removeBg(
 ): Promise<HTMLCanvasElement> {
   const { removeBackground } = await import("@imgly/background-removal");
   const cutBlob = await removeBackground(source, {
+    // @imgly keeps the outcome of its first start for each set of options, also a
+    // failed one. After a failure the options differ, so it really starts again.
+    fetchArgs: { attempt: isnetFailures },
     // fp16 balances quality vs. speed; default output is a transparent PNG.
     model: "isnet_fp16",
     // Self-hosted on R2 — keeps staticimgly.com out of the CSP and hides the
@@ -39,6 +56,9 @@ export async function removeBg(
     // of the easyphoto-models bucket. Staging helper: scripts/prepare-imgly-folder.mjs
     publicPath: "https://models.easyphoto.in/seg/imgly/",
     output: { format: "image/png" },
+  }).catch((e: unknown) => {
+    isnetFailures += 1;
+    throw e;
   });
 
   const bitmap = await createImageBitmap(cutBlob);
@@ -345,7 +365,7 @@ const SEG_ID = "seg";
 // inline to AutoProcessor). We deliberately do NOT host it on R2 — instead the
 // fetch wrapper serves it synthetically from here, so there is ZERO Hugging Face
 // traffic in normal operation (the model name never leaks) and no extra R2 object
-// to keep in sync. `size` is a placeholder; the real per-call size is set inline.
+// to keep in sync. The weights take 1024 × 1024 only, whatever canvas they are fed.
 const RMBG_PREPROCESSOR = {
   do_normalize: true,
   do_pad: false,
@@ -362,11 +382,12 @@ const RMBG_PREPROCESSOR = {
 /**
  * How long the primary model host (models.easyphoto.in) may take to START
  * answering — i.e. send response headers — before we try the mirror. Normally
- * well under a second, even on mobile data. Only the time to first byte is
- * bounded: once headers arrive the download streams with no limit (the fp32
- * weights are ~170 MB, so a total cap would cut off slow connections).
+ * well under a second, even on mobile data. Once headers arrive the download
+ * may take as long as it needs, as long as data keeps coming (watchDownload).
  */
 export const SEG_PRIMARY_TTFB_MS = 15_000;
+/** The same where there is no other place to try: the mirror, and the engine's own files. */
+const LAST_HOST_TTFB_MS = 30_000;
 
 /**
  * fetch() that aborts if no response (headers) arrives within `ms`. The
@@ -374,7 +395,7 @@ export const SEG_PRIMARY_TTFB_MS = 15_000;
  */
 async function fetchWithFirstByteTimeout(
   fetchFn: typeof fetch,
-  url: string,
+  url: RequestInfo | URL,
   init: RequestInit | undefined,
   ms: number
 ): Promise<Response> {
@@ -403,7 +424,7 @@ async function fetchWithFirstByteTimeout(
  * `<host>/<SEG_ID>/<file>` are served from our own R2 domain; if it errors,
  * returns a 5xx/missing weight, or doesn't start answering within
  * SEG_PRIMARY_TTFB_MS, the same file comes from the Hugging Face mirror.
- * Every other request passes straight through to `origFetch`.
+ * Every other request (the engine's own files) goes straight to `origFetch`.
  */
 export function createSegFetch(origFetch: typeof fetch): typeof fetch {
   const segFile = new RegExp(`/${SEG_ID}/(.+)$`);
@@ -429,7 +450,7 @@ export function createSegFetch(origFetch: typeof fetch): typeof fetch {
           init,
           SEG_PRIMARY_TTFB_MS
         );
-        if (res.ok) return res;
+        if (res.ok) return watchDownload(res, isWeights);
         // 404 on a NON-weight file (e.g. preprocessor_config.json, which we
         // don't host because the config is supplied inline) means "absent on
         // R2", not "R2 down". Return the 404 so transformers uses the inline
@@ -447,12 +468,20 @@ export function createSegFetch(origFetch: typeof fetch): typeof fetch {
       // if R2 is down (network error / 5xx), stalls before answering, or a
       // weight file is missing; the model name is never in the primary URL.
       // NOTE: keep this mirror in sync with whatever weights SEG_ID points at.
-      return origFetch(
-        `https://huggingface.co/briaai/RMBG-1.4/resolve/main/${file}`,
-        init
-      );
+      try {
+        const res = await fetchWithFirstByteTimeout(
+          origFetch,
+          `https://huggingface.co/briaai/RMBG-1.4/resolve/main/${file}`,
+          init,
+          LAST_HOST_TTFB_MS
+        );
+        return watchDownload(res, isWeights);
+      } catch (e) {
+        if (init?.signal?.aborted) throw e;
+        throw new CutoutDownloadError(e);
+      }
     }
-    return origFetch(input, init);
+    return watchDownload(await fetchWithFirstByteTimeout(origFetch, input, init, LAST_HOST_TTFB_MS), false);
   };
 }
 
@@ -460,7 +489,6 @@ export function createSegFetch(origFetch: typeof fetch): typeof fetch {
 let rmbgModelPromise: Promise<any> | null = null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let rmbgProcessorPromise: Promise<any> | null = null;
-let rmbgProcessorSize = 0;
 let rmbgModelKey = "";
 
 /**
@@ -473,7 +501,6 @@ export function disposeRMBG(): void {
   const pending = rmbgModelPromise;
   rmbgModelPromise = null;
   rmbgProcessorPromise = null;
-  rmbgProcessorSize = 0;
   rmbgModelKey = "";
   // Actually release the ORT InferenceSession. With wasm.proxy=true the model
   // lives in a Web Worker, so nulling the JS promise alone leaves the worker's
@@ -487,10 +514,62 @@ export function disposeRMBG(): void {
     });
 }
 
+/** Where transformers.js keeps the files it downloads. */
+const TRANSFORMERS_CACHE = "transformers-cache";
+
+/**
+ * Puts the engine that runs the model in the cache transformers.js reads, before
+ * it starts. If it starts without them it fails for as long as the page is open,
+ * and "Try again" could never work, also not once the connection was back.
+ */
+async function fetchEngine(
+  fetchFn: typeof fetch,
+  paths: unknown
+): Promise<void> {
+  if (typeof caches === "undefined" || !paths || typeof paths !== "object") return;
+  // Once started, the addresses are blob: ones and there is nothing to do.
+  const urls = Object.values(paths).filter((url): url is string => typeof url === "string" && url.startsWith("https:"));
+  let cache: Cache;
+  try {
+    cache = await caches.open(TRANSFORMERS_CACHE);
+  } catch {
+    return; // No cache in this browser (private window): transformers.js downloads as it goes.
+  }
+  await Promise.all(urls.map(async (url) => {
+    if (await cache.match(url)) return;
+    const response = await fetchFn(url);
+    if (!response.ok) throw new Error(`${response.status} for ${url}`);
+    const file = await response.blob();
+    // A full disk is no reason to stop: the file is then downloaded again.
+    await cache.put(url, new Response(file, { headers: response.headers })).catch((e) => console.warn("Engine not cached.", e));
+  }));
+}
+
+/**
+ * The script the engine runs in beside the page. The engine asks for it itself,
+ * but only after the 44 MB model, and when that one request is lost it never
+ * asks again: "Try again" failed until the page was loaded again (30 Dec 2026).
+ * So it is fetched before the engine starts, and the engine then finds it in the
+ * browser's cache. It has to be transformers.js's own copy, the file the engine asks for.
+ */
+const engineWorkerUrl = () =>
+  new URL(
+    "../node_modules/@huggingface/transformers/node_modules/onnxruntime-web/dist/ort.webgpu.bundle.min.mjs",
+    import.meta.url
+  ).href;
+let engineWorkerFetched = false;
+async function fetchEngineWorker(fetchFn: typeof fetch): Promise<void> {
+  if (engineWorkerFetched) return;
+  const response = await fetchFn(engineWorkerUrl());
+  if (!response.ok) throw new Error(`${response.status} for the engine's worker`);
+  // Read to the end, or the browser keeps only a part of it.
+  await response.arrayBuffer();
+  engineWorkerFetched = true;
+}
+
 async function getRMBG(opts: {
   device: string;
   dtype: string;
-  inputSize: number;
   threads?: number;
 }) {
   const transformers = await import("@huggingface/transformers");
@@ -546,6 +625,15 @@ async function getRMBG(opts: {
     env.fetch = createSegFetch(origFetch);
   }
 
+  try {
+    await Promise.all([
+      fetchEngine(env.fetch, env.backends?.onnx?.wasm?.wasmPaths),
+      opts.device === "wasm" && fetchEngineWorker(env.fetch),
+    ]);
+  } catch (e) {
+    throw new CutoutDownloadError(e);
+  }
+
   const modelKey = `${opts.device}:${opts.dtype}:${opts.threads ?? 0}`;
   if (!rmbgModelPromise || rmbgModelKey !== modelKey) {
     rmbgModelKey = modelKey;
@@ -560,25 +648,18 @@ async function getRMBG(opts: {
       config: { model_type: "custom" } as any,
     }).catch((e: unknown) => {
       rmbgModelPromise = null;
-      throw e;
+      throw isLostDownload(e) ? new CutoutDownloadError(e) : e;
     });
   }
-  // RMBG/ISNet is fully convolutional, so the inference resolution is a free
-  // memory↔quality knob. Low-RAM phones (e.g. iPhone 11) OOM at 1024², so we
-  // run them smaller. If the requested size changes, rebuild the processor.
-  if (!rmbgProcessorPromise || rmbgProcessorSize !== opts.inputSize) {
-    rmbgProcessorSize = opts.inputSize;
+  if (!rmbgProcessorPromise) {
     // Neutral id; the preprocessor_config.json fetch is served synthetically by
     // the fetch wrapper above (from RMBG_PREPROCESSOR), and we also pass the
     // config inline here — so the processor never reaches the network and no
     // model name leaks regardless of source.
     rmbgProcessorPromise = AutoProcessor.from_pretrained(SEG_ID, {
       // RMBG-1.4 ships no preprocessor recognised by AutoProcessor, so supply it.
-      config: {
-        ...RMBG_PREPROCESSOR,
-        size: { width: opts.inputSize, height: opts.inputSize },
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      config: RMBG_PREPROCESSOR as any,
     }).catch((e: unknown) => {
       rmbgProcessorPromise = null;
       throw e;
@@ -617,7 +698,6 @@ export async function removeBgWebGPU(
     const { model, processor } = await getRMBG({
       device,
       dtype,
-      inputSize,
       threads: opts.threads,
     });
     const { RawImage } = await import("@huggingface/transformers");
@@ -635,7 +715,12 @@ export async function removeBgWebGPU(
     const mctx = modelCanvas.getContext("2d");
     if (!mctx) throw new Error("Could not acquire 2D canvas context.");
     mctx.drawImage(source, 0, 0, inputSize, inputSize);
-    const rawImg = RawImage.fromCanvas(modelCanvas);
+    const { data: pixels } = mctx.getImageData(0, 0, inputSize, inputSize);
+    // The small model needs help on an even wall. Only its own copy is changed;
+    // the photo as it was tells afterwards which holes in the mask are real.
+    const photo = dtype === "q8" ? pixels.slice() : undefined;
+    if (dtype === "q8") grainPlainWall(pixels, inputSize, inputSize);
+    const rawImg = new RawImage(pixels, inputSize, inputSize, 4);
 
     // Preprocess → infer → model returns a single-channel alpha matte (0..1).
     stage.at = "preprocess";
@@ -646,19 +731,21 @@ export async function removeBgWebGPU(
     stage.at = "compose";
     const matte = RawImage.fromTensor(output[0].mul(255).to("uint8"));
     // The small model leaves specks of wall and pinholes in hair; the full one doesn't.
-    if (dtype === "q8") removeMatteSpecks(matte.data as Uint8ClampedArray, matte.width, matte.height);
+    if (dtype === "q8") removeMatteSpecks(matte.data as Uint8ClampedArray, matte.width, matte.height, photo);
     const maskImg = await matte.resize(size.width, size.height);
     // Compose at SOURCE resolution from the ORIGINAL image (full RGB quality)
     // with the mask upscaled to match — only here do we touch full dimensions.
     const cutout = await finishCutout(source, maskImg, size);
-    // On the memory-tight path (iOS small-input wasm) drop the cached model
-    // after a successful run: the session's WASM heap is the single biggest
-    // allocation in the tab, and the weights re-load from HTTP cache if the
-    // user runs again. Larger-input engines keep the cache (re-runs are
-    // common and desktop/Android have headroom).
-    if (inputSize <= 256) disposeRMBG();
+    // On the memory-tight path (iOS, the only single-thread one) drop the cached
+    // model after a successful run: the session's WASM heap is the single biggest
+    // allocation in the tab, and the weights re-load from the browser's cache if
+    // the user runs again. Other engines keep it (re-runs are common and
+    // desktop/Android have headroom).
+    if (opts.threads === 1) disposeRMBG();
     return cutout;
   } catch (e) {
+    // Also a lost part of the library itself: the next engine would be another large download.
+    if (isLostDownload(e)) throw e instanceof CutoutDownloadError ? e : new CutoutDownloadError(e);
     // Tag the failing stage for logs; the store turns this into a graceful
     // fallback (original background + notice), never a hard failure.
     const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
@@ -666,79 +753,99 @@ export async function removeBgWebGPU(
   }
 }
 
+const IOS = /iPhone|iPad|iPod/i;
+const PHONE = /Android|iPhone|iPad|iPod/i;
+/** Decides the engine only; what a phone is shown never depends on it. */
+const deviceIs = (kind: RegExp) => typeof navigator !== "undefined" && kind.test(navigator.userAgent);
+
 /**
- * Device-aware background removal for the STANDALONE tools (Background Remover,
- * White Background) — previously they called the untuned imgly path at full
- * resolution on the main thread, which lagged/crashed low-end phones. This routes
- * mobile through the same worker-backed, memory-tuned RMBG engines the passport
- * flow uses, falling back to imgly only on desktop (plenty of headroom there).
- *
- * NOTE: the engine matrix below MIRRORS the one in store/useToolStore.ts (the
- * sacred device matrix) — keep the two in sync. iOS → wasm/q8/256px single-
- * thread; Android f16 GPU → webgpu/fp16; other Android → wasm/q8 @ 1024px.
+ * Set when the graphics chip gave up. The engine then stays broken until the page
+ * is loaded again, and without this it chose the graphics chip again and failed
+ * again, so such a phone never got a cut-out (30 Dec 2026). Kept for this tab only.
  */
+const GPU_GAVE_UP = "cutout-gpu-gave-up";
+const gpuGaveUp = () => {
+  try {
+    return sessionStorage.getItem(GPU_GAVE_UP) === "1";
+  } catch {
+    return false; // storage switched off
+  }
+};
+const rememberGpuGaveUp = () => {
+  try {
+    sessionStorage.setItem(GPU_GAVE_UP, "1");
+  } catch {
+    /* storage switched off: the graphics chip is tried again after a reload */
+  }
+};
+
+/** One way to run the cut-out model on this device. */
+interface CutoutEngine {
+  device: "webgpu" | "wasm";
+  dtype: "fp16" | "q8";
+  /** Side of the square copy the model reads. It scales that to 1024 itself. */
+  inputSize: number;
+  threads?: number;
+  label: EngineLabel;
+}
+
+/**
+ * The engines to try on this device, best first. One list for every tool: the
+ * passport maker had its own, and gave laptops a 176 MB model where the others
+ * used 44 MB for the same picture (compared on 45 photos, 30 Dec 2026).
+ *   • iOS               → q8 on one thread; Safari's tab memory is tight. Until
+ *                         30 Dec 2026 it read a 256 px copy to save memory. The
+ *                         model enlarged that to 1024 anyway, so it only blurred
+ *                         the hair edge.
+ *   • newer GPU (f16)   → fp16 on the GPU, then q8 if the GPU gives up; after
+ *                         that q8 alone for as long as the tab is open.
+ *   • everything else   → q8. fp32 ran low-memory Android phones out of memory,
+ *                         q8 on webgpu gives a broken mask, and fp32 on webgpu
+ *                         crashes GPUs without f16.
+ */
+async function cutoutEngines(): Promise<CutoutEngine[]> {
+  const small: CutoutEngine = { device: "wasm", dtype: "q8", inputSize: 1024, label: "wasm-q8" };
+  if (deviceIs(IOS)) return [{ ...small, threads: 1 }];
+  if (gpuGaveUp() || !(await webgpuSupportsF16())) return [small];
+  const gpu: CutoutEngine = { device: "webgpu", dtype: "fp16", inputSize: 1024, label: "webgpu-fp16" };
+  return deviceIs(PHONE) ? [gpu, small] : [{ ...gpu, inputSize: 2048 }, gpu, small];
+}
+
+/**
+ * Cuts the person or object out of a photo with the best engine this device can
+ * run, and says which one it was. Each engine has its own time limit. On a
+ * computer @imgly's ISNet is the last resort: another model and another runtime.
+ * Phones can't run it, so there the error goes to the caller.
+ */
+export async function cutOut(
+  image: CanvasImageSource,
+  blob: Blob,
+  size: { width: number; height: number }
+): Promise<{ cutout: HTMLCanvasElement; engine: EngineLabel }> {
+  let lastErr: unknown;
+  for (const { label, ...engine } of await cutoutEngines()) {
+    // The small model's turn after a failure: every try on the graphics chip failed.
+    if (lastErr && engine.device === "wasm") rememberGpuGaveUp();
+    try {
+      return { cutout: await withCutoutLimit(removeBgWebGPU(image, size, engine)), engine: label };
+    } catch (e) {
+      // The connection failed, not the engine: the next one is another download.
+      if (e instanceof CutoutDownloadError) throw e;
+      lastErr = e;
+      console.warn(`Cut-out engine ${label} failed; trying the next one.`, e);
+    }
+  }
+  if (deviceIs(PHONE)) throw lastErr;
+  return { cutout: await withCutoutLimit(removeBg(blob, size)), engine: "isnet" };
+}
+
+/** Just the cut-out, for tools that don't report the engine. */
 export async function removeBgSmart(
   image: CanvasImageSource,
   blob: Blob,
   size: { width: number; height: number }
 ): Promise<HTMLCanvasElement> {
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  const isIOS = /iPhone|iPad|iPod/i.test(ua);
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
-
-  if (isMobile) {
-    const engines: {
-      device: string;
-      dtype: string;
-      inputSize: number;
-      threads?: number;
-    }[] = isIOS
-      ? [{ device: "wasm", dtype: "q8", inputSize: 256, threads: 1 }]
-      : (await webgpuSupportsF16())
-        ? [
-            { device: "webgpu", dtype: "fp16", inputSize: 1024 },
-            { device: "wasm", dtype: "q8", inputSize: 1024 },
-          ]
-        : [{ device: "wasm", dtype: "q8", inputSize: 1024 }];
-
-    let lastErr: unknown;
-    for (const eng of engines) {
-      try {
-        return await removeBgWebGPU(image, size, eng);
-      } catch (e) {
-        lastErr = e; // try the next candidate
-      }
-    }
-    // Do NOT fall back to imgly on mobile — that's the full main-thread model
-    // these phones can't run (the very thing that crashed them). Surface the
-    // error so the tool shows its graceful "try again" state instead.
-    throw lastErr ?? new Error("All mobile segmentation engines failed.");
-  }
-
-  // Desktop: RMBG-1.4 (BiRefNet) first — significantly better hair/fine-edge
-  // quality than imgly's ISNet. WebGPU fp16 on capable GPUs, WASM q8 fallback,
-  // then imgly as a final safety net if both RMBG paths fail.
-  // 2048px inference on WebGPU = a ~4× sharper matte (crisper hair edges, less
-  // upscaling haze) than 1024px; desktop GPUs have the headroom. Falls through
-  // to 1024 GPU then wasm/1024 if a weak GPU can't fit it — never a regression.
-  const desktopEngines: { device: string; dtype: string; inputSize: number }[] =
-    (await webgpuSupportsF16())
-      ? [
-          { device: "webgpu", dtype: "fp16", inputSize: 2048 },
-          { device: "webgpu", dtype: "fp16", inputSize: 1024 },
-          { device: "wasm", dtype: "q8", inputSize: 1024 },
-        ]
-      : [{ device: "wasm", dtype: "q8", inputSize: 1024 }];
-
-  for (const eng of desktopEngines) {
-    try {
-      return await removeBgWebGPU(image, size, eng);
-    } catch {
-      /* try next engine */
-    }
-  }
-  // imgly/ISNet: universally available, lower hair quality, reliable fallback.
-  return removeBg(blob, size);
+  return (await cutOut(image, blob, size)).cutout;
 }
 
 /** Apply the alpha matte to the source image at the target size. */

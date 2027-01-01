@@ -9,6 +9,10 @@
  * without a canvas.
  */
 
+import { minCapKbForFloor } from "./utils";
+import { UNREADABLE_PICTURE } from "./imageType";
+import { NO_READABLE_PICTURE } from "./manyFilesWords";
+
 export type BulkFormat = "jpeg" | "png" | "webp";
 
 /** What happens to each image's pixel size. */
@@ -17,7 +21,7 @@ export type BulkFrame =
   | { kind: "pixels"; width: number; height: number; fit: BulkFit }
   | { kind: "physical"; width: number; height: number; unit: PhysicalUnit; dpi: number; fit: BulkFit };
 
-/** crop: fill the frame, trimming the edges (centred). pad: fit inside, no cropping. */
+/** crop: fill the frame, trimming the edges (see frameCut in bulkProcess.ts). pad: fit inside, no cropping. */
 export type BulkFit = "crop" | "pad";
 export type PhysicalUnit = "cm" | "mm";
 
@@ -32,7 +36,7 @@ export interface BulkSettings {
   maxKb: number | null;
   /** Smallest file allowed, in KB (JPG files only: padded up, pixels untouched). */
   minKb: number | null;
-  /** DPI written into each JPG (JFIF header). Null: leave as the encoder writes it. */
+  /** DPI written into each JPG (JFIF header). Null: the photo's own. */
   dpi: number | null;
   naming: BulkNaming;
 }
@@ -82,6 +86,12 @@ export function framePixels(frame: BulkFrame): { width: number; height: number }
     width: physicalToPixels(frame.width, frame.unit, frame.dpi),
     height: physicalToPixels(frame.height, frame.unit, frame.dpi),
   };
+}
+
+/** Photos are cut to a person's frame. A wider one is a signature's or a banner's. */
+export function cutsPortraits({ frame }: BulkSettings): boolean {
+  const px = framePixels(frame);
+  return !!px && frame.kind !== "original" && frame.fit === "crop" && px.width > 0 && px.width <= px.height;
 }
 
 /** The DPI to write: the one asked for, else the one a printed size was converted at. */
@@ -136,6 +146,9 @@ export function validateBulkSettings(settings: BulkSettings): string[] {
       problems.push("Type the minimum as whole KB, or leave it empty.");
     } else if (settings.maxKb !== null && settings.minKb >= settings.maxKb) {
       problems.push("The minimum must be smaller than the maximum.");
+    } else if (settings.maxKb !== null && settings.maxKb < minCapKbForFloor(settings.minKb)) {
+      // No file is both: forms count 1 KB as 1000 or as 1024 bytes.
+      problems.push(`For a ${settings.minKb} KB minimum, set the maximum to ${minCapKbForFloor(settings.minKb)} KB or more.`);
     }
   }
   if (settings.dpi !== null) {
@@ -237,6 +250,8 @@ export interface BulkItemResult {
   problem: string | null;
   /** The size limit was met only by lowering quality a lot: worth a look. */
   qualityReduced: boolean;
+  /** Edges were cut off to reach the width and height asked for: worth a look. */
+  cropped: boolean;
   /**
    * The image's own size, when it was too large for this device and was made
    * smaller on load while "keep each image's size" was chosen (CLAUDE.md §4:
@@ -267,7 +282,7 @@ export function summarize(results: readonly BulkItemResult[]): BulkSummary {
 
 /** Messages shown for a file that could not meet the settings. */
 export const BULK_PROBLEMS = {
-  unreadable: "Couldn't read this file. Re-export it as JPG or PNG from your gallery, then add it again.",
+  unreadable: UNREADABLE_PICTURE,
   overCap: (kb: number) =>
     `Couldn't get it under ${kb} KB without it turning blurry. Try a larger limit or a smaller size.`,
   pngOverCap: (kb: number) =>
@@ -277,9 +292,7 @@ export const BULK_PROBLEMS = {
     "Couldn't remove the background from this photo in time. Run it again, or use a photo where the subject stands out from what's behind it.",
   backgroundFailedAll:
     "Couldn't remove the background from any of these photos. Run it again, or use photos where the subject stands out from what's behind it.",
-  backgroundUnavailable:
-    "Background removal isn't working in this browser right now. Check your connection, reload the page and try again.",
-  pdfUnreadable: "Couldn't read any of these files. Re-export them as JPG or PNG from your gallery, then add them again.",
+  pdfUnreadable: NO_READABLE_PICTURE,
   pdfOverCap: (kb: number) =>
     `The PDF couldn't get under ${kb} KB with every page still readable. Try a larger limit or fewer images.`,
   /**

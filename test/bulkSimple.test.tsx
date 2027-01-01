@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({ files: vi.fn(), pdf: vi.fn() }));
 vi.mock("@/lib/bulkProcess", async (orig) => ({ ...(await orig<object>()), processFiles: h.files, buildPdf: h.pdf }));
 
 import { BulkTool } from "@/components/tools/BulkTool";
+import { CONNECTION_LOST } from "@/lib/loadError";
 import { describeBulk } from "@/components/tools/BulkSimple";
 
 const scrolled: Element[] = [];
@@ -24,7 +25,7 @@ let root: ReturnType<typeof createRoot>;
 const photos = ["a.jpg", "b.jpg", "c.jpg"].map((n) => new File(["x"], n, { type: "image/jpeg" }));
 const made = (index: number, patch: Partial<BulkItemResult> = {}): BulkItemResult => ({
   index, sourceName: photos[index].name, outputName: photos[index].name, blob: new Blob(["x"]), bytes: 40_000,
-  width: 600, height: 800, ok: true, problem: null, qualityReduced: false, shrunkFrom: null, thumbUrl: null, ...patch,
+  width: 600, height: 800, ok: true, problem: null, qualityReduced: false, cropped: false, shrunkFrom: null, thumbUrl: null, ...patch,
 });
 const finish = (results: BulkItemResult[]) =>
   h.files.mockImplementation(async (_files, _settings, onProgress) => {
@@ -58,6 +59,12 @@ const set = (id: string, value: string) =>
     Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, value);
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
+const enter = (id: string) =>
+  act(async () => {
+    box.querySelector(`#${id}`)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 5));
+  });
+const leave = (id: string) => act(async () => { box.querySelector(`#${id}`)!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
 const mount = (props: object = { simple: true }) => act(async () => root.render(<BulkTool files={photos} onExit={() => {}} {...props} />));
 const sent = () => h.files.mock.calls.at(-1)![1] as BulkSettings;
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -70,6 +77,15 @@ describe("BulkTool: simple", () => {
     expect(before(box.querySelector("img")!, buttons("20 KB")[0])).toBe(true);
     expect(box.querySelectorAll("select")).toHaveLength(0);
     expect([...box.querySelectorAll('input:not([type="file"])')].map((i) => i.id)).toEqual(["bulk-max"]);
+  });
+
+  // At 200% text the box was 50 px wide and the button ran off a 360 px screen (30 Dec 2026).
+  it("lets the size box and its button stand on two lines for large text", async () => {
+    await mount();
+    const box1 = box.querySelector("#bulk-max")!;
+    expect(box1.parentElement!.className).toContain("flex-wrap");
+    expect(box1.className).toContain("min-w-[5.5rem]");
+    expect(buttons("Compress to size")[0].className).toMatch(/h-auto.*whitespace-normal/);
   });
 
   it("one tap makes every photo and gives one download", async () => {
@@ -147,12 +163,71 @@ describe("BulkTool: simple", () => {
     expect(scrolled.at(-1)!.textContent).toMatch(/^Done.*lost a lot of quality.*Download 2 as ZIP$/);
   });
 
-  it("keeps saying what was made when another size is typed after it", async () => {
+  // With 20 in the box, the ZIP held 50 KB photos and Enter did nothing (30 Dec 2026).
+  it("doesn't offer the files under another size typed after them, and Enter makes that size", async () => {
     await mount();
     await tap(buttons("50 KB")[0]);
     await set("bulk-max", "20");
-    expect(box.textContent).toContain("Done: all 3 photos under 50 KB");
-    expect(buttons("50 KB")[0].getAttribute("aria-pressed")).toBe("true");
+    expect(buttons("as ZIP")).toHaveLength(0);
+    expect(box.querySelectorAll('[aria-label^="Download"]')).toHaveLength(0);
+    expect(box.textContent).not.toContain("Done");
+    expect(box.textContent).toContain("You changed the size, so these files are out of date.");
+    expect(buttons("Make them 20 KB")).toHaveLength(1);
+    await enter("bulk-max");
+    expect(h.files).toHaveBeenCalledTimes(2);
+    expect(sent().maxKb).toBe(20);
+    expect(box.textContent).toContain("Done: all 3 photos under 20 KB");
+    // Typing the size of the files on screen brings them back.
+    await set("bulk-max", "200");
+    expect(buttons("as ZIP")).toHaveLength(0);
+    await set("bulk-max", "20");
+    expect(buttons("Download all as ZIP")).toHaveLength(1);
+    expect(h.files).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["2 MB", 2000, null],
+    ["49.5", 49, null],
+    ["1,000", 1000, null],
+    ["५० KB", 50, null],
+    ["20-50", 50, 20],
+    ["20 KB to 50 KB", 50, 20],
+  ])("reads the size typed as %j", async (typed, maxKb, minKb) => {
+    await mount();
+    await set("bulk-max", typed);
+    await enter("bulk-max");
+    expect(sent()).toMatchObject({ maxKb, minKb });
+    expect(box.querySelector<HTMLInputElement>("#bulk-max")!.value).toBe(String(maxKb));
+  });
+
+  it("drops a range's minimum with the range, and keeps one typed in its own box", async () => {
+    await mount();
+    await set("bulk-max", "20-50");
+    await leave("bulk-max");
+    expect(buttons("More options")[0].textContent).toContain("In use: minimum KB");
+    await tap(buttons("20 KB")[0]);
+    expect(sent()).toMatchObject({ maxKb: 20, minKb: null });
+    await tap(buttons("More options")[0]);
+    await set("bulk-min", "३०");
+    await tap(buttons("100 KB")[0]);
+    expect(sent()).toMatchObject({ maxKb: 100, minKb: 30 });
+  });
+
+  it("names a size it can't read instead of guessing", async () => {
+    await mount();
+    await set("bulk-max", "abc");
+    await enter("bulk-max");
+    expect(h.files).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("Type the maximum as whole KB");
+  });
+
+  it("runs on Enter from a box under More options", async () => {
+    await mount();
+    await tap(buttons("More options")[0]);
+    await set("bulk-max", "100");
+    await set("bulk-min", "30");
+    await enter("bulk-min");
+    expect(sent()).toMatchObject({ maxKb: 100, minKb: 30 });
   });
 
   it("warns about see-through photos without opening More options", async () => {
@@ -185,9 +260,8 @@ describe("BulkTool: simple", () => {
     expect(box.textContent).not.toContain("You changed something");
     // A size that can't work with that minimum takes them away as well.
     await set("bulk-max", "1");
-    expect(buttons("as ZIP")).toHaveLength(1); // Perhaps the start of 150.
-    await act(async () => { box.querySelector("#bulk-max")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
     expect(buttons("as ZIP")).toHaveLength(0);
+    expect(buttons("Make them")).toHaveLength(0);
   });
 
   it("says that a stopped PDF was not made, and keeps the keyboard's place", async () => {
@@ -283,11 +357,71 @@ describe("BulkTool: simple", () => {
     expect(text.indexOf("1 has fewer pixels")).toBeLessThan(text.indexOf("Download all as ZIP"));
   });
 
+  it("says before the download that edges were cut, and shows those photos larger", async () => {
+    finish([made(0, { cropped: true, thumbUrl: "blob:t" }), made(1), made(2, { cropped: true })]);
+    await mount();
+    await tap(buttons("50 KB")[0]);
+    const text = box.textContent!;
+    expect(text).toContain("We cut the edges of 2 photos. Check them. If a head is cut, do that photo alone and move the crop.");
+    expect(text.indexOf("We cut the edges")).toBeLessThan(text.indexOf("Download all as ZIP"));
+    expect(text.match(/ · edges cut/g)).toHaveLength(2);
+    expect(box.querySelector('img[src="blob:t"]')!.parentElement!.className).toContain("h-24");
+  });
+
+  it("remembers the size downloaded for the next visit, as a number only", async () => {
+    localStorage.clear();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    finish([made(0)]);
+    await mount({ simple: true, files: [photos[0]] });
+    await tap(buttons("100 KB")[0]);
+    expect(localStorage.getItem("ep:last-kb")).toBeNull();
+    await tap(buttons("Download JPG")[0]);
+    expect(localStorage.getItem("ep:last-kb")).toBe("100");
+    vi.restoreAllMocks();
+  });
+
   it("is not used by the converter or the background page", async () => {
     await mount({ formatFirst: true });
     expect(box.textContent).not.toContain("What size do you need");
     expect(box.querySelector("#bulk-output")).not.toBeNull();
-    expect(buttons("Process 3 images")).toHaveLength(1);
+    expect(buttons("Make 3 JPGs")).toHaveLength(1);
+  });
+});
+
+// Good photos were "unreadable", with advice to export them again (30 Dec 2026).
+describe("BulkTool: a lost connection", () => {
+  const lost = (i: number) => made(i, { ok: false, blob: null, bytes: 0, problem: CONNECTION_LOST });
+
+  it.each([{ simple: true }, { formatFirst: true }])("is said once, with a button that tries again (%o)", async (layout) => {
+    finish([lost(0), lost(1), lost(2)]);
+    await mount(layout);
+    await tap(buttons("simple" in layout ? "50 KB" : "Make 3 JPGs")[0]);
+    expect(box.textContent!.split(CONNECTION_LOST)).toHaveLength(2);
+    expect(box.textContent).not.toMatch(/Couldn't make any|0 of 3/);
+    finish([made(0), made(1), made(2)]);
+    await tap(buttons("Try again")[0]);
+    expect(h.files.mock.calls[1][1]).toEqual(h.files.mock.calls[0][1]);
+    expect(box.textContent).not.toContain(CONNECTION_LOST);
+    expect(buttons("Download all as ZIP")).toHaveLength(1);
+  });
+
+  it("is said under the one photo that needed it", async () => {
+    finish([made(0), lost(1), made(2)]);
+    await mount();
+    await tap(buttons("50 KB")[0]);
+    expect(box.textContent).toContain("Done: 2 of 3 photos under 50 KB");
+    expect(box.textContent!.split(CONNECTION_LOST)).toHaveLength(2);
+  });
+
+  it("is said when the PDF maker didn't load", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.pdf.mockRejectedValue(Object.assign(new Error("Loading chunk 7 failed."), { name: "ChunkLoadError" }));
+    await mount({ formatFirst: true });
+    await set("bulk-output", "pdf");
+    await tap(buttons("Make one PDF")[0]);
+    expect(box.textContent).toContain(CONNECTION_LOST);
+    expect(buttons("Try again")).toHaveLength(1);
+    vi.restoreAllMocks();
   });
 });
 
@@ -304,28 +438,91 @@ describe("BulkTool: the converter", () => {
   it("asks for the format, with the button right after it and the rest closed", async () => {
     await convert();
     expect([...box.querySelectorAll('select, input:not([type="file"])')].map((e) => e.id)).toEqual(["bulk-output"]);
-    expect(before(box.querySelector("#bulk-output")!, buttons("Process 3 images")[0])).toBe(true);
+    expect(before(box.querySelector("#bulk-output")!, buttons("Make 3 JPGs")[0])).toBe(true);
     await tap(buttons("More options")[0]);
     expect(box.querySelector("#bulk-max")).not.toBeNull();
     expect(box.querySelector("#bulk-dpi")).not.toBeNull();
   });
 
-  // Changing "Save as" left the old JPGs under a bright Download button.
-  it("doesn't offer the old files as the new format", async () => {
+  const downloads = () => [...box.querySelectorAll<HTMLElement>("button")].filter(
+    (b) => /^Download/.test(b.getAttribute("aria-label") ?? b.textContent!) && !b.classList.contains("invisible"),
+  );
+
+  // With PNG chosen, or 50 KB typed, Download saved the JPG made before (30 Dec 2026).
+  it.each([
+    ["bulk-output", "png", "jpeg"],
+    ["bulk-max", "50", ""],
+  ])("offers no old file once %s is %s, and gives it back with its own setting", async (id, changed, made) => {
     await convert();
-    await tap(buttons("Process 3 images")[0]);
-    expect(box.textContent).not.toContain("You changed something");
-    await set("bulk-output", "png");
-    expect(box.textContent).toContain("You changed something after these files were made");
-    await tap(buttons("Process 3 images")[0]);
-    expect(box.textContent).not.toContain("You changed something");
+    await tap(buttons("More options")[0]);
+    await tap(buttons("Make 3 JPGs")[0]);
+    expect(downloads()).toHaveLength(4);
+    await set(id, changed);
+    expect(downloads()).toEqual([]);
+    expect(box.textContent).toContain("You changed a setting, so these files are out of date.");
+    await set(id, made);
+    expect(downloads()).toHaveLength(4);
+    expect(box.textContent).not.toContain("out of date");
+    await set(id, changed);
+    await tap(buttons("Make them again")[0]);
+    expect(downloads()).toHaveLength(4);
+    expect(h.files).toHaveBeenCalledTimes(2);
+    expect(sent()).toMatchObject(id === "bulk-max" ? { maxKb: 50 } : { format: "png" });
+  });
+
+  // Unreadable words counted as an empty box, so the files came back under them (30 Dec 2026).
+  it("offers no old file beside a size it can't read", async () => {
+    await convert();
+    await tap(buttons("More options")[0]);
+    await tap(buttons("Make 3 JPGs")[0]);
+    await set("bulk-max", "abc");
+    expect(downloads()).toEqual([]);
+  });
+
+  it("offers no old PDF either", async () => {
+    h.pdf.mockResolvedValue({ blob: new Blob(["x"]), pages: 3, ok: true, problem: null, skipped: [], prepareFailed: [], qualityReduced: false });
+    await convert();
+    await tap(buttons("More options")[0]);
+    await set("bulk-output", "pdf");
+    await tap(buttons("Make one PDF")[0]);
+    expect(buttons("Download the PDF")).toHaveLength(1);
+    await set("bulk-max", "500");
+    expect(buttons("Download the PDF")).toHaveLength(0);
+    expect(box.textContent).toContain("You changed a setting, so this file is out of date.");
+    await tap(buttons("Make it again")[0]);
+    expect(buttons("Download the PDF")).toHaveLength(1);
+  });
+
+  it("reads 2 MB in the minimum box as in the box beside it", async () => {
+    await convert();
+    await tap(buttons("More options")[0]);
+    await set("bulk-min", "2 MB");
+    await leave("bulk-min");
+    expect(box.querySelector<HTMLInputElement>("#bulk-min")!.value).toBe("2000");
+    await tap(buttons("Make 3 JPGs")[0]);
+    expect(sent()).toMatchObject({ minKb: 2000 });
+  });
+
+  it("brings the download onto the screen when it is ready, and puts the keyboard there", async () => {
+    await act(async () => root.render(<BulkTool files={photos} onExit={() => {}} formatFirst pickedAt={performance.now()} />));
+    buttons("Make 3 JPGs")[0].focus();
+    await tap(buttons("Make 3 JPGs")[0]);
+    expect(scrolled.at(-1)!.textContent).toMatch(/^3 of 3 ready.*Download all as ZIP$/);
+    expect(document.activeElement).toBe(buttons("Download all as ZIP")[0]);
+  });
+
+  it("says when edges were cut", async () => {
+    finish([made(0, { cropped: true })]);
+    await convert([photos[0]]);
+    await tap(buttons("Make JPG")[0]);
+    expect(box.textContent).toContain("We cut the edges of 1 photo. Check it.");
   });
 
   it("saves one photo as a photo, not a ZIP", async () => {
     finish([made(0)]);
     const names = saved();
     await convert([photos[0]]);
-    await tap(buttons("Process 1 image")[0]);
+    await tap(buttons("Make JPG")[0]);
     expect(box.textContent).not.toContain("ZIP");
     await tap(buttons("Download JPG")[0]);
     expect(names).toEqual(["a.jpg"]);

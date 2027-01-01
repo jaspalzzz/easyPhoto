@@ -6,8 +6,15 @@ import { formatIsoDate, photoDimsPx, sigDimsPx, specProvenance } from "@/lib/spe
 import { ResizeKbTool } from "@/components/tools/ResizeKbTool";
 import { SignatureWorkflowTool } from "@/components/tools/SignatureWorkflowTool";
 import { signatureExportFormat } from "@/lib/signature";
+import { keepKitWork } from "@/lib/kitWork";
 import type { ToolSource } from "@/components/tools/ImageToolShell";
-import { peekWorkflowPayloadKind, setWorkflowPayload } from "@/lib/workflowHandoff";
+import {
+  peekWorkflowPayloadKind,
+  photoLeftHere,
+  setWorkflowPayload,
+  WORKFLOW_GENERIC_IMAGE_KINDS,
+  WORKFLOW_SIGNATURE_KINDS,
+} from "@/lib/workflowHandoff";
 import { ToolLimitationsNotice } from "@/components/site/ToolLimitationsNotice";
 import { AlertCircle, AlertTriangle, Camera, ExternalLink, PenLine, ShieldCheck } from "lucide-react";
 
@@ -47,7 +54,12 @@ export function PortalResizer({
   const [activeSubTool, setActiveSubTool] = React.useState<"photo" | "signature">(() => {
     if (signatureOnly) return "signature";
     const incoming = peekWorkflowPayloadKind();
-    return incoming === "photo" || incoming === "image" ? "photo" : defaultSubTool;
+    // And a signature on the signature tab: the photo tab would drop it.
+    if (incoming === "signature" && spec?.sigLimitKb !== undefined) return "signature";
+    if (incoming === "photo" || incoming === "image") return "photo";
+    // Back after "Continue editing": the tab that offers the file the visitor left.
+    if (photoLeftHere(WORKFLOW_SIGNATURE_KINDS)) return "signature";
+    return photoLeftHere(WORKFLOW_GENERIC_IMAGE_KINDS) ? "photo" : defaultSubTool;
   });
 
   // Keep the two inputs separate. A face photo must never be auto-loaded into
@@ -77,7 +89,14 @@ export function PortalResizer({
     }
     setUseAlt((on) => !on);
   };
-  const switchSubTool = (tool: "photo" | "signature") => {
+  /** `made`: the finished photo. The other agency's sizes would spoil it, so there the original is kept. */
+  const switchSubTool = (tool: "photo" | "signature", made?: Blob) => {
+    const left =
+      made && !route ? new File([made], `${portalId}-photo.jpg`, { type: made.type }) : sourceByToolRef.current[activeSubTool]?.file;
+    // The Exam Kit is only sent the file of the tool that is open then: it finds the other one here.
+    if (tool !== activeSubTool && left) {
+      keepKitWork({ examId: portalId, onAltRoute: !!route, [activeSubTool]: { file: left, turns: 0, crop: null } });
+    }
     const targetSource = sourceByToolRef.current[tool];
     if (tool !== activeSubTool && targetSource) {
       setWorkflowPayload(targetSource.file, targetSource.file.name, {
@@ -87,6 +106,16 @@ export function PortalResizer({
     }
     setActiveSubTool(tool);
   };
+
+  // From a finished photo, far below the tabs: the signature step opens where it can be seen.
+  const toolBox = React.useRef<HTMLDivElement>(null);
+  const [toSignature, setToSignature] = React.useState(false);
+  React.useEffect(() => {
+    if (!toSignature) return;
+    setToSignature(false);
+    toolBox.current?.scrollIntoView({ block: "start" });
+    toolBox.current?.focus({ preventScroll: true });
+  }, [toSignature]);
 
   // Reset only when the portal actually changes. Running this on mount too
   // switched the tab right after the photo tab had consumed a handed-over
@@ -99,6 +128,19 @@ export function PortalResizer({
     setUseAlt(false);
     sourceByToolRef.current = { photo: null, signature: null };
   }, [defaultSubTool, portalId]);
+
+  // Exams that cut the photo round the head need the face finder. It starts loading with
+  // the tap that opens the photo picker, so people who only read the page don't pay for it.
+  const cutsPhoto =
+    !!spec && (!!spec.photoAspectRatio || !!(spec.photoWidthPx && spec.photoHeightPx) || !!route);
+  const finderAsked = React.useRef(false);
+  const readyFaceFinder = () => {
+    if (!cutsPhoto || finderAsked.current || activeSubTool !== "photo") return;
+    finderAsked.current = true;
+    import("@/lib/headBox")
+      .then(({ preloadFaceFinder }) => preloadFaceFinder())
+      .catch((err: unknown) => console.warn("[form-resizer] could not preload the face finder", err));
+  };
 
   if (!spec) {
     return (
@@ -196,7 +238,7 @@ export function PortalResizer({
       )}
 
       {/* Tool Container */}
-      <div>
+      <div ref={toolBox} tabIndex={-1} className="scroll-mt-20 focus:outline-none" onClickCapture={readyFaceFinder}>
         {activeSubTool === "photo" ? (
           <div className="space-y-3">
             {!compact && (
@@ -222,23 +264,28 @@ export function PortalResizer({
               }
               sidePx={route ? undefined : spec.photoSidePx}
               faceCoverage={spec.faceCoverage}
-              downloadName={spec.photoFileName}
+              // The authority's own file name when it gives one, else the exam's.
+              downloadName={spec.photoFileName ?? `${portalId}-photo`}
               minKb={route ? undefined : spec.photoMinKb}
               // The second route's square cuts a portrait photo most, so show the
               // cut and let it be moved: from the centre it took off foreheads.
               photoEdit={spec.photoEdit || !!route}
+              cropToFit={cutsPhoto}
               frameHead={spec.photoFrameHead}
               backgroundNote={spec.photoBackgroundNote}
               densityDpi={route?.photo.dpi ?? spec.dpi}
               requirementLabel={route ? `${shownName} (${route.label})` : shownName}
               toolName={`form-resizer-${portalId}`}
               hideNextSteps={!!route}
-              examWorkflow={{
-                examId: portalId,
-                hasSignature,
-                requiresNameDate: spec.requiresNameDate === true,
-                requiresSlateNameDate: spec.requiresSlateNameDate === true,
-              }}
+              examWorkflow={{ ...spec, examId: portalId, hasSignature }}
+              onSignature={
+                hasSignature
+                  ? (made) => {
+                      switchSubTool("signature", made);
+                      setToSignature(true);
+                    }
+                  : undefined
+              }
               onSourceChange={handlePhotoSourceChange}
             />
           </div>
@@ -268,6 +315,7 @@ export function PortalResizer({
               lockLimits={!!route}
               densityDpi={route?.signature.dpi}
               defaultInkColor={route ? "black" : undefined}
+              downloadName={`${portalId}-signature`}
               autoCropDefault={true}
               onSourceChange={handleSignatureSourceChange}
             />

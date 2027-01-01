@@ -13,6 +13,13 @@ import { track } from "@/lib/analytics";
 import type { ExamPhotoWorkflowFlags } from "@/lib/examWorkflow";
 import type { FaceCoverageRule } from "@/lib/faceCoverage";
 
+/**
+ * The size last made on the resizer page, kept while the site stays open: a second photo is
+ * for the same form, and the box was back at 200 (30 Dec 2026).
+ */
+type UsedSize = NonNullable<React.ComponentProps<typeof LazyResizeKbBody>["lastUsed"]>;
+let usedEarlier: UsedSize | undefined;
+
 /** Upper bound for a `?target=` preset — anything larger is not a real form limit. */
 const MAX_URL_TARGET_KB = 10_000;
 
@@ -30,6 +37,7 @@ export function ResizeKbTool({
   requirementLabel,
   examWorkflow,
   hideNextSteps,
+  onSignature,
   onSourceChange,
   targetFromUrl = false,
   allowCamera = false,
@@ -38,11 +46,13 @@ export function ResizeKbTool({
   simple = false,
   sizeOptions = false,
   photoEdit = false,
+  cropToFit = false,
   frameHead = false,
   backgroundNote = "Many forms ask for plain white.",
   autoMake = false,
   actionLabel = "Compress to size",
   afterDownload,
+  photoLook,
   nextSteps,
   bulk = false,
   uploaderVariant,
@@ -77,6 +87,8 @@ export function ResizeKbTool({
   minKb?: number;
   /** See ResizeKbBodyProps.photoEdit. */
   photoEdit?: boolean;
+  /** See ResizeKbBodyProps.cropToFit. */
+  cropToFit?: boolean;
   /**
    * With photoEdit: start from a head-and-shoulders crop when a face is found,
    * and say on the result when it wasn't, or when the background is unchanged.
@@ -88,8 +100,10 @@ export function ResizeKbTool({
   autoMake?: boolean;
   /** The main button's words. */
   actionLabel?: string;
-  /** Extra content under the download, given the photo before its KB limit (a print sheet). */
-  afterDownload?: (photo: HTMLCanvasElement) => React.ReactNode;
+  /** See ResizeKbBodyProps.afterDownload. */
+  afterDownload?: React.ComponentProps<typeof LazyResizeKbBody>["afterDownload"];
+  /** See ResizeKbBodyProps.photoLook. */
+  photoLook?: React.ComponentProps<typeof LazyResizeKbBody>["photoLook"];
   /** Suggested next tools, instead of the standard ones. */
   nextSteps?: React.ComponentProps<typeof WorkflowNextSteps>["steps"];
   /** Portal-mandated scan DPI, written into the JPEG's JFIF header. */
@@ -100,6 +114,8 @@ export function ResizeKbTool({
   examWorkflow?: ExamPhotoWorkflowFlags;
   /** See ResizeKbBodyProps.hideNextSteps. */
   hideNextSteps?: boolean;
+  /** See ResizeKbBodyProps.onSignature. */
+  onSignature?: (photo: Blob) => void;
   /** See ResizeKbBodyProps.onSourceChange. */
   onSourceChange?: (source: ToolSource | null) => void;
   /** Style only. See ImageToolShell. */
@@ -116,6 +132,13 @@ export function ResizeKbTool({
   // Body mounts only after a file is loaded, by which point this has resolved,
   // so the URL preset seeds its target field.
   const urlKb = useUrlKbTarget(targetFromUrl, minKb ? minCapKbForFloor(minKb) : 5, MAX_URL_TARGET_KB);
+
+  const [used, setUsed] = React.useState<UsedSize>();
+  const lastUsed = simple ? used ?? (urlKb ? { kb: urlKb, min: "" } : usedEarlier) : undefined;
+  const onUsed = React.useCallback((size: UsedSize) => {
+    usedEarlier = size;
+    setUsed(size);
+  }, []);
 
   return (
     <ImageToolShell
@@ -159,18 +182,23 @@ export function ResizeKbTool({
           minField={minField}
           quickSizes={quickSizes}
           simple={simple}
+          lastUsed={lastUsed}
+          onUsed={simple ? onUsed : undefined}
           sizeOptions={sizeOptions}
           photoEdit={photoEdit}
+          cropToFit={cropToFit}
           frameHead={frameHead}
           backgroundNote={backgroundNote}
           autoMake={autoMake}
           actionLabel={actionLabel}
           afterDownload={afterDownload}
+          photoLook={photoLook}
           nextSteps={nextSteps}
           densityDpi={densityDpi}
           requirementLabel={requirementLabel}
           examWorkflow={examWorkflow}
           hideNextSteps={hideNextSteps}
+          onSignature={onSignature}
           onSourceChange={onSourceChange}
         />
       )}

@@ -152,7 +152,7 @@ export function PdfToJpgTool() {
         {busy && <ProcessingState label={progress ?? "Loading PDF…"} />}
 
         {error === "encrypted" ? (
-          <EncryptedPdfNotice />
+          <EncryptedPdfNotice passwordOnly />
         ) : error ? (
           <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
             {error}

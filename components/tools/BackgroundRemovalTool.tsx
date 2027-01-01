@@ -4,20 +4,22 @@ import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Palette, Crop, Minimize2, Loader2 } from "lucide-react";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { ScanProgress } from "@/components/site/ScanProgress";
+import { CutoutProgress } from "@/components/tool/CutoutProgress";
 import { Button } from "@/components/ui/button";
 import { CropMarks } from "@/components/site/CropMarks";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
 import { LazyBulkTool, useIdleBulkPreload } from "./bulkToolLoader";
-import { CUTOUT_FAILED, removeBgSmart } from "@/lib/segmentation";
+import { cutoutFailedWords, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
-import { withTimeout } from "@/lib/withTimeout";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "background-removal";
 const BULK_TOOL = "background-removal-bulk";
+
+/** The tallest the finished picture is shown, in px. */
+const SHOWN_H = 360;
 
 function Body({ source }: { source: ToolSource }) {
   const downloadRow = React.useRef<HTMLDivElement>(null);
@@ -44,19 +46,17 @@ function Body({ source }: { source: ToolSource }) {
       setBusy(true);
       setError(null);
       try {
-        const cutout = await withTimeout(
-          removeBgSmart(source.image, source.file, source.size),
-          120000
-        );
+        const cutout = await removeBgSmart(source.image, source.file, source.size);
         if (cancelled) return;
         canvasRef.current = cutout;
         const blob = await canvasToBlob(cutout, "image/png");
         if (cancelled) return;
         setUrl(URL.createObjectURL(blob));
         track({ name: "tool_success", tool: TOOL, device: deviceClass() });
-      } catch {
+      } catch (e) {
+        console.error("[background-removal]", e);
         if (!cancelled) {
-          setError(CUTOUT_FAILED);
+          setError(cutoutFailedWords(e));
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -74,13 +74,13 @@ function Body({ source }: { source: ToolSource }) {
     downloadBlob(blob, "background-removed.png", TOOL);
   };
 
-  if (busy)
+  // From the first paint, and as tall as the wait for the photo to open: a moment with
+  // nothing here closed the page up and opened it again.
+  if (busy || (!url && !error))
     return (
-      <ScanProgress
-        label="Removing background…"
-        hint="The first run downloads the cut-out software — a few seconds."
-        thumbnailUrl={source.thumbUrl || source.url}
-      />
+      <div className="max-md:min-h-[33rem]">
+        <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
+      </div>
     );
 
   if (error)
@@ -104,12 +104,14 @@ function Body({ source }: { source: ToolSource }) {
     );
   if (!url) return null;
 
+  const { width, height } = source.size;
   return (
     <div className="space-y-4">
       <div className="relative">
         <PreviewFrame checker>
+          {/* Its place is held until it is drawn: Download slid from under the finger. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="Background removed" className="max-h-[360px] w-auto" onLoad={showDownload} />
+          <img src={url} alt="Background removed" className="h-auto" style={{ width: Math.min(width, (SHOWN_H * width) / height), aspectRatio: width / height }} onLoad={showDownload} />
         </PreviewFrame>
         <CropMarks size={16} inset={8} />
       </div>

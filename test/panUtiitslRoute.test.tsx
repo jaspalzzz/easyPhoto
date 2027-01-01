@@ -45,11 +45,13 @@ describe("PAN: UTIITSL sizes", () => {
     const portal = fs.readFileSync("components/tools/PortalResizer.tsx", "utf8");
     expect(portal).toContain("hideNextSteps={!!route}");
     expect(portal).toContain("lockLimits={!!route}");
+    // Named after the form, like the photo beside it.
+    expect(portal).toContain("downloadName={`${portalId}-signature`}");
     expect(fs.readFileSync("components/tools/ResizeKbBody.tsx", "utf8")).toMatch(
       /result && !hideNextSteps && \(\s*<WorkflowNextSteps/,
     );
     const sig = fs.readFileSync("components/tools/SignatureWorkflowTool.tsx", "utf8");
-    // Exam Kit step, quick exam buttons, preset menu.
-    expect(sig.match(/\{!lockLimits && \(/g)).toHaveLength(3);
+    // Quick exam buttons, file type, Exam Kit step, preset menu.
+    expect(sig.match(/\{!lockLimits && \(/g)).toHaveLength(4);
   });
 });

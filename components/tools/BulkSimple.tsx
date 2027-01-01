@@ -61,12 +61,17 @@ function MoreCount({ n, className = "" }: { n: number; className?: string }) {
   );
 }
 
+/** Said before Download: the cut is placed for a head high in the photo, but nobody has looked for it. */
+export const cropNote = (n: number) =>
+  `We cut the edges of ${n} ${n === 1 ? "photo. Check it." : "photos. Check them."}`;
+
 /** What came out of a run, before the Download button. */
 export function BulkSummaryLine({
   summary,
   chosen,
   reduced,
   shrunk,
+  cropped,
   maxKb,
   minKb,
 }: {
@@ -77,6 +82,8 @@ export function BulkSummaryLine({
   reduced: number;
   /** Ready files with fewer pixels than the photo, though nobody asked for that. */
   shrunk: number;
+  /** Ready files that lost their edges to the width and height asked for. */
+  cropped: number;
   maxKb: number | null;
   minKb: number | null;
 }) {
@@ -84,6 +91,7 @@ export function BulkSummaryLine({
   const Icon = ok ? CheckCircle2 : AlertCircle;
   const notes = [
     summary.failed > 0 && `${summary.failed} ${summary.failed === 1 ? "needs a look and isn't" : "need a look and aren't"} in the download. See why in the list below.`,
+    cropped > 0 && `${cropNote(cropped)} If a head is cut, do that photo alone and move the crop.`,
     reduced > 0 && `${reduced} lost a lot of quality to fit. Check ${reduced === 1 ? "it's" : "they're"} still clear.`,
     shrunk > 0 && `${shrunk} ${shrunk === 1 ? "has" : "have"} fewer pixels than your original. See why in the list below.`,
   ].filter((note): note is string => !!note);

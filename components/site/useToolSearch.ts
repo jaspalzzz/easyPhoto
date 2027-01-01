@@ -52,5 +52,15 @@ export function useToolSearch(active: boolean, query: string, limit: number) {
   return { ...found, loaded: search !== null, failed: failed && !search };
 }
 
+/** Sent to the Exam Kit when the exam picked is the one its address names already. */
+export const SAME_EXAM = "ep-same-exam";
+
+/** Whether a picked result is that exam: opening the same address would change nothing. */
+export function pickedSameExam(path: string): boolean {
+  if (!path.includes("?exam=") || path !== window.location.pathname + window.location.search) return false;
+  window.dispatchEvent(new Event(SAME_EXAM));
+  return true;
+}
+
 /** Shown in place of results when the list couldn't be fetched. */
 export const SEARCH_FAILED = "Search couldn't load. Check your connection and try again.";

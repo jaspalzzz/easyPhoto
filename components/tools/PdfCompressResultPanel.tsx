@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { READABLE_DPI, type PdfCompressResult } from "@/lib/pdfCompress";
+import { sizeName } from "@/lib/pdfSizeLimit";
 import { formatKb } from "@/lib/utils";
 
 const NOTICE = "border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200";
@@ -30,8 +31,21 @@ export function PdfCompressResultPanel({
   if (alreadyUnder) {
     return (
       <div className="space-y-3 rounded-md border border-hairline bg-paper p-4 text-sm">
-        <p className="font-semibold text-ink">Your PDF is {formatKb(originalBytes)}, already under {targetKb} KB</p>
+        <p className="font-semibold text-ink">Your PDF is {formatKb(originalBytes)}, already under {sizeName(targetKb)}</p>
         <p className="text-muted-foreground">Upload the file as it is. If your form also sets a minimum size, check that the file is above it.</p>
+      </div>
+    );
+  }
+
+  // Nothing to download, so nothing to say about the copy: only what the visitor's own file is.
+  if (!underTarget && !smaller) {
+    return (
+      <div className="space-y-3 rounded-md border border-hairline bg-paper p-4 text-sm">
+        <p className="font-semibold text-ink">
+          Couldn&apos;t reach {sizeName(targetKb)}. Your PDF is {formatKb(originalBytes)}, and{" "}
+          {blackWhite ? "black and white doesn't" : "this tool can't"} make it smaller.
+        </p>
+        <p className="text-muted-foreground">Remove pages the form doesn&apos;t ask for, or use a larger limit if it has one.</p>
       </div>
     );
   }
@@ -39,7 +53,7 @@ export function PdfCompressResultPanel({
   return (
     <div className="space-y-3 rounded-md border border-hairline bg-paper p-4 text-sm">
       <p className="font-semibold text-ink">
-        {underTarget ? `Under ${targetKb} KB: ${formatKb(bytes)}` : `Couldn't reach ${targetKb} KB: the smallest is ${formatKb(bytes)}`}
+        {underTarget ? `Under ${sizeName(targetKb)}: ${formatKb(bytes)}` : `Couldn't reach ${sizeName(targetKb)}: the smallest is ${formatKb(bytes)}`}
       </p>
       <p className="text-muted-foreground">
         It was {formatKb(originalBytes)}, with {pages} {pages === 1 ? "page" : "pages"}.{" "}

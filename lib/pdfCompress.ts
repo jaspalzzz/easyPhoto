@@ -11,6 +11,7 @@
  * Nothing is uploaded; all in-browser.
  */
 import { blackWhitePdf, toGray, type GrayPage } from "./pdfBlackWhite";
+import { isConnectionError } from "./loadError";
 import { firstFitting, isDigitallySigned, shrinkPdfImages, type ImageLevel, type ReencodedImage } from "./pdfImageShrink";
 import { countPdfPages, loadPdfForEditing, pdfToCanvases } from "./pdfToImages";
 import { kbCapBytes } from "./utils";
@@ -184,6 +185,7 @@ async function pageInfo(file: File): Promise<KeptText> {
     const doc = await loadPdfForEditing(file);
     return { pages: doc.getPageCount(), signed: await isDigitallySigned(doc) };
   } catch (err) {
+    if (isConnectionError(err)) throw err;
     console.warn("[pdf-compress] could not read the page count, rendering anyway", err);
     return {};
   }
@@ -205,6 +207,8 @@ async function keepText(
     const bytes = await shrinkPdfImages(doc, targetBytes, levels, reencodeJpeg, onProgress);
     return bytes ? { pages, signed, bytes } : { pages, signed };
   } catch (err) {
+    // A dropped connection says nothing about the PDF: trying again keeps its text.
+    if (isConnectionError(err)) throw err;
     // Restricted or unusual PDFs: pdfjs can still render them in step 2.
     console.warn("[pdf-compress] could not keep the text, using page images", err);
     return { pages, signed };

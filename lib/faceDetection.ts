@@ -84,14 +84,17 @@ async function createLandmarker(delegates: Delegate[]) {
   // Older devices without WebAssembly SIMD need the slower build of the engine.
   const fileset = faceEngineFiles(await FilesetResolver.isSimdSupported());
   const [delegate, ...others] = delegates;
+  // Changing the number later sets the engine up again, which froze a wide photo's page a
+  // second time where the GPU is slow (4.6 s, 30 Dec 2026). So the GPU always looks for two.
+  const numFaces = delegate === "GPU" ? 2 : 1;
   try {
     const landmarker = await FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate },
       runningMode: "IMAGE",
-      numFaces: 1,
+      numFaces,
     });
     running = delegate;
-    facesSought = 1;
+    facesSought = numFaces;
     return landmarker;
   } catch (e) {
     if (others.length) return createLandmarker(others);
@@ -160,6 +163,12 @@ async function closeLandmarker(): Promise<void> {
   }
 }
 
+/** Loads the face finder ahead of the first look. Rejects when it can't. */
+export const loadFaceFinder = (): Promise<unknown> => inTurn(() => getLandmarker(["CPU", "GPU"]));
+
+/** Whether the face finder is here, or on its way: a look now doesn't start the download. */
+export const faceFinderReady = (): boolean => landmarkerPromise !== null;
+
 /** Longest side the CPU looks at. */
 const CPU_LOOK_PX = 384;
 
@@ -198,12 +207,12 @@ async function findFaces(
 ): Promise<Array<Array<{ x: number; y: number }>>> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const landmarker = (await getLandmarker(delegates)) as any;
-  if (facesSought !== maxFaces) {
+  if (running === "CPU" && facesSought !== maxFaces) {
     await landmarker.setOptions({ numFaces: maxFaces });
     facesSought = maxFaces;
   }
   const faces = landmarker.detect(running === "CPU" ? smallCopy(image, size) : image)?.faceLandmarks ?? [];
-  if (faces.length > 0 || running === "GPU") return faces;
+  if (faces.length > 0 || running === "GPU" || !delegates.includes("GPU")) return faces;
   await closeLandmarker();
   try {
     return await findFaces(image, size, maxFaces, ["GPU"]);
@@ -218,22 +227,26 @@ async function findFaces(
  * Detect a single face and return measurements in source-image pixels.
  * @param image a loaded HTMLImageElement / ImageBitmap / canvas
  * @param size  the natural pixel dimensions of the image
- * @param maxFaces 2 to learn whether someone else is in the picture. The makers
- *   need one face only, so they don't pay for a second search.
+ * @param maxFaces 2 to learn whether someone else is in the picture. The largest face
+ *   is the one measured: the person in front, not somebody behind them.
+ * @param secondLook false to leave out the GPU's second look, which can hold the page for
+ *   seconds when there is no face to find.
  */
 export async function detectFace(
   image: HTMLImageElement | HTMLCanvasElement | ImageBitmap,
   size: { width: number; height: number },
-  maxFaces: 1 | 2 = 1
+  maxFaces: 1 | 2 = 1,
+  secondLook = true,
 ): Promise<DetectionResult> {
-  const faces = await inTurn(() => findFaces(image, size, maxFaces));
+  const faces = await inTurn(() => findFaces(image, size, maxFaces, secondLook ? undefined : ["CPU"]));
   if (faces.length === 0) {
     throw new NoFaceError(
       "No face detected. If this is a full-body or wide shot, crop in close to your head and shoulders, then retry."
     );
   }
 
-  const lm = faces[0] as Array<{ x: number; y: number }>;
+  const height = (f: Point[]) => f[IDX.chin].y - f[IDX.foreheadTop].y;
+  const lm = faces.reduce((a, b) => (height(b) > height(a) ? b : a));
   const px = (i: number) => ({ x: lm[i].x * size.width, y: lm[i].y * size.height });
 
   const chin = px(IDX.chin);
@@ -279,7 +292,8 @@ export async function detectFace(
     eyeCenterY,
     faceCenterX,
     crownY,
-    faceCount: faces.length,
+    // The GPU may have found one more than was asked for.
+    faceCount: Math.min(faces.length, maxFaces),
     faceXSpan: { min: minX, max: maxX },
     faceYSpan: { min: minY, max: maxY },
     crownIsEstimated: true,

@@ -16,6 +16,7 @@ import {
   type FaceFinding,
 } from "@/lib/faceCoverage";
 import { measureFace, type MeasuredFace } from "@/lib/measureFace";
+import { noFaceForForm, TWO_FACES } from "@/lib/toolWords";
 
 /**
  * Measures how much of the photo the head fills against a published minimum
@@ -107,8 +108,7 @@ export function FaceCoverageCheck({
   if (check.state === "noFace") {
     return (
       <p className={`${box} text-ink`} role="status">
-        We couldn&apos;t find a face in this photo
-        {refusalsPublished && `, and ${authority}'s form refuses photos where it can't detect one`}. Use a front-facing photo with both ears showing and no dark glasses.
+        {noFaceForForm(refusalsPublished ? authority : undefined)}
       </p>
     );
   }
@@ -131,9 +131,7 @@ export function FaceCoverageCheck({
         </span>
       </p>
       {faces > 1 && (
-        <p className="text-muted-foreground">
-          More than one face is in the photo. Use a photo of just you.
-        </p>
+        <p className="text-muted-foreground">{TWO_FACES}</p>
       )}
       {cut && !crop && (
         <p className="text-muted-foreground">

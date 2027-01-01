@@ -48,7 +48,7 @@ describe("the face check says only what the authority says", () => {
   it("tells UPSC applicants what UPSC refuses", async () => {
     measure.mockResolvedValue({ state: "noFace" });
     await show();
-    expect(box.textContent).toContain("couldn't find a face in this photo, and UPSC's form refuses photos where it can't detect one. Use a front-facing photo");
+    expect(box.textContent).toContain("We couldn't find a face. UPSC may refuse this photo. Look straight at the camera, show both ears");
     measure.mockResolvedValue(cutOff);
     act(() => root.unmount());
     root = createRoot(box);
@@ -60,7 +60,7 @@ describe("the face check says only what the authority says", () => {
     const nta = PORTAL_PRESETS.nta.faceCoverage!;
     measure.mockResolvedValue({ state: "noFace" });
     await show(nta);
-    expect(box.textContent).toContain("couldn't find a face in this photo. Use a front-facing photo");
+    expect(box.textContent).toContain("We couldn't find a face. Look straight at the camera, show both ears");
     expect(box.textContent).not.toContain("refuse");
     measure.mockResolvedValue(cutOff);
     act(() => root.unmount());

@@ -15,6 +15,7 @@ import type { CountrySpec } from "./countrySpecs";
 import {
   computeCrop,
   DEFAULT_MAX_UPSCALE,
+  HAND_CROP,
   LOW_RESOLUTION_WARNING,
   mmToPx,
   type CropResult,
@@ -52,13 +53,23 @@ const SOURCE_MAX_EDGE_MOBILE = 2500;
 // iOS at 1600px cuts canvas memory ~60%; the passport output is only ~800–
 // 1000px, so the result stays sharp.
 const SOURCE_MAX_EDGE_IOS = 1600;
+// The memory a photo takes is width × height. A 1080 × 2340 picture has fewer pixels than the
+// 1600 × 1600 a square photo always kept, yet was cut to under half of them for its long side,
+// and a form photo made from it with them (30 Dec 2026). So an iPhone keeps a photo no larger
+// than that square as it is. A larger one is brought to what a 3:4 photo has here.
+const SOURCE_KEPT_PX_IOS = SOURCE_MAX_EDGE_IOS * SOURCE_MAX_EDGE_IOS;
+const SOURCE_TARGET_PX_IOS = 1200 * SOURCE_MAX_EDGE_IOS;
 const SOURCE_MAX_EDGE_DESKTOP = 4096;
 
-function sourceMaxEdge(): number {
+/** How much of its size a photo keeps while it is worked on; 1 leaves it alone. */
+export function workingScale(w: number, h: number): number {
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  if (/iPhone|iPad|iPod/i.test(ua)) return SOURCE_MAX_EDGE_IOS;
-  if (/Android/i.test(ua)) return SOURCE_MAX_EDGE_MOBILE;
-  return SOURCE_MAX_EDGE_DESKTOP;
+  const longest = Math.max(w, h);
+  if (/iPhone|iPad|iPod/i.test(ua)) {
+    if (w * h <= SOURCE_KEPT_PX_IOS) return 1;
+    return Math.max(SOURCE_MAX_EDGE_IOS / longest, Math.sqrt(SOURCE_TARGET_PX_IOS / (w * h)));
+  }
+  return Math.min(1, (/Android/i.test(ua) ? SOURCE_MAX_EDGE_MOBILE : SOURCE_MAX_EDGE_DESKTOP) / longest);
 }
 
 /**
@@ -88,16 +99,14 @@ export function loadImageFromFile(file: File): Promise<LoadedImage> {
     image.onload = () => {
       const w = image.naturalWidth;
       const h = image.naturalHeight;
-      const longest = Math.max(w, h);
-      const maxEdge = sourceMaxEdge();
-      if (longest <= maxEdge) {
+      const scale = workingScale(w, h);
+      if (scale === 1) {
         resolve({ image, size: { width: w, height: h }, url });
         return;
       }
       // Oversized photo: downscale ONCE here so the entire pipeline works in a
       // bounded, lower-memory space (coordinates stay consistent end to end).
       try {
-        const scale = maxEdge / longest;
         const dw = Math.max(1, Math.round(w * scale));
         const dh = Math.max(1, Math.round(h * scale));
         const canvas = document.createElement("canvas");
@@ -176,25 +185,16 @@ export async function renderPhoto(
   // ones came through and turned black in the JPG.
   fillBackground(cropCanvas, spec.background.hex);
 
-  // Apply Brightness & Contrast canvas filters client-side
-  if (adjustments) {
-    const { brightness = 100, contrast = 100 } = adjustments;
-    if (brightness !== 100 || contrast !== 100) {
-      cctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
-    }
+  const { brightness = 100, contrast = 100 } = adjustments ?? {};
+  const adjusted = brightness !== 100 || contrast !== 100;
+  if (adjusted && !("filter" in (cctx as object))) {
+    // Safari has no canvas filter: there the light is changed pixel by pixel.
+    const { drawLit } = await import("./canvasFilter");
+    cctx.drawImage(drawLit(image, crop, { width: crop.sw, height: crop.sh }, { brightness, contrast }), 0, 0);
+  } else {
+    if (adjusted) cctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
+    cctx.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, crop.sw, crop.sh);
   }
-
-  cctx.drawImage(
-    image,
-    crop.sx,
-    crop.sy,
-    crop.sw,
-    crop.sh,
-    0,
-    0,
-    crop.sw,
-    crop.sh
-  );
 
   const out = document.createElement("canvas");
   out.width = output.width;
@@ -269,9 +269,9 @@ export async function buildPresetFromCrop(
       headPct < spec.headPercentOfFrame.min - 0.5)
   )
     warnings.push(
-      `Manual crop puts the head at ${headPct.toFixed(1)}% of frame, outside ` +
-        `the ${spec.headPercentOfFrame.min}-${spec.headPercentOfFrame.max}% ` +
-        `target band. Adjust the crop so the head fills the right amount.`
+      `${HAND_CROP} makes the head ${headPct.toFixed(0)}% of the photo's height, and the rule is ` +
+        `${spec.headPercentOfFrame.min} to ${spec.headPercentOfFrame.max}%. ` +
+        `Make the box ${headPct < spec.headPercentOfFrame.min ? "smaller" : "larger"}.`
     );
 
   const result: CropResult = {

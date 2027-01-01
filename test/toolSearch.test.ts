@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import { PORTAL_PRESETS } from "@/lib/portalPresets";
 import { buildSearchIndex, queryTokens, searchTools } from "@/lib/toolSearch";
 
 const index = buildSearchIndex();
@@ -56,7 +57,7 @@ describe("queryTokens", () => {
     expect(queryTokens("20 KB")).toEqual(["20kb"]);
     expect(queryTokens("aadhar")).toEqual(["aadhaar"]);
     expect(queryTokens("passport size photo")).toEqual(["passport", "photo"]);
-    expect(queryTokens("photo ka size kam kaise kare")).toEqual(["photo"]);
+    expect(queryTokens("photo ka size kam kaise kare")).toEqual(["photo", "compress"]);
   });
 });
 
@@ -111,6 +112,114 @@ describe("searchTools", () => {
     const r = searchTools(index, "photo", 3);
     expect(r.results).toHaveLength(3);
     expect(r.total).toBeGreaterThan(3);
+  });
+});
+
+// 30 Dec 2026: each of these got "No tools match", though the site can do the job.
+describe("searchTools — everyday words", () => {
+  it.each([
+    ["photo under 50kb", "/tools/resize-kb/?target=50"],
+    ["photo up to 50 kb", "/tools/resize-kb/?target=50"],
+    ["ssc cgl", "/exam-requirements/ssc/"],
+    ["rrb ntpc", "/exam-requirements/rrb/"],
+    ["usa visa", "/us-passport-photo-maker/"],
+    ["ds-160", "/us-passport-photo-maker/"],
+    ["pancard", "/exam-requirements/pan/"],
+    ["aadhar card", "/aadhaar-photo/"],
+    ["voter card", "/exam-requirements/voter-id/"],
+    ["certificate pdf", "/tools/pdf-compress/"],
+    ["pdf 200 KB", "/tools/pdf-compress/"],
+    ["photo 75 kb", "/tools/resize-kb/"],
+    ["2 MB", "/tools/resize-kb/"],
+    ["crop photo", "/tools/resize-kb/"],
+    ["increase kb", "/tools/resize-kb/"],
+    ["join photo and signature", "/tools/photo-signature-merge/"],
+    ["schengen visa", "/schengen-visa-photo/"],
+    ["heic to jpg", "/convert/"],
+    ["signature crop", "/tools/signature-crop/"],
+    ["up police", "/exam-requirements/up-police/"],
+    ["compress image", "/tools/resize-kb/"],
+    ["image compressor", "/tools/resize-kb/"],
+    ["compress jpg", "/tools/resize-kb/"],
+  ])("%s → %s", (query, expected) => {
+    expect(paths(query, 8)[0]).toBe(expected);
+  });
+
+  it("opens the Exam Kit, and says so, for an exam that has no page of its own", () => {
+    for (const [query, exam] of [["gate", "gate"], ["ctet", "ctet"], ["bpsc", "bpsc"], ["sbi po", "sbi"], ["neet pg", null], ["lic", "lic"]] as const) {
+      const first = searchTools(index, query, 8).results[0]!;
+      if (!exam) expect(first.path).toBe("/exam-requirements/jee-main-neet/");
+      else expect(first).toMatchObject({ path: `/tools/exam-package/?exam=${exam}`, category: "Opens in the Exam Kit" });
+    }
+  });
+
+  it("offers each page once, and only an exam the Kit has", () => {
+    expect(new Set(index.map((i) => i.path)).size).toBe(index.length);
+    const inKit = index.flatMap((i) => i.path.match(/\?exam=(.+)$/)?.[1] ?? []);
+    expect(inKit.length).toBeGreaterThan(20);
+    for (const id of inKit) expect(Object.keys(PORTAL_PRESETS)).toContain(id);
+  });
+
+  it("shows what has the most of the words when nothing has them all", () => {
+    expect(paths("ssc photo jaipur", 8)).toEqual(["/exam-requirements/ssc/"]);
+    // Another word can't narrow a list that already leaves one out.
+    const found = searchTools(index, "photo zzzz", 3);
+    expect(found.total).toBe(found.results.length);
+  });
+
+  // "photo kam karna" listed only Karnataka PSC and "3.5 x 4.5 cm photo" only "Resize Image to 50 KB".
+  it.each([
+    ["photo kam karna", "/tools/resize-kb/"],
+    ["photo ka size kam karna", "/tools/resize-kb/"],
+    ["photo ka size kam kaise kare", "/tools/resize-kb/"],
+    ["photo ka size kam kar", "/tools/resize-kb/"],
+    ["photo chota karna", "/tools/resize-kb/"],
+    ["photo ka mb kam karna hai", "/tools/resize-kb/"],
+    ["photo size kaise kam kare", "/tools/resize-kb/"],
+    ["photo ka size badhana", "/tools/resize-kb/"],
+    ["photo 200 x 230 px", "/tools/resize-kb/"],
+    ["whatsapp photo", "/tools/resize-kb/"],
+    ["photo ko 20 kb me kaise kare", "/tools/resize-kb/?target=20"],
+    ["sign ka size kam kare", "/tools/signature-resize/"],
+    ["140x60 signature", "/tools/signature-resize/"],
+    ["photo ka background hatana", "/tools/background-removal/"],
+    ["blue background photo", "/tools/white-background/"],
+    ["photo me naam aur date likhna", "/tools/photo-with-name-date/"],
+    ["photo aur sign ek sath", "/tools/photo-signature-merge/"],
+    ["pdf ka size kam karna", "/tools/pdf-compress/"],
+    ["photo ko pdf banana", "/tools/jpg-to-pdf/"],
+    ["passport size photo kaise banaye", "/india-passport-photo-maker/"],
+    ["3.5 x 4.5 cm photo", "/india-passport-photo-maker/"],
+    ["photo 3.5x4.5", "/india-passport-photo-maker/"],
+    ["4.5 cm x 3.5 cm", "/india-passport-photo-maker/"],
+    ["35x45 mm", "/india-passport-photo-maker/"],
+    ["2 x 2 inch photo", "/us-passport-photo-maker/"],
+    ["linkedin photo", "/tools/resume-photo/"],
+    ["karnataka", "/tools/exam-package/?exam=kpsc"],
+    ["kpsc photo", "/tools/exam-package/?exam=kpsc"],
+    // With an exam's name it is that exam's page: PAN's got the DPI tool, IBPS's own size the passport makers.
+    ["pan photo kam karna", "/exam-requirements/pan/"],
+    ["upsc sign kam karna", "/exam-requirements/upsc/"],
+    ["gate photo kam karna", "/tools/exam-package/?exam=gate"],
+    ["ibps photo 4.5 x 3.5 cm", "/exam-requirements/ibps/"],
+    ["ibps photo 200x230", "/exam-requirements/ibps/"],
+    ["image to pdf", "/tools/jpg-to-pdf/"],
+    ["image ko pdf me badalna", "/tools/jpg-to-pdf/"],
+    ["photo ko jpg me badalna", "/convert/"],
+    ["photo ka background badalna", "/tools/white-background/"],
+    ["signature 6 cm x 2 cm", "/tools/signature-resize/"],
+  ])("%s → %s", (query, expected) => {
+    expect(paths(query, 8)[0]).toBe(expected);
+  });
+
+  it("offers an exam only when it is named, not for a word it shares or begins with", () => {
+    for (const q of ["bihar police", "rajasthan police", "photo karna zzz"]) {
+      expect(paths(q, 8).filter((p) => /exam=|exam-requirements/.test(p))).toEqual([]);
+    }
+  });
+
+  it("still finds nothing for a job the site doesn't do", () => {
+    for (const q of ["income tax", "hindi typing", "zzzz"]) expect(paths(q)).toEqual([]);
   });
 });
 

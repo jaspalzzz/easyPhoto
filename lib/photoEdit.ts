@@ -55,7 +55,7 @@ export async function withWhiteBackground(photo: {
 /** Share of the photo's height the head fills in a form photo: our choice, leaving the neck and shoulders in. */
 const FORM_HEAD_SHARE = 0.6;
 /** Share of the photo's height left above the head. */
-const FORM_SPACE_ABOVE = 0.12;
+export const FORM_SPACE_ABOVE = 0.12;
 
 /**
  * A head-and-shoulders crop of `aspect` around a detected head, or null when
@@ -77,4 +77,34 @@ export function headAndShouldersCrop(
   const y = Math.min(Math.max(0, head.top - h * FORM_SPACE_ABOVE), size.height - h);
   if (head.left < x || head.right > x + w || head.top < y || head.bottom > y + h) return null;
   return { x: Math.round(x), y: Math.round(y), width: Math.round(w), height: Math.round(h) };
+}
+
+/**
+ * A crop box moved, and enlarged only as far as it must be, so that the whole head is
+ * inside. The same box when the head is inside already; null when it can't be.
+ */
+export function boxAroundHead(
+  head: Box,
+  box: CropRect,
+  size: { width: number; height: number },
+  /** Set the usual space above the head even when the box holds it already. */
+  reframe = false,
+): CropRect | null {
+  const holds = (b: CropRect) =>
+    head.left >= b.x && head.right <= b.x + b.width && head.top >= b.y && head.bottom <= b.y + b.height;
+  if (!reframe && holds(box)) return box;
+  const headW = head.right - head.left;
+  const headH = head.bottom - head.top;
+  const needed = Math.max(1, headW / box.width, headH / (1 - FORM_SPACE_ABOVE) / box.height);
+  const scale = Math.min(needed, size.width / box.width, size.height / box.height);
+  const width = box.width * scale;
+  const height = box.height * scale;
+  const above = Math.min(height * FORM_SPACE_ABOVE, Math.max(0, height - headH));
+  const moved = {
+    x: Math.min(Math.max(0, (head.left + head.right - width) / 2), size.width - width),
+    y: Math.min(Math.max(0, head.top - above), size.height - height),
+    width,
+    height,
+  };
+  return holds(moved) ? moved : null;
 }

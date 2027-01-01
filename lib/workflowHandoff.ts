@@ -21,7 +21,12 @@ export interface WorkflowPayload {
   kind: WorkflowAssetKind;
   /** Portal preset that the asset is being prepared for, when known. */
   examId?: string;
+  /** Something besides the signature is left in it. In the small finished file it can't be told any more. */
+  strayMarks?: boolean;
 }
+
+/** A photo with its signature under it: a tool that cuts photos to a shape would cut the signature off. */
+export const MERGED_PHOTO_FILE = "photo-signature.jpg";
 
 export type WorkflowAssetKind = "image" | "photo" | "signature" | "pdf";
 export type WorkflowImageAssetKind = Exclude<WorkflowAssetKind, "pdf">;
@@ -45,6 +50,7 @@ export const WORKFLOW_PDF_KINDS = [
 export interface WorkflowPayloadOptions {
   kind: WorkflowAssetKind;
   examId?: string;
+  strayMarks?: boolean;
   /** Keep photo/signature assets together for the Exam Application Kit. */
   rememberForExamKit?: boolean;
 }
@@ -73,6 +79,7 @@ export function setWorkflowPayload(
     filename,
     kind: options.kind,
     ...(options.examId ? { examId: options.examId } : {}),
+    ...(options.strayMarks && { strayMarks: true }),
   };
   pending = payload;
 
@@ -129,3 +136,49 @@ export function getExamWorkflowDraft(): ExamWorkflowDraft | null {
 export function clearExamWorkflowDraft(): void {
   examDraft = null;
 }
+
+/** The photo a visitor chose on one page, with the tool it was chosen for. */
+interface PhotoOnPage {
+  file: File;
+  /** The address and what the tool takes: an exam page has a photo and a signature tool. */
+  place: string;
+}
+
+let onPage: PhotoOnPage | null = null;
+// Back after "Continue editing" opened an empty tool (30 Dec 2026). One photo, for
+// one page, in memory only: closing or reloading the tab forgets it. It isn't work
+// that would be lost, so it doesn't hold the document as `pending` does.
+let left: PhotoOnPage | null = null;
+
+const placeOf = (kinds: readonly WorkflowAssetKind[]) => `${window.location.pathname} ${kinds.join()}`;
+
+/**
+ * A tool says which photo it has open. A photo of the visitor's own choice ends the
+ * offer of an earlier one, wherever that was; one handed over by a tool only here.
+ * Returns the end of it, for the effect's clean-up.
+ */
+export function photoOnPage(file: File, kinds: readonly WorkflowAssetKind[], handedOver = false): () => void {
+  const now = { file, place: placeOf(kinds) };
+  onPage = now;
+  if (!handedOver || left?.place === now.place) left = null;
+  return () => {
+    if (onPage === now) onPage = null;
+  };
+}
+
+/** The visitor goes on to another tool: keep this page's photo in case they come back. */
+export function keepPhotoForReturn(): void {
+  if (onPage) left = onPage;
+}
+
+/** The photo this tool had open when the visitor went on to the next one. */
+export function photoLeftHere(kinds: readonly WorkflowAssetKind[]): File | null {
+  return left && left.place === placeOf(kinds) ? left.file : null;
+}
+
+/** For React.lazy. The upload box is right below, so without it nothing is lost. */
+export const loadLastPhoto = () =>
+  import("@/components/site/LastPhoto").catch((err: unknown) => {
+    console.warn("[last-photo] could not load the offer", err);
+    return { default: () => null };
+  });

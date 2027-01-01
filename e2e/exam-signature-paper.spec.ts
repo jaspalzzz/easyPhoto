@@ -82,7 +82,7 @@ async function stats(page: Page, bytes: Buffer) {
 async function rrbSignature(page: Page, kind: "grey-paper" | "transparent") {
   await page.goto("/exam-requirements/rrb/");
   await page.setInputFiles('input[type="file"]', await signatureFile(page, kind));
-  const button = page.getByRole("button", { name: /download solid white jpg/i });
+  const button = page.getByRole("button", { name: /^download jpg/i });
   await expect(button).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/^After · 140×60px$/)).toBeVisible({ timeout: 20_000 });
   const [dl] = await Promise.all([page.waitForEvent("download"), button.click()]);

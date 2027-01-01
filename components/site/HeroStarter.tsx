@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { Uploader } from "@/components/tool/Uploader";
+import { useShowOnce } from "@/components/tool/useShowOnce";
 import { Button } from "@/components/ui/button";
 import { Flag } from "@/components/site/Flag";
+import { useGoOn } from "@/components/site/useGoOn";
 import { useToolStore } from "@/store/useToolStore";
 import { hubCountries } from "@/lib/makerPages";
-import { setWorkflowPayload } from "@/lib/workflowHandoff";
+import { loadLastPhoto, photoLeftHere, setWorkflowPayload, WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
+import { CONNECTION_LOST } from "@/lib/loadError";
 import { track } from "@/lib/analytics";
 
 /**
@@ -28,6 +30,8 @@ interface Opt {
   path: string;
 }
 
+const LastPhoto = React.lazy(loadLastPhoto);
+
 /**
  * In-hero quick start: pick a country, drop a photo — we stash the file and
  * route to that maker page, which processes it immediately. India on the
@@ -42,7 +46,7 @@ export function HeroStarter({
 }: {
   kind?: "primary" | "passport" | "visa";
 }) {
-  const router = useRouter();
+  const { goOn, stay, note } = useGoOn();
   const setPendingFile = useToolStore((s) => s.setPendingFile);
   // A photo handed over by another tool (e.g. camera-capture's "Make a
   // passport photo") arrives before the country is known. Keep it and let the
@@ -81,8 +85,10 @@ export function HeroStarter({
   const body = React.useRef<HTMLDivElement>(null);
   // Space for the tool, held from the tap on the drop zone: a phone's photo
   // picker stays open so long that growing the page afterwards counts as a
-  // jump (0.33 at 390 px, 10 Dec 2026).
+  // jump (0.33 at 390 px, 10 Dec 2026). More than a screen, because the page may
+  // scroll to the photo just before the tool fills the space (0.21, 28 Dec 2026).
   const [reserved, setReserved] = React.useState(false);
+  const left = photoLeftHere(WORKFLOW_GENERIC_IMAGE_KINDS);
   React.useEffect(() => {
     const el = body.current;
     // The file picker was closed without a photo.
@@ -90,6 +96,12 @@ export function HeroStarter({
     el?.addEventListener("cancel", release, true);
     return () => el?.removeEventListener("cancel", release, true);
   }, []);
+  // A photo that came along from another tool waits below a phone's first screen, and
+  // looked lost there (30 Dec 2026).
+  const arrived = React.useRef<HTMLDivElement>(null);
+  const [openedAt] = React.useState(() => performance.now());
+  const showArrived = useShowOnce(arrived, openedAt);
+  React.useEffect(() => showArrived(), [showArrived]);
   const showForm = wantsForm && !!FormPhoto && !!formFile;
   // The drop zone that had the focus is gone.
   React.useEffect(() => {
@@ -114,10 +126,15 @@ export function HeroStarter({
     });
   };
 
+  /** The photo waits in the store, so it is still here when the maker can't be reached. */
+  const openMaker = (path: string, file: File) => {
+    setPendingFile(file);
+    void goOn(path, () => {});
+  };
+
   const start = async (file: File) => {
     if (!wantsForm) {
-      setPendingFile(file);
-      router.push(sel);
+      openMaker(sel, file);
       return;
     }
     setOpening(true);
@@ -144,6 +161,7 @@ export function HeroStarter({
   };
 
   const pick = (o: Opt) => {
+    stay();
     setSel(o.path);
     selRef.current = o.path;
     setReserved(false);
@@ -159,11 +177,13 @@ export function HeroStarter({
 
   return (
     <div className="panel overflow-hidden">
-      <div className="border-b border-hairline px-5 py-4 sm:px-6">
+      {/* Less space on a phone: the ad at its bottom covered part of the upload button
+          (390 x 844, 30 Dec 2026). */}
+      <div className="border-b border-hairline px-5 py-4 max-sm:py-3 sm:px-6">
         <span className="eyebrow flex items-center gap-2">
           <span className="text-ink-faint">01</span> Choose country
         </span>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-1.5 max-sm:mt-2">
           {visible.map((o) => (
             <button
               key={o.key}
@@ -193,7 +213,7 @@ export function HeroStarter({
         </div>
       </div>
 
-      <div className="px-5 py-4 sm:px-6">
+      <div className="px-5 py-4 max-sm:pt-3 sm:px-6">
         <span className="eyebrow flex items-center gap-2">
           <span className="text-ink-faint">02</span> Add your photo
         </span>
@@ -201,13 +221,14 @@ export function HeroStarter({
           ref={body}
           tabIndex={-1}
           onClickCapture={prepare}
-          className={cn("mt-3 focus:outline-none", reserved && "min-h-[90vh] has-[[data-upload-error]]:min-h-0")}
+          className={cn("mt-3 focus:outline-none max-sm:mt-2", reserved && "min-h-[150vh] has-[[data-upload-error]]:min-h-0")}
         >
           {openFailed && (
             <p role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300">
-              The photo tool couldn&apos;t open. Check your connection and try again.
+              {CONNECTION_LOST}
             </p>
           )}
+          {note && <div className="mb-3">{note}</div>}
           {opening ? (
             <p role="status" className="flex min-h-[230px] items-center justify-center text-sm text-muted-foreground">
               Opening your photo…
@@ -221,15 +242,15 @@ export function HeroStarter({
                   setReserved(false);
                 }}
               />
-              {formPath && (
+              {/* Not while the photo opens: the tool would push it off the screen. */}
+              {formPath && !reserved && (
                 <p className="text-sm text-muted-foreground">
                   Applying for an Indian passport abroad, or for a child under four?{" "}
                   <button
                     type="button"
                     className="font-medium text-brand hover:underline"
                     onClick={() => {
-                      if (formFile) setPendingFile(formFile);
-                      router.push(formPath);
+                      if (formFile) openMaker(formPath, formFile);
                     }}
                   >
                     Use the India passport photo maker
@@ -239,22 +260,29 @@ export function HeroStarter({
               )}
             </div>
           ) : pendingFile ? (
-            <div className="rounded-lg border border-brand/40 bg-brand-soft/20 p-4 text-sm">
+            <div ref={arrived} className="scroll-mb-40 rounded-lg border border-brand/40 bg-brand-soft/20 p-4 text-sm">
               <p className="font-medium text-ink">Your photo is ready.</p>
               <p className="mt-1 text-muted-foreground">
                 Choose your country above, then continue — no need to add it again.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" onClick={() => (wantsForm ? void start(pendingFile) : router.push(sel))}>
+                <Button type="button" onClick={() => void start(pendingFile)}>
                   Continue with this photo
                 </Button>
-                <Button type="button" variant="outline" onClick={() => setPendingFile(null)}>
+                <Button type="button" variant="outline" onClick={() => { stay(); setPendingFile(null); }}>
                   Use a different photo
                 </Button>
               </div>
             </div>
           ) : (
-            <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="py-10" />
+            <>
+              {left && (
+                <React.Suspense fallback={null}>
+                  <LastPhoto file={left} photo onFile={(file) => void start(file)} />
+                </React.Suspense>
+              )}
+              <Uploader onFile={(file) => void start(file)} allowCamera onCameraCancel={() => setReserved(false)} className="py-10" />
+            </>
           )}
         </div>
       </div>

@@ -123,7 +123,7 @@ describe("summarize", () => {
       ok,
       problem: ok ? null : "x",
       qualityReduced: false,
-      shrunkFrom: null,
+      shrunkFrom: null, cropped: false,
       thumbUrl: null,
     });
     expect(summarize([row(true, 100), row(false, 50), row(false, 999, false)])).toEqual({
@@ -146,5 +146,14 @@ describe("shrunk note", () => {
     expect(BULK_PROBLEMS.shrunkForCutout(from, 2000)).toBe(
       "Made smaller from 6000×4000px to 2000px on the long side before removing the background.",
     );
+  });
+});
+
+describe("a minimum right under the maximum", () => {
+  // No file is at least 49 KB counted in 1024s and at most 50 counted in 1000s: it used to
+  // run, and call every photo too blurry to fit.
+  it("is refused with the maximum that works", () => {
+    expect(validateBulkSettings(settings({ minKb: 49, maxKb: 50 }))).toEqual(["For a 49 KB minimum, set the maximum to 51 KB or more."]);
+    expect(validateBulkSettings(settings({ minKb: 49, maxKb: 51 }))).toEqual([]);
   });
 });

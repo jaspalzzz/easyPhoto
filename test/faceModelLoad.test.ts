@@ -131,7 +131,22 @@ describe("a second look", () => {
     expect((await detectFace(IMAGE, SIZE, 2)).faceCount).toBe(2);
     expect(made()).toEqual(["CPU", "GPU"]);
     expect(cpu.close).toHaveBeenCalled();
-    expect(gpu.setOptions).toHaveBeenCalledWith({ numFaces: 2 });
+    expect(vision.createFromOptions.mock.calls[1][1].numFaces).toBe(2);
+  });
+
+  it("never sets the GPU up again for another number of faces: that froze the page once more", async () => {
+    const gpu = landmarker(2);
+    vision.createFromOptions.mockResolvedValueOnce(landmarker(0)).mockResolvedValueOnce(gpu);
+    expect((await detectFace(IMAGE, SIZE)).faceCount).toBe(1);
+    expect((await detectFace(IMAGE, SIZE, 2)).faceCount).toBe(2);
+    expect((await detectFace(IMAGE, SIZE)).faceCount).toBe(1);
+    expect(gpu.setOptions).not.toHaveBeenCalled();
+  });
+
+  it("leaves the GPU out for a caller that can't have the page held", async () => {
+    vision.createFromOptions.mockResolvedValue(landmarker(0));
+    await expect(detectFace(IMAGE, SIZE, 1, false)).rejects.toBeInstanceOf(NoFaceError);
+    expect(made()).toEqual(["CPU"]);
   });
 
   it("doesn't start the GPU for a face the CPU has found", async () => {
@@ -162,6 +177,14 @@ describe("how many faces are looked for", () => {
     expect(first.error).toBeInstanceOf(NoFaceError);
     expect(second.error).toBeUndefined();
     expect(second.value).toBeDefined();
+  });
+
+  it("measures the larger of two faces, whichever comes first", async () => {
+    const at = (x: number, half: number) => Array.from({ length: 478 }, (_, i) => ({ x, y: 0.5 + (i === 152 ? half : i === 10 ? -half : 0) }));
+    const lm = landmarker();
+    lm.detect.mockReturnValue({ faceLandmarks: [at(0.2, 0.05), at(0.7, 0.2)] });
+    vision.createFromOptions.mockResolvedValue(lm);
+    expect(await detectFace(IMAGE, SIZE, 2)).toMatchObject({ faceCenterX: 700, chinY: 700, faceCount: 2 });
   });
 
   it("looks for two only when asked, and goes back to one", async () => {

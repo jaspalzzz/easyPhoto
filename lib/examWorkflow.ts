@@ -1,8 +1,10 @@
 export interface ExamPhotoWorkflowFlags {
   examId: string;
+  /** The background the form asks for, in its own words. */
+  photoBackground?: string;
   hasSignature: boolean;
-  requiresNameDate: boolean;
-  requiresSlateNameDate: boolean;
+  requiresNameDate?: boolean;
+  requiresSlateNameDate?: boolean;
 }
 
 export interface ExamPhotoNextAction {
@@ -22,21 +24,21 @@ export function examPhotoNextAction(
     return {
       slug: "photo-with-name-date",
       label: "Add the required name & date",
-      hint: "The prepared photo carries straight into the name and date tool",
+      hint: "Your photo goes with you",
     };
   }
 
   if (flags.hasSignature) {
     return {
       slug: "exam-package",
-      label: "Prepare the signature next",
-      hint: "Your photo will be retained in the Exam Kit while you add the signature",
+      label: "Add your signature in the Exam Kit",
+      hint: "Your exam and photo go with you",
     };
   }
 
   return {
     slug: "exam-package",
-    label: "Review in the Exam Kit",
-    hint: "Carry this photo into a final measurable file check and download",
+    label: "Continue in the Exam Kit",
+    hint: "Your exam and photo go with you",
   };
 }

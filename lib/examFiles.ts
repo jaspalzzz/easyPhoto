@@ -2,6 +2,7 @@ import { compressToCap } from "@/lib/compress";
 import {
   cropAndResizeToExact,
   cropToAspectRatio,
+  drawPart,
   fitToExactFrame,
   flattenForJpeg,
   matchesAspectRatio,
@@ -10,7 +11,11 @@ import {
   sideRangeScale,
   withinSides,
 } from "@/lib/imaging";
+import { startingCrop } from "@/lib/photoEdit";
 import { padBlobToMin } from "@/lib/padBytes";
+import { photoShape } from "@/lib/examPackage";
+import type { CropRect } from "@/lib/faceCoverage";
+import type { InkColour } from "@/lib/inkColour";
 import type { PortalSpec } from "@/lib/portalPresets";
 import {
   alphaRowHits,
@@ -38,6 +43,14 @@ export interface ExamFile {
   stacked?: number;
   /** The ink was pale; it has been made stronger, but may still look light. */
   faint?: boolean;
+  /** The colour of the signature's ink; null when it isn't clear. */
+  inkColour?: InkColour | null;
+  /** The signature shows a person or a thing, not ink on paper. */
+  looksLikePhoto?: boolean;
+  /** The signature seems to lie on its side. */
+  sideways?: boolean;
+  /** Something besides the signature is left in it, such as the edge of the paper. */
+  strayMarks?: boolean;
 }
 
 type Sides = { min: number; max: number };
@@ -48,6 +61,49 @@ const withinBand = (bytes: number, maxKb: number, minKb: number | undefined) =>
 /** How far compression may shrink the picture without leaving the side range. */
 const smallestScale = (canvas: HTMLCanvasElement, sides: Sides | undefined, otherwise: number) =>
   sides ? Math.min(1, sides.min / Math.min(canvas.width, canvas.height)) : otherwise;
+
+/** What is known about the face in a photo that was cut to an exam's shape. */
+export type FaceInCut =
+  /** The photo already had the shape, so nothing was cut. */
+  | "uncut"
+  | "found"
+  /** Looked, and found no single face, or one that doesn't fit in the shape whole. */
+  | "missing"
+  /** Couldn't look, or not in time. */
+  | "unchecked";
+
+/** Whether the face is looked for before this photo is cut. */
+export const looksForFace = (spec: PortalSpec, size: { width: number; height: number }) => {
+  const aspect = photoShape(spec);
+  return !!aspect && (!!spec.photoFrameHead || !!startingCrop(size, aspect));
+};
+
+/**
+ * The photo in the exam's shape, cut round the head as on the exam's own page: head and
+ * shoulders where the exam's page frames it so, otherwise as much of the photo as the shape
+ * allows. Without a head to go by the photo is unchanged, `cut` is null, and `face` says so:
+ * tell the visitor to check the picture.
+ */
+export async function cutExamPhoto(
+  source: HTMLCanvasElement,
+  spec: PortalSpec,
+  signal?: AbortSignal,
+): Promise<{ canvas: HTMLCanvasElement; face: FaceInCut; cut: CropRect | null }> {
+  const aspect = photoShape(spec);
+  if (!aspect || !looksForFace(spec, source)) return { canvas: source, face: "uncut", cut: null };
+  try {
+    const { cutRoundHead, findHead } = await import("@/lib/headBox");
+    const size = { width: source.width, height: source.height };
+    const look = await findHead(source, size, { signal });
+    if (look.state !== "found") return { canvas: source, face: look.state, cut: null };
+    const cut = cutRoundHead(look.head, size, aspect, spec.photoFrameHead);
+    if (!cut) return { canvas: source, face: "missing", cut: null };
+    return { canvas: drawPart(source, cut, ""), face: "found", cut };
+  } catch (err) {
+    console.warn("[exam-kit] could not find the head", err);
+    return { canvas: source, face: "unchecked", cut: null };
+  }
+}
 
 export async function makeExamPhoto(source: HTMLCanvasElement, spec: PortalSpec): Promise<ExamFile> {
   const frame =
@@ -94,19 +150,37 @@ export async function makeExamPhoto(source: HTMLCanvasElement, spec: PortalSpec)
 }
 
 /** Cleans the paper off a signature photo or scan, trims it, and makes the exam's file. */
-export async function makeExamSignature(source: HTMLCanvasElement, spec: PortalSpec): Promise<ExamFile> {
+export async function makeExamSignature(
+  source: HTMLCanvasElement,
+  spec: PortalSpec,
+  {
+    dpi = spec.dpi,
+    blackInk = false,
+  }: {
+    /** The signature's own DPI, when it isn't the photo's. */
+    dpi?: number;
+    /** The form takes a black-and-white signature: make the ink black. */
+    blackInk?: boolean;
+  } = {},
+): Promise<ExamFile> {
   const limitKb = spec.sigLimitKb!;
+  const copies = spec.sigCopies ?? 1;
   const frame =
     spec.sigWidthPx && spec.sigHeightPx ? { width: spec.sigWidthPx, height: spec.sigHeightPx } : undefined;
   const sides = frame ? undefined : spec.sigSidePx;
   const jpeg = signatureExportFormat(spec) === "jpeg";
 
-  const { canvas: ink, faint } = await signatureInk(source, source);
+  const {
+    canvas: ink,
+    faint,
+    colour,
+    looksLikePhoto,
+    sideways,
+    strayMarks,
+  } = await signatureInk(source, source, blackInk ? { inkColor: "black" } : undefined, copies);
   // On the see-through ink, before white paper is put under it.
   const stacked =
-    (spec.sigCopies ?? 1) > 1
-      ? countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height))
-      : undefined;
+    copies > 1 ? countStackedSignatures(alphaRowHits(ink), signatureStackParams(ink.width, ink.height)) : undefined;
 
   let canvas = ink;
   if (frame) {
@@ -127,7 +201,7 @@ export async function makeExamSignature(source: HTMLCanvasElement, spec: PortalS
       minDimensions: frame,
       minKb: spec.sigMinKb,
       maxQuality: 1,
-      densityDpi: spec.dpi,
+      densityDpi: dpi,
     });
     blob = res.blob;
     size = res;
@@ -145,6 +219,11 @@ export async function makeExamSignature(source: HTMLCanvasElement, spec: PortalS
     format: jpeg ? "jpg" : "png",
     stacked,
     faint,
+    // A sheet that counts right lies right.
+    sideways: sideways && stacked !== copies,
+    looksLikePhoto,
+    strayMarks,
+    inkColour: blackInk ? null : colour,
     compliant:
       withinBand(blob.size, limitKb, spec.sigMinKb) &&
       (!frame || (width === frame.width && height === frame.height)) &&

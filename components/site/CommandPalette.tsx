@@ -4,7 +4,7 @@ import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Search, ArrowRight } from "lucide-react";
 import { track, type SearchSurface } from "@/lib/analytics";
-import { SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
+import { pickedSameExam, SEARCH_FAILED, useToolSearch } from "@/components/site/useToolSearch";
 
 const MAX_RESULTS = 8;
 
@@ -92,7 +92,7 @@ export function CommandPalette() {
   function navigate(path: string) {
     track({ name: "search_use", surface, result: "selected" });
     setOpen(false);
-    router.push(path);
+    if (!pickedSameExam(path)) router.push(path);
   }
 
   function onInputKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {

@@ -3,6 +3,7 @@ import { ToolPage } from "@/components/tools/ToolPage";
 import { ExamPackageTool } from "@/components/tools/ExamPackageTool";
 import { ExamSearchProvider, ExamSearchControls } from "@/components/tools/ExamSearch";
 import { BeforeAfterSlider } from "@/components/site/BeforeAfterSlider";
+import { LAST_EXAM_SCRIPT } from "@/lib/lastExam";
 import { getTool } from "@/lib/toolsCatalog";
 import { EXAM_PACKAGE_FAQ } from "@/lib/faqs";
 
@@ -35,7 +36,8 @@ export default function Page() {
         wide
         inlineContentAd
       >
-        <div id="exam-picker" className="scroll-mt-24">
+        <div id="exam-picker" className="scroll-mt-24" suppressHydrationWarning>
+          <script dangerouslySetInnerHTML={{ __html: LAST_EXAM_SCRIPT }} />
           <ExamPackageTool />
         </div>
       </ToolPage>

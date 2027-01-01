@@ -31,7 +31,6 @@ export type SearchSurface = "homepage" | "tools" | "exam" | "blog";
 export type EngineLabel =
   | "isnet"
   | "webgpu-fp16"
-  | "wasm-fp32"
   | "wasm-q8"
   | "none";
 
@@ -118,8 +117,9 @@ export function track(event: AnalyticsEvent): void {
   // strip. Device-local UX state (slug names only, nothing transmitted), so
   // it is independent of analytics consent.
   if (event.name === "tool_view" && event.tool) {
+    const page = globalThis.location?.pathname;
     void import("@/lib/recentTools")
-      .then((m) => m.recordRecentTool(event.tool))
+      .then((m) => m.recordRecentTool(event.tool, page))
       .catch(() => {});
   }
   try {

@@ -147,7 +147,7 @@ describe("Uploader looks", () => {
 
   it("is the same box in every tool that draws its own", () => {
     // Boxes for a second file, inside a task already begun, stay light on purpose.
-    const light = ["DocumentScannerTool", "ExamPackageTool", "PhotoSignatureMergeTool", "SignaturePad"];
+    const light = ["DocumentScannerTool", "ExamPackageStep", "PhotoSignatureMergeTool", "SignaturePad"];
     const offenders = sourceFiles(path.join(ROOT, "components/tools"))
       .filter((file) => !light.includes(path.basename(file, ".tsx")))
       .filter((file) => {

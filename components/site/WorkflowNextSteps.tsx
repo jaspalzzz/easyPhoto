@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { SupportInline } from "@/components/site/SupportInline";
+import { useGoOn } from "@/components/site/useGoOn";
 import {
+  keepPhotoForReturn,
   setWorkflowPayload,
   type WorkflowAssetKind,
 } from "@/lib/workflowHandoff";
@@ -30,6 +31,10 @@ interface Props {
   assetKind: WorkflowAssetKind;
   rememberForExamKit?: boolean;
   examId?: string;
+  /** See WorkflowPayload.strayMarks. */
+  strayMarks?: boolean;
+  /** The file was made before the visitor's last change, so it must not go on. */
+  outOfDate?: boolean;
 }
 
 export function WorkflowNextSteps({
@@ -39,29 +44,42 @@ export function WorkflowNextSteps({
   assetKind,
   rememberForExamKit,
   examId,
+  strayMarks,
+  outOfDate,
 }: Props) {
   // Never send a visitor on to a tool that has been taken out of the index
   // (e.g. the PDF tools after the scanner): it is a page we no longer list.
   const steps = allSteps.filter((step) => !isDeindexed(`/tools/${step.slug}/`));
-  const router = useRouter();
+  const { goOn, failed } = useGoOn();
   const [loading, setLoading] = React.useState<string | null>(null);
+  // The file can be made again while the next page is asked for.
+  const latest = React.useRef({ getBlob, outOfDate });
+  React.useEffect(() => {
+    latest.current = { getBlob, outOfDate };
+  });
 
   const handleStep = async (slug: string) => {
     if (loading) return;
     setLoading(slug);
+    let left = false;
     try {
-      const blob = await getBlob();
-      setWorkflowPayload(blob, filename, {
-        kind: assetKind,
-        ...(rememberForExamKit && (assetKind === "photo" || assetKind === "signature")
-          ? { rememberForExamKit: true }
-          : {}),
-        ...(examId ? { examId } : {}),
+      left = await goOn(`/tools/${slug}/`, async () => {
+        if (latest.current.outOfDate) return false;
+        const blob = await latest.current.getBlob();
+        setWorkflowPayload(blob, filename, {
+          kind: assetKind,
+          ...(rememberForExamKit && (assetKind === "photo" || assetKind === "signature")
+            ? { rememberForExamKit: true }
+            : {}),
+          ...(examId ? { examId } : {}),
+          strayMarks,
+        });
+        keepPhotoForReturn();
       });
-      router.push(`/tools/${slug}/`);
-    } catch {
-      setLoading(null);
+    } catch (err) {
+      console.error("[next-step] could not hand the file over", err);
     }
+    if (!left) setLoading(null);
   };
 
   return (
@@ -81,8 +99,8 @@ export function WorkflowNextSteps({
               <button
                 key={step.slug}
                 onClick={() => handleStep(step.slug)}
-                disabled={!!loading}
-                className="group flex items-start gap-3 rounded-lg border border-hairline bg-accent/40 px-3.5 py-3 text-left transition-colors hover:border-brand/25 hover:bg-accent disabled:cursor-wait disabled:opacity-60"
+                disabled={!!loading || outOfDate}
+                className={`group flex items-start gap-3 rounded-lg border border-hairline bg-accent/40 px-3.5 py-3 text-left transition-colors hover:border-brand/25 hover:bg-accent disabled:opacity-60 ${outOfDate ? "disabled:cursor-not-allowed" : "disabled:cursor-wait"}`}
               >
                 <span className="mt-0.5 shrink-0 text-brand">
                   {busy
@@ -105,6 +123,7 @@ export function WorkflowNextSteps({
             );
           })}
         </div>
+        {failed && <div className="mt-3">{failed}</div>}
       </div>
       )}
     </>

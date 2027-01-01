@@ -24,9 +24,10 @@ afterEach(() => {
 });
 
 /** Harness exposing a single numeric field plus the value it has committed. */
-function Harness({ min, max, empty }: { min?: number; max?: number; empty?: number }) {
+type FieldOptions = NonNullable<Parameters<typeof useNumericField>[2]>;
+function Harness(options: FieldOptions) {
   const [value, setValue] = React.useState(50);
-  const field = useNumericField(value, setValue, { min, max, empty });
+  const field = useNumericField(value, setValue, options);
   return (
     <>
       <input aria-label="field" type="text" {...field} />
@@ -89,15 +90,39 @@ describe("useNumericField", () => {
     expect(committed()).toBe("50");
   });
 
-  it("clamps an empty field up to the minimum on blur", () => {
+  // An emptied box used to become the minimum: a 5 KB thumbnail nobody asked for.
+  it("goes back to the last number when left empty", () => {
     act(() => root.render(<Harness min={5} />));
     const el = input();
 
     typeInto(el, "");
     blur(el);
 
-    expect(el.value).toBe("5");
-    expect(committed()).toBe("5");
+    expect(el.value).toBe("50");
+    expect(committed()).toBe("50");
+  });
+
+  // Enter, and an iPhone's tap on a button, come without a blur.
+  it("goes back to the last number as soon as the last digit is deleted", () => {
+    act(() => root.render(<Harness min={5} />));
+    typeInto(input(), "5");
+    typeInto(input(), "");
+    expect(committed()).toBe("50");
+    expect(input().value).toBe("");
+  });
+
+  it("drops the part after a decimal point instead of joining it", () => {
+    act(() => root.render(<Harness min={1} />));
+    for (const next of ["3", "30", "300", "300.", "300.5"]) typeInto(input(), next);
+    expect(committed()).toBe("300");
+    blur(input());
+    expect(input().value).toBe("300");
+  });
+
+  it("reads Hindi digits", () => {
+    act(() => root.render(<Harness min={1} />));
+    typeInto(input(), "३००");
+    expect(committed()).toBe("300");
   });
 
   it("clamps a below-minimum value up on blur, not while typing", () => {
@@ -225,5 +250,41 @@ describe("a field that can be automatic", () => {
     typeInto(input(), "");
     blur(input());
     expect(committed()).toBe("0");
+  });
+});
+
+describe("a file-size box", () => {
+  const typeAndLeave = (text: string, onRead?: FieldOptions["onRead"]) => {
+    act(() => root.render(<Harness min={5} kb onRead={onRead} />));
+    // One key at a time, as a visitor does: no prefix may rewrite the rest.
+    for (let i = 1; i <= text.length; i++) typeInto(input(), text.slice(0, i));
+    expect(input().value).toBe(text);
+    blur(input());
+    expect(input().value).toBe(committed());
+    return committed();
+  };
+
+  it.each([
+    ["2 MB", "2000"],
+    ["0.5 MB", "500"],
+    ["49.5", "49"],
+    ["20-50", "50"],
+    ["20 KB to 50 KB", "50"],
+    ["५० KB", "50"],
+    ["2,000", "2000"],
+    ["100", "100"],
+  ])("reads %s as %s KB", (text, kb) => {
+    expect(typeAndLeave(text)).toBe(kb);
+  });
+
+  it("reports the minimum of a range, and a box with no number", () => {
+    const reads: unknown[] = [];
+    typeAndLeave("20-50", (read, kb) => reads.push([read, kb]));
+    typeInto(input(), "abc");
+    blur(input());
+    expect(reads).toEqual([
+      [{ kb: 50, minKb: 20 }, 50],
+      [null, 50],
+    ]);
   });
 });

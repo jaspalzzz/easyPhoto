@@ -62,9 +62,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const pick = async (id: string) => {
+const pick = async (id: string, file = new File(["x"], "a.jpg", { type: "image/jpeg" })) => {
   const input = container.querySelector(`#${id}`) as HTMLInputElement;
-  Object.defineProperty(input, "files", { value: [new File(["x"], "a.jpg", { type: "image/jpeg" })], configurable: true });
+  Object.defineProperty(input, "files", { value: [file], configurable: true });
   Object.defineProperty(input, "value", { value: "", writable: true, configurable: true });
   await act(async () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -90,12 +90,26 @@ describe("SignImageTool", () => {
 
   it("puts an uploaded signature on the photo straight away and offers Save", async () => {
     await photo();
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(true);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(true);
     await signature();
     expect(urls()).toEqual(["data:sig-1"]);
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(false);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(false);
     // Ready for the arrow keys.
     expect(document.activeElement).toBe(signatures()[0]);
+  });
+
+  it("reads 2 MB as the limit, not 5 KB", async () => {
+    await photo();
+    await signature();
+    await act(async () => container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[1].click());
+    const box = container.querySelector<HTMLInputElement>('input[aria-label="KB limit"]')!;
+    await act(async () => {
+      box.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "2 MB");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+      box.blur();
+    });
+    expect(box.value).toBe("2000");
   });
 
   it("keeps Save above the signature box, so nothing jumps when the signature lands", async () => {
@@ -148,6 +162,39 @@ describe("SignImageTool", () => {
     expect(container.textContent).toContain("Your signature looks faint");
   });
 
+  // On a 360 × 640 phone 9 px of the drawing box showed after "Draw signature" (30 Dec 2026).
+  it("brings the drawing box and its buttons onto the screen, and keeps the keyboard's place", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(new Proxy({}, { get: () => () => {}, set: () => true }) as never);
+    await photo();
+    const scrolls = vi.mocked(Element.prototype.scrollIntoView);
+    scrolls.mockClear();
+    await click(/^ ?Draw signature/);
+    const panel = scrolls.mock.contexts.at(-1) as HTMLElement;
+    expect(panel.querySelector("canvas")).not.toBeNull();
+    expect(panel.querySelector("#sig-pad-apply-btn")).not.toBeNull();
+    expect(scrolls).toHaveBeenLastCalledWith({ block: "nearest" });
+    // Room for the header and for the ad along the bottom.
+    expect(panel.className).toContain("scroll-mt-20");
+    expect(panel.className).toContain("scroll-mb-28");
+    expect(document.activeElement).toBe(panel);
+    await click(/^Cancel/);
+    expect(document.activeElement).toBe(panel);
+    expect(panel.textContent).toContain("Draw signature");
+  });
+
+  it("shows the photo, not the panel, when a signature lands in place of another", async () => {
+    await photo();
+    await signature();
+    await click(/^Change/);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await signature();
+    expect(document.activeElement).toBe(signatures()[0]);
+    for (const el of vi.mocked(Element.prototype.scrollIntoView).mock.contexts as Element[]) {
+      expect(el.textContent).not.toContain("Your signature");
+    }
+  });
+
   it("can't save before the paper for signing across the edge is there", async () => {
     let finish: () => void = () => {};
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => {
@@ -157,7 +204,7 @@ describe("SignImageTool", () => {
     await signature();
     const edge = container.querySelector("#image-signer-across-edge") as HTMLInputElement;
     await act(async () => edge.click());
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(true);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(true);
     // Reset meanwhile: the late paper must not become the next photo.
     await click(/^Reset/);
     await photo();
@@ -168,7 +215,7 @@ describe("SignImageTool", () => {
     });
     expect((container.querySelector("#image-signer-across-edge") as HTMLInputElement).checked).toBe(false);
     expect(URL.revokeObjectURL).toHaveBeenCalled();
-    expect((button(/Save Image/) as HTMLButtonElement).disabled).toBe(false);
+    expect((button(/Download (JPG|PNG)/) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("drops a signature that was still being read when the photo was reset", async () => {
@@ -193,14 +240,39 @@ describe("SignImageTool", () => {
     expect(button(/Draw signature/)).toBeDefined();
   });
 
+  it("keeps the keyboard on Save while it saves, and saves once", async () => {
+    await photo();
+    await signature();
+    const save = button(/Download (JPG|PNG)/) as HTMLButtonElement;
+    save.focus();
+    let done: BlobCallback = () => {};
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((cb) => { done = cb; });
+    await click(/Download (JPG|PNG)/);
+    expect(save.disabled).toBe(false);
+    expect(save.getAttribute("aria-disabled")).toBe("true");
+    await click(/Download (JPG|PNG)/);
+    expect(toBlob).toHaveBeenCalledTimes(1);
+    await act(async () => done(new Blob(["x"], { type: "image/jpeg" })));
+    expect(document.activeElement).toBe(save);
+    expect(save.getAttribute("aria-disabled")).toBe("false");
+  });
+
   it("says when the quality was cut to fit the KB limit", async () => {
     compressToCap.mockResolvedValue({ blob: new Blob(["x"]), bytes: 20_000, underCap: true, qualityReduced: true, width: 500, height: 400 });
     await photo();
     await signature();
     const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
     await act(async () => limit.click());
-    await click(/Save Image/);
+    await click(/Download (JPG|PNG)/);
     expect(container.querySelector('[role="status"]')?.textContent).toMatch(/Quality was reduced to fit 50 KB/);
+  });
+
+  it("names the type of the file it will save: a PNG stays one until a limit is set", async () => {
+    await pick("image-signer-file-input", new File(["x"], "a.png", { type: "image/png" }));
+    expect(button(/Download/)!.textContent).toContain("Download PNG");
+    const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
+    await act(async () => limit.click());
+    expect(button(/Download/)!.textContent).toContain("Download JPG");
   });
 
   // An 11 MP photo stopped shrinking at a fifth of its size and stayed over 20 KB; a 2 MP copy fitted.
@@ -217,7 +289,7 @@ describe("SignImageTool", () => {
     await signature();
     const limit = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).at(-1)!;
     await act(async () => limit.click());
-    await click(/Save Image/);
+    await click(/Download (JPG|PNG)/);
     const [canvas, , options] = compressToCap.mock.calls[0];
     const shortSide = Math.min(canvas.width, canvas.height);
     expect(shortSide).toBeGreaterThan(1500);

@@ -119,7 +119,7 @@ export function DocPhotoLanding({
         className={`grid grid-cols-1 gap-8 lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-x-12 lg:gap-y-6 ${withAds ? "lg:grid-rows-[auto_1fr]" : ""}`}
       >
         {/* Heading — top-left */}
-        <div className="lg:col-start-1 lg:row-start-1">
+        <div className="max-sm:-mb-4 lg:col-start-1 lg:row-start-1">
           <span className="eyebrow text-brand">
             {kind === "passport" ? "Passport" : "Visa"} photo maker
           </span>

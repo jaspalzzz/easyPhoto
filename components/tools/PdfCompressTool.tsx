@@ -11,7 +11,10 @@ import { compressPdfToTarget, type PdfCompressResult } from "@/lib/pdfCompress";
 import { assertPdfDecryptable, PdfEncryptedError, PdfTooLargeError } from "@/lib/pdfToImages";
 import { EncryptedPdfNotice } from "./EncryptedPdfNotice";
 import { PdfCompressResultPanel } from "./PdfCompressResultPanel";
+import { PdfSmallLimitNote } from "./PdfSmallLimitNote";
 import { downloadBlob } from "@/lib/download";
+import { CONNECTION_LOST, isConnectionError } from "@/lib/loadError";
+import { sizeName, smallLimit, type SmallLimit } from "@/lib/pdfSizeLimit";
 import { formatKb } from "@/lib/utils";
 import { track, deviceClass } from "@/lib/analytics";
 import { useNumericField } from "@/components/tool/useNumericField";
@@ -19,7 +22,8 @@ import { useShowOnce } from "@/components/tool/useShowOnce";
 import { DropFace, dropBox } from "@/components/tool/DropFace";
 import { useUrlKbTarget } from "@/components/tool/useUrlKbTarget";
 
-const TARGETS = [50, 100, 200, 300, 500] as const;
+// 1 MB and 2 MB as buttons: a phone's number pad has no letters to type "MB" with.
+const TARGETS = [50, 100, 200, 300, 500, 1000, 2000] as const;
 const MIN_TARGET_KB = 20;
 const MAX_TARGET_KB = 10_000;
 
@@ -40,6 +44,8 @@ export function PdfCompressTool({
   const [dragging, setDragging] = React.useState(false);
   const [progress, setProgress] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  /** A PDF that couldn't be opened because the connection dropped, for "Try again". */
+  const [waiting, setWaiting] = React.useState<File | null>(null);
   const [result, setResult] = React.useState<PdfCompressResult | null>(null);
   const [resultBlob, setResultBlob] = React.useState<Blob | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -66,14 +72,16 @@ export function PdfCompressTool({
   }, [result, showResult]);
   // Switching the controls off takes the keyboard's place on the page with it. It goes
   // back to the button, so the next Tab is Download.
-  const wasBusy = React.useRef(false);
-  React.useEffect(() => {
-    if (wasBusy.current && !busy && document.activeElement === document.body) {
-      runRow.current?.querySelector("button")?.focus({ preventScroll: true });
-    }
-    wasBusy.current = busy;
-  }, [busy]);
+  // "Try again" leaves the page while the PDF opens too.
   const errorRow = React.useRef<HTMLDivElement>(null);
+  const wasBusy = React.useRef(false);
+  const working = busy || checking;
+  React.useEffect(() => {
+    if (wasBusy.current && !working && document.activeElement === document.body) {
+      (runRow.current ?? errorRow.current)?.querySelector("button")?.focus({ preventScroll: true });
+    }
+    wasBusy.current = working;
+  }, [working]);
   const showError = useShowOnce(errorRow, Math.max(pickedAt, madeAt));
   React.useEffect(() => {
     if (error) showError();
@@ -89,9 +97,18 @@ export function PdfCompressTool({
     if (urlKb !== null && (TARGETS as readonly number[]).includes(urlKb)) setTargetKb(urlKb);
   }, [urlKb]);
 
+  /** The size typed is under the smallest: asks before a PDF is made from it. */
+  const [small, setSmall] = React.useState<SmallLimit | null>(null);
+  const smallNote = React.useRef<HTMLDivElement>(null);
+  const [askedAt, setAskedAt] = React.useState(0);
+  React.useEffect(() => {
+    if (askedAt) smallNote.current?.querySelector("button")?.focus();
+  }, [askedAt]);
+
   // A result belongs to the target it was made for. Changing the target clears
   // it, so the status can never claim "Under 50 KB" over a 145 KB file.
   const chooseTarget = (t: number) => {
+    setSmall(null);
     if (t === targetKb) return;
     setTargetKb(t);
     setResult(null);
@@ -99,7 +116,19 @@ export function PdfCompressTool({
     setError(null);
   };
 
-  const kbField = useNumericField(targetKb, chooseTarget, { min: MIN_TARGET_KB, max: MAX_TARGET_KB });
+  const kbField = useNumericField(targetKb, chooseTarget, {
+    min: MIN_TARGET_KB,
+    max: MAX_TARGET_KB,
+    kb: true,
+    onRead: () => setSmall(typedSmall()),
+  });
+  const typedSmall = () => smallLimit(kbField.value, MIN_TARGET_KB, MAX_TARGET_KB);
+
+  const answerSmall = (kb: number) => {
+    chooseTarget(kb);
+    // The question leaves with its buttons: the keyboard goes on to the next step.
+    runRow.current?.querySelector("button")?.focus({ preventScroll: true });
+  };
 
   React.useEffect(() => {
     const payload = consumeWorkflowPayload(WORKFLOW_PDF_KINDS);
@@ -111,6 +140,7 @@ export function PdfCompressTool({
 
   const pick = async (f: File) => {
     setPickedAt(performance.now());
+    setWaiting(null);
     if (f.type !== "application/pdf" && !f.name.toLowerCase().endsWith(".pdf")) {
       setError("Please select a valid PDF file.");
       return;
@@ -126,6 +156,10 @@ export function PdfCompressTool({
     } catch (err) {
       console.error(err);
       if (err instanceof PdfEncryptedError) setError("encrypted");
+      else if (isConnectionError(err)) {
+        setError(CONNECTION_LOST);
+        setWaiting(f);
+      }
       else setError("Could not read this PDF. Make sure it is a valid, unencrypted file.");
     } finally {
       setChecking(false);
@@ -134,6 +168,12 @@ export function PdfCompressTool({
 
   const run = async (blackWhite = false) => {
     if (!file) return;
+    const unclear = small ?? typedSmall();
+    if (unclear) {
+      setSmall(unclear);
+      setAskedAt(performance.now());
+      return;
+    }
     // A half-typed size (the button tapped before the field loses focus).
     const wantedKb = Math.max(MIN_TARGET_KB, targetKb);
     if (wantedKb !== targetKb) setTargetKb(wantedKb);
@@ -162,12 +202,14 @@ export function PdfCompressTool({
         setError("encrypted");
       } else if (e instanceof PdfTooLargeError) {
         setError(
-          `This PDF has ${e.totalPages} pages. To reach ${wantedKb} KB its pages would have to become pictures, and this tool can do that for up to ${e.maxPages} pages. Choose a larger size, or use a PDF with only the pages the form asks for.`
+          `This PDF has ${e.totalPages} pages. To reach ${sizeName(wantedKb)} its pages would have to become pictures, and this tool can do that for up to ${e.maxPages} pages. Choose a larger size, or use a PDF with only the pages the form asks for.`
         );
+      } else if (isConnectionError(e)) {
+        setError(CONNECTION_LOST);
       } else {
         setError("Couldn't compress this PDF. If it's password-protected, unlock it first; otherwise re-saving it from the original source as a plain PDF usually fixes it.");
       }
-      track({ name: "tool_failure", tool: "pdf-compress", device: deviceClass(), reason: "compress-error" });
+      track({ name: "tool_failure", tool: "pdf-compress", device: deviceClass(), reason: isConnectionError(e) ? "load-error" : "compress-error" });
     } finally {
       setBusy(false);
       setProgress(null);
@@ -217,11 +259,14 @@ export function PdfCompressTool({
         {error && (
           <div ref={errorRow} role="alert" className="scroll-mb-40 scroll-mt-20">
             {error === "encrypted" ? (
-              <EncryptedPdfNotice />
+              <EncryptedPdfNotice passwordOnly />
             ) : (
               <p className="border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
                 {error}
               </p>
+            )}
+            {waiting && (
+              <Button variant="outline" className="mt-3 h-11" onClick={() => void pick(waiting)}>Try again</Button>
             )}
           </div>
         )}
@@ -252,7 +297,7 @@ export function PdfCompressTool({
                       targetKb === t ? "border-brand bg-brand-soft/40 text-brand" : "border-hairline-strong hover:bg-accent/40"
                     }`}
                   >
-                    Under {t} KB
+                    Under {sizeName(t)}
                   </button>
                 ))}
               </div>
@@ -269,9 +314,11 @@ export function PdfCompressTool({
 
             <div ref={runRow} className="scroll-mb-40 scroll-mt-20">
               <Button id="pdf-compress-run" variant={result ? "outline" : "cta"} className="w-full h-11" onClick={() => run()}>
-                <FileDown className="h-4 w-4" /> Compress to {targetKb} KB
+                <FileDown className="h-4 w-4" /> Compress to {sizeName(targetKb)}
               </Button>
             </div>
+
+            {small && <PdfSmallLimitNote ref={smallNote} small={small} minKb={MIN_TARGET_KB} onChoose={answerSmall} />}
 
             <p className="text-xs leading-snug text-muted-foreground">
               Typed text stays as text when the size allows. If it doesn&apos;t, the

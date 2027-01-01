@@ -204,3 +204,20 @@ export async function readBlobDensityDpi(blob: Blob): Promise<JpegDensity | null
   const src = new Uint8Array(await blob.arrayBuffer());
   return readJpegDensityDpi(src);
 }
+
+/** The header segments that can state a DPI come first; the rest of the file isn't read. */
+const HEADER_BYTES = 256 * 1024;
+
+/**
+ * The DPI of the photo as it was chosen, for writing back: drawing on a canvas drops it.
+ * Undefined when it states none (0 and 1 are placeholders, not a DPI) or can't be read.
+ */
+export async function originalDpi(file: Blob): Promise<number | undefined> {
+  try {
+    const density = await readBlobDensityDpi(file.slice(0, HEADER_BYTES));
+    return density && density.units !== 0 && density.x > 1 ? density.x : undefined;
+  } catch (error) {
+    console.warn("[jpeg-density] could not read the photo's DPI", error);
+    return undefined;
+  }
+}

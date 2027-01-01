@@ -3,7 +3,7 @@
 import * as React from "react";
 import { RotateCcw, AlertCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Uploader } from "@/components/tool/Uploader";
+import { revealNote, Uploader } from "@/components/tool/Uploader";
 import { useTouchWatch } from "@/components/tool/useShowOnce";
 import { ProcessingState } from "@/components/site/ProcessingState";
 import { CropMarks } from "@/components/site/CropMarks";
@@ -11,12 +11,17 @@ import { loadImageFromFile, type LoadedImage } from "@/lib/pipeline";
 import { ensureDecodable } from "@/lib/heic";
 import {
   consumeWorkflowPayload,
+  loadLastPhoto,
+  photoLeftHere,
+  photoOnPage,
   type WorkflowImageAssetKind,
 } from "@/lib/workflowHandoff";
 import { cn } from "@/lib/utils";
 
 export interface ToolSource extends LoadedImage {
   file: File;
+  /** Bytes of the file as it was chosen, when `file` is a JPG made from it (iPhone HEIC). */
+  pickedBytes?: number;
   /**
    * A small (~480px) JPEG data URL of the image, for the in-progress preview.
    * Showing the full-resolution `url` in an <img> during a heavy AI run forces
@@ -54,6 +59,8 @@ function makeThumbDataUrl(
     return ""; // fall back to no thumbnail rather than break the tool
   }
 }
+
+const LastPhoto = React.lazy(loadLastPhoto);
 
 /**
  * Shared chrome for the single-image tools: in-memory upload (never sent to a
@@ -124,7 +131,7 @@ export function ImageToolShell({
       const decodable = await ensureDecodable(file);
       const loaded = await loadImageFromFile(decodable);
       const thumbUrl = makeThumbDataUrl(loaded.image, loaded.size);
-      setSource({ ...loaded, file: decodable, thumbUrl, pickedAt, handedOver });
+      setSource({ ...loaded, file: decodable, pickedBytes: decodable === file ? undefined : file.size, thumbUrl, pickedAt, handedOver });
     } catch (e) {
       setError(
         e instanceof Error && e.message
@@ -145,6 +152,11 @@ export function ImageToolShell({
     void loadFile(file, true);
   }, [acceptedWorkflowKinds, loadFile]);
 
+  React.useEffect(
+    () => (source ? photoOnPage(source.file, acceptedWorkflowKinds, source.handedOver) : undefined),
+    [source, acceptedWorkflowKinds],
+  );
+
   const onFile = (file: File) => loadFile(file);
 
   const reset = () => {
@@ -156,12 +168,19 @@ export function ImageToolShell({
   const named = source && ((ownSize && source.originalSize) || source.size);
 
   const errorNote = error && (
-    <div data-upload-error role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
+    <div ref={revealNote} data-upload-error role="alert" className="flex scroll-mb-28 scroll-mt-20 items-start gap-2 border-l-2 border-destructive bg-destructive/5 py-2 pl-3 pr-2 text-sm text-destructive">
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
       <span>{error}</span>
     </div>
   );
-  const uploader = !source && !loading && !bulkFiles && (
+  const empty = !source && !loading && !bulkFiles;
+  const left = empty ? photoLeftHere(acceptedWorkflowKinds) : null;
+  const lastPhoto = left && (
+    <React.Suspense fallback={null}>
+      <LastPhoto file={left} photo={acceptedWorkflowKinds.some((kind) => kind === "photo")} onFile={onFile} />
+    </React.Suspense>
+  );
+  const uploader = empty && (
     <Uploader
       onFile={onFile}
       onFiles={bulk && mounted ? (files) => { setError(null); openBulk(files); } : undefined}
@@ -180,6 +199,7 @@ export function ImageToolShell({
       <div className="rf-tray rf-tray-solo">
         <div className="rf-tray-drop">
           {errorNote && <div className="rf-tray-sheet">{errorNote}</div>}
+          {lastPhoto}
           {uploader}
           {progress && <div className="rf-tray-sheet">{progress}</div>}
         </div>
@@ -191,12 +211,14 @@ export function ImageToolShell({
   const working = !!source || !!bulkFiles;
   return (
     <div className={cn(working && "panel", uploaderVariant && "rf-work")}>
-      <div className={cn("space-y-6", working && "p-4 sm:p-6")}>
+      {/* On a phone a large photo takes seconds to open. The wait is about as tall as the
+          shortest open tool, or the ad below came into view and was pushed away (30 Dec 2026). */}
+      <div className={cn("space-y-6", working ? "p-4 sm:p-6" : loading && "max-md:min-h-[38rem]")}>
         {errorNote}
 
         {bulk && bulkFiles && bulk(bulkFiles, () => setBulkFiles(null), bulkPickedAt.current)}
 
-        {uploader}
+        {empty && <div>{lastPhoto}{uploader}</div>}
 
         {progress}
 

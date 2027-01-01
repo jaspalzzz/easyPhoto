@@ -28,69 +28,31 @@ async function makeScannedSignature(page: Page): Promise<Buffer> {
   return Buffer.from(dataUrl.split(",")[1], "base64");
 }
 
-test("exam-package: SSC bundles a compliant photo + signature + README into a valid ZIP", async ({
-  page,
-}) => {
+test("exam-package: SSC takes the photo live, so the signature alone finishes it", async ({ page }) => {
   await page.goto("/tools/exam-package/");
-
-  // Step 1 — pick an exam that requires BOTH photo and signature. Scope to the
-  // exam CARDS (button.ep-card) — a bare /SSC/i button also matches the nav
+  // Scope to the exam CARDS (button.ep-card) — a bare /SSC/i button also matches the nav
   // mega-menu's "SSC Photo Tool" entry, which is not the wizard's selector.
   await page.locator("button.ep-card").filter({ hasText: "SSC" }).first().click();
-  await expect(page.getByText(/captures the photograph live/i).first()).toBeVisible();
-  await expect(page.getByText(/optional compatibility photo/i).first()).toBeVisible();
-
-  // Step 2 — photo. The kit auto-sizes it to the SSC spec; the "Next: signature"
-  // button only appears once a real processed asset exists.
-  await page.setInputFiles('input[type="file"]', FACE_PHOTO);
-  const nextPhoto = page.getByRole("button", { name: /next: signature/i });
-  await expect(nextPhoto).toBeVisible({ timeout: 30_000 });
-  await nextPhoto.click();
-
-  // Step 3 — signature.
-  await expect(page.getByText(/Upload a scan\/photo of your signature/i)).toBeVisible();
+  await expect(page.getByText(/you don't need a photo file/i)).toBeVisible();
   await page.setInputFiles('input[type="file"]', {
     name: "sig.png",
     mimeType: "image/png",
     buffer: await makeScannedSignature(page),
   });
   const finish = page.getByRole("button", { name: /^finish/i });
-  await expect(finish).toBeVisible({ timeout: 30_000 });
+  await expect(finish).toBeEnabled({ timeout: 30_000 });
   await finish.click();
 
-  // Step 4 — bundle.
-  const zipBtn = page.getByRole("button", { name: /download all as zip/i });
-  await expect(zipBtn).toBeVisible();
-  const [dl] = await Promise.all([page.waitForEvent("download"), zipBtn.click()]);
-  const zipPath = await dl.path();
-  expect(zipPath, "zip did not download").not.toBeNull();
-
-  // Verify the ZIP is real and carries all three artefacts with valid contents.
-  const JSZip = (await import("jszip")).default;
-  const zip = await JSZip.loadAsync(fs.readFileSync(zipPath!));
-  const names = Object.keys(zip.files);
-
-  const photoName = names.find((n) => /-photo\.jpg$/i.test(n));
-  const sigName = names.find((n) => /-signature\.jpg$/i.test(n));
-  const readmeName = names.find((n) => /README/i.test(n));
-  expect(photoName, `photo missing from zip: ${names}`).toBeTruthy();
-  expect(sigName, `signature missing from zip: ${names}`).toBeTruthy();
-  expect(readmeName, `README missing from zip: ${names}`).toBeTruthy();
-  const readme = await zip.file(readmeName!)!.async("string");
-  expect(readme).toMatch(/captures the photograph live/i);
-  expect(readme).toMatch(/Do not upload this compatibility photo/i);
-
-  // The photo must be a real, non-empty JPEG (FF D8 magic bytes).
-  const photoBuf = await zip.file(photoName!)!.async("nodebuffer");
-  expect(photoBuf.length, "photo is empty").toBeGreaterThan(1000);
-  expect(photoBuf[0]).toBe(0xff);
-  expect(photoBuf[1]).toBe(0xd8);
-
-  // SSC publishes JPG/JPEG for the signature, so the actual file must be JPEG.
-  const sigBuf = await zip.file(sigName!)!.async("nodebuffer");
-  expect(sigBuf.length, "signature is empty").toBeGreaterThan(100);
-  expect(sigBuf[0]).toBe(0xff);
-  expect(sigBuf[1]).toBe(0xd8);
+  const [dl] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /^download signature$/i }).click(),
+  ]);
+  expect(dl.suggestedFilename()).toBe("ssc-signature.jpg");
+  // SSC publishes JPG/JPEG for the signature, 10 to 20 KB.
+  const signature = fs.readFileSync((await dl.path())!);
+  expect([signature[0], signature[1]]).toEqual([0xff, 0xd8]);
+  expect(signature.length).toBeGreaterThanOrEqual(10 * 1024);
+  expect(signature.length).toBeLessThanOrEqual(20 * 1000);
 });
 
 test("exam-package: IBPS exports the published fixed photo/signature frames and KB bands", async ({
@@ -121,6 +83,7 @@ test("exam-package: IBPS exports the published fixed photo/signature frames and 
   expect(zipPath).not.toBeNull();
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(fs.readFileSync(zipPath!));
+  expect(Object.keys(zip.files).sort()).toEqual(["ibps-README.txt", "ibps-photo.jpg", "ibps-signature.jpg"]);
   const photoBuf = await zip.file(/-photo\.jpg$/i)[0].async("nodebuffer");
   const signatureBuf = await zip.file(/-signature\.jpg$/i)[0].async("nodebuffer");
 
@@ -158,15 +121,12 @@ test("exam-package: an aspect-only photo is cropped before it is marked ready", 
   await expect(page.getByText(/Photo aspect ratio/i)).toBeVisible();
   await expect(page.getByText(/width ÷ height 0\.778/i)).toBeVisible();
 
+  // One file needs no ZIP.
   const [dl] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: /download all as zip/i }).click(),
+    page.getByRole("button", { name: /^download photo$/i }).click(),
   ]);
-  const zipPath = await dl.path();
-  expect(zipPath).not.toBeNull();
-  const JSZip = (await import("jszip")).default;
-  const zip = await JSZip.loadAsync(fs.readFileSync(zipPath!));
-  const photoBuf = await zip.file(/-photo\.jpg$/i)[0].async("nodebuffer");
+  const photoBuf = fs.readFileSync((await dl.path())!);
   const [width, height] = await page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/jpeg;base64,${b64}`;

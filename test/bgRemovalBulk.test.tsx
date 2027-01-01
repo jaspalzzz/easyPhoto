@@ -8,8 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/pipeline", () => ({ loadImageFromFile: vi.fn() }));
 vi.mock("@/lib/heic", () => ({ ensureDecodable: vi.fn(async (file: File) => file) }));
 // The cut-out model never loads in these tests; only the bulk view's setup is checked.
-vi.mock("@/lib/segmentation", () => ({ removeBgSmart: vi.fn() }));
+const cut = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/segmentation", () => ({ removeBgSmart: cut }));
 
+import { CutoutDownloadError } from "@/lib/cutoutDownload";
 import { BackgroundRemovalTool } from "@/components/tools/BackgroundRemovalTool";
 
 let container: HTMLDivElement;
@@ -60,5 +62,47 @@ describe("Background removal, several photos", () => {
     });
     expect(container.querySelector("#bulk-white-note")?.textContent).toContain("turn white");
     expect(output.getAttribute("aria-describedby")).toBe("bulk-white-note");
+  });
+
+  it("stops at once on Stop, also while the background tool downloads", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["x"])));
+    cut.mockReturnValue(new Promise(() => {})); // a download that goes on and on
+    act(() => root.render(<BackgroundRemovalTool />));
+    const input = container.querySelector("input[type=file]") as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: [image("shoe.jpg"), image("bag.jpg")], configurable: true });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const button = (words: string) => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith(words));
+    await vi.waitFor(() => expect(button("Make 2")).toBeTruthy());
+    await act(async () => { button("Make 2")!.click(); });
+    await act(async () => { await vi.waitFor(() => expect(cut).toHaveBeenCalled()); });
+    await act(async () => { button("Stop")!.click(); });
+    expect(button("Stop")).toBeUndefined();
+    expect(button("Make 2")).toBeTruthy();
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  // Reloading offline shows the browser's error page, and later an empty tool.
+  it.each([
+    [new CutoutDownloadError(), "You are offline, or the connection dropped. Connect to the internet and press the Make button again. Your photos are still here."],
+    [new Error("no WebAssembly"), "Background removal isn't working in this browser right now. Close other tabs and press the Make button again. Your photos are still here."],
+  ])("says the photos are still here when it can't start: %s", async (error, words) => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["x"])));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    cut.mockRejectedValue(error);
+    act(() => root.render(<BackgroundRemovalTool />));
+    const input = container.querySelector("input[type=file]") as HTMLInputElement;
+    Object.defineProperty(input, "files", { value: [image("shoe.jpg"), image("bag.jpg")], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    const make = () => [...container.querySelectorAll("button")].find((b) => b.textContent?.trim().startsWith("Make 2"));
+    await vi.waitFor(() => expect(make()).toBeTruthy());
+    await act(async () => { make()!.click(); });
+    await vi.waitFor(() => act(async () => expect(container.querySelector('[role="alert"]')?.textContent?.trim()).toBe(words)));
+    expect(make()).toBeTruthy();
+    vi.restoreAllMocks();
   });
 });

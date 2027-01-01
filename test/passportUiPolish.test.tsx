@@ -51,6 +51,7 @@ beforeEach(() => {
   root = createRoot(box);
   URL.createObjectURL = vi.fn(() => "blob:result");
   URL.revokeObjectURL = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     drawImage: vi.fn(),
     fillRect: vi.fn(),

@@ -4,14 +4,14 @@ import * as React from "react";
 import { WORKFLOW_GENERIC_IMAGE_KINDS } from "@/lib/workflowHandoff";
 import { Download, Minimize2, Crop, FileText } from "lucide-react";
 import { useShowOnce } from "@/components/tool/useShowOnce";
-import { ScanProgress } from "@/components/site/ScanProgress";
+import { CutoutProgress } from "@/components/tool/CutoutProgress";
 import { Button } from "@/components/ui/button";
 import { WorkflowNextSteps } from "@/components/site/WorkflowNextSteps";
 import { ImageToolShell, PreviewFrame, type ToolSource } from "./ImageToolShell";
-import { compositeFull, CUTOUT_FAILED, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
+import { isLostDownload } from "@/lib/cutoutDownload";
+import { compositeFull, cutoutFailedWords, isAlreadyCutOut, removeBgSmart } from "@/lib/segmentation";
 import { canvasToBlob, imageToCanvas } from "@/lib/imaging";
 import { downloadBlob } from "@/lib/download";
-import { withTimeout } from "@/lib/withTimeout";
 import { track, deviceClass } from "@/lib/analytics";
 
 const TOOL = "white-background";
@@ -25,6 +25,8 @@ function Body({ source }: { source: ToolSource }) {
   const [hex, setHex] = React.useState("#FFFFFF");
   const [url, setUrl] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  /** Said above a result that stays: another colour could not be made. */
+  const [colourProblem, setColourProblem] = React.useState<string | null>(null);
   const [retryCount, setRetryCount] = React.useState(0);
   /** Counts the cut-outs made, so that each new one is drawn. */
   const [cutouts, setCutouts] = React.useState(0);
@@ -57,15 +59,23 @@ function Body({ source }: { source: ToolSource }) {
           // A see-through file of the visitor's own may still have its room in it.
           const cutout = source.handedOver && isAlreadyCutOut(source.image, source.size)
             ? imageToCanvas(source.image, source.size.width, source.size.height)
-            : await withTimeout(removeBgSmart(source.image, source.file, source.size), 120000);
+            : await removeBgSmart(source.image, source.file, source.size);
           if (cancelled) return;
           cutoutRef.current = cutout;
         }
+        setColourProblem(null);
         setCutouts((n) => n + 1);
       } catch (e) {
         console.error("[white-background]", e);
         if (!cancelled) {
-          setError(CUTOUT_FAILED);
+          if (onWhiteRef.current) {
+            // The photo on white is still good: keep it and its Download.
+            setHex("#FFFFFF");
+            // There is no Try again here: the colours themselves are the way on.
+            setColourProblem(
+              `The colour was not changed: your photo is still on white. ${isLostDownload(e) ? "Connect to the internet" : "Close other tabs"} and choose the colour again.`,
+            );
+          } else setError(cutoutFailedWords(e));
           track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "remove-bg" });
         }
       } finally {
@@ -98,7 +108,7 @@ function Body({ source }: { source: ToolSource }) {
       console.error("[white-background]", e);
       if (cancelled) return;
       cutoutRef.current = onWhiteRef.current = null; // "Try again" starts from the photo
-      setError(CUTOUT_FAILED);
+      setError(cutoutFailedWords(e));
       track({ name: "tool_failure", tool: TOOL, device: deviceClass(), reason: "draw" });
     });
     return () => {
@@ -118,11 +128,19 @@ function Body({ source }: { source: ToolSource }) {
   if (busy || (!url && !error))
     return (
       <div className="min-h-[40rem] sm:min-h-[30rem]">
-        <ScanProgress
-          label="Removing background…"
-          hint="The first run downloads the cut-out software — a few seconds."
-          thumbnailUrl={source.thumbUrl || source.url}
-        />
+        {url && onWhiteRef.current && (
+          // The photo on white is finished: nobody has to wait out a download for it.
+          <Button
+            variant="outline"
+            onClick={() => {
+              setHex("#FFFFFF");
+              setBusy(false);
+            }}
+          >
+            Keep it white
+          </Button>
+        )}
+        <CutoutProgress label="Removing background…" thumbnailUrl={source.thumbUrl || source.url} />
       </div>
     );
   if (error)
@@ -139,6 +157,11 @@ function Body({ source }: { source: ToolSource }) {
 
   return (
     <div className="space-y-4">
+      {colourProblem && (
+        <p role="alert" className="border-l-2 border-amber-500 bg-amber-50/60 py-2 pl-3 pr-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          {colourProblem}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <figure className="space-y-1.5">
           <PreviewFrame>

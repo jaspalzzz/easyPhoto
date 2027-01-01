@@ -67,6 +67,30 @@ describe("a frame larger than the photo", () => {
   });
 });
 
+describe("in a browser whose canvas has no filter (Safari, every iPhone)", () => {
+  /** Runs the maker on a mid-grey photo and returns the pixels that were put back, if any. */
+  const lit = async (light: { brightness?: number; contrast?: number }) => {
+    let put: number[] | null = null;
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation((() => ({
+      fillStyle: "", fillRect() {}, drawImage() {}, save() {}, restore() {},
+      getImageData: () => ({ data: new Uint8ClampedArray([100, 160, 240, 255]) }),
+      putImageData: (image: ImageData) => { put = [...image.data]; },
+    })) as never);
+    await buildPreset(document.createElement("canvas"), photo, face, us, { source: photo, ...light });
+    return put;
+  };
+
+  it("brightness and contrast still change the photo", async () => {
+    expect(await lit({ brightness: 120 })).toEqual([120, 192, 255, 255]);
+    // Brightness first, then contrast round the middle, as the filter does.
+    expect(await lit({ brightness: 80, contrast: 130 })).toEqual([66, 128, 211, 255]);
+  });
+
+  it("and leave it alone where they stand at 100%", async () => {
+    expect(await lit({})).toBeNull();
+  });
+});
+
 describe("the maker's sliders", () => {
   const load = () => {
     const size = { width: 2000, height: 2600 };
@@ -83,7 +107,7 @@ describe("the maker's sliders", () => {
   it("keep the crop set by hand until the automatic one is asked for", async () => {
     load();
     await useToolStore.getState().applyManualCrop(mine);
-    useToolStore.getState().setBrightness(90);
+    useToolStore.getState().setLight(90, 100);
     await settled();
     expect(useToolStore.getState().digital!.result.crop).toEqual(mine);
     await useToolStore.getState().recomputeAuto();
@@ -94,9 +118,9 @@ describe("the maker's sliders", () => {
     load();
     let release = () => {};
     resize.mockImplementationOnce(() => new Promise<void>((done) => { release = done; }));
-    useToolStore.getState().setBrightness(80);
+    useToolStore.getState().setLight(80, 100);
     await vi.waitFor(() => expect(resize).toHaveBeenCalledTimes(1));
-    useToolStore.getState().setBrightness(120);
+    useToolStore.getState().setLight(120, 100);
     await settled();
     const last = useToolStore.getState().digital;
     expect(last).not.toBeNull();
